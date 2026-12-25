@@ -1,5 +1,60 @@
 # Changelog
 
+## [0.3.0](https://github.com/risu729/pateat/compare/v0.2.0...v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **api:** identify Lustret's Worker by Cloudflare's token ([#2404](https://github.com/risu729/pateat/issues/2404)) ([41a944b](https://github.com/risu729/pateat/commit/41a944be034f90520bdf7cce8bef08b45432428d))
+* **api:** log whether fumi's token names fumi's Worker ([#2407](https://github.com/risu729/pateat/issues/2407)) ([d05e621](https://github.com/risu729/pateat/commit/d05e621a769fb4eafa22e96fb1784b9cb4437898))
+* **login:** choose the account by the address a password page shows ([#2409](https://github.com/risu729/pateat/issues/2409)) ([20321ba](https://github.com/risu729/pateat/commit/20321ba9481e1d8b7fb50c802d26fd74f46bdde9))
+* **login:** choose the mailed code and have it sent without a password ([#2396](https://github.com/risu729/pateat/issues/2396)) ([fb8834b](https://github.com/risu729/pateat/commit/fb8834bd102b5de1083ef78171e592a4bfa1523f))
+* **login:** decline to register the browser on a code's page ([#2387](https://github.com/risu729/pateat/issues/2387)) ([3649bfe](https://github.com/risu729/pateat/commit/3649bfe5c244a73c50b3a3df235013633a7d0a91)), refs [#2327](https://github.com/risu729/pateat/issues/2327)
+* **login:** fill a card's expiry and security code after the login ([#2428](https://github.com/risu729/pateat/issues/2428)) ([68b61fa](https://github.com/risu729/pateat/commit/68b61facaa18ae63b36bb5b72bfcd90694a92d07)), refs [#2383](https://github.com/risu729/pateat/issues/2383)
+* **login:** fill a mailed code that a page asks for after the login ([#2419](https://github.com/risu729/pateat/issues/2419)) ([b6994d4](https://github.com/risu729/pateat/commit/b6994d4065035a9a6ffd21cdafc36f05524665ec)), refs [#2382](https://github.com/risu729/pateat/issues/2382)
+* **login:** fill a sign-in page's password marked new-password ([#2334](https://github.com/risu729/pateat/issues/2334)) ([#2438](https://github.com/risu729/pateat/issues/2438)) ([413082b](https://github.com/risu729/pateat/commit/413082bd620bb07330d03c47472889e2fbe71431))
+* **login:** keep a refused password from being sent again ([#2398](https://github.com/risu729/pateat/issues/2398)) ([31b1c5c](https://github.com/risu729/pateat/commit/31b1c5c300d9ca185685c4395534f9a8a9e2ade2))
+* **login:** press a sign-in button that names no provider ([#2388](https://github.com/risu729/pateat/issues/2388)) ([bd33e65](https://github.com/risu729/pateat/commit/bd33e659a3104cfa5e5c1d5d3472dc6c086a2a38)), refs [#2351](https://github.com/risu729/pateat/issues/2351)
+* **login:** press a sign-in entry whose URL returns only to the top page ([#2389](https://github.com/risu729/pateat/issues/2389)) ([7560a45](https://github.com/risu729/pateat/commit/7560a45ad4bc84d2f6166c225d8c1ccde2162621))
+* **login:** press the only account a list shows ([#2441](https://github.com/risu729/pateat/issues/2441)) ([bdeb8ae](https://github.com/risu729/pateat/commit/bdeb8ae714a36af363ed8dfc68eb47f047bf1dae))
+* **login:** press the passkey button of a form behind a list of accounts ([#2434](https://github.com/risu729/pateat/issues/2434)) ([3a644fd](https://github.com/risu729/pateat/commit/3a644fd3b10c1d3c604e441092d291b352d6e8a9))
+* **login:** press the send button on a page that takes its own code ([#2343](https://github.com/risu729/pateat/issues/2343)) ([#2436](https://github.com/risu729/pateat/issues/2436)) ([8407dd2](https://github.com/risu729/pateat/commit/8407dd21b5875e2d118cdc99ba26fd0f7d814bb2))
+* **login:** sign in without staying signed in when a code's page asks ([#2401](https://github.com/risu729/pateat/issues/2401)) ([72a8386](https://github.com/risu729/pateat/commit/72a838685eb47bdc07d14cb36819f9be659dca13)), refs [#2344](https://github.com/risu729/pateat/issues/2344)
+* **login:** type a code asked for after a mailed link ([#2384](https://github.com/risu729/pateat/issues/2384)) ([#2430](https://github.com/risu729/pateat/issues/2430)) ([6c063fc](https://github.com/risu729/pateat/commit/6c063fc269b444b5c9e65a73083525e926c4be8b))
+
+
+### Bug Fixes
+
+* **card:** fill an input whose end a gradient mask fades ([#2427](https://github.com/risu729/pateat/issues/2427)) ([e6566fc](https://github.com/risu729/pateat/commit/e6566fc555ee0025880f90d07ca0bd20ff623013)), refs [#2410](https://github.com/risu729/pateat/issues/2410)
+* **deps:** update recludat to v1.19.0 ([#2386](https://github.com/risu729/pateat/issues/2386)) ([1d6409f](https://github.com/risu729/pateat/commit/1d6409fd73159dee05ba9e4970fced27ba3d2ac0))
+* **deps:** update recludat to v1.20.0 ([#2395](https://github.com/risu729/pateat/issues/2395)) ([d36cdc7](https://github.com/risu729/pateat/commit/d36cdc796dead98420477ac641829385fb18f210))
+* **extension:** keep an SSO flow when the page before announces late ([#2402](https://github.com/risu729/pateat/issues/2402)) ([7569b18](https://github.com/risu729/pateat/commit/7569b1859924807720a121c247c1b1cab10b5f19)), refs [#2329](https://github.com/risu729/pateat/issues/2329)
+* **extension:** repair a page whose button is missing while its login runs ([#2361](https://github.com/risu729/pateat/issues/2361)) ([bb4feaa](https://github.com/risu729/pateat/commit/bb4feaabd4eee9e0a1f5b15ea4acc1b03ac1679e)), refs [#2333](https://github.com/risu729/pateat/issues/2333)
+* **generation:** judge a page again after its judgement failed ([#2445](https://github.com/risu729/pateat/issues/2445)) ([c41719d](https://github.com/risu729/pateat/commit/c41719d8c8abb6ed10ba2f8b6a4a22605b80f95d)), refs [#2292](https://github.com/risu729/pateat/issues/2292)
+* **generation:** make a model call that timed out once more ([#2425](https://github.com/risu729/pateat/issues/2425)) ([29775a3](https://github.com/risu729/pateat/commit/29775a310ac2c9237809f1df729484bc6fc98a8b)), refs [#2292](https://github.com/risu729/pateat/issues/2292)
+* **generation:** name the button for another account as the sign-in entry ([#2406](https://github.com/risu729/pateat/issues/2406)) ([135894c](https://github.com/risu729/pateat/commit/135894c72caf72dd710ec767a0632bd4660efb83)), refs [#2399](https://github.com/risu729/pateat/issues/2399)
+* **login:** answer a verification page's secret question from a hidden field ([#2416](https://github.com/risu729/pateat/issues/2416)) ([4ad2e54](https://github.com/risu729/pateat/commit/4ad2e5454eaa3d32bbdfaf1b9b3fee8792dd95d2)), refs [#2371](https://github.com/risu729/pateat/issues/2371)
+* **login:** count a login with the page's own account as automatic ([#2435](https://github.com/risu729/pateat/issues/2435)) ([c956772](https://github.com/risu729/pateat/commit/c95677268e8d24accf1744dee747913504028494)), refs [#2351](https://github.com/risu729/pateat/issues/2351)
+* **login:** end an SSO login whose site page stays and proves nothing ([#2414](https://github.com/risu729/pateat/issues/2414)) ([806700c](https://github.com/risu729/pateat/commit/806700c24096ad271c0f03e7405a7bee3b4847aa)), refs [#2374](https://github.com/risu729/pateat/issues/2374)
+* **login:** find a mailed code's field that only its name or row names ([#2446](https://github.com/risu729/pateat/issues/2446)) ([268d754](https://github.com/risu729/pateat/commit/268d7545413ecb53f440b1fa3596d18b7777fdc5)), refs [#2382](https://github.com/risu729/pateat/issues/2382)
+* **login:** find a passkey button away from the login form ([#2391](https://github.com/risu729/pateat/issues/2391)) ([054f368](https://github.com/risu729/pateat/commit/054f368544806a1d4e98830ab435319c6ad8b0a3)), refs [#2346](https://github.com/risu729/pateat/issues/2346)
+* **login:** find sign-in fields whose names change with every load ([#2397](https://github.com/risu729/pateat/issues/2397)) ([d9c051e](https://github.com/risu729/pateat/commit/d9c051e4bca3151792be346e59b86a7a1046e627))
+* **login:** find the SSO account beside other items with its username ([#2413](https://github.com/risu729/pateat/issues/2413)) ([2c50a28](https://github.com/risu729/pateat/commit/2c50a28c4a94c67d23c1fbbf5e4402290e187c92))
+* **login:** give the page after an entry press time to show its sign-in ([#2412](https://github.com/risu729/pateat/issues/2412)) ([266b3b8](https://github.com/risu729/pateat/commit/266b3b834b2506211c0a94a09f5b31b0156f26a4)), refs [#2350](https://github.com/risu729/pateat/issues/2350)
+* **login:** go on after a page the person leaves only after the watch ran out ([#2424](https://github.com/risu729/pateat/issues/2424)) ([5bc2556](https://github.com/risu729/pateat/commit/5bc2556460a83083d7c85b0c7eea6f529abebef6)), refs [#2372](https://github.com/risu729/pateat/issues/2372)
+* **login:** go on to the app's code after a sent one in the same input ([#2394](https://github.com/risu729/pateat/issues/2394)) ([871b6d7](https://github.com/risu729/pateat/commit/871b6d7b5f0fccd1495c39b90b8bd9533d96cf94)), refs [#2292](https://github.com/risu729/pateat/issues/2292)
+* **login:** open a mailed sign-in link for an item with a password too ([#2411](https://github.com/risu729/pateat/issues/2411)) ([968d891](https://github.com/risu729/pateat/commit/968d8915ba45ef686a0aebf8ae76f1f8bc22a361)), refs [#2384](https://github.com/risu729/pateat/issues/2384)
+* **login:** read the managed vault every 30 seconds while a login waits ([#2437](https://github.com/risu729/pateat/issues/2437)) ([#2444](https://github.com/risu729/pateat/issues/2444)) ([2eb78b1](https://github.com/risu729/pateat/commit/2eb78b1a52ce174adbfb9478e7b7784d9b90eb71))
+* **login:** see a list's row whose button has no words ([#2417](https://github.com/risu729/pateat/issues/2417)) ([51cfc2d](https://github.com/risu729/pateat/commit/51cfc2ddcb1e855f70b199c69e6d474c8d01b194)), refs [#2365](https://github.com/risu729/pateat/issues/2365)
+* **login:** start at the password page a list of accounts leads to ([#2420](https://github.com/risu729/pateat/issues/2420)) ([d25821c](https://github.com/risu729/pateat/commit/d25821c126a53dc5faea74b66074532dc4805934))
+* **login:** start no password alone where the form asks for the account ([#2393](https://github.com/risu729/pateat/issues/2393)) ([798cef7](https://github.com/risu729/pateat/commit/798cef7c4b0d1ddd56a677b7a3042e31efcf54f4)), refs [#2342](https://github.com/risu729/pateat/issues/2342)
+* **login:** take 初めて and はじめて for the same secret question ([#2371](https://github.com/risu729/pateat/issues/2371)) ([#2431](https://github.com/risu729/pateat/issues/2431)) ([ab8fe7f](https://github.com/risu729/pateat/commit/ab8fe7fea646ec61344b805f3818d72c506f484b))
+* **login:** type a code into the number input the judge names ([#2433](https://github.com/risu729/pateat/issues/2433)) ([7214d06](https://github.com/risu729/pateat/commit/7214d062b4dfe0c76285f0a989c4e2e22e5f834e)), refs [#2422](https://github.com/risu729/pateat/issues/2422)
+* **login:** type the username again after a reload during its fill ([#2405](https://github.com/risu729/pateat/issues/2405)) ([f384378](https://github.com/risu729/pateat/commit/f3843782fd2ab93ad642f7e09bd4960a937f218a)), refs [#2400](https://github.com/risu729/pateat/issues/2400)
+* **passkeys:** refuse an automatic passkey upgrade before a login is confirmed ([#2440](https://github.com/risu729/pateat/issues/2440)) ([8aadffd](https://github.com/risu729/pateat/commit/8aadffdad51a6b5d97bed2a231dfd4ecb2f32d5d))
+* **sync:** read a recipe page that holds a blocked entry recipe ([#2432](https://github.com/risu729/pateat/issues/2432)) ([ab92843](https://github.com/risu729/pateat/commit/ab928438350a09fbc0031a0276c5ab7a63398bd6))
+* **vault:** read the managed vault less often during a login ([#2426](https://github.com/risu729/pateat/issues/2426)) ([#2439](https://github.com/risu729/pateat/issues/2439)) ([2402b5a](https://github.com/risu729/pateat/commit/2402b5ab76525d5695dc5f4202de99f799680cfc))
+
 ## [0.2.0](https://github.com/risu729/pateat/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 
