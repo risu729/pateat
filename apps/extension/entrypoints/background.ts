@@ -19,6 +19,8 @@ import {
 import { createBrowserCryptoHost } from "../src/crypto/browser";
 import { createCryptoProbe, createCryptoProbeControls } from "../src/crypto/probe";
 import { createManagedVault, MANAGED_PASSKEY_MS } from "../src/vault/managed";
+import { agentPasskeySource } from "../src/vault/agent-passkeys";
+import { createAgentAccounts } from "../src/vault/managed-accounts";
 import { createVaultProbe } from "../src/vault/probe";
 import { createSiteAccountsHandler } from "../src/vault/site-accounts";
 import { actionIconState, createActionIcon } from "../src/connections/action-icon";
@@ -148,6 +150,7 @@ export default defineBackground(() => {
     import.meta.env.MODE === "managed"
       ? {
           fetch: createManagedFetch(),
+          agent: createAgentAccounts(),
           vault: createManagedVault({
             ready: async () =>
               !(await service.settingsSyncPending()) && !(await service.connection())?.rejected,
@@ -469,6 +472,15 @@ export default defineBackground(() => {
           settingsSyncPending: () => service.settingsSyncPending(),
         }),
       );
+  // ADR 0093: a managed browser's agent may name the account a page's own request uses.
+  const requestPasskeys = managed
+    ? agentPasskeySource({
+        source: vaultPasskeys,
+        agent: managed.agent,
+        settings: () => settings.handle({ version: 1, type: "settings.get" }),
+        uris: managed.vault.uris,
+      })
+    : vaultPasskeys;
   // ADR 0084: RP lists of related origins, shared by logins and passkey requests. Recludat
   // cannot sign for one, so in a managed browser an item with only such a passkey counts as
   // not searched: neither a passkey step nor a code sent instead of one is started.
@@ -544,7 +556,7 @@ export default defineBackground(() => {
     keepAlive: (work) => void keepAlive(work),
     keepAwake: createKeepAwake(),
     fields: loginFields,
-    ...(managed ? { usernames: managed.vault.usernames } : {}),
+    ...(managed ? { usernames: managed.vault.usernames, agentAccounts: managed.agent } : {}),
     sites: createLoginSites(settings),
     recipes: recipeSync.recipes,
     uris: vaultUris,
@@ -723,7 +735,7 @@ export default defineBackground(() => {
         policy: passkeyProbe.policy,
         remember: passkeyProbe.remember,
       })
-    : createPasskeyRuntime(vaultPasskeys, {
+    : createPasskeyRuntime(requestPasskeys, {
         ...passkeyOptions,
         relatedOrigins,
         // ADR 0007: presence and verification as the profile's setting says, read per request.

@@ -93,10 +93,11 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
             () => false as const,
           )
         : Promise.resolve(false as const);
+    const asking = { url: context.url, login: login !== undefined };
     const candidates = await abortable(
       login
         ? source.candidates(origin, request.rpId, signal, login)
-        : source.candidates(origin, request.rpId, signal),
+        : source.candidates(origin, request.rpId, signal, undefined, asking),
       signal,
     );
     if (!candidates) return { kind: "delegate", reason: "not-configured" };
@@ -157,7 +158,10 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
     const ownIds = new Set(accepted.map((entry) => entry.credentialId));
     const everyMatch =
       (account !== undefined || movedAsks) && login && moved
-        ? await abortable(source.candidates(origin, request.rpId, signal), signal)
+        ? await abortable(
+            source.candidates(origin, request.rpId, signal, undefined, asking),
+            signal,
+          )
         : undefined;
     // A search that misses even the login's own passkey failed or is of other settings, so
     // it cannot tell which account the page shows.
@@ -234,7 +238,10 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
     ): Promise<Signed | { reason: string }> => {
       try {
         setStep("passkey-lookup");
-        const current = await abortable(source.candidates(origin, request.rpId, signal), signal);
+        const current = await abortable(
+          source.candidates(origin, request.rpId, signal, undefined, asking),
+          signal,
+        );
         const same = current
           ? matchingPasskeys(request, current.candidates).filter(
               (entry) => entry.credentialId === credentialId && entry.counter === 0,

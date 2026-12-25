@@ -185,7 +185,16 @@ export async function startHost(service: SyncService) {
     enrolled: string;
     /** Decides each request to the vault by its body. Unset, every one is answered. */
     fate?: ((body: Record<string, any>) => VaultFate | Promise<VaultFate>) | undefined;
-  } = { down: false, vault: { ...firstVault }, enrolled: firstVault.keyGeneration };
+    /** The items an agent named, and why each tab waits, which Recludat never sees. */
+    accounts: string[];
+    notices: Map<number, unknown>;
+  } = {
+    down: false,
+    vault: { ...firstVault },
+    enrolled: firstVault.keyGeneration,
+    accounts: [],
+    notices: new Map(),
+  };
   async function respond(request: IncomingMessage, response: ServerResponse) {
     const { headers, method, url = "" } = request;
     let body = "";
@@ -203,7 +212,12 @@ export async function startHost(service: SyncService) {
       const fate = (await state.fate?.(asked)) ?? "answer";
       if (fate === "drop") request.socket.destroy();
       else if (fate === "refuse") response.writeHead(403).end();
-      else response.end(JSON.stringify(vault(asked, held, state.enrolled)));
+      else if (asked.op === "accounts") response.end(JSON.stringify({ accounts: state.accounts }));
+      else if (asked.op === "notice") {
+        if (asked.notice) state.notices.set(asked.tab, asked.notice);
+        else state.notices.delete(asked.tab);
+        response.end("{}");
+      } else response.end(JSON.stringify(vault(asked, held, state.enrolled)));
       return;
     }
     if (state.down) {

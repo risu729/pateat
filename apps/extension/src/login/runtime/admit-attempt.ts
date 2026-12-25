@@ -169,6 +169,7 @@ export function startAttempt(
       document: ctx.document,
       ...(ctx.document.frameId === 0 ? {} : { pageOrigin: ctx.siteOrigin }),
       accountSwitched: ctx.switched,
+      accountNamed: "chosen" in plan && plan.chosen?.source === "named",
       ...(rt.restarts.has(ctx.askKey) ? { restarted: true } : {}),
       fillOnly: "fillOnly" in plan,
       signInFill: "signInFill" in plan,
@@ -253,7 +254,9 @@ export function reportStart(
         ? {
             account: plan.chosen.source,
             ...(plan.chosen.candidates === undefined ? {} : { candidates: plan.chosen.candidates }),
-            ...(plan.chosen.source === "match" || plan.chosen.source === "site-value"
+            ...(plan.chosen.source === "match" ||
+            plan.chosen.source === "site-value" ||
+            plan.chosen.source === "named"
               ? { itemId: metadata.account.itemId }
               : {}),
           }

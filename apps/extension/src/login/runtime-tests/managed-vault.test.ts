@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalSettings, SettingsResponse } from "@pateat/contracts";
 import { login as managedItem } from "../../vault/__fixtures__/recludat";
 import type { RecludatCatalog, RecludatClient, RecludatItem } from "../../vault/recludat";
+import type { AgentAccounts, AgentNotice } from "../../vault/managed-accounts";
 import type { RecludatHost } from "../../vault/recludat-session";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
@@ -91,6 +92,7 @@ function fixture(
   overrides: Partial<LocalSettings> = {},
   [left, right]: [RecludatItem[], RecludatItem[]] = [[loginItem()], [loginItem()]],
   generation?: LoginGeneration,
+  agentAccounts?: AgentAccounts,
 ) {
   const mine = registered({ connectionId, userId }, left);
   const theirs = registered(other, right);
@@ -114,6 +116,7 @@ function fixture(
       uris: (...args) => managed.uris(...args),
       usernames: (...args) => managed.usernames(...args),
       ...(generation ? { generation } : {}),
+      ...(agentAccounts ? { agentAccounts } : {}),
     },
   );
   const settings = vi.fn(async () => structuredClone(h.settings.settings));
@@ -554,6 +557,260 @@ describe("the account a page names among managed accounts", () => {
       }),
     ).toEqual([undefined]);
     expect(h.mine.usernames).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the account an agent names", () => {
+  beforeEach(reset);
+  afterEach(closeTab);
+  const id = (index: number) => `80000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  const items = (count: number, from = 1) =>
+    Array.from({ length: count }, (_, index) => loginItem({ id: id(from + index) }));
+  const listed = (index: number) => ({
+    id: id(index),
+    name: "First",
+    username: `synthetic ${connectionId} ${id(index)}`,
+  });
+  const site = new URL(origin).hostname;
+
+  function agentFixture(
+    accounts: readonly string[],
+    overrides: Partial<LocalSettings> = {},
+    left = items(3),
+  ) {
+    const named = vi.fn(async () => accounts);
+    const told: (AgentNotice | undefined)[] = [];
+    const tell = vi.fn(async (_tab: number, notice: AgentNotice | undefined) => {
+      told.push(notice);
+    });
+    const h = fixture({ siteDefaults: [], bindings: [], ...overrides }, [left, []], undefined, {
+      named,
+      tell,
+    });
+    return { ...h, named, told, tell };
+  }
+  const signedIn = (item: string) =>
+    vi.waitFor(() =>
+      expect(recorded()).toMatchObject([{ account: { itemId: item }, state: "authenticated" }]),
+    );
+
+  it("tells the agent which accounts match, once per page", async () => {
+    const h = agentFixture([]);
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    const notice = { site, state: "choose_account", accounts: [listed(1), listed(2), listed(3)] };
+    await vi.waitFor(() => expect(h.told).toEqual([notice]));
+    expect(h.tell).toHaveBeenCalledWith(1, notice, []);
+    await h.hello();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.told).toHaveLength(1);
+    expect(h.mine.usernames).toHaveBeenCalledTimes(1);
+    // Nothing of the vault is kept with the choice.
+    expect(JSON.stringify([fake.state.storage, fake.state.session])).not.toContain("synthetic 5");
+    closeTab();
+    await vi.waitFor(() => expect(h.told).toEqual([notice, undefined]));
+  });
+
+  it("lists 20 accounts and says how many are left out", async () => {
+    const h = agentFixture([], {}, items(23));
+    await h.hello();
+    await vi.waitFor(() => expect(h.told).toHaveLength(1));
+    expect(h.told[0]?.accounts).toHaveLength(20);
+    expect(h.told[0]?.more).toBe(3);
+  });
+
+  it("names the accounts without usernames that the settings exclude or that fail", async () => {
+    const h = agentFixture([], {
+      itemPolicies: [liveItemPolicy(id(1), { excludedFields: ["login.username"] })],
+    });
+    h.mine.usernames.mockRejectedValue(new Error("synthetic outage"));
+    await h.hello();
+    await vi.waitFor(() => expect(h.told).toHaveLength(1));
+    expect(h.mine.usernames.mock.calls[0]?.[1]).toEqual([id(2), id(3)]);
+    expect(h.told[0]?.accounts.map(({ username }) => username)).toEqual([null, null, null]);
+  });
+
+  it("signs in with the named account and saves neither a default nor a binding", async () => {
+    const h = agentFixture([id(2)]);
+    await h.hello();
+    await signedIn(id(2));
+    expect(h.settings.settings.siteDefaults).toEqual([]);
+    expect(h.settings.settings.bindings).toEqual([]);
+    expect(h.report).toHaveBeenCalledWith(expect.objectContaining({ account: "named" }));
+  });
+
+  it("uses the named account instead of the saved default", async () => {
+    const h = agentFixture([id(2)], { siteDefaults: [liveDefault({ itemId: id(1) })] });
+    await h.hello();
+    await signedIn(id(2));
+    expect(h.settings.settings.siteDefaults).toMatchObject([{ itemId: id(1) }]);
+  });
+
+  it("signs in on the same page once the agent has named one", async () => {
+    const h = agentFixture([]);
+    await h.hello();
+    await vi.waitFor(() => expect(h.told).toHaveLength(1));
+    h.named.mockResolvedValue([id(3)]);
+    await h.hello();
+    await signedIn(id(3));
+    expect(h.told.at(-1)).toBeUndefined();
+  });
+
+  it("asks among the named accounts that match", async () => {
+    const h = agentFixture([id(1), id(3)], { siteDefaults: [liveDefault({ itemId: id(1) })] });
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    await vi.waitFor(() =>
+      expect(h.told).toEqual([{ site, state: "choose_account", accounts: [listed(1), listed(3)] }]),
+    );
+    expect(recorded()).toEqual([]);
+  });
+
+  it.each([
+    ["does not exist", id(99), {}],
+    ["is excluded", id(2), { itemPolicies: [liveItemPolicy(id(2), { excluded: true })] }],
+  ])("signs in with no other account when the named one %s", async (_name, item, overrides) => {
+    const h = agentFixture([item], {
+      siteDefaults: [liveDefault({ itemId: id(1) })],
+      ...overrides,
+    });
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    await vi.waitFor(() => expect(h.told).toMatchObject([{ state: "unknown_account" }]));
+    expect(recorded()).toEqual([]);
+    expect(h.mine.field).not.toHaveBeenCalled();
+  });
+
+  it("keeps the default where the named account belongs to another site", async () => {
+    const elsewhere = loginItem({
+      id: id(9),
+      uris: [{ uri: "https://other.example/", match: null }],
+    });
+    const h = agentFixture([id(9)], { siteDefaults: [liveDefault({ itemId: id(1) })] }, [
+      ...items(2),
+      elsewhere,
+    ]);
+    await h.hello();
+    await signedIn(id(1));
+  });
+
+  it("starts no login while the host does not say which accounts are named", async () => {
+    const h = agentFixture([], { siteDefaults: [liveDefault({ itemId: id(1) })] });
+    h.named.mockRejectedValue(new Error("unavailable"));
+    expect(await h.hello()).toEqual({ ok: false, reason: "vault-unavailable" });
+    expect(recorded()).toEqual([]);
+  });
+
+  it("says why a paused site and a stopped login wait, without any account", async () => {
+    const paused = agentFixture([id(2)], {
+      excludedSites: [{ hostname: site, includeSubdomains: false }],
+    });
+    await paused.hello();
+    await vi.waitFor(() => expect(paused.told).toEqual([{ site, state: "paused", accounts: [] }]));
+    closeTab();
+    for (const [key, state] of [
+      ["pateat.login-stopped-asks.v1", "stopped"],
+      ["pateat.login-rejected-asks.v1", "rejected"],
+    ] as const) {
+      reset();
+      fake.state.session[key] = [{ tabId: 1, origin }];
+      const h = agentFixture([id(2)]);
+      // eslint-disable-next-line no-await-in-loop
+      await h.hello();
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(h.told).toEqual([{ site, state, accounts: [] }]));
+      expect(h.mine.field).not.toHaveBeenCalled();
+      closeTab();
+    }
+  });
+
+  it.each([
+    ["another site", "https://elsewhere.example/"],
+    ["another page of the site", `${origin}/home`],
+  ])("withdraws the choice once the tab shows %s", async (_name, leaves) => {
+    const h = agentFixture([]);
+    await h.hello();
+    await vi.waitFor(() => expect(h.told).toHaveLength(1));
+    const navigate = (url: string) => {
+      for (const listener of fake.state.updated) listener(1, { url });
+    };
+    navigate(`${origin}/signin?again`);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.told).toHaveLength(1);
+    // Also a page that never reports, as the one a single-page app shows after a sign-in.
+    navigate(leaves);
+    await vi.waitFor(() => expect(h.told).toEqual([expect.anything(), undefined]));
+  });
+
+  it("uses the account named last for the tab's next login", async () => {
+    const h = agentFixture([id(2)]);
+    await h.hello();
+    await signedIn(id(2));
+    h.named.mockResolvedValue([id(3)]);
+    await h.hello({ documentId: "signed-out" });
+    await signedIn(id(3));
+  });
+
+  it("fills a page that is only filled", async () => {
+    const h = agentFixture([id(2)], {
+      siteDefaults: [liveDefault({ itemId: id(1) })],
+      pagePermissionDefaults: { "sign-in": "fill", confirm: "fill", "personal-details": "fill" },
+    });
+    await h.hello();
+    await vi.waitFor(() => expect(typed()).toEqual([password]));
+    expect(new Set(h.mine.field.mock.calls.map(([, item]) => item))).toEqual(new Set([id(2)]));
+    expect(recorded()).toMatchObject([{ account: { itemId: id(2) }, signInFill: true }]);
+  });
+
+  it("stops after two sign-ins in ten minutes like any other login", async () => {
+    const h = agentFixture([id(2)]);
+    for (const documentId of ["one", "two"]) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.hello({ documentId });
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() =>
+        expect(recorded()).toMatchObject([{ document: { documentId }, state: "authenticated" }]),
+      );
+    }
+    expect(await h.hello({ documentId: "three" })).toEqual({ ok: false, reason: "relogin-limit" });
+    await vi.waitFor(() => expect(h.told.at(-1)).toEqual({ site, state: "stopped", accounts: [] }));
+  });
+
+  it("tells the agent again when the host missed it", async () => {
+    const h = agentFixture([]);
+    h.tell.mockRejectedValueOnce(new Error("unavailable"));
+    await h.hello();
+    await vi.waitFor(() => expect(h.tell).toHaveBeenCalledTimes(1));
+    await h.hello();
+    await vi.waitFor(() => expect(h.told).toHaveLength(1));
+    // The page may never report again, so its names are read again without it.
+    closeTab();
+    const next = agentFixture([]);
+    next.named.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("unavailable"));
+    await next.hello();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => expect(next.told).toHaveLength(1));
+  });
+
+  it("keeps the named account on the page after the site switched to another account", async () => {
+    const h = agentFixture([id(2)], { siteDefaults: [liveDefault({ itemId: id(1) })] });
+    fake.state.executeReply = { ok: false, reason: "wrong-account", switchable: true };
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "account-switched" }]));
+    fake.state.executeReply = undefined;
+    h.named.mockResolvedValue([id(3)]);
+    await h.hello({ documentId: "switched" });
+    await signedIn(id(2));
+    expect(recorded()).toMatchObject([{ accountSwitched: true, accountNamed: true }]);
+  });
+
+  it("keeps a running login's account whatever is named meanwhile", async () => {
+    const h = agentFixture([id(2)]);
+    const field = h.mine.field.getMockImplementation()!;
+    h.mine.field.mockImplementation(async (...args) => {
+      h.named.mockRejectedValue(new Error("unavailable"));
+      return field(...args);
+    });
+    await h.hello();
+    await signedIn(id(2));
+    expect(new Set(h.mine.field.mock.calls.map(([, item]) => item))).toEqual(new Set([id(2)]));
   });
 });
 

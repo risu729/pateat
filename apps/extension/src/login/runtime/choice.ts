@@ -15,6 +15,7 @@ import { rejectedElsewhere, recordFor, heldElsewhere, tabAttempt } from "./hold"
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
 import { saveSession, report } from "./attempt";
+import { tellAgent } from "./agent-account";
 import { pauseOf, pausedUntil, usedAndSwitch } from "./pause";
 import { type LoginReport } from "./report";
 import { routesOf } from "./generation-scope";
@@ -54,6 +55,7 @@ export function offerChoice(
   });
   void quietly(rt, () => saveSession(rt));
   rt.badge.choice(document.tabId, choiceBadge(candidates, ask, paused));
+  void tellAgent(rt, document.tabId);
 }
 
 export function clearChoice(rt: Runtime, tabId: number): void {
@@ -61,6 +63,7 @@ export function clearChoice(rt: Runtime, tabId: number): void {
   void quietly(rt, () => saveSession(rt));
   rt.badge.choice(tabId, undefined);
   rt.badge.note(tabId, undefined);
+  void tellAgent(rt, tabId);
 }
 
 /**

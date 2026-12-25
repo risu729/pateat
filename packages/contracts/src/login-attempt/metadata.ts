@@ -258,6 +258,8 @@ export const attemptMetadataSchema = v.pipe(
      * its stop. At its stop on the site it ends `challenge`, not watched.
      */
     ssoHandoff: v.optional(v.literal(true)),
+    /** The agent of a managed browser named the account, which the login keeps (ADR 0093). */
+    accountNamed: v.optional(v.literal(true)),
     /**
      * A `password` login that started at a later step of its variant, because its page
      * showed that step and none of the recipe's first steps (ADR 0049): that step's index,

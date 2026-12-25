@@ -63,6 +63,8 @@ export function createAttemptMetadata(input: {
   identifierStop?: boolean;
   /** The login is a hand-off, stopping after its identifier (ADR 0036, #1847). */
   ssoHandoff?: boolean;
+  /** The agent of a managed browser named the account (ADR 0093). */
+  accountNamed?: boolean;
   /**
    * The later step of the chosen `password` variant the login starts at, when its page
    * shows that step and none of the recipe's first steps (ADR 0049).
@@ -162,6 +164,7 @@ export function createAttemptMetadata(input: {
     ...(input.stopAt === undefined ? {} : { stopAt: input.stopAt }),
     ...(input.stopAt !== undefined && input.identifierStop ? { identifierStop: true } : {}),
     ...(input.ssoHandoff ? { ssoHandoff: true } : {}),
+    ...(input.accountNamed ? { accountNamed: true } : {}),
     ...(startAt === undefined ? {} : { startStep: startAt }),
     ...(input.startAt !== undefined && input.startPartial ? { startPartial: true } : {}),
     ...(handler ? { startHandler: input.startHandler } : {}),

@@ -647,6 +647,30 @@ certificate. The managed build's Content Security Policy must allow the name.
 | `{"op":"finish","scan":"<id>"}` | `{"revision":{…}}` of the complete scan |
 | `{"op":"exchange","previous":{…},"raw":"…","assertion":null}` | `{"reply":"…"}` |
 | `{"op":"usernames","previous":{…},"raws":["…"]}` | `{"replies":["…"]}` |
+| `{"op":"accounts"}` | `{"accounts":["<item ID>"]}`, at most 20 that the agent named |
+| `{"op":"notice","tab":<tab ID>,"named":["<item ID>"],"notice":{…}}` | `{}`; a `null` notice, without `named`, withdraws it |
+
+The last two never reach Recludat. The host answers them from its own record,
+and they do not wait behind the others. A notice says why the tab's sign-in
+waits. `named` repeats the accounts that were named by then. The host shows the
+notice to the agent only while the same ones are named:
+
+```json
+{
+  "site": "login.example",
+  "state": "choose_account",
+  "accounts": [{ "id": "<item ID>", "name": "Work", "username": "a@login.example" }],
+  "more": 3
+}
+```
+
+`choose_account` lists up to 20 matching items, and `more` counts the rest.
+`unknown_account` lists them too, after the agent named an item this browser may
+not use. `rejected`, `stopped` and `paused` list none, because naming an account
+does not start that login. A `username` is `null` where the settings exclude it
+or it cannot be read.
+[ADR 0093](adr/0093-recludat-managed-vault.md#amendment-an-agent-names-the-account-2026-12-24)
+says what a named account changes.
 
 The host answers `session` from its launch record. The connection's fixed ID is
 not part of what Recludat gives it at launch, so the host adds it. It passes the

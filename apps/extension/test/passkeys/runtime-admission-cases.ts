@@ -27,7 +27,13 @@ export function registerSenderBindingCases({
     const runtime = createPasskeyRuntime(backing, { extensionId });
     const result = await runtime.handle(get(), sender());
     expect(result).toMatchObject({ kind: "assertion", assertion: { credentialId: "AQID" } });
-    expect(backing.candidates).toHaveBeenCalledWith(origin, "example.com", expect.any(AbortSignal));
+    expect(backing.candidates).toHaveBeenCalledWith(
+      origin,
+      "example.com",
+      expect.any(AbortSignal),
+      undefined,
+      expect.objectContaining({ login: false }),
+    );
     const clientData = JSON.parse(
       atob(
         (result as { assertion: { clientDataJSON: string } }).assertion.clientDataJSON
@@ -607,7 +613,13 @@ export function registerRequiredMediationCases({
     const runtime = createPasskeyRuntime(backing, { extensionId, report, answered });
     const result = await runtime.handle({ ...get(), request: snapshot }, sender());
     expect(result).toMatchObject({ kind: "assertion", assertion: { credentialId: "AQID" } });
-    expect(backing.candidates).toHaveBeenCalledWith(origin, "example.com", expect.any(AbortSignal));
+    expect(backing.candidates).toHaveBeenCalledWith(
+      origin,
+      "example.com",
+      expect.any(AbortSignal),
+      undefined,
+      expect.objectContaining({ login: false }),
+    );
     expect(backing.sign).toHaveBeenCalledOnce();
     expect(answered.mock.calls).toEqual([
       [7, origin, "example.com", candidate, { incognito: false, documentId: "document-a" }],

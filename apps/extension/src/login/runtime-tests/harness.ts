@@ -197,6 +197,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       vault?: Parameters<typeof createLoginRuntime>[1]["vault"];
       /** Reads the usernames compared with a page together, as a vault that is not local. */
       usernames?: Parameters<typeof createLoginRuntime>[1]["usernames"];
+      /** The agent of a managed browser, which may name an account (ADR 0093). */
+      agentAccounts?: Parameters<typeof createLoginRuntime>[1]["agentAccounts"];
       /** Receives the runtime's reports for the local log, without page URLs unless `urls`. */
       report?: (report: LoginReport) => void;
       urls?: boolean;
@@ -481,6 +483,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       recipes,
       ...(live.uris ? { uris: live.uris } : {}),
       ...(live.usernames ? { usernames: live.usernames } : {}),
+      ...(live.agentAccounts ? { agentAccounts: live.agentAccounts } : {}),
       ...(live.generation ? { generation: live.generation } : {}),
       ...(live.repairs ? { repairs: live.repairs } : {}),
       ...(live.passkeys ? { passkeys: live.passkeys } : {}),

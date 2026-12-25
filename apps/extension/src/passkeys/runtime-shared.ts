@@ -39,13 +39,15 @@ export type PasskeyPageRequest = {
 export interface PasskeySource<TCandidate extends PasskeyCandidate = PasskeyCandidate> {
   /**
    * Stored passkeys with this RP ID that may answer this origin, or none if not permitted;
-   * with `only`, just that item's.
+   * with `only`, just that item's. `page` is the requesting page and whether its login runs,
+   * whose account then comes before any other choice.
    */
   candidates(
     origin: string,
     rpId: string,
     signal: AbortSignal,
     only?: PasskeyItem,
+    page?: { url: string; login: boolean },
   ): Promise<PasskeyCandidates<TCandidate> | undefined>;
   /**
    * The RP IDs of the item's stored passkeys, each once, for a related origins check (ADR

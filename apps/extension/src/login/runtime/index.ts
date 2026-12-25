@@ -59,7 +59,8 @@ import { saveSession } from "./attempt";
 import { loadMethods, restoreMethods } from "./methods";
 import { terminal } from "./attempt-state";
 import { BINDING_REVIEWS_KEY, bindingReviewStateSchema } from "./binding-review-state";
-import { revive } from "./choice";
+import { agentPageLeft } from "./agent-account";
+import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
 import { linkOfferMoved } from "./link-offer";
@@ -500,6 +501,14 @@ function startRuntime(rt: Runtime) {
       endManual(rt, tabId, "page-changed", request);
     // So does the offer of a sign-in link from another domain (ADR 0092).
     if (change.url !== undefined) linkOfferMoved(rt, tabId, { url: change.url });
+    // Nobody opens the popup of a managed browser, which would drop a choice whose page is
+    // gone, so the agent would be told of it for good (ADR 0093).
+    const { url } = change;
+    if (rt.options.agentAccounts && url !== undefined)
+      void (async () => {
+        await rt.vars.sessionLoaded;
+        if (agentPageLeft(rt, tabId, url)) clearChoice(rt, tabId);
+      })();
   });
 
   browser.windows?.onRemoved?.addListener(() => void incognitoClosed(rt));

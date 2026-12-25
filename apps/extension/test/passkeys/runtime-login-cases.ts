@@ -117,7 +117,13 @@ export function registerDuringLoginCases({
       kind: "assertion",
       assertion: { credentialId: "BBBB" },
     });
-    expect(backing.candidates).toHaveBeenCalledWith(origin, "example.com", expect.any(AbortSignal));
+    expect(backing.candidates).toHaveBeenCalledWith(
+      origin,
+      "example.com",
+      expect.any(AbortSignal),
+      undefined,
+      expect.objectContaining({ login: false }),
+    );
     const choose = chooser();
     const other: Stored = { ...candidate, credentialId: "DDDD", item: "other-item" };
     const ended = createPasskeyRuntime(vault([other, ofLogin]), {
