@@ -108,7 +108,7 @@ describe("the button that sends the code of its own page (ADR 0092)", () => {
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => brought),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
-      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => undefined),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
     const code = () =>
       bring({

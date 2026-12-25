@@ -145,6 +145,7 @@ export function codeStartFixture(fake: ReturnType<typeof createBrowserFake>) {
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => answer()),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
   }
 

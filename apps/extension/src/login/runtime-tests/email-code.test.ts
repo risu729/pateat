@@ -179,7 +179,7 @@ describe("a login without a password that has its code sent by email", () => {
       })),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
-      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => undefined),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as Sent["operation"];

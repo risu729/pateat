@@ -163,6 +163,7 @@ describe("an email form the `sent` route's press hid in its own document", () =>
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => value),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
     const used = recipeWith(handlers);
     const h = harness(

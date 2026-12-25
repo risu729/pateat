@@ -214,6 +214,16 @@ export function fieldLabel(
 }
 
 /**
+ * Every text that may label an input: those {@link fieldLabel} chooses the first of. One that
+ * a page puts beside another may say what the other does not, as a row's header 「会員番号」
+ * beside an own label 「半角」.
+ */
+export const labelTexts = (input: HTMLInputElement): string[] =>
+  [ownLabel(input), adjacentText(input), input.title, cellHeaderText(input)].flatMap((text) =>
+    text ? [text] : [],
+  );
+
+/**
  * The label of an identifier split over several inputs (ADR 0089): the text that labels
  * the inputs' nearest common ancestor by layout, by the rule `fieldLabel` reads a field's
  * nearby text with, as `以下の欄に、お客さま番号を入力してください。` above a row of three

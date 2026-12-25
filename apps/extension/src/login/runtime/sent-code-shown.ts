@@ -203,6 +203,17 @@ export function noticeSentCode(
 }
 
 /**
+ * Removes the waits a stopped worker left on the service, whose keys lived in its memory, and
+ * keeps a notice for each that was given a code meanwhile, as the end of a wait does
+ * (`givenNotice`): nothing else would tell the person of it.
+ */
+export async function removeLeftoverCodes(rt: Runtime): Promise<void> {
+  const given = (await rt.codeWaits?.removeLeftoverCodeWaits().catch(() => [])) ?? [];
+  for (const { site, ...wait } of given)
+    void rt.codeNotices.add(site, givenNotice(wait)).catch(() => undefined);
+}
+
+/**
  * The code the tab waits for, for the popup (ADR 0092): none once the held
  * request would have ended at the wait's expiry and its clock slack, as the badge, which
  * goes at the expiry, no longer shows it either.

@@ -644,6 +644,12 @@ function runConfirmWork(
         if (end === "asked" || end === "claimed") {
           noteConfirmWaiting(rt, page, ctx.live.path, end, sourceOf(work));
           if (page === ctx.live) await publish(rt, ctx.live);
+        } else if (end === "code-page") {
+          // Nothing of the recipe ran here: the code's own wait says what goes on.
+          if (page.path === ctx.live.path && page.reason === "confirm-fill") {
+            delete page.reason;
+            await publish(rt, page);
+          }
         } else
           await settleConfirmFill(
             rt,

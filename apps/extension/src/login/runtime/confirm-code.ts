@@ -3,10 +3,13 @@ import {
   handlerStartSteps,
   sameLoginDocument,
   type LoginDocument,
+  type LoginTarget,
   type StartHandlerKind,
 } from "@pateat/contracts";
 import { newId } from "@pateat/contracts/ids";
 import { registrableSite } from "@pateat/contracts/site";
+import { senderDocumentOrigin } from "../../messaging/sender";
+import { observedPath } from "../../observation/path";
 import { CODE_WAIT_CLOCK_SLACK_MS, type CodeWaitResult } from "../../service/code-waits";
 import type { CodeFillResponse } from "../code-wait-wire";
 import { CONFIRM_CODE_ATTEMPT_PREFIX } from "../sign-in-fill-page";
@@ -22,7 +25,9 @@ import {
   confirmCodeCurrent,
   confirmCodeMayRun,
   confirmCodePage,
+  confirmCodePressedPage,
   confirmCodeTabFree,
+  confirmCodeTop,
   mayHaveCodeAccount,
   type ConfirmCodePage,
 } from "./confirm-code-account";
@@ -35,10 +40,12 @@ import {
   isConfirmCode,
   reportConfirmCode,
   stayUp,
+  type AnnouncedPage,
   type ConfirmCodeReason,
   type ConfirmCodeWait,
   type ConfirmSentCode,
 } from "./confirm-code-wait";
+import { confirmRecipesOn } from "./generation-scope";
 import { holdSentCode } from "./link-offer";
 import { identify } from "./messages";
 import { forgetResult } from "./sent-code";
@@ -74,24 +81,126 @@ function inTurn(rt: Runtime, tabId: number, work: () => Promise<void>): Promise<
   return run;
 }
 
+/** Targets of a verification page's recipes that its document is told at most (`readySchema`). */
+const MAX_SENDS = 20;
+
+/**
+ * What a page may lead to a code page by: it did before (`leads`), or a verification recipe
+ * (ADR 0035) is known on its path, after which a site may send a code as its next check
+ * (`sends`: the fields its recipes fill there and the buttons they press).
+ */
+async function leading(
+  rt: Runtime,
+  page: { origin: string; path: string },
+): Promise<{ leads?: true; sends?: LoginTarget[] }> {
+  const recipes = await confirmRecipesOn(rt, page.origin, page.path);
+  const targets = recipes
+    .flatMap(({ steps }) => steps.filter((step) => step.path === page.path))
+    .flatMap((step) =>
+      step.kind === "fill"
+        ? step.fields.map((field) => field.target)
+        : step.kind === "click"
+          ? [step.target]
+          : [],
+    );
+  const sends = [...new Map(targets.map((target) => [JSON.stringify(target), target])).values()];
+  return {
+    ...((await rt.codePages.leadsToCode(page)) ? { leads: true } : {}),
+    ...(sends.length ? { sends: sends.slice(0, MAX_SENDS) } : {}),
+  };
+}
+
 /**
  * What the answer to a document's announcement adds (`codes`): the document watches for a
- * code's field, and with `leads` reports the person's first press. Nothing for a page whose
- * code Pateat would not type.
+ * code's field, and reports the person's first press that may lead to one ({@link leading}).
+ * Nothing for a page whose code Pateat would not type.
  */
 export async function confirmCodesHere(
   rt: Runtime,
   sender: Sender,
   token: string,
-): Promise<{ codes?: { leads?: true } }> {
+): Promise<{ codes?: Awaited<ReturnType<typeof leading>> }> {
   if (!rt.codeWaits || sender.frameId !== 0 || sender.tab?.id === undefined) return {};
   const live = rt.documents.get(frameKey({ tabId: sender.tab.id, frameId: 0 }));
   if (live?.token !== token || live.document.documentId !== sender.documentId) return {};
   const page = await confirmCodePage(rt, live);
   if (!page || !(await mayHaveCodeAccount(rt, page))) return {};
-  const { origin } = live.document;
-  const leads = await rt.codePages.leadsToCode({ origin, path: page.live.path });
-  return { codes: leads ? { leads: true } : {} };
+  return { codes: await leading(rt, { origin: live.document.origin, path: page.live.path }) };
+}
+
+/** Documents of a tab remembered as announced: the one it shows and the one it left. */
+const ANNOUNCED_DOCUMENTS = 2;
+
+/** The record of a top document's report, as the browser names the document. */
+function announcedPage(sender: Sender, token: string): AnnouncedPage | undefined {
+  const { tab, documentId, frameId, url } = sender;
+  const origin = senderDocumentOrigin(sender);
+  if (tab?.id === undefined || frameId !== 0 || !documentId || !url || !origin) return undefined;
+  return {
+    document: { origin, tabId: tab.id, frameId, documentId },
+    token,
+    url,
+    ...(tab.incognito === undefined ? {} : { incognito: tab.incognito }),
+  };
+}
+
+/** A top document announces itself: a press it reports is heard before it is recorded. */
+export function confirmCodeAnnounced(rt: Runtime, sender: Sender, token: string): void {
+  const page = announcedPage(sender, token);
+  if (!rt.codeWaits || !page) return;
+  const { tabId, documentId } = page.document;
+  const others = (rt.confirmCodes.announced.get(tabId) ?? []).filter(
+    ({ document }) => document.documentId !== documentId,
+  );
+  rt.confirmCodes.announced.set(tabId, [...others, page].slice(-ANNOUNCED_DOCUMENTS));
+}
+
+/** Resolves once the tab's top document is recorded, or the admission under way ended. */
+async function admissionTells(rt: Runtime, tabId: number): Promise<void> {
+  const admission = rt.admitting.get(`${tabId}:0`);
+  if (!admission) return;
+  const { recorded } = rt.confirmCodes;
+  await Promise.race([
+    admission.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      recorded.set(tabId, [...(recorded.get(tabId) ?? []), resolve]);
+    }),
+  ]);
+}
+
+/**
+ * The document the person pressed a button in. One still being admitted is waited for, as only
+ * a recorded page can be asked whose account it shows; one whose tab moved on before that, or
+ * that a worker started since never heard of, is taken as it announced itself or as the browser
+ * names it. A document the tab showed longer ago, or another script's token, is none.
+ */
+async function pressedDocument(
+  rt: Runtime,
+  sender: Sender,
+  document: LoginDocument,
+  token: string,
+): Promise<LiveDocument | undefined> {
+  const { tabId, documentId } = document;
+  const announced = () => rt.confirmCodes.announced.get(tabId) ?? [];
+  if (!liveOf(rt, document, token) && announced().at(-1)?.document.documentId === documentId)
+    await admissionTells(rt, tabId);
+  const live = liveOf(rt, document, token);
+  if (live) return live;
+  const known = announced();
+  const page = known.length
+    ? known.find((entry) => entry.token === token && sameLoginDocument(entry.document, document))
+    : rt.documents.has(frameKey({ tabId, frameId: 0 }))
+      ? undefined
+      : announcedPage(sender, token);
+  const url = page && URL.parse(page.url);
+  if (!url) return undefined;
+  const seenAt = Date.now();
+  return {
+    ...page,
+    path: observedPath(url.pathname),
+    seenAt,
+    timing: { since: seenAt, serviceMs: 0, networkMs: 0, personMs: 0 },
+  };
 }
 
 /**
@@ -109,14 +218,19 @@ export function confirmCodeMessage(
   const tabId = sender.tab?.id;
   if (tabId === undefined || sender.frameId !== 0) return Promise.resolve();
   return inTurn(rt, tabId, async () => {
+    if (!rt.codeWaits) return undefined;
     const document = await identify(rt, sender);
-    const said = press.success ? press.output : shown!.output!;
-    const live = document && liveOf(rt, document, (said as { token: string }).token);
+    if (!document) return undefined;
+    if (press.success) {
+      const { token, path, known } = press.output;
+      const pressed = await pressedDocument(rt, sender, document, token);
+      return pressed && confirmCodePressed(rt, pressed, path, known === true);
+    }
+    const { token, path, field, settled } = shown!.output as CodeFieldMessage;
+    const live = liveOf(rt, document, token);
     if (!live) return undefined;
-    if (press.success)
-      return confirmCodePressed(rt, live, press.output.path, press.output.known === true);
-    const { path, field } = shown!.output as CodeFieldMessage;
-    return field ? confirmCodeShown(rt, live, path, field) : fieldGone(rt, live, path);
+    if (field) return confirmCodeShown(rt, live, path, field);
+    return settled ? noFieldHere(rt, live, path) : fieldGone(rt, live, path);
   });
 }
 
@@ -142,11 +256,13 @@ const loginWaits = (rt: Runtime, site: string): boolean =>
   loginCodeWaits(rt, site) || [...rt.firstCodes.values()].some((first) => first.site === site);
 
 /** Whether the tab may still wait, on the page it shows by now. */
-const tabFree = (rt: Runtime, live: LiveDocument): boolean =>
-  confirmCodeTabFree(
-    rt,
-    rt.documents.get(frameKey({ tabId: live.document.tabId, frameId: 0 })) ?? live,
+const tabFree = (rt: Runtime, live: LiveDocument): boolean => {
+  const top = confirmCodeTop(rt, live);
+  return (
+    confirmCodeTabFree(rt, top) &&
+    registrableSite(top.document.origin) === registrableSite(live.document.origin)
   );
+};
 
 /**
  * Registers the page's wait, hidden from the person until a page shows the code's field, in
@@ -182,6 +298,7 @@ async function begin(
     reason,
     account,
     document,
+    path,
     pages: [],
   };
   const ask = { site, confirm };
@@ -220,7 +337,7 @@ async function begin(
 
 /**
  * The person pressed a control that names sending a code, or, with `known`, the first button
- * of a page that led to a code page before. The first replaces a wait whose code did not come,
+ * of a page that may lead to one (`leads`). The first replaces a wait whose code did not come,
  * as the site sends a new one; the second starts the page's one automatic wait.
  */
 async function confirmCodePressed(
@@ -231,8 +348,43 @@ async function confirmCodePressed(
 ): Promise<void> {
   const own = confirmCodeIn(rt, live.document.tabId);
   if (known ? own || usedOn(rt, live.document, path) : own?.arrived) return;
-  const page = await confirmCodePage(rt, live);
-  if (page?.live.path === path) await begin(rt, page, known ? "confirm-known" : "confirm-press");
+  const page = await confirmCodePressedPage(rt, live, path);
+  if (page) await begin(rt, page, known ? "confirm-known" : "confirm-press");
+}
+
+/**
+ * Whether the wait outlasted a page without a code's field where the person pressed something,
+ * and this is another one: they went on, and no code is asked for.
+ */
+const wentOn = ({ passed }: ConfirmCodeWait, documentId: string, path: string): boolean =>
+  passed !== undefined && (passed.documentId !== documentId || passed.path !== path);
+
+/**
+ * The person pressed something on a page that shows no code's field (`settled`). A wait that
+ * started at a first press that only may have led to a code (`confirm-known`) then ends at the
+ * next page, so it takes no code that the person got for something else, unless this page may
+ * lead to one as well, as the verification page shown again does. It does not end here, as a
+ * page may draw its field late. A wait beside a press that names sending a code outlasts such
+ * pages (`PAGES_WITHOUT_FIELD`).
+ */
+async function noFieldHere(rt: Runtime, live: LiveDocument, path: string): Promise<void> {
+  const { documentId, origin } = live.document;
+  const waits = () => {
+    const wait = confirmCodeIn(rt, live.document.tabId);
+    return wait?.confirm.reason === "confirm-known" &&
+      !wait.confirm.field &&
+      !wait.confirm.operation &&
+      !(wait.confirm.document.documentId === documentId && wait.confirm.path === path)
+      ? wait
+      : undefined;
+  };
+  const wait = waits();
+  if (!wait) return;
+  const { leads, sends } = await leading(rt, { origin, path });
+  if (leads || sends || waits() !== wait) return;
+  // A page that changed its path in place may not have announced the new one.
+  if (wentOn(wait.confirm, documentId, path)) endConfirmCode(rt, wait, "no-field");
+  else wait.confirm.passed = { documentId, path };
 }
 
 /** Whether a login may start at the page's own `sent-code` handler, whose code this is. */
@@ -269,6 +421,9 @@ async function confirmCodeShown(
   }
   const page = await confirmCodePage(rt, live);
   if (page?.live.path !== path) return;
+  const seen = rt.confirmCodes.pages.get(document.tabId);
+  if (seen?.documentId === document.documentId && seen.page.path === path)
+    seen.page.asksCode = true;
   if (!field.other && (await startsLogin(rt, page))) return;
   let wait = confirmCodeIn(rt, document.tabId);
   if (!wait) {
@@ -403,14 +558,17 @@ async function fieldGone(rt: Runtime, live: LiveDocument, path: string): Promise
   wait.first = true;
   // From here on it ends as a hidden wait that started on this page (`confirmCodeMoved`).
   wait.confirm.document = field.document;
+  wait.confirm.path = field.path;
   wait.confirm.pages = [];
+  delete wait.confirm.passed;
   showSentCode(rt, wait, false);
 }
 
 /**
  * Remembers the page that led to this code page, for the person's next visit: where they last
- * pressed a button in this document (`from`), else the tab's page before it. Nothing of a
- * private window, or of one the browser did not name, is kept.
+ * pressed a button in this document (`from`), else the tab's page before it, unless that
+ * asked for a code on this path too, as the code page loaded again does. Nothing of a private
+ * window, or of one the browser did not name, is kept.
  */
 function rememberPage(
   rt: Runtime,
@@ -424,8 +582,8 @@ function rememberPage(
   const before = seen?.documentId === documentId ? seen.before : undefined;
   const page = from === undefined ? before : { origin, path: from };
   if (!page || registrableSite(page.origin) !== registrableSite(origin)) return;
-  if (page.origin === origin && page.path === path && from === undefined) return;
-  void rt.codePages.rememberCodePage(page);
+  if (before?.asksCode && page === before && page.origin === origin && page.path === path) return;
+  void rt.codePages.rememberCodePage({ origin: page.origin, path: page.path });
 }
 
 /** Holds the wait until its code comes, then types it or keeps it for the person's press. */
@@ -563,7 +721,8 @@ const PAGES_WITHOUT_FIELD = 2;
 /**
  * The tab's top document announced itself: a wait whose field another document showed ends,
  * and so does one still hidden once the tab left the site or a second later page without a
- * code's field.
+ * code's field, or, beside a first press, a page where the person went on themselves
+ * ({@link noFieldHere}).
  */
 export function confirmCodeMoved(rt: Runtime, live: LiveDocument): void {
   const { tabId, documentId, origin } = live.document;
@@ -571,13 +730,24 @@ export function confirmCodeMoved(rt: Runtime, live: LiveDocument): void {
   const seen = pages.get(tabId);
   const page = { origin, path: live.path };
   if (seen?.documentId !== documentId) pages.set(tabId, { documentId, page, before: seen?.page });
-  else seen.page = page;
+  else if (seen.page.path !== page.path) seen.page = page;
+  const announced = rt.confirmCodes.announced
+    .get(tabId)
+    ?.find((entry) => entry.document.documentId === documentId);
+  if (announced) announced.url = live.url;
+  const { recorded } = rt.confirmCodes;
+  for (const tell of recorded.get(tabId) ?? []) tell();
+  recorded.delete(tabId);
   confirmCodeLeft(rt, tabId, origin);
   const wait = confirmCodeIn(rt, tabId);
   if (!wait || wait.confirm.operation) return;
   const { confirm } = wait;
   if (confirm.field) {
     if (confirm.field.document.documentId !== documentId) endConfirmCode(rt, wait, "field-gone");
+    return;
+  }
+  if (wentOn(confirm, documentId, live.path)) {
+    endConfirmCode(rt, wait, "no-field");
     return;
   }
   if (confirm.document.documentId === documentId || confirm.pages.includes(documentId)) return;
@@ -598,9 +768,11 @@ export function confirmCodeLeft(rt: Runtime, tabId: number, url: string): void {
 /** A closed or replaced tab takes its wait along. */
 export function forgetConfirmCodes(rt: Runtime, tabId: number, closed: boolean): void {
   endConfirmCodes(rt, { tabId }, "tab-closed", closed);
-  const { pages, used } = rt.confirmCodes;
+  const { pages, used, announced, recorded } = rt.confirmCodes;
   pages.delete(tabId);
   used.delete(tabId);
+  announced.delete(tabId);
+  recorded.delete(tabId);
 }
 
 /**
