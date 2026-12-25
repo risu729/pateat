@@ -2972,3 +2972,81 @@ fill step.
   way in plain text, as "Can't use your app? We can send you a code by SMS.",
   reads as sent. A `totp` handler was already refused there; now such a page is
   offered no authenticator code either, and the person types it.
+
+## Amendment 2026-12-25: a sent code with letters, one box per character
+
+**Problem.** Steam mails a code of five characters, letters included
+([#2320](https://github.com/risu729/pateat/issues/2320)). After the password the
+page at `/login/` changes in place, in the same document, into five boxes that
+nothing names. As read in the owner's Chrome, without its values:
+
+```html
+<div>You have an email authenticator protecting this account.</div>
+<form>
+  <input maxlength="1" autocomplete="none" role="button" type="text" value="">
+  <!-- four more, the same -->
+</form>
+<div>Enter the code from your email address at: <span>…</span></div>
+```
+
+The form has no button; the site's search box is in another form. The boxes were
+no code input, since they are not numeric, and had no locator. So the page was
+judged without them, answered `unclear`, and no handler was learned.
+
+**Decision** (by an agent):
+
+- **The boxes.** 4 to 8 shown text inputs with `maxlength` 1, in one form or
+  outside every form, are a code's boxes when nothing else is asked there: no
+  other field a person can type in, and in a form no list or text area
+  (`page/code-boxes.ts`). A box the page locks stays one of them, as it may lock
+  them while it checks the code; the sign-in state counts the unlocked ones, and
+  a description with a locked one is incomplete (`unfillable-field`), so no
+  undecided answer completes a login there. Each has no `inputmode` or
+  `text`, and no `autocomplete` token the description names except
+  `one-time-code`. Numeric one-character boxes may be among them. Chosen
+  characters of a password
+  ([ADR 0091](0091-chosen-characters-of-a-secret.md)) are never such boxes.
+  One input of this shape alone still says nothing, as it may ask for a middle
+  initial.
+- **They count as a code input** wherever the extension reads one: the
+  sign-in state (S3), the code page checks, the watch for typing, the texts near
+  the code, and the fill of a `totp` or `sent-code` handler. Letters go in as
+  sent, without a change of case. With 4 or 5 boxes only a sent code does.
+- **The description** always gives the first box the count (`digits`) and leaves
+  the others out, so the service reads a code field there.
+- **The locator.** `{ "by": "code-boxes", "value": "5" }` names the first input
+  of the page's only code split into that many one-character inputs. It is the
+  last choice for a judged page's first box; two such codes of one length are
+  ambiguous. Numeric boxes that nothing names lastingly get it too, but not
+  `type="number"` ones, whose length the description never shows. The recipe
+  contract allows it only for the code field of a `totp` or `sent-code` handler.
+- **The words.** A request to enter the code from an email, an inbox or an SMS
+  reads as `sent` when no text names an app or a phone, since a page for an
+  app's code often offers the mail as another way. A sentence with a word such
+  as "never" or "not", as "Never enter a code from an email", is no request. "An
+  email authenticator" names no authenticator app, except as "an email
+  authenticator app".
+
+The fill is the one for
+[a page without a button](#amendment-2026-10-23-code-pages-without-a-button):
+the page submits the code once its last character is in. A page kept as
+`unclear` is judged again, since its description now shows another input. The
+judge's instructions did not change. As the service must know the locator first,
+it is deployed before the extension
+([ADR 0072](0072-field-name-in-the-sign-in-form.md)).
+
+**Known limits.** Boxes that are enabled one at a time, as each earlier one is
+filled, keep a login from completing, but no code is typed into them. A word
+game of 4 to 8 such boxes on a signed-in page reads as a code step, so a login
+that lands there does not complete by itself, and so do 4 to 8 text boxes for
+chosen characters of a password, which get no sent code unless the page says one
+was sent. A form that shows a further field once the last box fills no longer
+matches the locator, so its button is left to the person. Boxes outside every
+form beside another field outside every form are no code. The page was rebuilt
+from its markup for the tests: a login on Steam, and the judge's answer for its
+page, are still to be checked.
+
+Not chosen: a locator by class name, which Steam's build generates, or by
+position on the page, which changes with the page; reading any one-character
+text input as a code's; and a rule for Steam alone
+([ADR 0033](0033-no-site-specific-features.md)).

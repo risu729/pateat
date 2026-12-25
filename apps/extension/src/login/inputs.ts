@@ -1,5 +1,6 @@
 import { observedAutocompleteTokens, observedInputModes } from "@pateat/contracts";
 import { characterMember } from "../page/chosen-characters";
+import { letterBoxes } from "../page/code-boxes";
 import { autocompleteTokens } from "../page/targets";
 import type { LoginSecretKind } from "./wire";
 
@@ -41,6 +42,17 @@ export function codeInput(input: SecretInput): boolean {
     !(typeof Element !== "undefined" && input instanceof Element && characterMember(input))
   );
 }
+
+/**
+ * Whether the element is one box of a code split into one input per character that may hold
+ * letters (`letterBoxes`, ADR 0027 amendment of 2026-12-25). Read on the page, as only the
+ * boxes together say so; a described input is none.
+ */
+export const boxInput = (input: SecretInput): boolean =>
+  // Node unit tests have no DOM, and there an input is only described, never an element.
+  typeof HTMLInputElement !== "undefined" &&
+  input instanceof HTMLInputElement &&
+  letterBoxes(input) !== undefined;
 
 /** The `autocomplete` tokens a page's description names (observation/extract-candidates.ts). */
 const describedTokens: ReadonlySet<string> = new Set(observedAutocompleteTokens);
@@ -123,7 +135,8 @@ export function maskedSecret(secret: LoginSecretKind | undefined): boolean {
  * Secret values go only where a login form expects them, so a recipe cannot place a
  * password in a search box or comment field. A TOTP code may also use a short numeric
  * field, a text input that declares no `maxlength` or one of 6 to 10 (`judgedTextInput`),
- * or a tel input that declares none (`judgedTelInput`),
+ * a tel input that declares none (`judgedTelInput`), or one box of a code split into one
+ * input per character ({@link boxInput}),
  * and a Hidden custom field may use a password input or a short numeric field
  * (for example a PIN), never a plain text input. A personal detail (ADR 0061) goes into
  * a text, tel or number input, a split date's part also into a single-choice select, a
@@ -139,7 +152,7 @@ export function acceptsSecret(input: SecretInput, secret: LoginSecretKind | unde
   if (select && secret !== "date-part") return false;
   if (secret === "password") return passwordInput(input);
   if (secret === "hidden") return passwordInput(input) || shortNumericInput(input);
-  if (secret === "otp") return codeInput(input) || judgedTextInput(input);
+  if (secret === "otp") return codeInput(input) || judgedTextInput(input) || boxInput(input);
   if (
     detailKinds.includes(secret) &&
     autocompleteTokens(input).some((token) => signInTokens.includes(token))

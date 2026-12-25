@@ -14,6 +14,7 @@ import { registerRecipeLearning } from "./login-generation/recipe-learning-cases
 import { registerContinuations } from "./login-generation/continuation-cases";
 import { registerEntryPages } from "./login-generation/entry-page-cases";
 import { registerLayoutRepair } from "./login-generation/layout-repair-cases";
+import { registerLetterCode } from "./login-generation/letter-code-cases";
 import { registerRememberedAccounts } from "./login-generation/remembered-account-cases";
 
 // The synthetic Bitwarden item stores the URI https://synthetic.example.test/login, the
@@ -76,10 +77,14 @@ type Prompt = {
  * another account" on a list of accounts (ADR 0028), then mark "Sign out" as the signed-in evidence.
  * A judged page that asks how to verify names its "Select Password." control as the
  * button that goes on to the password (ADR 0048), and an optional page after the sign-in,
- * one with a "Remind me later" button, is `optional` (ADR 0065). The page descriptions it
- * receives, and when each arrived, are recorded.
+ * one with a "Remind me later" button, is `optional` (ADR 0065). A judged page with a split
+ * code's boxes asks for a code sent by email. With `judgeUnclear` it cannot tell what any judged
+ * page without "Sign out" is. The page descriptions it receives, and when each arrived, are recorded.
  */
-function syntheticClaude({ abstainOnPassword = false }: { abstainOnPassword?: boolean } = {}) {
+function syntheticClaude({
+  abstainOnPassword = false,
+  judgeUnclear = false,
+}: { abstainOnPassword?: boolean; judgeUnclear?: boolean } = {}) {
   const prompts: Prompt[] = [];
   const times: number[] = [];
   function answer(path: string, payload: string): unknown {
@@ -149,6 +154,7 @@ function syntheticClaude({ abstainOnPassword = false }: { abstainOnPassword?: bo
     );
     // The `identifier-kept` fixture's code view asks for the authenticator's code.
     const codePage = hasId("code");
+    const boxes = prompt.observation.candidates.find(({ target }) => target.by === "code-boxes");
     // A page without a login form (ADR 0031): its "Login" link opens the sign-in page.
     const result =
       prompt.task === "entry"
@@ -159,25 +165,29 @@ function syntheticClaude({ abstainOnPassword = false }: { abstainOnPassword?: bo
                 decision: "challenge",
                 passwordButton: byTarget("Select Password.", "accessible-name"),
               }
-            : codePage
-              ? {
-                  decision: "challenge",
-                  code: {
-                    field: byTarget("code"),
-                    submit: byTarget("button", "data-test"),
-                    source: "authenticator-app",
-                  },
-                }
-              : optional
-                ? { decision: "optional" }
-                : signedIn
-                  ? { decision: "signed-in", marker: byTarget("sign-out") }
-                  : prompt.observation.candidates.some(
-                        ({ target }) => target.by === "text" && target.value === "My page",
-                      )
-                    ? // The `link` marker variant's account link has no id, so only its text names it.
-                      { decision: "signed-in", marker: byTarget("My page", "text") }
-                    : { decision: "rejected" }
+            : judgeUnclear && !signedIn
+              ? { decision: "unclear" }
+              : boxes
+                ? { decision: "challenge", code: { field: boxes.id, source: "email" } }
+                : codePage
+                  ? {
+                      decision: "challenge",
+                      code: {
+                        field: byTarget("code"),
+                        submit: byTarget("button", "data-test"),
+                        source: "authenticator-app",
+                      },
+                    }
+                  : optional
+                    ? { decision: "optional" }
+                    : signedIn
+                      ? { decision: "signed-in", marker: byTarget("sign-out") }
+                      : prompt.observation.candidates.some(
+                            ({ target }) => target.by === "text" && target.value === "My page",
+                          )
+                        ? // The `link` marker variant's account link has no id, so only its text names it.
+                          { decision: "signed-in", marker: byTarget("My page", "text") }
+                        : { decision: "rejected" }
           : prompt.observation.accounts
             ? { decision: "account-list", other: byTarget("Use another account", "text") }
             : passwordPage && abstainOnPassword
@@ -348,4 +358,13 @@ registerRememberedAccounts({
   syntheticClaude,
   connect,
   username,
+});
+
+registerLetterCode({
+  site,
+  username,
+  password,
+  SETTLE_MS,
+  syntheticClaude,
+  connect,
 });

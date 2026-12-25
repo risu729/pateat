@@ -36,7 +36,8 @@ type ListControl = {
         | "label"
         | "accessible-name"
         | "password-form-name"
-        | "password-form-text";
+        | "password-form-text"
+        | "code-boxes";
     }
   >;
 };

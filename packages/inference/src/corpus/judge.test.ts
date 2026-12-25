@@ -29,7 +29,7 @@ function truthAnswer({ expected }: JudgeCase) {
       ? {
           code: {
             field: expected.code.field,
-            submit: expected.code.submit,
+            ...(expected.code.submit === undefined ? {} : { submit: expected.code.submit }),
             source: expected.code.sources[0]!,
           },
         }

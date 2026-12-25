@@ -220,6 +220,28 @@ describe("a device's judge requests of a UTC day", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("judges a code page again once its boxes are described, whatever it kept", async () => {
+    // Steam's page before and after ADR 0027's amendment of 2026-12-25: only the site search
+    // was described, then the first box of its code too.
+    const { start, send } = await setup();
+    const { judge } = start();
+    const search = candidate("search", "text", "Search");
+    const before = { observation: page([search], "/login/") };
+    expect(await judge("unclear", before)).toMatchObject({ status: "unclear" });
+    await judge([], before);
+    expect(send).toHaveBeenCalledTimes(1);
+    const box = {
+      id: "code",
+      role: "text" as const,
+      target: { by: "code-boxes" as const, value: "5" as const },
+      maxLength: 1,
+      digits: 5,
+    };
+    const after = { observation: page([search, box], "/login/") };
+    expect(await judge("challenge", after)).toMatchObject({ status: "challenge" });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("counts concurrent requests exactly up to the limit, for each recipe apart", async () => {
     const { backend } = (await setup()).start();
     const reserve = (recipeId: string, count: number) =>

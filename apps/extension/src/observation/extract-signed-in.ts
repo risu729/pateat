@@ -1,4 +1,4 @@
-import { codeInput, judgedTelInput, shortNumericInput } from "../login/inputs";
+import { boxInput, codeInput, judgedTelInput, shortNumericInput } from "../login/inputs";
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { splitCodeOf } from "../page/code-submission";
 import { autocompleteTokens } from "../page/targets";
@@ -14,7 +14,7 @@ import {
 import type { ObservationGap, ObservationResult, Draft } from "./extract-types";
 import { maxCandidates, fillTypes } from "./extract-controls";
 import { withoutNumbers, headerText, shownWords } from "./extract-text";
-import { locatorIndex, locate, passwordChoiceTarget } from "./extract-locators";
+import { codeBoxesTarget, locatorIndex, locate, passwordChoiceTarget } from "./extract-locators";
 import {
   autocomplete,
   leftOutInputs,
@@ -31,7 +31,7 @@ import { overlaidLabel } from "../page/overlaid-control";
 /**
  * Whether a field the executor cannot fill may still be a sign-in field: a password or an
  * email field, one marked for a username, an email, a password or a one-time code, or a
- * short numeric field as a code goes in (the executor's rule). Read-only password fields
+ * short numeric field or a split code's box as a code goes in (the executor's rule). Read-only password fields
  * are common with software keyboards. The page's only tel input the judge may name a code
  * field counts too (`judgedTelInput`, `describeSignedIn`).
  */
@@ -41,7 +41,8 @@ function mayBeSignIn(input: HTMLInputElement): boolean {
     input.type === "password" ||
     input.type === "email" ||
     (hint !== undefined && hint !== "off") ||
-    shortNumericInput(input)
+    shortNumericInput(input) ||
+    boxInput(input)
   );
 }
 
@@ -107,7 +108,8 @@ function describeSignedIn(document: Document): ObservationResult {
     if (entry.kind === "unsupported") {
       // A read-only field that only shows a value the page put there, as the account's
       // email shown again, is left out as on a login page (`shownValue`).
-      if (entry.field && shownValue(entry.field)) continue;
+      // A split code's locked boxes are not: the page may be checking the code in them.
+      if (entry.field && shownValue(entry.field) && !boxInput(entry.field)) continue;
       // A disabled field may be a code field waiting for a timer or a sent code: one that
       // may not be a sign-in field is left out, but only `signed-in` completes the page.
       if (entry.field && mayBeSignIn(entry.field)) gap ??= "unfillable-field";
@@ -141,7 +143,7 @@ function describeSignedIn(document: Document): ObservationResult {
   const codePage = fieldEntries.some(
     ({ draft: { element } }) =>
       element instanceof HTMLInputElement &&
-      codeInput(element) &&
+      (codeInput(element) || boxInput(element)) &&
       (element.type !== "number" || autocompleteTokens(element).includes("one-time-code")),
   );
   const linkShares = (element: Element) => {
@@ -177,27 +179,44 @@ function describeSignedIn(document: Document): ObservationResult {
         ? [{ ...entry, target }]
         : [];
     });
-  const fieldsLocated = located(fieldEntries);
+  const described = new Set<Element>(fieldEntries.map(({ draft }) => draft.element));
+  // The first input of a split code that nothing names is located as such (`code-boxes`, ADR
+  // 0027 amendment of 2026-12-25), as Steam's five boxes without any attribute of their own.
+  const fieldsLocated = fieldEntries.flatMap((entry) => {
+    const [named] = located([entry]);
+    if (named) return [named];
+    const { element } = entry.draft;
+    const target = codeBoxesTarget(element);
+    // Not with a box locked or left out: the description would miscount the code.
+    return target &&
+      splitCodeOf(element as HTMLInputElement, (input) => described.has(input))?.length ===
+        Number(target.value)
+      ? [{ ...entry, target }]
+      : [];
+  });
   // The inputs of a code split into one input per digit that nothing names alone are left
   // out when its first input is located, which then says how many there are (`digits`; ADR
   // 0027 amendment of 2026-12-24), as the last two of APA Hotel's four boxes share one ID:
   // a recipe names the first alone, and the code goes into the others by their place.
-  // Only described inputs count, as the fill finds only those.
-  const described = new Set<Element>(fieldEntries.map(({ draft }) => draft.element));
+  // Only described inputs count, as the fill finds only those. A code whose boxes may hold
+  // letters, or whose first input is located as such, always gives its count and leaves
+  // the others out: one box alone says nothing of a code.
   const placed = new Set<Element>();
-  const fieldsFound = fieldsLocated.map((entry) => {
+  const counted = fieldsLocated.map((entry) => {
     const { element, maxLength } = entry.draft;
     const split =
       element instanceof HTMLInputElement && maxLength === 1
         ? splitCodeOf(element, (input) => described.has(input))
         : undefined;
     if (split?.[0] !== element) return entry;
+    const whole = entry.target.by === "code-boxes" || boxInput(split[0]);
     const unnamed = split.filter((input) =>
-      fieldsLocated.every((kept) => kept.draft.element !== input),
+      whole ? input !== element : fieldsLocated.every((kept) => kept.draft.element !== input),
     );
     for (const input of unnamed) placed.add(input);
     return unnamed.length ? { ...entry, draft: { ...entry.draft, digits: split.length } } : entry;
   });
+  const fieldsFound = counted.filter(({ draft }) => !placed.has(draft.element));
   // A select is no sign-in field: one without a lasting locator, or past the limit, is
   // left out (ADR 0061).
   const selectsFound = located(describeSelects(document)).slice(0, maxSelects);

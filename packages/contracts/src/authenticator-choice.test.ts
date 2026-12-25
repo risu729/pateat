@@ -109,6 +109,22 @@ describe("where a code comes from, by the words around its field (ADR 0027 amend
     // ImmiAccount's heading over its code field (ADR 0027 amendment of 2026-11-22).
     [["Authenticate ImmiAccount", "App authentication", "Authentication code"]],
     [["Enter the code for app-based authentication"]],
+    [["Enter the code from your email authenticator app"]],
+    [["Enter the code from your email authenticator application"]],
+    [["Enter the code from your Email / Authenticator"]],
+    // The labels of three ways, read as one text.
+    [["Enter the 6-digit code. SMS Email Authenticator"]],
+    // The mail as another way, or a warning about it, leaves the app.
+    [["Enter the code from your email or your authenticator app"]],
+    [
+      [
+        "Enter the 6-digit code from your authenticator app.",
+        "Lost your phone? You can enter the code from your email instead.",
+      ],
+    ],
+    [["Enter the code from your authenticator app. Never enter a code from an email."]],
+    // An "email authenticator" beside an authenticator app leaves the app (2026-12-25).
+    [["Use your authenticator app instead of the email authenticator", "Enter code"]],
   ])("reads %j as an authenticator app's code", (texts) => {
     expect(codeSourceOf(texts)).toBe("authenticator");
   });
@@ -122,6 +138,22 @@ describe("where a code comes from, by the words around its field (ADR 0027 amend
         "Resend code in 58s",
       ],
     ],
+    // Steam's page (ADR 0027 amendment of 2026-12-25), its sentences apart and as one text.
+    [
+      [
+        "You have an email authenticator protecting this account.",
+        "Enter the code from your email address at: example.test",
+      ],
+    ],
+    [
+      [
+        "You have an email authenticator protecting this account. Enter the code from your email address at: example.test",
+      ],
+    ],
+    [["Type the code in your inbox"]],
+    [["Haven't got it yet? Enter the code from your email later."]],
+    [["Enter the codes from our e-mail"]],
+    [["Enter the code in the SMS"]],
     [
       [
         "Device verification",
@@ -181,9 +213,38 @@ describe("where a code comes from, by the words around its field (ADR 0027 amend
     // Both: the page names the app and says it can send a code too.
     [["Enter the code from your authenticator app", "Or we can send a code by SMS"]],
     [["認証アプリまたはメールに届いたコードを入力"]],
+    // "Code from" or "code in" something that is no mail, and a mail without its code
+    // (ADR 0027 amendment of 2026-12-25).
+    [["Enter the code from your phone"]],
+    [["Enter the code in the box below, then your email"]],
+    [["Enter the code in this window. Email us for help"]],
+    [["Your postcode in email form"]],
+    [["Enter the code from your email authenticator"]],
+    // A warning, not a request (ADR 0027 amendment of 2026-12-25).
+    [["Enter your 6-digit code. We will never ask for a code in an email."]],
+    [["Enter your 6-digit code", "Never enter a code from an email"]],
+    [["Don't enter the code from an SMS here"]],
+    [["We'll never ask you to enter a code from an email."]],
+    [["You should never have to enter a code from an email"]],
+    [["You don't need to enter the code from your email"]],
+    [["Never share or enter a code from an SMS"]],
+    [["No Acme employee will ask you to enter a code from your email"]],
+    [["Beware of anyone asking you to enter a code from your email"]],
+    [["Enter your passcode, not the code from your email"]],
+    // The mail as another way than an app or a phone.
+    [["Enter the code from your mobile app", "Enter the code from your email instead"]],
+    [["Google Authenticator", "Enter the 6-digit code", "Enter a code from your email instead"]],
+    [["Enter the code from Duo Mobile or type the code from your SMS"]],
   ])("reads %j as saying neither, or both", (texts) => {
     expect(codeSourceOf(texts)).toBeUndefined();
   });
+});
+
+it("reads a page's very long text in time that grows with its length", () => {
+  const started = performance.now();
+  codeSourceOf([".".repeat(100_000), `enter code from email ${"not ".repeat(50_000)}`]);
+  // A square of that length takes several seconds.
+  expect(performance.now() - started).toBeLessThan(1000);
 });
 
 describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", () => {
