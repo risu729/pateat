@@ -52,7 +52,7 @@ const connection: VaultConnectionMetadata = {
 };
 
 /** Both items match the page and neither is the saved default. */
-function harness(sso: boolean, signIn: "auto" | "fill" = "auto") {
+function harness(sso: boolean, signIn: "auto" | "fill" = "auto", named: string[] = []) {
   const catalog = { connections: [connection] };
   const settings = createDefaultSettings(catalog);
   setAccountPolicy(settings, connection);
@@ -88,6 +88,7 @@ function harness(sso: boolean, signIn: "auto" | "fill" = "auto") {
       fields: vi.fn(async () => "Synthetic value"),
       uris,
       badge: createLoginBadge({ setBadge: vi.fn(), storage: memoryBadgeStorage() }),
+      agentAccounts: { named: async () => named, tell: async () => undefined },
       ...(sso ? { sso: { describe: vi.fn(), candidates: vi.fn(), validate: vi.fn() } } : {}),
     },
   );
@@ -140,4 +141,18 @@ describe("an SSO-only item among a page's accounts (ADR 0026)", () => {
       ).toMatchObject({ connectionId: connection.id, itemId: own, source: "match" });
     },
   );
+
+  it("is used once an agent names it, though the page's method was chosen for another", async () => {
+    const h = harness(true, "auto", [ssoOnly]);
+    const live = h.live();
+    const { id: connectionId } = connection;
+    h.rt.sso.native.set(7, {
+      document: live.document,
+      account: { origin, connectionId, itemId: own },
+      chosen: { connectionId, itemId: own, saved: false, source: "named" },
+      route: "password",
+    });
+    const chosen = { connectionId, itemId: ssoOnly, saved: false, source: "named" };
+    expect(await choose(h.rt, h.saved, live)).toEqual(chosen);
+  });
 });

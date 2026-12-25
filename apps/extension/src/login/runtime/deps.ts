@@ -1,3 +1,4 @@
+import type { AgentAccounts } from "../../vault/managed-accounts";
 import {
   type SsoRecipeDocument,
   type SsoGenerationRequest,
@@ -329,6 +330,8 @@ export type LoginRuntimeOptions = {
    * Without it they are read one at a time through `fields`.
    */
   usernames?: PageUsernameSource;
+  /** Only in a managed browser: the agent that drives it and may name an account (ADR 0093). */
+  agentAccounts?: AgentAccounts;
   /**
    * Waits on the paired service for a code sent to the person (ADR 0092); without them a
    * `sent-code` handler is never run and its page is the person's.

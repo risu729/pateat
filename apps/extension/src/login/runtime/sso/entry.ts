@@ -110,7 +110,8 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   // as in a modal, or may no longer be an identifier page.
   const native = rt.sso.native.get(ctx.document.tabId);
   if (
-    native?.handoff &&
+    // So is any other in a managed browser, whose agent may have named an account since.
+    (native?.handoff || (native && rt.options.agentAccounts)) &&
     native.attemptId === undefined &&
     sameLoginDocument(native.document, ctx.document)
   )
@@ -144,7 +145,13 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     (await asksEveryTime(rt, ctx.document.origin, ctx.incognito === true, saved));
   const chosen = await choose(rt, saved, ctx.live, asking ? "account-asked" : undefined);
   if ("reason" in chosen) {
-    if (chosen.candidates && Array.isArray(chosen.candidates))
+    // The agent of a managed browser is told only of a page that shows a sign-in (ADR 0093).
+    const shows = ctx.start ?? ctx.signIn ?? ctx.list ?? ctx.handlerStart;
+    if (
+      chosen.candidates &&
+      Array.isArray(chosen.candidates) &&
+      (shows || !rt.options.agentAccounts)
+    )
       offerChoice(rt, ctx.document, chosen.candidates, chosen.ask ? "stopped-login" : undefined);
     return undefined;
   }

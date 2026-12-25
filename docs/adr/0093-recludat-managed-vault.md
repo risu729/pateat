@@ -12,7 +12,9 @@ removes Native Messaging. The
 [service amendment](#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)
 gives a managed browser the ordinary service. The
 [identity provider amendment](#amendment-signing-in-through-an-identity-provider-2026-12-24)
-lets it sign in through one. This amends
+lets it sign in through one. The
+[agent's account amendment](#amendment-an-agent-names-the-account-2026-12-24)
+tells the agent why a sign-in waits and lets it name the account. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -164,6 +166,49 @@ details:
   Chrome reads it locally. A saved mapping to another account still works.
 - Recludat's digest of an item's custom fields and the item's revision stand for
   the encrypted item in the check that a running flow's item has not changed.
+
+### Amendment: An agent names the account (2026-12-24)
+
+Nobody opens the popup of a managed browser, so a sign-in that several accounts
+match stopped without anyone knowing. The owner chose at 23:29 UTC that the
+agent driving the browser passes the vault item's ID ("pass it by the item's
+ID"), and asked at 23:30 UTC that nothing has to be named at first and that the
+agent learns when a sign-in stops because several accounts match. This applies
+to the managed build only. Ordinary Chrome keeps the popup.
+
+The extension tells the browser's host why a tab waits, with the ID, name and
+username of each matching item. The host gives that to the agent, so names and
+usernames of matching items now leave the extension without a page showing
+them. Passwords, codes and other fields do not. The agent names one of the IDs
+for its browser, and Pateat asks the host for the named IDs whenever a login
+page chooses its account. The requests are in the
+[wire table](../architecture.md#managed-catalog-sessions). An agent chose these
+details:
+
+- Nothing is written into a page. A site could read it there, or offer an
+  account of its own choosing.
+- A named item that matches the page comes before the saved default and before
+  an account the page names. It applies to this browser only. No default and no
+  binding is saved from it.
+- Several named items that match stop the sign-in, which then lists only those.
+  An ID that this browser may not use, or that the vault does not hold, stops
+  every new sign-in, also where a default is saved or no item matches. So
+  another account never signs in instead of a mistyped one. A named item that
+  belongs to another site changes nothing.
+- A login keeps the account it started with. Naming another one, or a host that
+  stops answering, does not end it. Without an answer no new login starts.
+- A passkey request without a login is answered only with a named item's passkey
+  once a named item matches the site. One that stops because several match is
+  not reported to the agent.
+- After a rejected password, a stopped login or two sign-ins in ten minutes, and
+  on a paused site, the agent learns the reason but cannot start the login by
+  naming an account.
+- Naming an account neither signs another one out nor chooses the account at an
+  identity provider.
+
+A list on a web page, from which any browser agent could choose, was rejected.
+The page could not tell which agent a waiting tab belongs to, and an agent's
+click there can be refused as a sign-in of its own.
 
 ## Consequences
 

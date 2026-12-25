@@ -1534,8 +1534,9 @@ still open on 2026-10-11.
   [synthetic hosts](../apps/extension/src/login/runtime-tests/managed-vault.test.ts).
   For the first managed version the owner chose the ordinary selection rules and
   saved site defaults on 2026-12-21. Stop when they cannot identify one account.
-  [Issue 2190](https://github.com/risu729/pateat/issues/2190) tracks possible
-  future delegation of that choice. The
+  The agent then learns which accounts match and
+  [names one](adr/0093-recludat-managed-vault.md#amendment-an-agent-names-the-account-2026-12-24).
+  The
   [managed build](architecture.md#the-managed-build) signs in on synthetic pages
   in Chromium, through an identity provider too, and also after a revoked vault,
   an interrupted sync, a new enrollment, a replaced page and a stopped service

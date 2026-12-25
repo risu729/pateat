@@ -414,6 +414,7 @@ export async function planFor(
       request.fill === true,
       accountTargetsOn(recipe, live.path),
       recipe.pageKind === "confirm",
+      request.route !== undefined,
     );
     // A sign-in fill goes on only with the account it began with, which its later pages
     // must still choose as a new one would: the default or the only match (ADR 0035).
@@ -534,8 +535,13 @@ export async function planFor(
         });
       }
       // A pick made for this login only is never saved, nor an account the page's own
-      // value picked (ADR 0028 amendment of 2026-10-23).
-      if (unsaved && chosen.source !== "site-value" && (!chosen.pick || chosen.pick.makeDefault))
+      // value picked (ADR 0028 amendment of 2026-10-23) or an agent named (ADR 0093).
+      if (
+        unsaved &&
+        chosen.source !== "site-value" &&
+        chosen.source !== "named" &&
+        (!chosen.pick || chosen.pick.makeDefault)
+      )
         choice = {
           binding: named,
           connectionId: chosen.connectionId,
@@ -599,7 +605,10 @@ export async function planFor(
   if (request.route) return resolveRoute(request.route);
   const selectedMethod = rt.sso.native.get(live.document.tabId);
   const explicitMethod =
-    selectedMethod && sameLoginDocument(selectedMethod.document, live.document)
+    selectedMethod &&
+    sameLoginDocument(selectedMethod.document, live.document) &&
+    // An agent may have named another account since the method was chosen (ADR 0093).
+    (!rt.options.agentAccounts || selectedMethod.account.itemId === chosen?.itemId)
       ? selectedMethod.route
       : undefined;
   // A hand-off types the SSO item's identifier and presses Continue (#1847).

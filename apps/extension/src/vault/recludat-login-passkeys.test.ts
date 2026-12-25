@@ -5,6 +5,8 @@ import { pageRequest } from "../passkeys/__fixtures__/page";
 import { createPasskeyRuntime, type PasskeyItem } from "../passkeys/runtime";
 import { createPasskeySource } from "../passkeys/vault";
 import { excludeField, excludeItem } from "./__fixtures__/policy";
+import { agentPasskeySource } from "./agent-passkeys";
+import type { AgentAccounts } from "./managed-accounts";
 import {
   account,
   connection,
@@ -80,17 +82,19 @@ function fixture(items: RecludatItem[] = [login()]) {
     regex: { run: async () => new Map() },
   });
   const snapshot = (): SettingsSnapshot => structuredClone({ version: 1, revision: 1, settings });
-  const source = createPasskeySource(
-    {
-      read: async () => snapshot(),
-      handle: async (): Promise<SettingsResponse> => {
-        const saved = snapshot();
-        const catalog = await vault.metadata.catalog(saved);
-        return { version: 1, ok: true, snapshot: saved, catalog };
-      },
-    },
-    vault.passkeys,
-  );
+  const handle = async (): Promise<SettingsResponse> => {
+    const saved = snapshot();
+    const catalog = await vault.metadata.catalog(saved);
+    return { version: 1, ok: true, snapshot: saved, catalog };
+  };
+  const named = vi.fn<AgentAccounts["named"]>(async () => []);
+  // As in the managed build, where an agent may have named accounts.
+  const source = agentPasskeySource({
+    source: createPasskeySource({ read: async () => snapshot(), handle }, vault.passkeys),
+    agent: { named, tell: async () => undefined },
+    settings: handle,
+    uris: vault.uris,
+  });
   const state: {
     login?: PasskeyItem;
     moved?: PasskeyItem & { origin: string; sameSite: boolean };
@@ -142,7 +146,19 @@ function fixture(items: RecludatItem[] = [login()]) {
     const bytes = new Uint8Array(new ArrayBuffer(37));
     return source.sign(candidate, bytes, new Uint8Array(new ArrayBuffer(32)), signal, page);
   };
-  return { assertion, usernames, failures, settings, launch, state, source, get, save, signWith };
+  return {
+    assertion,
+    usernames,
+    failures,
+    settings,
+    launch,
+    state,
+    named,
+    source,
+    get,
+    save,
+    signWith,
+  };
 }
 const unsigned = { kind: "delegate", reason: "assertion-failed" };
 
@@ -322,6 +338,75 @@ describe("passkeys of the managed vault", () => {
       kind: "delegate",
       reason: "unsupported-mediation",
     });
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+});
+
+describe("passkeys once an agent has named accounts", () => {
+  const plain = login({ id: secondId, credentials: [] });
+  const elsewhere = [{ uri: "https://other.test", match: null }];
+
+  it("signs with the named account, not the saved default", async () => {
+    const h = fixture([login(), second]);
+    h.save(secondId);
+    h.named.mockResolvedValue([itemId]);
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
+  });
+
+  it("leaves a login its own account and asks the host nothing for it", async () => {
+    const h = fixture([login(), second]);
+    h.state.login = { connectionId, itemId };
+    h.named.mockResolvedValue([secondId]);
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.named).not.toHaveBeenCalled();
+  });
+
+  it("lets a login that moved from another site look at every account", async () => {
+    const h = fixture([login(), second]);
+    h.state.moved = { connectionId, itemId, origin: "https://example.test", sameSite: true };
+    h.state.account = `${secondId.slice(0, 4)}@example.test`;
+    h.named.mockRejectedValue(new Error("unavailable"));
+    expect(await h.get()).toEqual({ kind: "delegate", reason: "page-account" });
+    expect(h.named).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["holds no passkey", [login(), plain], [secondId]],
+    ["does not exist", [login(), second], ["99999999-9999-4999-8999-999999999999"]],
+    ["is one of two that match", [login(), second], [itemId, secondId]],
+  ])("signs with no other account when the named one %s", async (_name, items, named) => {
+    const h = fixture(items);
+    h.save(itemId);
+    h.named.mockResolvedValue(named);
+    expect(await h.get()).toMatchObject({ kind: "delegate" });
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+
+  it("follows the default where the named account belongs to another site", async () => {
+    const h = fixture([login(), { ...plain, uris: elsewhere }]);
+    h.save(itemId);
+    h.named.mockResolvedValue([secondId]);
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
+  });
+
+  it("matches a named account with the page's address, as a login does", async () => {
+    const h = fixture([login(), { ...plain, uris: [{ uri: url, match: 3 }] }]);
+    h.save(itemId);
+    h.named.mockResolvedValue([secondId]);
+    expect(await h.get()).toMatchObject({ kind: "delegate" });
+    expect(h.assertion).not.toHaveBeenCalled();
+  });
+
+  it("signs nothing while the host does not say which accounts are named", async () => {
+    const h = fixture();
+    h.named.mockRejectedValue(new Error("unavailable"));
+    expect(await h.get()).toMatchObject({ kind: "delegate" });
+    h.named.mockReset();
+    // Nor when it stops answering before the signature.
+    h.named.mockResolvedValueOnce([]).mockRejectedValue(new Error("unavailable"));
+    expect(await h.get()).toMatchObject({ kind: "delegate" });
     expect(h.assertion).not.toHaveBeenCalled();
   });
 });

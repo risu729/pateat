@@ -41,9 +41,9 @@ export type AdvanceMiss = {
 /**
  * How a login's account was chosen (ADR 0013, ADR 0021): the saved default, the only match,
  * a pick in the popup, an account switch's pick (ADR 0063), or the account the page set in
- * its input (ADR 0028).
+ * its input (ADR 0028), or the one the agent of a managed browser named (ADR 0093).
  */
-export type AccountSource = "default" | "match" | "pick" | "switch" | "site-value";
+export type AccountSource = "default" | "match" | "pick" | "switch" | "site-value" | "named";
 
 /**
  * Why a login changed route (ADR 0034): to the `passkey` route because the page asked for

@@ -21,6 +21,8 @@ the end of the 2026-10-12 stopped-login amendment). Amended on 2026-11-04 by the
 owner's request: a default chosen in the popup logs that tab in at once
 (implemented, see
 [the amendment](#amendment-a-default-chosen-in-the-popup-logs-in-at-once-2026-11-04)).
+In a managed browser the agent may name the account instead since 2026-12-24
+([ADR 0093](0093-recludat-managed-vault.md#amendment-an-agent-names-the-account-2026-12-24)).
 
 Amended on 2026-10-25 by [ADR 0080](0080-login-usernames-kept-while-unlocked.md)
 (owner): the usernames the popup shows come from the crypto Worker, which keeps

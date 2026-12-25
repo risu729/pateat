@@ -38,6 +38,7 @@ import { pageUsernames } from "./field-read";
 import { recordFor } from "./hold";
 import { signInPermission } from "./page-permission";
 import { parkedFor, reviewRequests } from "./passkey";
+import { agentAccount } from "./agent-account";
 import type { Runtime } from "./state";
 
 /**
@@ -208,12 +209,16 @@ export async function choose(
   accountTargets: readonly LoginFieldTarget[] = [],
   /** The page confirms a signed-in session rather than signing in (ADR 0035). */
   confirm = false,
+  /** A running or resumed login checks its account again. */
+  resuming = false,
 ): Promise<Choice | Refusal> {
   await rt.vars.sessionLoaded;
   const child = ssoChildOn(rt, live.document);
   if (child) return { ...child.selected.account, source: "match", saved: false };
   const native = rt.sso.native.get(live.document.tabId);
-  if (native && sameLoginDocument(native.document, live.document)) return native.chosen;
+  // The agent of a managed browser may have named another account since.
+  const decided = resuming || !rt.options.agentAccounts;
+  if (native && sameLoginDocument(native.document, live.document) && decided) return native.chosen;
   // An account switch's pick (ADR 0063) wins for the tab's next login page of its site,
   // over an older pick, a logout's asking and the saved default: it becomes the pick of
   // this document, and of the login it starts, which ends the switch's pick.
@@ -281,6 +286,13 @@ export async function choose(
       source: pick.site ? "site-value" : "pick",
       pick,
     };
+  // An account an agent named stays the login's own, whatever is named meanwhile (ADR 0093).
+  // Also on the page after the site was asked to use another account (ADR 0021).
+  const switched = owner?.state === "blocked" && owner.outcome === "account-switched";
+  if (owner?.accountNamed && (resuming || switched)) {
+    const { connectionId, itemId } = owner.account;
+    return { connectionId, itemId, saved: false, source: "named" };
+  }
   const saved = snapshot.snapshot.settings.siteDefaults.find(
     (entry) => entry.origin === live.document.origin,
   );
@@ -290,6 +302,9 @@ export async function choose(
     const listed = await pausedCandidates(rt, snapshot, live, saved);
     return { reason: "paused", paused: true, ...(listed.length ? { candidates: listed } : {}) };
   }
+  // The agent of a managed browser may name the account of a login that starts.
+  const agent = resuming ? undefined : await agentAccount(rt, snapshot, live);
+  if (agent && "reason" in agent && agent.reason !== "account-ambiguous") return agent;
   if (asking) {
     // The tab asks, with the saved default first (ADR 0021 D).
     const listed: PendingChoice["candidates"] = [];
@@ -320,7 +335,8 @@ export async function choose(
       : listed.length === 1
         ? listed[0]
         : undefined;
-    if (fill && only)
+    // Nor is another account's filled where the agent named one.
+    if (fill && only && !agent)
       return {
         ...only,
         saved: Boolean(saved),
@@ -331,6 +347,7 @@ export async function choose(
       };
     return { reason: asking, candidates: listed.slice(0, 100), ask: true };
   }
+  if (agent) return "reason" in agent ? agent : { ...agent, saved: false, source: "named" };
   if (saved) {
     const connection = siteDefaultConnection(saved, snapshot.catalog);
     return connection.ok

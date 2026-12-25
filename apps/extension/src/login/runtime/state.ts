@@ -556,7 +556,14 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    * in private windows, so a settings change can tell what moved.
    */
   let appliedPolicy: PausingSettings | undefined = undefined;
+
+  /**
+   * The page of each waiting tab and what the agent of a managed browser was last told of it
+   * (ADR 0093).
+   */
+  const agentTold = new Map<number, { page: string | undefined; key?: string }>();
   return {
+    agentTold,
     settings,
     options,
     fields,

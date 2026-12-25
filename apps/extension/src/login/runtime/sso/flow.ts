@@ -344,6 +344,7 @@ export async function beginSso(
       account,
       route: "sso",
       ssoParent: true,
+      ...(chosen.source === "named" ? { accountNamed: true } : {}),
       facts: { password: false, totp: false, passkey: false, discoverablePasskey: false },
       handlers: [],
       document: ctx.document,
@@ -362,6 +363,7 @@ export async function beginSso(
       owner &&
       !chosen.saved &&
       chosen.source !== "site-value" &&
+      chosen.source !== "named" &&
       (!chosen.pick || chosen.pick.makeDefault)
     )
       work.choice = {
