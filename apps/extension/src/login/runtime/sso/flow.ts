@@ -229,7 +229,7 @@ export async function beginSso(
       if (!observed) throw new Error("sso-entry-unresolved");
       const page = await ssoObservation(rt, ctx.live);
       if (!page) throw new Error("sso-observation-unavailable");
-      const listed = await withSignInLinks(rt, ctx.live, page.observation);
+      const { observation: listed } = await withSignInLinks(rt, ctx.live, page.observation);
       const rp = await username(rt, work, ctx.live, false);
       const idp = await username(rt, work, ctx.live, true);
       const hidden = hideUsernames(
@@ -289,12 +289,11 @@ export async function beginSso(
       if (!privatePage) {
         const page = await ssoObservation(rt, ctx.live);
         if (!page) throw new Error("sso-observation-unavailable");
-        const listed = await withSignInLinks(rt, ctx.live, page.observation);
         const rp = await username(rt, work, ctx.live, false);
         const idp = await username(rt, work, ctx.live, true);
         const hidden = hideUsernames(
           rt,
-          listed,
+          page.observation,
           rp !== undefined && idp !== undefined ? [rp, idp] : undefined,
           ctx.live,
           page.aside,

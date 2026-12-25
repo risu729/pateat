@@ -200,6 +200,8 @@ describe("a broker page's entry that names the mapped IdP", () => {
       ["Googleマップにログイン", false],
       ["Google以外でログイン", false],
       ["Webメールにログイン", false],
+      ["WebメールにGoogleでログイン", false],
+      ["旧Googleでログイン", false],
     ])("reads whether %s signs in with it: %j", (label, expected) => {
       expect(signsInWithIdp(label, names("https://accounts.google.com", "Google"))).toBe(expected);
     });

@@ -73,7 +73,7 @@ const url = () => new URL("/login/jreidAuth?service_url=%2Fmember%2F", document.
 
 describe("a sign-in link beside a login form (#2262)", () => {
   it("is listed with its text, the link about switching left out", async () => {
-    expect(await h.links()).toEqual([{ target, label: "JRE IDでログイン" }]);
+    expect(await h.links()).toEqual([{ target, label: "JRE IDでログイン", eased: true }]);
   });
 
   it("names the IdP item called JRE ID", async () => {
@@ -106,9 +106,16 @@ describe("a sign-in link beside a login form (#2262)", () => {
   it("is clicked as any entry where it opens in the same tab", async () => {
     show(page({ link: '<a href="/login/jreidAuth">JRE IDでログイン</a>' }));
     const { handle } = (await h.prepare()) as { handle: string };
+    // The page's heading about registering still needs the rules for such a link.
+    expect(await h.links()).toMatchObject([{ eased: true }]);
     await h.run({ ...common, type: "login.sso.commit", ...op, handle });
     expect(h.open).not.toHaveBeenCalled();
     expect(h.clicks).toHaveLength(1);
+  });
+
+  it("is an ordinary entry where every page rule lets it be pressed", async () => {
+    show(page({ link: '<a href="/a">JRE IDでログイン</a>', h2: "ご案内" }));
+    expect(await h.links()).toEqual([{ target, label: "JRE IDでログイン" }]);
   });
 
   it.each([

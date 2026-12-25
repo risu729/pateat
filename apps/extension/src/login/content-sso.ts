@@ -442,7 +442,12 @@ export function createSsoContent(
     if (command.type === "login.sso.return") return readSsoReturn(document, command.username);
     if (command.type === "login.sso.idp") return readSsoIdp(document, command.username);
     if (command.type === "login.sso.links")
-      return { ok: true, links: extractSignInLinks(document) };
+      return {
+        ok: true,
+        links: extractSignInLinks(document).map((link) =>
+          "reason" in inspected(document, link.target) ? { ...link, eased: true as const } : link,
+        ),
+      };
     if (command.type === "login.stay.prepare") {
       const idp = { username: command.username, kind: "stay-signed-in" as const };
       command.username = "";

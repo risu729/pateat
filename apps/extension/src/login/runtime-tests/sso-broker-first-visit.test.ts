@@ -30,7 +30,7 @@ const buttons = [
 const original = fake.browser.tabs.sendMessage;
 const delivery = vi.spyOn(fake.browser.tabs, "sendMessage");
 /** What the page answers for the sign-in links beside its login form. */
-let signInLinks: { target: LoginTarget; label: string }[] = [];
+let signInLinks: { target: LoginTarget; label: string; eased?: true }[] = [];
 const prepared = () =>
   delivery.mock.calls.filter(
     ([, message]) => (message as { type?: string }).type === "login.sso.prepare",
@@ -371,6 +371,30 @@ describe("a broker page's first visit starts SSO by itself (#1687)", () => {
       );
       expect(prepared()).toHaveLength(0);
     });
+
+    it.each([
+      [true, 0],
+      [undefined, 1],
+    ] as const)(
+      "in the page's own description, to another service of the IdP, is one only where it is let be (%s)",
+      async (eased, presses) => {
+        const other = {
+          target: { by: "text", value: "Webメールにログイン" },
+          label: "Webメールにログイン",
+        } as const;
+        signInLinks = [{ ...other, ...(eased ? { eased } : {}) }];
+        destinations[other.label] = ibm + "/mail";
+        const s = setup({ entries: [...form, { id: "c4", role: "link", ...other }] });
+        void s.h.signIn();
+        // A plain same-tab link that leads to the IdP is pressed as before.
+        if (presses) await vi.waitFor(() => expect(prepared()).toHaveLength(presses));
+        else
+          await vi.waitFor(async () =>
+            expect(await s.methods()).toMatchObject({ offer: { reason: "entry-required" } }),
+          );
+        expect(prepared()).toHaveLength(presses);
+      },
+    );
 
     it("leaves the page's own entry pressed beside a link to the IdP's other service", async () => {
       signInLinks = [

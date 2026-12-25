@@ -1133,8 +1133,8 @@ confirmed by the owner.
 - **Which name.** Japanese writes no space between a name and what follows, so
   「JRE IDでログイン」 read as `jre` and `idでログイン` and did not name an IdP
   item called 「JRE ID」. A label and an item's name are now also split where
-  Latin letters or digits meet Japanese. Split so, a name counts only where the
-  rest of the label signs in with it, as 「でログイン」,
+  Latin letters or digits meet Japanese. Split so, a name counts only at the
+  start of a label whose rest signs in with it, as 「でログイン」,
   「アカウントでログイン」 or nothing (`signsInWithIdp`), so 「JRE
   IDをお忘れの方」, 「JRE IDの新規登録」 and 「JRE
   IDをお持ちでない方はログイン」 name none. 「ログイン」, 「サインイン」 and
@@ -1147,8 +1147,11 @@ confirmed by the owner.
   one for the mapped IdP is a sign-in link looked at, and only one whose label
   signs in with that IdP by the split rule, whatever its destination:
   「Webメールにログイン」 that leads to the IdP's origin is another service of
-  it. Two such links leave the choice to the person. **Known limit.** A page
-  that shows its sign-in link without a password field keeps the person's
-  choice. Checked with local tests only (`sso-entry-label.test.ts`,
+  it. The same holds for a link the page's description already has, as one
+  inside the login form, where only the rules for a sign-in link let it be
+  pressed. Two such links leave the choice to the person. **Known limits.** A
+  page that shows its sign-in link without a password field keeps the person's
+  choice, and a bracket-form method (`[JRE ID] user`) does not look among these
+  links. Checked with local tests only (`sso-entry-label.test.ts`,
   `sso-broker-first-visit.test.ts`, `content-sso-sign-in-link.browser.test.ts`),
   not on the real site yet.

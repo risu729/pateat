@@ -163,19 +163,15 @@ const prefixed = (word: string, label: string) =>
 const SIGNS_IN_WITH =
   /^(?:アカウント|id)?(?:(?:で|を使って|を使用して|を利用して)?(?:ログイン|サインイン|続ける|続行))?$/u;
 /**
- * Whether the label signs in with the IdP: its name, split from the Japanese around it, is
- * followed by {@link SIGNS_IN_WITH} alone.
+ * Whether the label signs in with the IdP: it begins with its name, split from the Japanese
+ * after it, and {@link SIGNS_IN_WITH} alone follows, so 「WebメールにJRE IDでログイン」 does not.
  */
 export function signsInWithIdp(label: string, idp: IdpNames): boolean {
   const words = scriptWords(label);
   const ends = (after: number) => SIGNS_IN_WITH.test(words.slice(after).join(""));
-  return words.some(
-    (word, start) =>
-      idp.names.some(
-        (name) =>
-          contains(words.slice(start, start + name.length), name) && ends(start + name.length),
-      ) ||
-      (idp.labels.some((entry) => prefixed(word, entry)) && ends(start + 1)),
+  return (
+    idp.names.some((name) => contains(words.slice(0, name.length), name) && ends(name.length)) ||
+    (idp.labels.some((entry) => prefixed(words[0] ?? "", entry)) && ends(1))
   );
 }
 

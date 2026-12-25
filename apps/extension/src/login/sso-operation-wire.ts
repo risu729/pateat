@@ -98,6 +98,8 @@ export const ssoLinksResultSchema = v.strictObject({
       v.strictObject({
         target: loginTargetSchema,
         label: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+        /** Only the rules for a sign-in link let it be pressed, as one that opens a new tab. */
+        eased: v.optional(v.literal(true)),
       }),
     ),
     v.maxLength(MAX_SIGN_IN_LINKS),
