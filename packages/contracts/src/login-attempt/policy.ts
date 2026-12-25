@@ -39,6 +39,25 @@ export const maySubmit = (context: LoginAttemptMetadata) =>
   (context.operationKind === "fill" && context.retryRequired !== true) ||
   (context.operationKind === "click" && context.submissions > 0);
 /**
+ * Whether the login may fill its first step again (`REFILL`, ADR 0022 amendment of
+ * 2026-12-25): that step's fill, which only prepares and presses no software keyboard, is in
+ * flight, nothing was submitted, and it was not filled again before.
+ */
+export const mayRefill = (context: LoginAttemptMetadata) =>
+  context.refilled !== true &&
+  context.operationId !== undefined &&
+  context.operationKind === "fill" &&
+  context.operationEffect === "prepare" &&
+  context.operationPresses !== true &&
+  context.retryRequired !== true &&
+  context.submissions === 0 &&
+  context.stepIndex === (context.route === "password" ? (context.startStep ?? 0) : 0) &&
+  context.watch === undefined &&
+  context.settled !== true &&
+  context.failureShown !== true &&
+  context.fillOnly !== true &&
+  context.signInFill !== true;
+/**
  * Whether the login stands, with nothing in flight, at its plan's last step on a `password`
  * route of its recipe's own steps, with no handler entered, no stop, no chooser and not
  * only filling: the only step whose click a continued page may replace (ADR 0018

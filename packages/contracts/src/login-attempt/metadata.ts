@@ -177,6 +177,11 @@ export const attemptMetadataSchema = v.pipe(
      */
     restarted: v.optional(v.literal(true)),
     /**
+     * The login filled its first step again after a new document replaced the page it was
+     * filling (`REFILL`, ADR 0022 amendment of 2026-12-25); it does so once.
+     */
+    refilled: v.optional(v.literal(true)),
+    /**
      * When the stored record last changed, in epoch milliseconds; another tab's login
      * that has not succeeded holds its origin for a limited time after it (ADR 0022).
      */

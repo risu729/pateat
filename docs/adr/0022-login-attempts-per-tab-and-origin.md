@@ -55,6 +55,12 @@ hours later with `totalMs` 7139740 and `pageMs` 7077918 in its login record. The
 stops after 30 idle seconds loses it; while the record waited it counted as a
 login in progress and held settings writes back.
 
+Amended on 2026-12-25 (an agent's choice, for
+[#2400](https://github.com/risu729/pateat/issues/2400); implemented): a page
+reloaded while Pateat types the username of its first step gets it typed again,
+once; see
+[the last section](#amendment-2026-12-25-a-page-reloaded-during-its-first-fill).
+
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; implemented): the tab's new page after a `password` login in
 a frame, or its page's URL changed in place once the frame went away, is read as
@@ -671,3 +677,40 @@ record. It may pass an inactive hold in another tab without changing that
 tab's record. Active operations, challenge watches and account switches still
 prevent a concurrent login. Automatic admission and ordinary popup picks keep
 the original hold policy.
+
+## Amendment 2026-12-25: a page reloaded during its first fill
+
+**Problem** ([#2400](https://github.com/risu729/pateat/issues/2400)). On
+2026-12-25 at 09:12 UTC `platform.claude.com`'s login page was reloaded while
+Pateat typed the email address. A fill whose page went away counts as one that
+may have submitted, since some pages submit by themselves once a field is
+filled. So the login only watched the new page, with the same empty form, and
+nothing was typed there for 10 minutes.
+
+**Decision** (an agent's choice; the issue asked for a new start once):
+
+- When a new document of the tab shows every field of the login's first step,
+  visible and writable, on that step's path, the login fills the step again
+  (`REFILL`) and goes on from there. It stays the same login: the account, the
+  route and a wait for a mailed code remain.
+- Only while that fill was in flight, only prepares (it presses nothing, also no
+  key of a software keyboard) and fills nothing but the item's built-in
+  username, and only before anything was submitted.
+- A page that only keeps the username, hidden or locked, as a password page
+  often does, is read as before.
+- Once per login (`refilled` on its record). A page that submits by itself and
+  comes back is therefore typed into twice at most; after that the login is
+  watched as before.
+- A step that fills a password is not filled again. The page may have submitted
+  the password and the site refused it, and a refused password must not be sent
+  a second time.
+- The new document must come after the one the fill ran in. A worker that
+  restarted in between and no longer knows this leaves the page as before.
+- A login that only fills while its tab asks is left out.
+
+**Known limits.** A form with the username and the password in one step is still
+left alone after such a reload. So is a page reloaded after the fill and before
+the press of its button, which this does not change.
+
+Tested with unit tests of the attempt and of the runtime on synthetic pages; not
+tried on the site.

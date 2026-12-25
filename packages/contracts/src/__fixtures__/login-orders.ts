@@ -317,6 +317,9 @@ function recipeEvents(
   // amendment of 2026-12-11), with the steps the runtime counts on the state's recipe.
   const identifier = metadata.route === "passkey" ? identifierFirstSteps(recipe) : 0;
   if (identifier > 0) events.push({ type: "IDENTIFIER_FIRST", steps: identifier, document });
+  // A new document that shows the first step's empty fields again (ADR 0022 amendment of
+  // 2026-12-25).
+  if (metadata.operationKind === "fill") events.push({ type: "REFILL", document });
   // A route the login may take, with its steps on the state's recipe (ADR 0034).
   if (!routes) return events;
   if (metadata.route === "password")

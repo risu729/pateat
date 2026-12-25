@@ -347,6 +347,12 @@ export type Execution = {
    */
   readPath?: { documentId: string; path: string };
   /**
+   * This document replaced the one a step was filled in, as after a reload, and that fill typed
+   * nothing but the account identifier (`replacedFill`): a page that shows the step again may
+   * get it once more (`REFILL`, ADR 0022 amendment of 2026-12-25). In memory only.
+   */
+  replacedFill?: true;
+  /**
    * The elements of the step after an advance on the same path, as the document measured
    * them in the same task as the advance, just before it (ADR 0013): only elements that
    * were not usable then confirm it. Kept in memory and carried to the attempt's next

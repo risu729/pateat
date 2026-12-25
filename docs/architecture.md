@@ -4499,6 +4499,9 @@ or, for an attempt in a frame, in a new document of that frame
 The extension sends a page no check explains to be judged, which settles such
 attempts
 ([Background execution](#background-execution)).
+A page reloaded while the first step's username was typed gets it typed again,
+once
+([ADR 0022 amendment of 2026-12-25](adr/0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-a-page-reloaded-during-its-first-fill)).
 
 A login in progress keeps off the writes that would stop it. A passkey chosen in
 the chooser as a site default is not saved, nor is an account choice from

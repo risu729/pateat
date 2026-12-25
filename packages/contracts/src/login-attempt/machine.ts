@@ -21,6 +21,7 @@ import {
   replaceable,
   atStop,
   mayPressPasskey,
+  mayRefill,
 } from "./policy";
 import {
   watched,
@@ -467,6 +468,11 @@ function createLoginAttemptMachine() {
         context.failureShown !== true &&
         // A settled login, watched, only reads its later pages (ADR 0027).
         context.settled !== true,
+      canRefill: ({ context, event }) =>
+        event.type === "REFILL" &&
+        mayRefill(context) &&
+        beforeStop(context, context.stepIndex) &&
+        sameScope(context.document, event.document),
       newerRevision: ({ context, event }) =>
         event.type === "REVISED" && event.recipeRevision > context.recipeRevision,
       newerPolicy: ({ context, event }) =>
@@ -712,6 +718,7 @@ function createLoginAttemptMachine() {
           JUDGING: { guard: "canJudge", actions: "record" },
           UNJUDGED: { guard: "canUnjudge", actions: "record" },
           WATCH_ENDED: { guard: "watchEnds", target: "blocked", actions: "watchEnded" },
+          REFILL: { guard: "canRefill", target: "ready", actions: "record" },
           CONTINUING: { guard: "canContinue", actions: "record" },
           UNCONTINUED: { guard: "canUncontinue", actions: "record" },
           CONTINUED: { guard: "continued", target: "ready", actions: "record" },
