@@ -146,6 +146,9 @@ export function openRecludatSession({ scan, selection, keyGeneration, ...binding
 
   const client = {
     catalog: refresh,
+    /** The last answer's catalog, without asking again. It may be of a vault that has changed
+     * since, so it releases nothing: an exchange that names it fails then. */
+    held: () => held?.catalog,
     catalogSignal(raw) {
       if (!held || held.catalog !== raw) throw new Error("unavailable");
       return held.validity.signal;
@@ -165,7 +168,7 @@ export function openRecludatSession({ scan, selection, keyGeneration, ...binding
         selected.assertion({ ...snapshot }, id, structuredClone(input), signal),
       );
     },
-  } satisfies RecludatClient;
+  } satisfies RecludatClient & { held(): unknown };
   return {
     account,
     keyGeneration,

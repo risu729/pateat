@@ -1,4 +1,9 @@
-import { LOGIN_OPERATION_MS, type LocalSettings } from "@pateat/contracts";
+import {
+  LOGIN_OPERATION_MS,
+  type LocalSettings,
+  type SettingsSnapshot,
+  type VaultCatalog,
+} from "@pateat/contracts";
 import { createOffscreenRegexRunner } from "../crypto/regex-offscreen";
 import type { RegexRunner } from "../crypto/regex";
 import { RemoteReadError, type LoginFieldSource, type PageUsernameSource } from "../login/vault";
@@ -10,7 +15,7 @@ import type { RecludatHost } from "./recludat-session";
 import { connectRecludat } from "./recludat-transport";
 import type { LiveUriMatcher } from "./site-candidates";
 
-/** Budget of a passkey request. Each check asks the browser's host, about ten times in all. */
+/** Budget of a passkey request. Each check asks the browser's host, about four times in all. */
 export const MANAGED_PASSKEY_MS = 30_000;
 
 async function connectToHost(): Promise<RecludatHost> {
@@ -71,6 +76,9 @@ export function createManagedVault({
       ({ metadata }) => metadata.catalog(snapshot),
       () => ({ connections: [] }),
     );
+  /** The last answer again, without a new read of the vault, or `undefined` without one. */
+  const heldCatalog = async (snapshot: SettingsSnapshot): Promise<VaultCatalog | undefined> =>
+    live?.heldCatalog(snapshot);
   const uris: LiveUriMatcher = (...args) =>
     open().then(
       (login) => login.uris(...args),
@@ -93,5 +101,5 @@ export function createManagedVault({
     username: async (...args) => (await open()).sso.username(...args),
     snapshotCurrent,
   };
-  return { catalog, uris, fields, usernames, passkeys, sso, snapshotCurrent };
+  return { catalog, heldCatalog, uris, fields, usernames, passkeys, sso, snapshotCurrent };
 }

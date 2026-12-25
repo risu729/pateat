@@ -137,6 +137,7 @@ export function createRecludatLogin({
   async function entry(
     snapshot: SettingsSnapshot,
     { connectionId, server, userId }: RecludatHost,
+    read: () => Promise<AdmittedCatalog> = reads.get(connectionId)!,
   ): Promise<CatalogConnection> {
     // The account stays named, so a failed read counts against the choice of an account.
     const closed: CatalogConnection = {
@@ -152,7 +153,7 @@ export function createRecludatLogin({
     const use = accountPolicy(snapshot.settings, { provider: "bitwarden", server, userId });
     if (!use.ok || !use.policy?.enabled) return closed;
     try {
-      const { catalog } = await reads.get(connectionId)!();
+      const { catalog } = await read();
       const connection = catalog.connections[0]!;
       const review = reviewBlockedItems(snapshot, connection);
       blocked.set(connectionId, review.blocked);
@@ -170,6 +171,27 @@ export function createRecludatLogin({
   const catalog = async (snapshot: SettingsSnapshot): Promise<VaultCatalog> => ({
     connections: await Promise.all(hosts.map((host) => entry(snapshot, host))),
   });
+
+  /** `catalog` from the last answers, without asking the hosts again. `undefined` when one is
+   * missing or the launch may read none. For checks that release nothing themselves. */
+  async function heldCatalog(snapshot: SettingsSnapshot): Promise<VaultCatalog | undefined> {
+    const { ready, connections } = await launch();
+    if (!ready) return undefined;
+    const known = await Promise.all(
+      hosts.map((host) =>
+        entry(snapshot, host, async () => {
+          const { connectionId } = host;
+          const source = held.get(connectionId);
+          // A session drops its catalog after any failed answer, which may be a revocation.
+          const live = set.reader(connections, connectionId)?.held();
+          if (!source || live?.snapshotId !== source.snapshot.snapshotId)
+            throw new Error("unavailable");
+          return source;
+        }),
+      ),
+    );
+    return known.some(({ state }) => state === "unavailable") ? undefined : { connections: known };
+  }
 
   const uris: LiveUriMatcher = async (connectionId, targetUrl) => {
     const source = held.get(connectionId);
@@ -323,6 +345,7 @@ export function createRecludatLogin({
             userActivation: page.userActivation,
           },
           signal,
+          true,
         );
         const choice = found.kind === "ready" ? found.preferred : undefined;
         if (choice?.connectionId !== connectionId || choice.id !== itemId)
@@ -361,6 +384,7 @@ export function createRecludatLogin({
 
   return {
     metadata: { catalog } satisfies MetadataProvider,
+    heldCatalog,
     uris,
     fields,
     usernames,

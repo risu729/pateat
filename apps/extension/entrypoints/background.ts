@@ -556,7 +556,17 @@ export default defineBackground(() => {
     keepAlive: (work) => void keepAlive(work),
     keepAwake: createKeepAwake(),
     fields: loginFields,
-    ...(managed ? { usernames: managed.vault.usernames, agentAccounts: managed.agent } : {}),
+    ...(managed
+      ? {
+          usernames: managed.vault.usernames,
+          agentAccounts: managed.agent,
+          heldSettings: async () => {
+            const snapshot = await settings.read();
+            const held = await managed.vault.heldCatalog(snapshot);
+            return held && { version: 1, ok: true, snapshot, catalog: held };
+          },
+        }
+      : {}),
     sites: createLoginSites(settings),
     recipes: recipeSync.recipes,
     uris: vaultUris,

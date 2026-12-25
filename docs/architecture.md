@@ -706,6 +706,16 @@ even when a different connection supplied the item. A changed document,
 attempt, policy or quarantine also requires a fresh search. Discard a late
 result, including a code that expired during the final checks.
 
+Every one of these requests makes Recludat read the whole vault from the
+provider, which takes about two seconds. Where the caller asks for a value at
+once and shows no list, the adapter therefore leaves out the scans of the
+connection that answers: the running login's own, or the only enabled one. It
+chooses from the catalog that it holds, and the exchange names that catalog's
+revision. Recludat reads the vault for the exchange and refuses it unless the
+revision is still the current one. All other connections are scanned as above.
+The value reads of `fields`, `usernames` and `passkeys` work this way. A
+comparison of usernames that needs no exchange scans once instead.
+
 A running login stays on its own connection, item and snapshot. Otherwise
 use the saved site default if it identifies an eligible match, or the
 sole match when there is no default. Keep connection IDs with item IDs
@@ -722,6 +732,12 @@ set to the ordinary login runtime. It supplies what the local vault does:
   `unavailable`, so the runtime does not take another account's item for the
   only match. A connection that the settings turn off is not read. Callers
   waiting for a read share the next one.
+- `heldCatalog` returns the last answer of `metadata.catalog` without a request.
+  It returns none before the first read, after a failed one, or while the launch
+  may not read. Only the first two checks of a login step, before its intent,
+  use it. The checks after the intent, before the step's values are read and
+  again before it goes to the page, always read the vault. So does the scope
+  check of a sign-in through an identity provider, at each of the four.
 - `uris` matches the items of that same snapshot against the page. The
   runtime then applies its usual rules, saved site defaults and "Ask every
   time".
@@ -751,8 +767,9 @@ set to the ordinary login runtime. It supplies what the local vault does:
 A managed read of a value or a catalog is cancelled after 15 seconds, the
 validity of a login's operation (`LOGIN_OPERATION_MS`). A late answer is
 dropped. Closing the tab does not cancel it earlier. Scans of one connection
-run in turn. A cancelled read holds the next scan for at most one more second,
-so that its failure does not discard the newer result. A caller that finds a
+run in turn, and a value read waits for its turn as a scan does. A cancelled
+read holds the next one for at most one more second, so that its failure does
+not discard the newer result. A caller that finds a
 catalog read running waits for that one and for its own.
 
 A managed read that gives no value fails instead of returning nothing

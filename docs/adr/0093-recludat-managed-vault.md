@@ -14,7 +14,9 @@ gives a managed browser the ordinary service. The
 [identity provider amendment](#amendment-signing-in-through-an-identity-provider-2026-12-24)
 lets it sign in through one. The
 [agent's account amendment](#amendment-an-agent-names-the-account-2026-12-24)
-tells the agent why a sign-in waits and lets it name the account. This amends
+tells the agent why a sign-in waits and lets it name the account. The
+[reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25) leaves out
+repeated reads of the vault during a login. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -213,6 +215,36 @@ details:
 A list on a web page, from which any browser agent could choose, was rejected.
 The page could not tell which agent a waiting tab belongs to, and an agent's
 click there can be refused as a sign-in of its own.
+
+### Amendment: Fewer reads for one login (2026-12-25)
+
+A login in Lustret's browser took 53 seconds where ordinary Chrome took 5
+([issue 2426](https://github.com/risu729/pateat/issues/2426)). Recludat reads
+the whole vault from the provider for each request, in about two seconds, and
+the extension made 20 such requests to fill a password and press a button. Four
+of the five for each value asked only whether the vault was still the same,
+which the fifth, the request for the value, checks as well. An agent chose these
+details, which keep the check that a value belongs to the current vault:
+
+- A value is read by one request. It names the revision of the catalog that the
+  item was chosen from, and Recludat answers only while that revision is
+  current. This holds for the connection that answers. Any other enabled
+  connection is still asked before and after.
+- A login checks its settings, page and account four times for each step. The
+  two checks before the step's intent authorize nothing, so they use the vault
+  metadata of the last read with the current settings. The other two, before the
+  step's values are read and before it goes to the page, still read the vault.
+  A sign-in through an identity provider checks its scope with a new read at all
+  four, so it saves less.
+- An item that was changed, or an account that was revoked, while a login waits
+  for its page now stops the login at the third check instead of the first or
+  second.
+- Lists of accounts to choose from are read again before they are shown, as the
+  [catalog amendment](#amendment-catalog-reuse-2026-12-20) requires.
+
+The same login now makes 8 requests. Reusing an answer for a second or two would
+save more. It was rejected, because a login could then use an account that was
+revoked just before.
 
 ## Consequences
 

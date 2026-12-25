@@ -136,7 +136,10 @@ export function createRecludatBackend({
 type Scan = {
   sources: readonly AdmittedCatalog[];
   signal: AbortSignal | undefined;
-  confirm(signal?: AbortSignal): Promise<void>;
+  /** Reads the catalogs again, without that of `exchanged` unless `all` are asked for. */
+  confirm(signal?: AbortSignal, all?: boolean): Promise<void>;
+  /** The connection whose catalog the exchange that follows confirms. */
+  exchanged?: string | undefined;
 };
 
 /** The nested worker accepts one regex batch at a time. */
@@ -170,7 +173,8 @@ export function createRecludatAttempt<
 }: RecludatAttemptOptions<Context> & {
   mode: "single" | "set";
   connection(id: string): { account: RecludatAccount; client: RecludatClient } | undefined;
-  scan(ctx: Context, signal?: AbortSignal): Promise<Scan>;
+  /** With `forExchange` the caller asks for a value at once, or uses nothing it is given. */
+  scan(ctx: Context, signal?: AbortSignal, forExchange?: boolean): Promise<Scan>;
   choice(entry: RecludatChoice & { connectionId: string }): Choice;
 }) {
   let generation = 0;
@@ -213,7 +217,13 @@ export function createRecludatAttempt<
     await recheck(context);
   }
   const backend = {
-    async candidates(input: Intent, signal?: AbortSignal): Promise<Choices<Choice>> {
+    /** With `forExchange` the caller uses a choice at once and shows none, as the list may
+     * be of a vault that has changed since. The exchange of `use` then says so. */
+    async candidates(
+      input: Intent,
+      signal?: AbortSignal,
+      forExchange = false,
+    ): Promise<Choices<Choice>> {
       const version = ++generation;
       try {
         signal?.throwIfAborted();
@@ -221,7 +231,7 @@ export function createRecludatAttempt<
         const ctx = await current();
         const context = canonicalJson(ctx);
         if (!context || !active(version, signal)) return unavailable;
-        const { sources, signal: cancellation, confirm } = await scan(ctx, signal);
+        const { sources, signal: cancellation, confirm } = await scan(ctx, signal, forExchange);
         if (!active(version, cancellation)) return unavailable;
         const source = combineCatalogs(sources);
         const result =
@@ -333,7 +343,7 @@ export function createRecludatAttempt<
     const ctx = await current();
     const context = canonicalJson(ctx);
     if (!context || ctx.attempt || !active(version, signal)) throw new Error("unavailable");
-    const { sources, signal: cancellation, confirm } = await scan(ctx, signal);
+    const { sources, signal: cancellation, confirm, exchanged } = await scan(ctx, signal, true);
     if (!active(version, cancellation)) throw new Error("unavailable");
     const source = combineCatalogs(sources);
     const { entries } =
@@ -343,6 +353,7 @@ export function createRecludatAttempt<
     await check(context, version, cancellation);
     if (!active(version, cancellation)) throw new Error("unavailable");
     const values = new Map<string, Map<string, string>>();
+    let answered = false;
     await Promise.all(
       Map.groupBy(reads, ({ connection }) => connection.id)
         .entries()
@@ -378,6 +389,7 @@ export function createRecludatAttempt<
               !active(version, cancellation)
             )
               throw new Error("unavailable");
+            answered ||= connectionId === exchanged;
             for (const [index, { id, grant }] of group.entries()) {
               const value = admitField(raw[index], grant, nowMs());
               if (value.kind !== "text") throw new Error("unavailable");
@@ -387,7 +399,8 @@ export function createRecludatAttempt<
         }),
     );
     // A change to any connection, also one that was not asked, withholds every username.
-    await check(context, version, cancellation, confirm);
+    // The exchange has just confirmed its own.
+    await check(context, version, cancellation, (cancel) => confirm(cancel, !answered));
     if (!active(version, cancellation)) throw new Error("unavailable");
     return reads.map(({ connection, itemId }) => values.get(connection.id)?.get(itemId));
   }
@@ -408,6 +421,7 @@ export function createRecludatAttempt<
         code: code === true || fieldId === "login.totp-code",
       },
       scope?.signal,
+      true,
     );
     if (result.kind !== "ready") return undefined;
     const choice = result.choices.find(
