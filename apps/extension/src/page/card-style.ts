@@ -1,3 +1,4 @@
+import { masked, maskedBox } from "./card-mask";
 import { flatContains, flatParent } from "./shadow";
 
 // Readings of computed style that both halves of the card fill's check of whether an input
@@ -108,6 +109,53 @@ export function* drawnThrough(element: Element, view: Window) {
   }
 }
 
+export const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** The numbers of a computed `matrix()` or `matrix3d()`, or `undefined` for another value. */
+function matrixOf(transform: string): number[] | undefined {
+  const inner = /^matrix(?:3d)?\(([^)]*)\)$/u.exec(transform.trim())?.[1];
+  if (inner === undefined) return undefined;
+  const numbers = inner.split(",").map((part) => Number(part.trim()));
+  return numbers.every(Number.isFinite) ? numbers : undefined;
+}
+
+/**
+ * Whether a computed `transform` moves its element along the page's plane at most: none,
+ * or a matrix of a 2D translation, as Chromium computes `translate()` to.
+ */
+function translationOnly(transform: string): boolean {
+  if (transform === "" || transform === "none") return true;
+  const numbers = matrixOf(transform);
+  if (!numbers) return false;
+  if (numbers.length === 6) {
+    const [a, b, c, d] = numbers;
+    return a === 1 && b === 0 && c === 0 && d === 1;
+  }
+  if (numbers.length !== 16) return false;
+  // Column-major: all but the translation along x and y is the identity's.
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  return numbers.every((number, at) => at === 12 || at === 13 || number === identity[at]);
+}
+
+/**
+ * Whether an element of computed `style` is drawn other than moved along the page's plane:
+ * a `transform` other than a 2D translation, a `rotate` of any angle but zero, a `scale`
+ * other than 1, a `translate` along the third axis, or an `offset-path`, which places and
+ * may turn it along a path.
+ */
+export function transformed(style: CSSStyleDeclaration): boolean {
+  const set = (value: string | undefined) =>
+    value !== undefined && value !== "" && value !== "none";
+  const { rotate, scale, translate, offsetPath } = style;
+  return (
+    !translationOnly(style.transform) ||
+    (set(rotate) && !/(?:^|\s)0(?:deg|rad|grad|turn)?$/u.test(rotate)) ||
+    (set(scale) && !scale.split(/\s+/u).every((part) => Number(part) === 1)) ||
+    (set(translate) && (translate.split(/\s+/u)[2] ?? "0px") !== "0px") ||
+    set(offsetPath)
+  );
+}
+
 /** The product of the `opacity()` functions of a computed `filter`. */
 export function filterOpacity(filter: string): number {
   let amount = 1;
@@ -121,41 +169,59 @@ export function filterOpacity(filter: string): number {
   return amount;
 }
 
-/** The mask properties whose image, other than `none`, may hide what it masks. */
-const maskImages = ["mask-image", "-webkit-mask-image", "-webkit-mask-box-image-source"];
+/**
+ * The part of `element`'s box that its mask leaves opaque ({@link maskedBox}); undefined
+ * without a mask and for one that cannot be read. Clicks reach an input where a mask hides
+ * it, so unlike a clip read wrongly the cover check does not find it: a mask counts as
+ * read only while `element` and all it is drawn through are moved at most ({@link
+ * transformed}) and lie in no SVG drawing, so its box has the size and direction of the
+ * mask's.
+ */
+export function maskOpaqueBox(
+  element: Element,
+  style: CSSStyleDeclaration,
+  view: Window,
+): Box | undefined {
+  if (!masked(style)) return undefined;
+  for (const { at, style: around } of drawnThrough(element, view))
+    if (at.namespaceURI === SVG_NS || transformed(around)) return undefined;
+  return maskedBox(element, style, zoomOf(element));
+}
 
 /**
- * Whether an element of computed `style` draws itself and what it holds through an effect
+ * Whether `element`, of computed `style`, draws itself and what it holds through an effect
  * whose result cannot be read: an SVG filter (`url()` in its `filter`) or a mask image,
- * either of which can make it fully transparent.
+ * either of which can make it fully transparent, but for a mask whose opaque part
+ * {@link maskOpaqueBox} reads.
  */
-export function unreadableEffect(style: CSSStyleDeclaration): boolean {
+export function unreadableEffect(
+  element: Element,
+  style: CSSStyleDeclaration,
+  view: Window,
+): boolean {
   return (
     style.filter.includes("url(") ||
-    maskImages.some((property) => {
-      const value = style.getPropertyValue(property);
-      return value !== "" && value !== "none";
-    })
+    (masked(style) && maskOpaqueBox(element, style, view) === undefined)
   );
 }
 
 /**
  * The opacity `element` is drawn at: its own `opacity` and `filter` `opacity()` values
  * multiplied by those of every element it is drawn through ({@link drawnThrough}). For an
- * input (no `over`), 0 when one of them has an SVG filter or a mask ({@link
- * unreadableEffect}), as it may hide the input. For an element drawn over the input
+ * input (no `over`), 0 when one of them has an SVG filter or a mask that cannot be read
+ * ({@link unreadableEffect}), as it may hide the input; what a mask that can be read leaves
+ * of it is its box's to say. For an element drawn over the input
  * `over`, the walk ends below the first element that holds `over` too in the flat tree
  * (`flatContains`), whose opacity
- * draws both alike, and such an effect is read as none, as it may leave the cover opaque.
+ * draws both alike, and any such effect is read as none, as it may leave the cover opaque.
  */
 export function drawnOpacity(element: Element, view: Window, over?: Element): number {
   let amount = 1;
   for (const { at, style } of drawnThrough(element, view)) {
-    if (over && at !== element && flatContains(at, over)) break;
-    if (unreadableEffect(style)) {
-      if (!over) return 0;
-      continue;
-    }
+    if (over) {
+      if (at !== element && flatContains(at, over)) break;
+      if (style.filter.includes("url(") || masked(style)) continue;
+    } else if (unreadableEffect(at, style, view)) return 0;
     const own = Number.parseFloat(style.opacity);
     amount *= (Number.isFinite(own) ? own : 1) * filterOpacity(style.filter);
   }
