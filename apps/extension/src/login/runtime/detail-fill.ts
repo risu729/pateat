@@ -23,7 +23,7 @@ import {
   type VaultConnectionMetadata,
   type VaultItemMetadata,
 } from "@pateat/contracts";
-import { type LoginSecretKind, type AskedQuestion } from "../wire";
+import { askedText, type LoginSecretKind, type AskedQuestion } from "../wire";
 import { RemoteReadError, type LoginFieldSource } from "../vault";
 import {
   detailCandidates,
@@ -321,9 +321,7 @@ export async function askedSource<T extends { ask: AskedQuestion }>(
   target: LoginFieldTarget,
   sources: readonly T[],
 ): Promise<T | undefined> {
-  const named = sources
-    .filter(({ ask }) => ("name" in ask ? ask.name : ask.question).length <= 200)
-    .slice(0, 100);
+  const named = sources.filter(({ ask }) => askedText(ask).length <= 200).slice(0, 100);
   if (!named.length) return undefined;
   const answer = v.safeParse(
     v.object({

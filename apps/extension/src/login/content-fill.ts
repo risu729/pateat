@@ -36,7 +36,7 @@ import {
   type Control,
 } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
-import { fillForm, fillShape, type FillStep } from "./content-fill-form";
+import { answerValue, fillForm, fillShape, type FillStep } from "./content-fill-form";
 import { typeField, typeKeypad, typeSplitCode } from "./content-fill-typing";
 import { settleCode, settleFill } from "./content-fill-settle";
 
@@ -76,6 +76,11 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   const found = fillForm(native, step);
   if (found.refused) return found.refused;
   const { inputs, form, parts, groups, checked, usable, accepts, keypads } = found;
+  for (const [index, field] of step.fields.entries())
+    answerValue(
+      inputs[index]!,
+      command.values.find((entry) => entry.slot === field.slot)!,
+    );
   // The form sends its values only to this document's origin, or to a destination
   // the background allows (ADR 0051); a passive fill's, through any submitter too.
   const fillDestinations = () =>

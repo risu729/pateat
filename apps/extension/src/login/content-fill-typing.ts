@@ -191,6 +191,10 @@ export async function typeField(
   const own = parts.get(input);
   const group = groups.get(input);
   const all = own ?? group?.members ?? [input];
+  // A secret question's answer goes in only while the input asks that question (ADR 0061).
+  // A `detail` handler's radio button may be what shows it, so that is checked below.
+  if (!command.choose && !stillAsks(input, value.question))
+    return fail("cancelled", "field-changed");
   // A `detail` handler's input is chosen by its radio button first (ADR 0061);
   // the page's handlers for that click may change the form, so the checks run
   // again.
@@ -224,7 +228,9 @@ export async function typeField(
         !usable(input, index) ||
         formOf(input) !== form ||
         !accepts(input, index, value.secret) ||
-        !fits(input, value)
+        !fits(input, value) ||
+        // The page's handlers for the focus or a character may change the question too.
+        !stillAsks(input, value.question)
         ? "field-changed"
         : undefined;
     },

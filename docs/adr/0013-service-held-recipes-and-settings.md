@@ -225,7 +225,9 @@ The executor enforces these regardless of where a recipe came from:
   login password gets the password rule. The owner chose this on 2026-10-10. A
   personal detail filled from a linked field, such as a birth date or a secret
   question's answer kept in a Hidden field, follows
-  [ADR 0061](0061-personal-details-during-a-login.md)'s rules instead.
+  [ADR 0061](0061-personal-details-during-a-login.md)'s rules instead, and so
+  does a Hidden field that answers a verification page's secret question
+  (ADR 0061 amendment of 2026-12-25).
 - TOTP fills only `autocomplete=one-time-code` or short numeric inputs; the
   length limit is set at implementation. Amended by ADR 0027 (amendments of
   2026-11-07, 2026-11-08 and 2026-11-21): also a text input without `maxlength`,

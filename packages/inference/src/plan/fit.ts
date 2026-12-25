@@ -1,6 +1,7 @@
 import {
   actionRoles,
   isCodeField,
+  namesSecretAnswer,
   personalDataAutocompleteTokens,
   type LoginObservation,
   type ObservedCandidate,
@@ -162,6 +163,25 @@ export const slotAcceptsOn = (
     : splitAccepts(page, kind, candidate) &&
       (slotAccepts(kind, candidate) ||
         ((kind === "secret" || kind === "hidden") && loneNewPassword(page, candidate)));
+
+/**
+ * Whether a Hidden slot may answer the secret question of a verification page: a text input
+ * whose label, placeholder, name or id names such an answer (`namesSecretAnswer`), which
+ * ADR 0013's Hidden rule refuses. The device types the value only while the page shows the
+ * field's name as the question beside that input (ADR 0061), so a wrong pairing here fills
+ * nothing.
+ */
+export const hiddenAnswers = (kind: SemanticSlot["kind"], candidate: ObservedCandidate) =>
+  kind === "hidden" &&
+  candidate.role === "text" &&
+  candidate.split === undefined &&
+  candidate.characters === undefined &&
+  (candidate.autocomplete === undefined || candidate.autocomplete === "off") &&
+  [
+    candidate.label,
+    candidate.placeholder,
+    "value" in candidate.target ? candidate.target.value : undefined,
+  ].some((text) => typeof text === "string" && namesSecretAnswer(text));
 
 /** True when an observed element can carry the page action. */
 export const isActionRole = (role: ObservedCandidate["role"]) =>

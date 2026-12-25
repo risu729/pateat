@@ -42,3 +42,4 @@ export {
   detailFieldRefusal,
   showsBesideForm,
 } from "./observation/detail-fields";
+export { descriptionWords, namesSecretAnswer } from "./observation/secret-answer";

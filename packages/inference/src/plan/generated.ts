@@ -120,6 +120,8 @@ export function validateGeneratedPage(
   draft: GeneratedPagePlan,
   startPage = true,
   carried: ReadonlyMap<string, string> = new Map(),
+  /** The page is a verification (ADR 0035), on which `validatePagePlan` takes more. */
+  verification = false,
 ): { ok: true; plan: ValidatedGeneratedPage } | { ok: false; reason: GeneratedPageRejection } {
   if (slots.length === 0) {
     const button = observation.candidates.find(
@@ -168,7 +170,14 @@ export function validateGeneratedPage(
           purpose: actionPurpose(observation, slots, answered, answered.action.purpose),
         },
       };
-  const validated = validateGeneratedSets(observation, slots, sets, startPage, carried);
+  const validated = validateGeneratedSets(
+    observation,
+    slots,
+    sets,
+    startPage,
+    carried,
+    verification,
+  );
   if (!validated.ok) return validated;
   if (!startPage) {
     const { alternatives: _alternatives, ...plan } = validated.plan;
@@ -195,6 +204,7 @@ function validateGeneratedSets(
   draft: Omit<GeneratedPagePlan, "passkeyButton" | "sendButton">,
   startPage: boolean,
   carried: ReadonlyMap<string, string>,
+  verification: boolean,
 ): { ok: true; plan: ValidatedGeneratedPage } | { ok: false; reason: GeneratedPageRejection } {
   const { alternatives = [], ...primaryDraft } = draft;
   const names = customSlotNames(
@@ -203,7 +213,7 @@ function validateGeneratedSets(
     startPage ? [primaryDraft, ...alternatives] : [primaryDraft],
     carried,
   );
-  const primary = validatePagePlan(observation, slots, primaryDraft, names);
+  const primary = validatePagePlan(observation, slots, primaryDraft, names, verification);
   if (!primary.ok || alternatives.length === 0) return primary;
   if (alternatives.length > MAX_PAGE_ALTERNATIVES)
     return { ok: false, reason: "too-many-variants" };
@@ -214,6 +224,7 @@ function validateGeneratedSets(
       slots,
       { fields: alternative.fields, action: alternative.action },
       names,
+      verification,
     );
     if (!result.ok) return result;
     validated.push(result.plan);

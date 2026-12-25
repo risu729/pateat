@@ -11,7 +11,7 @@ import { characterFields, characterTakes, fieldAccepts } from "./content-charact
 import { signInSlot } from "./wire";
 import type { ExecuteCommand } from "./content-command";
 import { sentCodeLetters } from "./content-sent-code";
-import { matches, takes, type Control, fitsControl } from "./content-dom";
+import { matches, stillAsks, takes, type Control, fitsControl } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
 
 /** A step that fills one form's fields. */
@@ -19,6 +19,26 @@ export type FillStep = Extract<LoginStep, { kind: "fill" }>;
 
 /** One value a fill's command carries. */
 export type FillValue = ExecuteCommand["values"][number];
+
+/**
+ * Makes a Hidden field's value the answer to a secret question where `input` takes no Hidden
+ * value but may take such an answer, and asks the question the field is named after (ADR 0061
+ * amendment of 2026-12-25). The question stays with the value, so the typing checks it again;
+ * any other Hidden value keeps ADR 0013's rule and names no question.
+ */
+export function answerValue(input: Control, value: FillValue): void {
+  if (value.secret !== "hidden" || value.question === undefined) return;
+  const answer = value.value.trim();
+  if (
+    answer &&
+    !acceptsSecret(input, "hidden") &&
+    acceptsSecret(input, "answer") &&
+    stillAsks(input, value.question)
+  ) {
+    value.secret = "answer";
+    value.value = answer;
+  } else delete value.question;
+}
 
 /**
  * The inputs a fill's values go into, read from the page in one task: one form's (or only

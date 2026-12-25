@@ -4,6 +4,7 @@ import { senderDocumentOrigin } from "../../messaging/sender";
 import {
   fillOnlyStep,
   LOGIN_OPERATION_MS,
+  namesSecretAnswer,
   passwordVariants,
   routeSteps,
   type LoginRecipe,
@@ -18,6 +19,7 @@ import {
   executionResultSchema,
   loginReadiness,
   LOGIN_STEP_WAIT_MS,
+  type AskedQuestion,
 } from "../wire";
 import { loginSecretKind, loginUsernameFieldId } from "../vault";
 import { send } from "./attempt";
@@ -29,6 +31,7 @@ import {
   confirmReprompt,
   sameAuthority,
 } from "./confirm-scope";
+import { confirmedQuestion, detailOwner } from "./detail-fill";
 import { accountDestinationRefusal } from "./step-destination";
 import {
   CONFIRM_ATTEMPT_PREFIX,
@@ -136,6 +139,25 @@ const claimOf = (work: ConfirmWork, recipe: LoginRecipe, index: number) =>
     index,
   ]);
 
+/**
+ * What the page must ask beside a text input for the Hidden field `fieldId` to go in as a
+ * secret question's answer (ADR 0061 amendment of 2026-12-25): the question the person
+ * confirmed for the field, else its name as one whole question, unless the name is only the
+ * label of any secret question. The page compares it and types nothing otherwise.
+ */
+function hiddenQuestion(
+  rt: Runtime,
+  plan: NonNullable<Awaited<ReturnType<typeof confirmPlan>>>,
+  fieldId: string,
+): AskedQuestion | undefined {
+  const found = detailOwner(rt, plan.account, plan.catalog);
+  const settings = plan.snapshot.snapshot.settings;
+  const question = found && confirmedQuestion(rt, settings, found.owner, plan.item, fieldId);
+  if (question !== undefined) return { question };
+  const name = plan.item.fields.find((field) => field.id === fieldId)?.name;
+  return name && name.length <= 200 && !namesSecretAnswer(name) ? { whole: name } : undefined;
+}
+
 // Variants are alternatives; reads and claims must stop before another can act.
 /* eslint-disable no-await-in-loop */
 export async function fillConfirmation(
@@ -200,8 +222,12 @@ export async function fillConfirmation(
       signInFill: true,
       expiresAt: Date.now() + LOGIN_OPERATION_MS,
     };
-    const values: { slot: string; value: string; secret?: ReturnType<typeof loginSecretKind> }[] =
-      [];
+    const values: {
+      slot: string;
+      value: string;
+      secret?: ReturnType<typeof loginSecretKind>;
+      question?: AskedQuestion;
+    }[] = [];
     let account: { username: string } | undefined;
     try {
       for (const field of step.fields) {
@@ -218,7 +244,14 @@ export async function fillConfirmation(
         if (!confirmCurrent(rt, work)) return stop("changed");
         // An identifier its split inputs cannot take never reaches the page (ADR 0089).
         if (field.split && !splitIdentifier(value, field.split)) return stop("value");
-        values.push({ slot: field.slot, value, ...(secret ? { secret } : {}) });
+        const question =
+          secret === "hidden" ? hiddenQuestion(rt, plan, reference.fieldId) : undefined;
+        values.push({
+          slot: field.slot,
+          value,
+          ...(secret ? { secret } : {}),
+          ...(question ? { question } : {}),
+        });
       }
       const username = loginUsernameFieldId(plan.connection, plan.account.itemId);
       if (username) {

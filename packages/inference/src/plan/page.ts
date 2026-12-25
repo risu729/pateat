@@ -17,6 +17,7 @@ import {
   isActionRole,
   signInIdentifier,
   slotAccepts,
+  hiddenAnswers,
   slotAcceptsOn,
   splitParts,
 } from "./fit";
@@ -72,13 +73,15 @@ export function besideForm(
  * Local semantic validation shared by every role. Model output never reaches the
  * executor without passing these checks and the shared recipe step contract. Each
  * custom-field slot is filled under its name in `names`, by default the one
- * {@link customSlotNames} gives it on this plan alone.
+ * {@link customSlotNames} gives it on this plan alone. On a `verification` page a Hidden
+ * slot may also answer a secret question ({@link hiddenAnswers}).
  */
 export function validatePagePlan(
   observation: LoginObservation,
   slots: readonly SemanticSlot[],
   plan: PagePlan,
   names: ReadonlyMap<string, string> = customSlotNames(observation, slots, [plan]),
+  verification = false,
 ): { ok: true; plan: ValidatedPagePlan } | { ok: false; reason: PlanRejection } {
   if (plan.fields.length === 0) return { ok: false, reason: "empty-plan" };
   // A link named by its path is only ever a signed-in marker (ADR 0029), and a button named
@@ -99,7 +102,10 @@ export function validatePagePlan(
     if (candidate === undefined) return { ok: false, reason: "unknown-candidate" };
     if (usedSlots.has(field.slot)) return { ok: false, reason: "duplicate-slot" };
     if (usedCandidates.has(field.candidate)) return { ok: false, reason: "duplicate-candidate" };
-    if (!slotAcceptsOn(observation, slot.kind, candidate))
+    if (
+      !slotAcceptsOn(observation, slot.kind, candidate) &&
+      !(verification && hiddenAnswers(slot.kind, candidate))
+    )
       return { ok: false, reason: "incompatible-role" };
     usedSlots.add(field.slot);
     usedCandidates.add(field.candidate);
@@ -156,6 +162,7 @@ export function validatePagePlan(
       const candidate = candidates.get(field.candidate)!;
       return (
         candidate.characters === undefined &&
+        candidate.autocomplete === "new-password" &&
         !slotAccepts(requested.get(field.slot)!.kind, candidate)
       );
     }) &&

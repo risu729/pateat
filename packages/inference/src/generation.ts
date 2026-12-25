@@ -496,6 +496,9 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
           planned,
           request.startPage ?? true,
           request.carriedNames,
+          // A later page is stored with its recipe's kind, a sign-in's (ADR 0061 amendment of
+          // 2026-12-25).
+          (request.startPage ?? true) && pageKind !== "sign-in",
         );
         const { irreversible } = draft;
         const refused = (detail: GeneratedPageRejection) =>
