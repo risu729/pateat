@@ -1176,6 +1176,10 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   and an attempt already expired asks none either; then
   `offer(source, { modelSaidYes, modelKeywords, expiresAt })` matches and claims
   as above (an expired attempt answers its stored result or `retryable_error`).
+- Both methods take an OIDC token as their second argument, which Cloudflare
+  signed for fumi's Worker with the audience `pateat-api/fumi-offer-v1`
+  (`src/calling-worker.ts`). So far the result of the check is only logged
+  (`FumiOffer caller`), never the token.
 - `receipt({ schemaVersion: 1, operationId, requestSha256 })` answers the stored
   result, `not_found` when there is none or `FUMI_OWNER_ID` names no owner, and
   `rejected` for a malformed request.

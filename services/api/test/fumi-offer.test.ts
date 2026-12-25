@@ -27,12 +27,14 @@ import {
   type WaitInput,
 } from "./fumi-harness";
 import { enrollOwner, type Device } from "./sync/harness";
+import { ACCOUNT, installWorkerKeys, signWorkerToken } from "./worker-tokens";
 
 // fumi's owner offers to `FumiOffer` (ADR 0092 delivery 5), built as fumi's protocol
 // describes them (`fumi-harness.ts`): synthetic mail and SMS of example domains and 0000
 // numbers only, with the models answered locally.
 
 useFakeModels();
+const issuer = installWorkerKeys();
 
 describe("FumiOffer: fumi's requests", () => {
   it("gives fumi's mail to the wait, with its To header and domain", async () => {
@@ -254,6 +256,46 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await offer(body)).toEqual(result(body, "retryable_error"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
+  });
+
+  it("logs whether the token names fumi's Worker, and answers either way", async () => {
+    const worker = "d".repeat(32);
+    const claims = { aud: "pateat-api/fumi-offer-v1", sub: `worker:${worker}` };
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { FumiOffer } = exports as unknown as {
+      FumiOffer: Record<"offer" | "receipt", (body: unknown, token?: string) => Promise<unknown>>;
+    };
+    const logged = async (method: "offer" | "receipt", token?: string) => {
+      info.mockClear();
+      expect(await FumiOffer[method]({}, token)).toMatchObject({ result: "rejected" });
+      await vi.waitFor(() => expect(info).toHaveBeenCalledOnce());
+      return info.mock.lastCall;
+    };
+    const own = await signWorkerToken(claims);
+    try {
+      expect(await logged("offer", own)).toEqual(["FumiOffer caller", "offer", "unavailable"]);
+      bindings.CLOUDFLARE_ACCOUNT_ID = ACCOUNT;
+      bindings.FUMI_WORKER_ID = worker;
+      expect(await logged("offer", own)).toEqual(["FumiOffer caller", "offer", "allowed"]);
+      expect(await logged("receipt", own)).toEqual(["FumiOffer caller", "receipt", "allowed"]);
+      const other = await signWorkerToken({ ...claims, sub: `worker:${"e".repeat(32)}` });
+      expect(await logged("offer", other)).toEqual(["FumiOffer caller", "offer", "refused"]);
+      expect(await logged("receipt")).toEqual(["FumiOffer caller", "receipt", "no token"]);
+      // An answer never waits for the check.
+      const working = issuer.keys;
+      const held = Promise.withResolvers<Response>();
+      issuer.keys = () => held.promise;
+      info.mockClear();
+      expect(await FumiOffer.offer({}, own)).toMatchObject({ result: "rejected" });
+      expect(info).not.toHaveBeenCalled();
+      held.resolve(working());
+      issuer.keys = working;
+      await vi.waitFor(() => expect(info).toHaveBeenCalledOnce());
+    } finally {
+      delete bindings.CLOUDFLARE_ACCOUNT_ID;
+      delete bindings.FUMI_WORKER_ID;
+      info.mockRestore();
+    }
   });
 
   it("publishes the manifest fumi pins", async () => {

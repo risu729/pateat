@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
+import { checkCaller } from "../calling-worker";
 import { maskSource } from "../code-waits/mask";
 import { askCodeSource, MODEL_CHECK_MS } from "../code-waits/model-check";
 import { codeOfferSchema, type CodeOfferResult } from "../code-waits/offer";
@@ -170,6 +171,9 @@ export async function fumiReceipt(env: Env, ctx: OfferContext, request: unknown)
   return receiptOf(request, result);
 }
 
+/** The audience for which fumi asks Cloudflare for a token. */
+export const AUDIENCE = "pateat-api/fumi-offer-v1";
+
 /**
  * fumi's owner entrypoint (fumi ADR 0014: the named RPC owner `pateat`, Worker
  * `pateat-api`, entrypoint `FumiOffer`), reached only through a Service Binding of the same
@@ -181,11 +185,25 @@ export class FumiOffer extends WorkerEntrypoint<Env> {
     return fumiManifestPublication();
   }
 
-  offer(request: unknown): Promise<FumiReceipt> {
+  offer(request: unknown, token?: unknown): Promise<FumiReceipt> {
+    this.#check("offer", token);
     return takeFumiOffer(this.env, this.ctx, request);
   }
 
-  receipt(request: unknown): Promise<FumiReceipt> {
+  receipt(request: unknown, token?: unknown): Promise<FumiReceipt> {
+    this.#check("receipt", token);
     return fumiReceipt(this.env, this.ctx, request);
+  }
+
+  /**
+   * Only logs so far whether the token names fumi's Worker, because a wrong refusal would
+   * stop the codes. A later release refuses every other caller.
+   */
+  #check(method: string, token: unknown) {
+    this.ctx.waitUntil(
+      checkCaller(this.env, "FUMI_WORKER_ID", AUDIENCE, token).then((caller) =>
+        console.info("FumiOffer caller", method, token === undefined ? "no token" : caller),
+      ),
+    );
   }
 }

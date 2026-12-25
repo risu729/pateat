@@ -38,6 +38,7 @@ test("a release sends the settings that GitHub has and leaves out the others", a
     "ACCESS_TEAM_DOMAIN",
     "CLOUDFLARE_ACCOUNT_ID",
     "FUMI_OWNER_ID",
+    "FUMI_WORKER_ID",
     "LUSTRET_OWNER_ID",
     "LUSTRET_WORKER_ID",
     "OIDC_ISSUER",
