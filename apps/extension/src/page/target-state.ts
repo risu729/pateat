@@ -12,6 +12,7 @@ import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
 import { codeFieldSource } from "./code-source";
+import { fillWrote } from "./fill-edits";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
@@ -286,7 +287,9 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * control of a page that asks where to send a code and offers one address or number,
  * {@link codeDestination}, ADR 0092 amendment of 2026-12-24; with `shown-control`, any shown
  * element, a link too; with `passkey-button`, a shown one but a bare step button beside a
- * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25);
+ * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25; with `filled`,
+ * a shown input that holds what Pateat wrote there, {@link fillWrote}, ADR 0041 amendment of
+ * 2026-12-25);
  * without it, or with `present`, any one element counts. A target named by its accessible name may
  * be a link to a fragment of its own document, which counts as clickable. `links` and
  * `hidden` are {@link findTargets}'s options.
@@ -337,6 +340,7 @@ export function targetState(
         codeFieldSource(element) !== "authenticator"
       )) ||
     (require === "shown-control" && !shown) ||
+    (require === "filled" && !(shown && fillWrote(window, element))) ||
     (require === "code-destination" && destinationCheck(document, target) !== "ok")
     ? "unusable"
     : "unique";

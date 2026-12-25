@@ -101,14 +101,16 @@ export async function generateFor(
    */
   passkeyOnly: boolean | "heading" = false,
   /**
-   * For a stale recipe's page (ADR 0041): the revision it repairs, for a later
-   * step's page the layout and the step that did not show, and what to call with the
-   * answer once one came.
+   * For a stale recipe's page (ADR 0041): the revision it repairs, for a page after an
+   * `advance` the layout and the first step of that page, which need not be the one that
+   * did not show, and what to call with the answer once one came.
    */
   repair?: {
     recipeId: string;
     revision: number;
     later?: { layout: string; step: number };
+    /** The page is a login's own, which it stays: it is not asked to announce again. */
+    ofLogin?: boolean;
     done(outcome: GenerationOutcome): void;
   },
   confirmation?: {
@@ -287,7 +289,8 @@ export async function generateFor(
     const slotless = passkeyOnly || list !== undefined;
     const custom = slotless ? [] : await customSlots(rt, live.document.origin, scope);
     if (rt.documents.get(key) !== live) return;
-    if (await pausedMeanwhile(rt, live, otherless ? "other" : undefined)) return;
+    const pausedAs = otherless ? "other" : repair?.ofLogin ? "repair" : undefined;
+    if (await pausedMeanwhile(rt, live, pausedAs)) return;
     if (confirmation && !(await confirmation.current())) return;
     const slots = slotless
       ? []

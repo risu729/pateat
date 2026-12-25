@@ -645,7 +645,8 @@ export type LoginReport = (
   | {
       /**
        * A generated recipe's start page showed a sign-in input for the step wait without a
-       * ready first step (ADR 0041): `due` when the page is sent for repair, or
+       * ready first step, or a login of it missed a later step's element (ADR 0041): `due`
+       * when the page is sent for repair, or
        * why not (`skipped`, with the `StartMissVerdict`, the `RepairNote` or why the page
        * cannot be sent as `reason`).
        */

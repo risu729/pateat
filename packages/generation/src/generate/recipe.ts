@@ -244,7 +244,7 @@ export async function generateRecipe(
       const repaired = current.recipe;
       if (repair.layout === undefined || !isLoginRecipeDocument(repaired))
         return { base: undefined, repaired };
-      // A later step's page continues the layout cut before the step that did not show.
+      // A page after an `advance` continues the layout cut before that page's first step.
       const stale = repaired.layouts.find((layout) => layout.key === repair.layout);
       const cut = stale && repairBase(layoutRecipe(repaired, stale), repair.step!);
       if (!stale || !cut) return { answer: unavailable("recipe-conflict") };

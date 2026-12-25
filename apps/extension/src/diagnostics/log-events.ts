@@ -576,7 +576,7 @@ export const LOG_EVENTS = {
       url: "url",
     },
   },
-  // A generated recipe's start page that missed its first steps (ADR 0041).
+  // A generated recipe's page that missed its elements (ADR 0041).
   "recipe.repair": {
     level: "info",
     fields: {

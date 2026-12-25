@@ -491,23 +491,25 @@ export async function customSlots(rt: Runtime, pageOrigin: string, scope: Genera
 }
 
 /**
+ * Whether a pause of the page's site keeps it from being sent (ADR 0062): the person's own
+ * request, **Log in now** or **Fill**, sends a paused site's page too.
+ */
+export const sendingPaused = async (rt: Runtime, live: LiveDocument): Promise<boolean> =>
+  !manualPending(rt, live) && !confirmPickFor(rt, live) && (await pauseOf(rt, live)) !== undefined;
+
+/**
  * Whether a pause of the page's site started while the page was made ready to send for
  * generation (ADR 0062): it is then not sent, and the document is asked to announce
- * again, so it is refused as paused.
+ * again, so it is refused as paused, unless the page is a login's own (`repair`).
  */
 export async function pausedMeanwhile(
   rt: Runtime,
   live: LiveDocument,
-  page?: "entry" | "other",
+  page?: "entry" | "other" | "repair",
 ): Promise<boolean> {
-  // The person's own request, **Log in now** or **Fill**, sends a paused site's page too.
-  if (
-    manualPending(rt, live) ||
-    confirmPickFor(rt, live) ||
-    (await pauseOf(rt, live)) === undefined
-  )
-    return false;
+  if (!(await sendingPaused(rt, live))) return false;
   skipGeneration(rt, live, "paused", page);
+  if (page === "repair") return true;
   void browser.tabs
     .sendMessage(
       live.document.tabId,

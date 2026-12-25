@@ -8,6 +8,7 @@ import {
   type LoginStep,
 } from "@pateat/contracts";
 import type { LiveUriMatcher } from "../../vault/site-candidates";
+import type { LoginPauses } from "../pause";
 import { createRecipeRepairs } from "../repair";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
@@ -210,7 +211,11 @@ describe("a login that starts at a later step its page shows (ADR 0049)", () => 
         layout: "1000",
       });
     const used = layoutOf("/signin/pwd");
-    async function redesigned(signs: Record<string, boolean>, passwordPath = "/signin/pwd") {
+    async function redesigned(
+      signs: Record<string, boolean>,
+      passwordPath = "/signin/pwd",
+      late: { unmatched?: true; paused?: true } = {},
+    ) {
       const layout = layoutOf(passwordPath);
       fake.state.pageUrl = "https://login.example/signin/id";
       fake.state.observedPath = "/signin/id";
@@ -237,7 +242,25 @@ describe("a login that starts at a later step its page shows (ADR 0049)", () => 
         },
       });
       const { h, reports } = start([layout], {}, [], {
-        uris: vi.fn<LiveUriMatcher>(async () => ({ ok: true, data: uriMatch() })),
+        uris: vi.fn<LiveUriMatcher>(async () => ({
+          ok: true,
+          data: uriMatch(
+            late.unmatched && fake.state.observedPath === passwordPath
+              ? { candidates: [{ itemId: otherItemId, matches: [{ uriIndex: 0, match: 0 }] }] }
+              : {},
+          ),
+        })),
+        ...(late.paused
+          ? {
+              pauses: {
+                // From when the login ended on the page, which it reads only then.
+                until: async () =>
+                  fake.state.messages.some(({ type }) => type === "login.extract.watch")
+                    ? Infinity
+                    : undefined,
+              } as unknown as LoginPauses,
+            }
+          : {}),
         custom: [],
         generation: {
           available: vi.fn<LoginGeneration["available"]>(async () => "sent"),
@@ -304,6 +327,21 @@ describe("a login that starts at a later step its page shows (ADR 0049)", () => 
         }),
       );
     }, 30_000);
+    it.each([
+      ["no-vault-match", { unmatched: true as const }],
+      ["paused", { paused: true as const }],
+    ])(
+      "sends nothing with its own item unmatched or its site paused: %s",
+      async (reason, late) => {
+        const { generate, reports } = await redesigned({ password: true }, undefined, late);
+        await vi.waitFor(() =>
+          expect(reports).toContainEqual(expect.objectContaining({ type: "repair", reason })),
+        );
+        expect(generate).not.toHaveBeenCalled();
+        expect(fake.state.reconnects).toEqual([]);
+      },
+      30_000,
+    );
     it("sends a single-URL form's password step that never showed (owner, 2026-10-23 12:51 UTC)", async () => {
       const { generate } = await redesigned({ password: true }, "/signin/id");
       await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));

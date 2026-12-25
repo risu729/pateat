@@ -55,6 +55,12 @@ identifier split over several inputs names the first part, which repair reads as
 any field's target
 ([below](#amendment-2026-11-21-an-identifier-split-over-several-inputs)).
 
+Amended on 2026-12-25 (an agent's change, not confirmed by the owner;
+[#2333](https://github.com/risu729/pateat/issues/2333)): a page whose first step
+matches and whose later element is missing is sent too, while its login runs,
+and the login goes on with the answer. See
+[the amendment](#amendment-2026-12-25-a-pages-later-element-that-is-missing).
+
 Date: 2026-10-23
 
 ## Context
@@ -111,6 +117,10 @@ the page on **the first load that misses**, unless:
 
 A start page that lists accounts by email instead (ADR 0028) is reported the
 same way, and sent as a list (section 6).
+
+A start page whose first step matches starts the recipe's login instead. When a
+later element of it is missing, that login sends the page
+([amendment of 2026-12-25](#amendment-2026-12-25-a-pages-later-element-that-is-missing)).
 
 A page in another language counts: it gets its own layout, which records its
 language. Each document is sent once (`pateat.recipe-repairs.v1`, trusted
@@ -170,7 +180,9 @@ and continues it with the page as a continuation (ADR 0018), as a new layout. An
 `advance` on its next step's own path counts too, as a single-URL form that asks
 for the identifier, then the password (owner, 2026-10-23 12:51 UTC, option B).
 The next login chooses the newer layout (ADR 0060); the old one is removed after
-90 days unused (ADR 0058 B).
+90 days unused (ADR 0058 B). When the step after the `advance` shows and a later
+element of its page does not, the running login sends the page
+([amendment of 2026-12-25](#amendment-2026-12-25-a-pages-later-element-that-is-missing)).
 
 ### 5. A recipe the chosen item cannot run (ADR 0058 A)
 
@@ -257,7 +269,8 @@ device's hold.
 ### 7. Logs
 
 `recipe.repair` logs a page sent (`due`, info) or not (`skipped`, debug) with
-why. The request itself is `recipe.generate` with page `repair`.
+why. A login that looks again on each of its tries logs `repeat` for a page it
+sent already. The request itself is `recipe.generate` with page `repair`.
 
 ## Consequences
 
@@ -305,3 +318,126 @@ A note, not a change to this ADR's rules. A fill field of
 of a split identifier as its `target` and the parts' lengths as `split`. A
 repair reads and compares that target as it does any field's; a layout it adds
 is generated with the same mark, so its field carries `split` again.
+
+## Amendment 2026-12-25: a page's later element that is missing
+
+An agent's change, not confirmed by the owner;
+[#2333](https://github.com/risu729/pateat/issues/2333).
+
+**Problem.** The recipe of `auth.jetstar.com` was learned on the Japanese page:
+it fills the email address by the input's ID, then clicks the button named
+"続ける". On 2026-12-25 the same path showed the page in English. The input's ID
+matched, so the login started and filled it, but no button had that name. The
+step waited three times for 10 seconds and the login ended `retry-limit` with
+`unsubmitted`. Nothing was sent for repair, as only a missing first step was: of
+the start page (section 1) or of the page after an `advance` (section 4). So
+every login on the English page failed the same way.
+
+**Decision.** When a step's wait for its element runs out, and no other layout
+of the recipe has a step there that shows (ADR 0060), the login sends its page
+for repair before the try counts as failed (`repairMissingStep` in
+`apps/extension/src/login/runtime/repair-run.ts`).
+
+- **What counts.** A fill or click after the first step of its page whose
+  element is missing: none matches, several match, or the one is not rendered. A
+  page begins at the recipe's first step, or at the step after an `advance`.
+- **What is sent.** On the start page, the same request as section 1:
+  `repair: { recipeId, revision }`. On a later page, the request of section 4,
+  with the layout and the first step of that page, not the step that is missing,
+  since the service continues a layout only from the step after an `advance`.
+  The description is the one of any sign-in page: the values of inputs are never
+  read, and the matching items' usernames are hidden in it. Text the page itself
+  renders from another value, as from a custom field, is not hidden, as in any
+  description. The login's own item must match the page, as for a continuation
+  (ADR 0018), since its username is hidden only then; otherwise nothing is sent
+  (`no-vault-match`, or `scope-incomplete` when an item could not be checked).
+  This holds for section 4's page too.
+- **The login goes on.** The answer is in the recipe cache before the login
+  looks for another layout again. A new layout with the same steps before the
+  missing one takes over the running login as any layout does where layouts part
+  (ADR 0060): the new button is pressed and nothing is filled twice. An answer
+  that names an earlier element otherwise serves the next login only. Without a
+  layout to go on with, the try fails and the login ends as before.
+- **Only on the page the login left.** The person may go on themselves during
+  the call, and a page swapped in place may show a button of the same name. So
+  once the document was claimed for its repair, the login checks its page before
+  it goes on at that step, on this try or a later one:
+  - With any layout, its own too, the person must have made no sign-in step of
+    their own in the document since the first try's wait for the element began
+    (`person-step`, [ADR 0034](0034-answer-page-passkey-requests.md)). Nothing
+    is asked of the page for this.
+  - With a layout the login did not know before the repair, the page must also
+    be on the same path, and each input the login filled must still show and not
+    have been edited since that fill (`fields-changed`). A layout of the recipe
+    that was cached before is taken without this, as where layouts part (ADR
+    0060). A page that could not be read holds that try only.
+- **When that is checked.** When a layout takes over, before a passkey button of
+  the page is pressed or learned (ADR 0036), before a wait for a sent code is
+  registered (ADR 0092), and last just before the step is recorded and sent.
+  When it fails, nothing is pressed, the try fails (`page-changed` once the
+  step's element shows) and the login ends as before. Whether an input was
+  edited is learned from its input events, never its value; a document that did
+  not record them from its start, as one open while the extension was updated,
+  counts as edited.
+- **When not.** For an element that shows and cannot be used yet
+  (`not-clickable`, `not-writable`), a page on another path than the one its
+  document announced, a recipe that is not generated, and a login that is not
+  the `password` route on the layout's own steps (another variant, an entered
+  handler, a list of accounts), that only fills, or that stops before a missing
+  password. Nor, on a later page, for a recipe with other variants, as in
+  section 4. Nor when an input the login filled on the page no longer shows
+  (`fields-gone`), as after the person's own press swapped the page's content:
+  its description would be stored as a layout of a page it is not. Nor after a
+  step of the person's own since the first try's wait for the element began
+  (`person-step`), as the site may be about to take the page away. Nor while the
+  page shows an unsolved CAPTCHA (`captcha`), which may be what holds the
+  element back. Nor while automatic login of the site is paused or excluded
+  ([ADR 0062](0062-log-in-again-after-a-logout.md)), also for a login the person
+  started by picking its account (`paused`): this is checked before the
+  document's one repair is claimed, for section 4's page too. The document's
+  load status is not checked as in section 1, because the wait's answer does not
+  carry it and a page whose first step matched is unlikely to be an error page.
+- **Limits.** Those of section 2: once per document and revision, and once a UTC
+  day per recipe and device. The login's later tries find the page already sent.
+- **Recipes only.** An answered repair pulls recipes and no settings, as a
+  continuation does: a settings change from another device would stop the login
+  the page belongs to. Settings follow at the next full sync.
+
+On the next visit the layout whose start page shows whole starts (ADR 0060), so
+each language runs its own.
+
+**Consequences.**
+
+- A login on such a page takes one step wait (10 seconds) and one model call
+  longer, once, instead of failing on every visit. The request gives up after 90
+  seconds, which bounds that wait; a login whose document goes meanwhile takes
+  no answer, and the next one uses the layout.
+- A page that is only slower than the step wait may be sent as well. Its answer
+  usually equals the layout and writes nothing (section 3), but spends the day's
+  repair. Otherwise the model may abstain, or a layout that nearly repeats the
+  old one may take one of the recipe's three places. The login also waits for
+  the answer before it presses its own button, though that has shown meanwhile,
+  and leaves it when the person pressed it during the call.
+- The person's own press is seen only in the tab's own page, on a form's submit
+  button or Enter (ADR 0034). In a frame, or on a button outside a form, a press
+  whose page has not changed yet is not, so the new button may be pressed again.
+- What the login knows of its page is in memory only. After a restart of the
+  extension's worker, the login finds the document sent already (`repeat`) and
+  checks the inputs from then on. But a step the person made before the restart
+  is forgotten, and until the login's own wait has run out once more, a layout
+  the repair added that is already in the cache is taken without these checks.
+- On a site that changes the path in place, a later page is not sent from this
+  rule, because a page is described only on the path its document announced.
+- Tested with a synthetic page only, not on the real site.
+
+**Alternatives.**
+
+- **Check every element of the page before filling the first.** Some pages add
+  or show the button only once the input has a value, so working recipes would
+  be sent for repair.
+- **Wait for all three tries before sending.** The page is described after 30
+  seconds instead of 10, and the login has ended by then, so the answer would
+  help only the next one.
+- **Match a button by its position or by its text in several languages.** The
+  first may press another control, and the second is a list to maintain
+  ([ADR 0033](0033-no-site-specific-features.md)).

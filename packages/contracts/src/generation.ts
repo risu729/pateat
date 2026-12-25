@@ -181,10 +181,10 @@ export const generationOutputRejectionSchema = v.variant("check", [
  * first page, after the click on the list, or a later one. With `repair`, the page is a
  * page of that recipe revision whose elements no longer match it, sent to add a layout for
  * it (ADR 0041): its start page, a form or a list of accounts whatever the recipe's kind,
- * or with `layout` and `step` the page where that layout's step did not show. A start
- * page's repair with `passkeyOnly` is a page whose heading names a passkey sign-in, whose
- * button the answer adds to the recipe as a `passkey` handler (ADR 0049 amendment of
- * 2026-12-20).
+ * or with `layout` and `step` a page after an `advance`, `step` being that page's first one
+ * in the layout, where it or a later step of the page did not show. A start page's repair
+ * with `passkeyOnly` is a page whose heading names a passkey sign-in, whose button the
+ * answer adds to the recipe as a `passkey` handler (ADR 0049 amendment of 2026-12-20).
  */
 export const recipeGenerationRequestSchema = v.pipe(
   v.strictObject({
