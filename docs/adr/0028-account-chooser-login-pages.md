@@ -64,7 +64,8 @@ Amended on 2026-12-24 (owner, 18:02 UTC, "Press it after the AI checks"):
 is sent as a list too, and a part of the page is no list entry.
 
 Amended on 2026-12-25 (owner, 11:59 UTC, "Decide by the address shown",
-implemented, local tests only): with several matching items and no default,
+implemented, seen in the owner's Chrome on 2026-12-25): with several matching
+items and no default,
 [the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
 picks the item whose username equals it. For the same page, where its path holds
 a list, a login also starts at
@@ -1136,7 +1137,11 @@ list; the site then refuses it. As for any first step, a signed-in marker the
 page shows does not keep the login from starting, nor does another recipe's
 later step on the same path. Several list layouts are ranked by their buttons
 and the page's language, and only the first one's branch is started, as for
-`other-shown`. Checked with local tests, not in the owner's Chrome yet.
+`other-shown`.
+
+Checked in the owner's Chrome on 2026-12-25 at 17:52 UTC: "Sign On" opened the
+same page after a sign-out from Microsoft, and the login was `authenticated`
+with no time spent by a person.
 
 ## Amendment 2026-12-25: a list of one account
 
