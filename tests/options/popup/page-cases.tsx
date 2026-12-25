@@ -234,7 +234,9 @@ export function registerPopupPageCases({
     );
     await expect
       .poll(() => lineText("generation"))
-      .toBe("A page was sent to the AI for the site's sign-in link, and no answer was recorded.");
+      .toBe(
+        "A page was sent to the AI for the site's sign-in link or button, and no answer was recorded.",
+      );
     expect(document.querySelector("#popup-page-asking")).toBeNull();
   });
 

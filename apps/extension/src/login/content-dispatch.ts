@@ -32,7 +32,7 @@ import {
 } from "../observation/extract";
 import { listChoice } from "../page/account-list";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
-import { entryElementRefusal, entryHosts, showsSignUp } from "../page/entry";
+import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { saysCodeSent } from "../page/code-page";
@@ -446,7 +446,7 @@ export function createContentListener(context: ContentSession) {
         for (;;) {
           const waiting =
             found.length === 0 ||
-            (found.length === 1 && entryElementRefusal(found[0]!) === "hidden");
+            (found.length === 1 && ["hidden", "disabled"].includes(entryRefusal(found[0]!) ?? ""));
           if (context.cancelled || Date.now() >= until || !waiting) break;
           // eslint-disable-next-line no-await-in-loop
           await pageChange(document, until, context.waits.signal);
@@ -474,36 +474,38 @@ export function createContentListener(context: ContentSession) {
           };
         }
         const element = found[0]!;
-        const refusal = entryElementRefusal(element);
+        const refusal = entryRefusal(element);
+        const href = entryHref(element);
         return {
           ok: true,
           state: "unique",
           url,
           ...(refusal ? { refusal } : {}),
-          ...(element instanceof HTMLAnchorElement ? { href: element.href } : {}),
+          ...(href === undefined ? {} : { href }),
         };
       })().then(respond, () => respond({ ok: false }));
       return true;
     }
     if (command.type === "login.entry.press") {
-      // Pressed only as the worker checked it: the same URL, one link, the same `href`.
+      // Pressed only as the worker checked it: the same URL, one link with the same `href`,
+      // or one button.
       const found = matches(command.target, true);
       const element = found.length === 1 ? found[0] : undefined;
       const reason = context.cancelled
         ? "cancelled"
         : location.href !== command.url
           ? "page-changed"
-          : !(element instanceof HTMLAnchorElement) ||
-              entryElementRefusal(element) !== undefined ||
-              element.href !== command.href
+          : !(element instanceof HTMLElement) ||
+              entryRefusal(element) !== undefined ||
+              entryHref(element) !== command.href
             ? "target-changed"
             : undefined;
-      if (reason || !(element instanceof HTMLAnchorElement)) {
+      if (reason || !(element instanceof HTMLElement)) {
         respond({ ok: false, reason: reason ?? "target-changed" });
         return false;
       }
       watchPressedUrl();
-      // A press the page stopped after `pointerdown` is answered as made, so the link is not
+      // A press the page stopped after `pointerdown` is answered as made, so it is not
       // pressed again; one that never reached `pointerdown` did not press it.
       void pressElement(element, () => !context.cancelled && location.href === command.url).then(
         (pressed) =>

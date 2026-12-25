@@ -192,6 +192,8 @@ const PRE_PRESS_ENTRY_REFUSALS: ReadonlySet<unknown> = new Set([
   "target-ambiguous",
   "not-link",
   "script-link",
+  "submits",
+  "disabled",
   "hidden",
   "no-text",
   "new-window",

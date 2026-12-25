@@ -212,7 +212,8 @@ export const offersControls = (document: Document) =>
 export function readSsoIdp(document: Document, username: string): SsoIdpReading {
   if (ssoUnsafePage(document)) return { kind: "unsafe", reason: "permission-or-account-creation" };
   let observation = extractSignedInObservation(document);
-  if (!observation.ok) observation = extractEntryObservation(document);
+  if (!observation.ok)
+    observation = extractEntryObservation(document, undefined, { pressable: false });
   if (!observation.ok || !observation.observation.complete)
     return { kind: "unknown", controls: offersControls(document) };
   if (extractPasskeyObservation(document).ok) return { kind: "native" };

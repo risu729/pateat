@@ -100,7 +100,7 @@ const NOT_STARTED: Record<string, string> = {
   "attempt-limit": "Pateat already holds as many login records as it can",
   "storage-unavailable": "Pateat could not save the login's state",
   "no-route": "the recipe has no way to log in with this vault item",
-  "entry-blocked": "the site's sign-in link was not pressed",
+  "entry-blocked": "the site's sign-in link or button was not pressed",
   "account-changed": "the chosen account changed",
   "master-password-reprompt":
     "this vault item asks for the master password first; enter it in the window Pateat opens",
@@ -224,7 +224,7 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
   const generation = status.generation;
   const what =
     generation?.page === "entry"
-      ? t("the site's sign-in link")
+      ? t("the site's sign-in link or button")
       : generation?.page === "accounts"
         ? t("the site's list of accounts")
         : generation?.page === "continuation"

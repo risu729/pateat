@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   entryElementRefusal,
   entryHosts,
+  entryHref,
+  entryRefusal,
   linkUrl,
   renderedControlText,
   showsSignUp,
@@ -128,6 +130,67 @@ describe("entryElementRefusal", () => {
   ])("%s", (html, refusal) => {
     document.body.innerHTML = html;
     expect(entryElementRefusal(first("#t"))).toBe(refusal);
+  });
+});
+
+describe("entryRefusal of a button (ADR 0031 amendment of 2026-12-25)", () => {
+  it.each([
+    [`<button id="t" type="button">Sign in</button>`, undefined],
+    // Without a form to submit, the default `type="submit"` only runs the page's script.
+    [`<button id="t">Sign in</button>`, undefined],
+    [`<form><button id="t" type="button">Sign in</button></form>`, undefined],
+    [`<input id="t" type="button" value="Sign in">`, undefined],
+    [`<div id="t" role="button" tabindex="0">Sign in</div>`, undefined],
+    [`<a id="t" href="javascript:void 0">Sign in</a>`, undefined],
+    [`<a id="t" role="button">Sign in</a>`, undefined],
+    [`<form><button id="t">Sign in</button></form>`, "submits"],
+    [`<form id="f"></form><button id="t" form="f">Sign in</button>`, "submits"],
+    [`<form><input id="t" type="submit" value="Sign in"></form>`, "submits"],
+    [`<form><button id="t" type="reset">Sign in</button></form>`, "submits"],
+    [`<form><div id="t" role="button" tabindex="0">Sign in</div></form>`, "submits"],
+    [`<form><a id="t" href="javascript:void 0">Sign in</a></form>`, "submits"],
+    [`<a href="https://other.example/"><button id="t">Sign in</button></a>`, "not-link"],
+    [`<button id="t" disabled>Sign in</button>`, "disabled"],
+    [`<fieldset disabled><button id="t">Sign in</button></fieldset>`, "disabled"],
+    [`<button id="t" aria-disabled="true">Sign in</button>`, "disabled"],
+    [`<button id="t" hidden>Sign in</button>`, "hidden"],
+    [`<button id="t" style="opacity: 0">Sign in</button>`, "hidden"],
+    [`<button id="t" aria-label="Sign in"><svg width="9" height="9"></svg></button>`, "no-text"],
+    [`<a id="t" href="javascript:void 0" target="_blank">Sign in</a>`, "new-window"],
+    [`<a id="t" href="javascript:void 0" download>Sign in</a>`, "download"],
+    // A link that follows its `href` keeps the link's rules, and other elements are neither.
+    [`<a id="t" href="https://a.example/login">Sign in</a>`, undefined],
+    [`<a id="t" href="https://a.example/login" target="_blank">Sign in</a>`, "new-window"],
+    [`<p id="t">Sign in</p>`, "not-link"],
+  ])("%s", (html, refusal) => {
+    document.body.innerHTML = html;
+    expect(entryRefusal(first("#t"))).toBe(refusal);
+  });
+
+  it("refuses a submit button of a component inside a form", () => {
+    document.body.innerHTML = `<form><div id="host"></div></form>`;
+    const root = first("#host").attachShadow({ mode: "open" });
+    root.innerHTML = `<button>Sign in</button><button type="button">Sign in</button>`;
+    expect([...root.querySelectorAll("button")].map(entryRefusal)).toEqual(["submits", undefined]);
+  });
+
+  it("refuses a script link that the document's base leads elsewhere", () => {
+    document.body.innerHTML = `<a id="t" href="#" role="button">Sign in</a>`;
+    expect(entryRefusal(first("#t"))).toBeUndefined();
+    const base = document.createElement("base");
+    base.href = "https://other.example/";
+    document.head.append(base);
+    expect(entryRefusal(first("#t"))).toBe("script-link");
+  });
+
+  it("names a destination for a link only", () => {
+    document.body.innerHTML = `<a id="l" href="https://a.example/login">A</a>
+      <a id="s" href="javascript:void 0">B</a><button id="b">C</button>`;
+    expect(["#l", "#s", "#b"].map((id) => entryHref(first(id)))).toEqual([
+      "https://a.example/login",
+      undefined,
+      undefined,
+    ]);
   });
 });
 
