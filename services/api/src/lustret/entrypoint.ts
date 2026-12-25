@@ -11,9 +11,10 @@ import { handlerRoute, unhandledError } from "../error-log";
 import { API_HEADERS, apiError } from "../http";
 import { limitBy } from "../limits";
 import { ensureProfile } from "../profile-store";
+import { requireLustret } from "./caller";
 import { managedDeviceId } from "./device-id";
 
-/** What Lustret's Service Binding sets. It comes from its deployment, never from a request. */
+/** What Lustret's Service Binding sets. The token says which Worker calls (`requireLustret`). */
 const CONSUMER = "lustret-runtime";
 const SCOPE = "device-v1";
 
@@ -59,7 +60,7 @@ async function createManagedDevice(env: Env, db: DrizzleD1Database, ownerId: str
     .onConflictDoNothing();
 }
 
-/** Stands in for `requireDevice`: the binding, not a credential, says who calls. */
+/** Stands in for `requireDevice`: `requireLustret` has checked who calls. */
 const requireManagedDevice = createMiddleware<ApiEnv>(async (c, next) => {
   const ownerId = lustretOwnerSecret(c.env);
   const db = drizzle(c.env.DB);
@@ -91,6 +92,7 @@ const managedApi = new Hono<ApiEnv>()
     await next();
     for (const [name, value] of Object.entries(API_HEADERS)) c.header(name, value);
   })
+  .use(requireLustret)
   // One browser signing out would end every managed browser for good.
   .delete("/v1/device", (c) => apiError(c, 404, { error: "not_found" }))
   .route("/", deviceApi(requireManagedDevice, limitManaged))
@@ -116,7 +118,8 @@ export function managedRequest(
 
 /**
  * Lustret's entrypoint (ADR 0093): the `/v1` routes for Pateat in a managed browser, reached
- * only through a Service Binding of the same account. Lustret checks the container, the
+ * only through a Service Binding of the same account and answering only the Worker
+ * `LUSTRET_WORKER_ID`. Lustret checks the container, the
  * launch and the extension's origin before it forwards a request.
  */
 export class ManagedBrowser extends WorkerEntrypoint<Env> {

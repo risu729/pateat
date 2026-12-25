@@ -1243,12 +1243,19 @@ are a wait matched by step 1 or 2 and another the model answers `yes` for.
 in [Lustret](https://github.com/risu729/lustret)'s managed browsers
 ([ADR 0093](../../docs/adr/0093-recludat-managed-vault.md#amendment-settings-recipes-and-codes-in-a-managed-browser-2026-12-23)).
 Only a Service Binding of the same account reaches it, and its props must be
-`{ consumer: "lustret-runtime", scope: "device-v1" }`. It reads no
-`Authorization` header.
+`{ consumer: "lustret-runtime", scope: "device-v1" }`.
 
-- `LUSTRET_OWNER_ID` names the owner. It is an optional secret that
-  `cloudflare.config.ts` does not declare, and a release sets it like
-  `FUMI_OWNER_ID`. While it is
+- Each request carries `Authorization: Bearer <token>`, an
+  [OIDC token](https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-tokens/)
+  that Cloudflare signs for the calling Worker, with the audience
+  `pateat-api/device-v1`. Its `sub` must name the Worker `LUSTRET_WORKER_ID` of
+  the account `CLOUDFLARE_ACCOUNT_ID` (`src/lustret/caller.ts`). Another or no
+  token gets 403 `forbidden`. While a setting is unset every request gets 503
+  `internal_error`, and so does each token while the signing keys cannot be
+  read.
+- `LUSTRET_OWNER_ID` names the owner. Like both settings above it is an optional
+  secret that `cloudflare.config.ts` does not declare, and a release sets it
+  like `FUMI_OWNER_ID`. While it is
   unset or names no row of `owners`, every device route answers 503
   `internal_error` and nothing is stored.
 - The first request creates one device labelled `Lustret` in the owner's first

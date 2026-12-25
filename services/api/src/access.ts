@@ -2,50 +2,15 @@ import { extensionIdSchema } from "@pateat/contracts";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { Jwt } from "hono/utils/jwt";
-import type { HonoJsonWebKey } from "hono/utils/jwt/jws";
 import * as v from "valibot";
 import type { ApiEnv } from "./auth";
 import { apiError } from "./http";
 import { message } from "./pages";
+import { signingKeys } from "./signing-keys";
 
 const TEAM_DOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$/;
 
-/** How long one fetch of the team's public keys may take before the request fails. */
-const KEYS_TIMEOUT_MS = 5_000;
-
 type AccessFailure = "unconfigured" | "missing" | "rejected" | "keys-unavailable";
-
-const keySetSchema = v.object({ keys: v.array(v.looseObject({ kty: v.string() })) });
-
-/**
- * The team's public signing keys, or null when they cannot be fetched. An outage is not
- * a refused sign-in: the request fails without verifying anything.
- */
-async function accessKeys(issuer: string): Promise<HonoJsonWebKey[] | null> {
-  try {
-    const response = await fetch(`${issuer}/cdn-cgi/access/certs`, {
-      signal: AbortSignal.timeout(KEYS_TIMEOUT_MS),
-      // Edge-cache the public keys briefly instead of fetching them on every page.
-      // A rotated key may be refused for up to this long after first use.
-      cf: { cacheTtl: 300, cacheEverything: true },
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      console.warn("Access signing keys unavailable", response.status);
-      return null;
-    }
-    const parsed = v.safeParse(keySetSchema, await response.json());
-    if (parsed.success) return parsed.output.keys as HonoJsonWebKey[];
-    console.warn("Access signing keys unavailable", "malformed");
-    return null;
-  } catch (error) {
-    console.warn(
-      "Access signing keys unavailable",
-      error instanceof Error ? error.name : "unknown",
-    );
-    return null;
-  }
-}
 
 /**
  * Verifies the Cloudflare Access application token on browser-facing owner routes.
@@ -66,7 +31,7 @@ function accessGuard(
     if (!token) return refuse(c, "missing");
 
     const issuer = `https://${teamDomain}`;
-    const keys = await accessKeys(issuer);
+    const keys = await signingKeys("Access", `${issuer}/cdn-cgi/access/certs`);
     if (!keys) return refuse(c, "keys-unavailable");
     let subject: unknown;
     try {
