@@ -123,28 +123,37 @@ const willSend = [
   String.raw`\bto (?:send|receive|get)\b|^\s*(?:send|get)\b`,
 ];
 const statement = new RegExp(`(${willSend.join("|")})|が|${named.join("|")}`, "giu");
-/** An address, or a phone number with its masked part, as a page or its description shows it. */
-const shownAddress = /[\w.*•●…%+-]{1,64}@[\w.*•●…-]{1,255}|\[(?:email|masked|number)\]/gu;
-const shownPhone =
-  /(?<![\w*•●-])(?=[\d*•●xX() +-]{4,24}(?![\w*•●-]))(?:\+\d{1,3}[ -]?[\d*•●xX() -]{4,18}\d|(?=[\d() -]*[*•●xX])[\d*•●xX() -]{2,20}\d{2,4}|0\d{1,3}[ -]\d{2,4}[ -]\d{3,4})(?![\w*•●-])/gu;
-const ending = /\bending (?:in|with) \d{2,4}\b|(?:下|末尾)\d桁(?:が|は)?\d{2,4}/giu;
+/** An address, masked or not, or the mark a page's description puts for one or a number. */
+const shownAddress = /[\w.*•●○◯…%+-]{1,64}@[\w.*•●○◯…-]{1,255}|\[(?:email|masked|number)\]/gu;
+/** Digits and masking marks in a row, with what parts a phone number; {@link phoneLike} decides. */
+const digitRun = /(?<![A-Za-z0-9@.])[+(]?[\d*•●○◯#xX][\d*•●○◯#xX() -]{2,30}(?![A-Za-z0-9*@])/gu;
+/** 7 to 15 digits or marks, but no free number of a help desk; a longer one is a member's or card's. */
+const phoneLike = (run: string) => {
+  const digits = run.replaceAll(/[^\d*•●○◯#xX]/gu, "");
+  return digits.length >= 7 && digits.length <= 15 && !/^(?:0120|0800|0570)\d/u.test(digits);
+};
+const ending = /\bending (?:in|with) \d{2,4}\b|(?:下|末尾)\s*\d\s*桁\s*(?:が|は|:)?\s*\d{2,4}/giu;
 const destination =
   /メール|アドレス|電話番号|携帯|ショートメッセージ|\b(?:e ?mail|address|phone|mobile|number|sms)\b/iu;
 
-/** The addresses and phone numbers a page's text shows, each once, masked or not. */
+/**
+ * The addresses and phone numbers a page's text shows, each once, masked or not. An `@` that
+ * is part of none stands for one more, as where two addresses touch.
+ */
 export function destinationsIn(text: string): Set<string> {
   const folded = text.normalize("NFKC");
-  return new Set(
-    [shownAddress, shownPhone, ending].flatMap((pattern) =>
-      [...folded.matchAll(pattern)].map(([found]) =>
-        found
-          .toLowerCase()
-          .replace(/^[.…]+(?=\w)|\.+$/gu, "")
-          .replaceAll(/\s+/gu, " ")
-          .trim(),
-      ),
-    ),
+  const found = [
+    ...[shownAddress, ending].flatMap((pattern) => folded.match(pattern) ?? []),
+    ...(folded.match(digitRun) ?? []).filter(phoneLike),
+  ].map((shown) =>
+    shown
+      .toLowerCase()
+      .replace(/^[.…]+(?=\w)|\.+$/gu, "")
+      .replaceAll(/\s+/gu, " ")
+      .trim(),
   );
+  const rest = folded.replaceAll(shownAddress, " ");
+  return new Set(rest.includes("@") ? [...found, "@"] : found);
 }
 
 /**
@@ -157,10 +166,10 @@ export function destinationsIn(text: string): Set<string> {
 export function saysWhereCodeGoes(text: string): boolean {
   const folded = text.normalize("NFKC").replaceAll("\u2019", "'");
   // The stops inside an address end no sentence.
-  const marked = [shownAddress, shownPhone, ending].reduce(
-    (rest, pattern) => rest.replaceAll(pattern, " \u0000 "),
-    folded,
-  );
+  const marked = folded
+    .replaceAll(shownAddress, " \u0000 ")
+    .replaceAll(digitRun, (run) => (phoneLike(run) ? " \u0000 " : run))
+    .replaceAll(ending, " \u0000 ");
   return marked.split(/[。.?!※]/u).some((sentence) => {
     const plain = sentence.replaceAll("\u0000", " ");
     let sent = false;

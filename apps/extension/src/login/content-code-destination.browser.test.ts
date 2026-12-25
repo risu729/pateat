@@ -439,6 +439,25 @@ describe("the pages of a sign-in without a password that send a code by email", 
 
   it.each<[string, string, Page]>([
     ["a second address", "code-task", { body: sending("<p>q*****2@example.com</p>") }],
+    ["a second phone number", "code-task", { body: sending("<p>09012345678</p>") }],
+    [
+      "an address on a button",
+      "code-task",
+      { body: sending(`<button type="button">q*****2@example.com</button>`) },
+    ],
+    [
+      "an address on a link",
+      "code-task",
+      { body: sending(`<a href="/other">q*****2@example.com</a>`) },
+    ],
+    [
+      "two addresses that touch",
+      "code-task",
+      { body: sending("<span>q*****2@example.com</span><span>r*****3@example.com</span>") },
+    ],
+    ["a box to tick", "code-task", { body: sending(`<label><input type="checkbox">SMS</label>`) }],
+    ["a voice call", "code-task", { body: sending("<p>自動音声でコードをお知らせします。</p>") }],
+    ["a registration", "code-task", { title: "会員情報の登録", body: sending() }],
     ["two phone numbers", "code-task", { body: sending("<p>***-***-1234</p><p>***-***-5678</p>") }],
     [
       "a code already sent",

@@ -1,5 +1,5 @@
 import type { CodeSource } from "./authenticator-choice";
-import type { LoginRecipe } from "./login/route-schema";
+import type { LoginRecipe, LoginRoute } from "./login/route-schema";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
 /**
@@ -157,14 +157,20 @@ export function observationAsksForCode(observation: LoginObservation): boolean {
  * authenticator app: ゆうちょダイレクト's page asks for the 「ワンタイムパスワード」 and says
  * nothing of the mail.
  */
-export function codeWasSent(recipe: LoginRecipe, source: CodeSource | "" | undefined): boolean {
-  return source === "sent" || (source !== "authenticator" && choosesCodeDestination(recipe));
+export function codeWasSent(
+  recipe: LoginRecipe,
+  source: CodeSource | "" | undefined,
+  route?: LoginRoute,
+): boolean {
+  return source === "sent" || (source !== "authenticator" && choosesCodeDestination(recipe, route));
 }
 /**
  * Whether the recipe chooses on a page of its own where its code goes, or that it is mailed
- * (`email-code`, amendment of 2026-12-25), for {@link codeWasSent}.
+ * (`email-code`, amendment of 2026-12-25, which only a login on the `sent` route enters), for
+ * {@link codeWasSent}.
  */
-export const choosesCodeDestination = (recipe: LoginRecipe) =>
+export const choosesCodeDestination = (recipe: LoginRecipe, route?: LoginRoute) =>
   (recipe.handlers ?? []).some(
-    (handler) => handler.kind === "code-destination" || handler.kind === "email-code",
+    (handler) =>
+      handler.kind === "code-destination" || (handler.kind === "email-code" && route === "sent"),
   );

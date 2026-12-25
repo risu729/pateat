@@ -64,16 +64,40 @@ export const sendsCode = (text: string): boolean =>
  * or a change, wherever a page says them.
  */
 const accountTaskWords =
-  /再設定|会員登録|新規登録|アカウント(?:の)?(?:作成|登録|削除)|(?:アドレス|番号|端末|デバイス|認証|メール)(?:の|を)?(?:追加|削除|登録(?!され|済|した|いただ|の(?:電話|携帯|メール|アドレス)))|\b(?:reset|forgot|sign up|register|create an account)\b/iu;
+  /再設定|リセット|忘れ|再発行|会員登録|新規登録|登録(?:の)?(?:ため|用|に必要|お?手続)|(?:口座|アカウント)(?:の)?開設|アカウント(?:の)?(?:作成|登録|削除)|(?:アドレス|番号|端末|デバイス|認証|メール)(?:の|を)?(?:追加|削除|登録(?!され|済|した|いただ|の(?:電話|携帯|メール|アドレス)))|\b(?:reset\w*|forgot\w*|recover(?:y|ing)?|sign(?:ing)? up|register|registration|(?:create|creating|activate|open) (?:an? |your |my )?(?:new )?account|refunds?|send money)\b/iu;
 /** Words that make a title, a heading or a short line name such a task. */
 const headlineTaskWords =
-  /追加|削除|有効|無効|連携|\b(?:add|adding|delete|deleting|deletion|remove|removing|close|closing|enroll?|enrollment|turn (?:on|off)|link|unlink)\b/iu;
+  /追加|削除|有効(?!期限|期間|時間)|無効|連携|開設|チャージ|交換|手続|登録(?!済|され|した|いただ|の(?:電話|携帯|e ?メール|メール|アドレス))|\b(?:new|edit|create|activate|activation|add|adding|delete|deleting|deletion|remove|removing|close|closing|enroll?|enrollment|turn (?:on|off)|link|unlink)\b/iu;
 /** The longest line that may stand for a heading a page draws without a heading element. */
 const headlineLength = 40;
 const namesOtherTask = (text: string) => {
   const folded = spaced(text);
   return otherTaskWords.test(folded) || headlineTaskWords.test(folded);
 };
+/** What a page that confirms a sign-in calls itself, and the words such a name is made of. */
+const confirms =
+  /本人(?:さま|様)?(?:認証|確認)|段階認証|要素認証|認証方法|(?:認証|確認|検証)コード|認証番号|ワンタイム|ログイン|サインイン|\b(?:verify|verification|authenticate|authentication|confirm|identity|code|passcode|sign in|log in|login)\b/iu;
+const headlineWords = new RegExp(
+  [
+    confirms.source,
+    "[2二]|追加認証|認証|確認|送付|送信|送り|受け?取り?|入力|選択|選ぶ|選んで|方法|画面|ページ|先|手段|が?必要(?:です)?|(?:し|を行っ)て(?:ください|下さい)|ください|下さい|する|します|ます|e ?メール(?:アドレス)?|メール(?:アドレス)?|どちら|どこ|ですか|[のをにへはがとで]",
+    "\\b(?:one time|password|security|two|2|step|factor|it s|it|s|you|your|yourself|we|us|to|the|a|an|this|that|is|are|for|by|with|and|do|want|need|how|where|which|get|receive|send|choose|select|pick|option|options|way|method|e ?mail|address|check|continue|let)\\b",
+  ].join("|"),
+  "giu",
+);
+/** Whether a title's part, a heading or a short line only names the confirmation of a sign-in. */
+const namesSignIn = (text: string) => {
+  const folded = spaced(text);
+  return confirms.test(folded) && folded.replaceAll(headlineWords, "").trim() === "";
+};
+/** That a code was sent, also in the words `codeSentStatement` does not count. */
+const alreadySent =
+  /(?:送信|送付|発送)(?:を)?(?:済|いたしました|致しました|しました|されました|完了)|送りました|送られました|\b(?:on its way|on the way|(?:has|have|was|were) (?:been )?(?:just )?sent|(?:we|ve|have|already|just) sent|code sent)\b/iu;
+/** That a code is told in a call. */
+const byCall =
+  /音声|電話(?:で|にて|を(?:お?掛け|お?かけ)|が(?:かか|掛か))|\b(?:calls?|calling|voice|automated|by (?:tele)?phone|via (?:tele)?phone)\b/iu;
+const saysSent = (text: string) =>
+  codeSentStatement(text) !== undefined || alreadySent.test(spaced(text));
 
 /** What a page says besides its buttons: its title, its headings and the texts near them. */
 export type PageTexts = {
@@ -87,19 +111,30 @@ const allTexts = ({ title, headings, near }: PageTexts) => [
   ...near,
 ];
 /**
- * Whether none of a page's texts names a payment, an order or another task with the account,
- * nor its title, a heading or a short line without a full stop any task but signing in.
+ * Whether a page only confirms a sign-in. None of its texts names a payment, an order or
+ * another task with the account, or says that a code was sent; nor does its title, a heading
+ * or a short line without a full stop name any other task. One of these must name the
+ * confirmation ({@link namesSignIn}), and every heading nothing else: what a page may ask
+ * besides has no end, so refused words alone would always miss one.
  */
-const onlySignsIn = (texts: PageTexts) =>
-  !allTexts(texts).some((text) => {
-    const folded = spaced(text);
-    return otherPurposeWords.test(folded) || accountTaskWords.test(folded);
-  }) &&
-  ![
-    ...(texts.title === undefined ? [] : [texts.title]),
-    ...(texts.headings ?? []),
-    ...texts.near.filter((text) => text.length <= headlineLength && !/[。.!?！？]/u.test(text)),
-  ].some(namesOtherTask);
+const onlySignsIn = (texts: PageTexts) => {
+  const headings = texts.headings ?? [];
+  const short = texts.near.filter(
+    (text) => text.length <= headlineLength && !/[。.!?！？]/u.test(text),
+  );
+  const title = texts.title === undefined ? [] : [texts.title];
+  return (
+    !allTexts(texts).some((text) => {
+      const folded = spaced(text);
+      return otherPurposeWords.test(folded) || accountTaskWords.test(folded) || saysSent(text);
+    }) &&
+    ![...title, ...headings, ...short].some(namesOtherTask) &&
+    headings.every(namesSignIn) &&
+    [...title.flatMap((text) => text.split(/[|｜:：/•·–—]| - /u)), ...headings, ...short].some(
+      namesSignIn,
+    )
+  );
+};
 
 /** Whether a page's texts let its {@link namesEmailCode} button be pressed: they name a one-time code. */
 export const offersEmailCode = (texts: PageTexts): boolean =>
@@ -108,12 +143,12 @@ export const offersEmailCode = (texts: PageTexts): boolean =>
 /**
  * Whether a page's texts let its {@link sendsCode} button be pressed, also without a heading
  * that asks where the code goes: one of them says where it goes ({@link saysWhereCodeGoes}),
- * and none that one was sent already.
+ * and none that a call tells it.
  */
 export const offersToSendCode = (texts: PageTexts): boolean =>
   onlySignsIn(texts) &&
   allTexts(texts).some(saysWhereCodeGoes) &&
-  !allTexts(texts).some((text) => codeSentStatement(text) !== undefined);
+  !allTexts(texts).some((text) => byCall.test(spaced(text)));
 
 type JudgedPage = Pick<LoginObservation, "candidates" | "headings" | "title" | "nearButtons">;
 /** A described page's texts, for the checks above. */

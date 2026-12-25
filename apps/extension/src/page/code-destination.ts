@@ -97,7 +97,9 @@ const shownHeadings = (document: Document) =>
  * its headings and its lines, each also with the line after it, as a line break may fall inside
  * a sentence. Undefined for a longer page. None of it leaves the document.
  */
-export function pageTexts(document: Document): PageTexts | undefined {
+export function pageTexts(
+  document: Document,
+): (PageTexts & { lines: readonly string[] }) | undefined {
   const text =
     renderedText(document.body, pageLimit, {
       leave: new Set(controlsThat(document, () => true)),
@@ -109,6 +111,7 @@ export function pageTexts(document: Document): PageTexts | undefined {
   return {
     title: document.title,
     headings: shownHeadings(document),
+    lines,
     near: lines.flatMap((line, at) => [
       line,
       ...(lines[at + 1] === undefined ? [] : [`${line} ${lines[at + 1]}`]),
@@ -123,12 +126,14 @@ export const asksNothing = (document: Document, only: HTMLElement): boolean =>
   !openModals(document).some((modal) => !flatContains(modal, only));
 
 /** What a page draws a choice of addresses with, when it uses no radio button. */
-const listed = "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i]";
+const listed =
+  "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i], input[type='checkbox' i]";
 
 /**
  * Whether the page itself says where its one button that sends a code sends it, as V Point's
  * 「以下のメールアドレスに認証コードが送信されます」 with 「認証コードを送信する」 (ADR 0092
- * amendment of 2026-12-25): no second such button, no list, and no second address or number.
+ * amendment of 2026-12-25): no second such button, no list or box to tick, no second address or
+ * number, and none that is itself a control or link, as one to choose is.
  */
 function sendsThere(document: Document, only: HTMLElement): boolean {
   if (!says(only, sendsCode) || controlsThat(document, sendsCode).length !== 1) return false;
@@ -136,7 +141,8 @@ function sendsThere(document: Document, only: HTMLElement): boolean {
   return (
     page !== undefined &&
     offersToSendCode(page) &&
-    destinationsIn(page.near.join("\n")).size <= 1 &&
+    destinationsIn(page.lines.join("\n")).size <= 1 &&
+    controlsThat(document, (text) => destinationsIn(text).size > 0).length === 0 &&
     !queryAll(document, listed).some(
       (element) => element instanceof HTMLElement && visible(element),
     )

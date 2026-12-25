@@ -134,6 +134,12 @@ describe("the addresses and numbers a page shows", () => {
     ["090-1234-5678\na***@example.com", 2],
     ["ending in 12\nending in 34", 2],
     ["認証コードは10分間有効です", 0],
+    ["09012345678\n08012345678", 2],
+    ["(555) 123-4567\n555-123-4568", 2],
+    ["090-####-1234\n090(1234)5678", 2],
+    ["t○○○@example.com\n下4桁 1234", 2],
+    ["a***@example.comb***@example.com", 2],
+    ["************3456\n0120-123-456\na***@example.com", 1],
   ])("in %j are %i", (text, count) => expect(destinationsIn(text).size).toBe(count));
 });
 
@@ -189,5 +195,78 @@ describe("a described page", () => {
   ])("sends none with %s", (_, change) => {
     const page = { ...send, ...change };
     expect(codeDestinationRefusal(page, at(page))).toBe(true);
+  });
+
+  const said = "以下のメールアドレスに認証コードが送信されます";
+  // Each as the title, a heading and a short line beside 「本人認証」.
+  it.each([
+    "会員情報の登録",
+    "ご登録手続き",
+    "ユーザー登録",
+    "お客様情報の登録",
+    "初回登録",
+    "口座開設",
+    "メールアドレスのご登録",
+    "ブラウザの登録",
+    "パスワードをお忘れの方",
+    "パスワードのリセット",
+    "チャージ",
+    "ポイント交換",
+    "Create your account",
+    "Create account",
+    "Registration",
+    "Activate your account",
+    "Password recovery",
+    "Recover your account",
+    "Account recovery",
+    "Resetting your password",
+    "Send money",
+    "Refund",
+    "New phone number",
+    "Edit phone number",
+  ])("presses nothing on a page for %j", (text) => {
+    for (const change of [
+      { title: `${text}｜ポイントサイト` },
+      { headings: [text] },
+      { nearButtons: ["本人認証", text, said] },
+    ]) {
+      const sends = { ...send, ...change };
+      expect(codeDestinationRefusal(sends, at(sends))).toBe(true);
+      const offers = { ...method, ...change };
+      expect(emailCodeRefusal(offers, at(offers))).toBe(true);
+    }
+  });
+
+  it.each([
+    ["以下の電話番号に認証コードを送信します。", "自動音声でコードをお知らせします。"],
+    ["ご登録の電話番号に電話で認証コードをお送りします"],
+    ["We will send a verification code by phone to ***-***-1234."],
+    ["We'll send a verification code to your phone.", "You will receive an automated call."],
+    ["認証コードは送信済みです。", said],
+    ["Your code is on its way.", said],
+    ["ご登録のため、メールアドレスに認証コードを送信します"],
+  ])("has no code sent where the page says %j", (...near) => {
+    const page = { ...send, nearButtons: ["本人認証", ...near] };
+    expect(codeDestinationRefusal(page, at(page))).toBe(true);
+  });
+
+  it("asks for no second code by email", () => {
+    const near = ["本人認証", "認証コードをSMSに送信しました。", "別の方法をお選びください。"];
+    const page = { ...method, nearButtons: near };
+    expect(emailCodeRefusal(page, at(page))).toBe(true);
+  });
+
+  it.each<[string, Partial<LoginObservation>, boolean]>([
+    ["how long a code lasts", { nearButtons: ["認証コードの有効期限は10分です", said] }, false],
+    [
+      "a heading of known words",
+      { headings: ["Verify your identity"], nearButtons: [said] },
+      false,
+    ],
+    ["a name of the site alone", { title: "ポイントサイト", nearButtons: [said] }, true],
+    ["a heading of other words", { headings: ["ポイントサイト"] }, true],
+  ])("reads a page with %s", (_, change, refused) => {
+    const page = { ...send, ...change };
+    expect(codeDestinationRefusal(page, at(page))).toBe(refused);
   });
 });

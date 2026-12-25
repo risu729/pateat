@@ -106,11 +106,10 @@ terms links name that domain as the site's operator; see
 [the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
 
 Amended on 2026-12-25 (approved by the owner, 05:07 UTC, details chosen by an
-agent): the `sent` route also starts on a first page
-that asks for the username alone and only goes on, whose button is not known to
-send anything; see
-[the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on).
-The pages after it, which choose the mail and send the code, follow in
+agent): the `sent` route also starts on a first page that asks for the username
+alone and only goes on, whose button is not known to send anything; see
+[the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on). The
+pages after it, which choose the mail and send the code, follow in
 [another amendment](#amendment-2026-12-25-a-choice-of-method-and-a-button-that-sends).
 
 Amended on 2026-12-25 (owner, 09:12 UTC, wording and bounds chosen by an agent):
@@ -326,28 +325,14 @@ that site, and later sources from that sender, or holding one of those keywords,
 match without a model call:
 
 ```json
-{
-  "codeSenders": [
-    {
-      "site": "claude.ai",
-      "channel": "email",
-      "sender": "anthropic.com",
-      "learnedAt": "2026-12-11T06:00:00.000Z"
-    },
-    {
-      "site": "smbc.co.jp",
-      "channel": "sms",
-      "sender": "SMBC",
-      "learnedAt": "2026-12-11T06:05:00.000Z"
-    },
-    {
-      "site": "smbc.co.jp",
-      "channel": "sms",
-      "keyword": "三井住友銀行",
-      "learnedAt": "2026-12-11T06:05:00.000Z"
-    }
-  ]
-}
+{ "codeSenders": [
+  { "site": "claude.ai", "channel": "email", "sender": "anthropic.com",
+    "learnedAt": "2026-12-11T06:00:00.000Z" },
+  { "site": "smbc.co.jp", "channel": "sms", "sender": "SMBC",
+    "learnedAt": "2026-12-11T06:05:00.000Z" },
+  { "site": "smbc.co.jp", "channel": "sms", "keyword": "三井住友銀行",
+    "learnedAt": "2026-12-11T06:05:00.000Z" }
+] }
 ```
 
 - A wait sends its site's learned senders and keywords with it, at most 20 of
@@ -355,13 +340,8 @@ match without a model call:
   already holds, not vault values:
 
   ```json
-  {
-    "senders": {
-      "email": ["anthropic.com"],
-      "sms": [],
-      "keywords": { "email": [], "sms": ["三井住友銀行"] }
-    }
-  }
+  { "senders": { "email": ["anthropic.com"], "sms": [],
+                 "keywords": { "email": [], "sms": ["三井住友銀行"] } } }
   ```
 
 - Only a code learns a sender or keyword, and only one that matched through the
@@ -1032,7 +1012,7 @@ press:
 
 ```html
 <p><code>ADDRESS</code>に確認コードが送信されました。次のフィールドに入力してください。</p>
-<input placeholder="1234-5678" required spellcheck="false" type="tel" value="" />
+<input placeholder="1234-5678" required spellcheck="false" type="tel" value="">
 <button disabled>送信する</button>
 ```
 
@@ -1420,11 +1400,10 @@ and the choice was not saved.
 to the sender's own domain:
 
 ```json
-{
-  "linkSenders": [
-    { "site": "claude.com", "domain": "mail.anthropic.com", "addedAt": "2026-12-24T15:00:00.000Z" }
-  ]
-}
+{ "linkSenders": [
+  { "site": "claude.com", "domain": "mail.anthropic.com",
+    "addedAt": "2026-12-24T15:00:00.000Z" }
+] }
 ```
 
 A wait sends its site's domains as `senders.links`. An entry matches that exact
@@ -1508,12 +1487,8 @@ more, the choice is the person's.
 and the recipe gets a handler:
 
 ```json
-{
-  "kind": "code-destination",
-  "path": "/tp1web/pc/U990102SCR.do",
-  "target": { "by": "text", "value": "次へ" },
-  "channel": "email"
-}
+{ "kind": "code-destination", "path": "/tp1web/pc/U990102SCR.do",
+  "target": { "by": "text", "value": "次へ" }, "channel": "email" }
 ```
 
 It is one click with the purpose `advance`, marked `sendsCode`, which no route
@@ -1901,11 +1876,8 @@ The rest is an agent's choice within that decision.
 **The choice of method** is a handler of its own, a click that advances:
 
 ```json
-{
-  "kind": "email-code",
-  "path": "/tm/pc/login/STKIp0002011.do",
-  "target": { "by": "text", "value": "Eメールで認証する" }
-}
+{ "kind": "email-code", "path": "/tm/pc/login/STKIp0002011.do",
+  "target": { "by": "text", "value": "Eメールで認証する" } }
 ```
 
 - The judge names it (`emailCodeButton`). The service keeps it only from a page
@@ -1916,11 +1888,13 @@ The rest is an agent's choice within that decision.
   email", "Email me a code". A bare "Email", a link sent by email, an address to
   confirm or change, and a button that also names the phone are none.
 - It must be the only such button. The page shows no field, no amount in the
-  button's form and no dialog in front. Its texts must name a one-time code and
-  no payment, order, change, registration or reset, and its title, headings and
-  short lines no other task with the account, such as setting up two-step
-  verification or adding a number. Links, header, navigation and footer do not
-  count.
+  button's form and no dialog in front. Its texts must name a one-time code, no
+  payment, order, change, registration or reset, and no code already sent. Its
+  title, headings and short lines must name no other task with the account, such
+  as setting up two-step verification or adding a number. One of them must
+  itself name the confirmation of a sign-in in known words only (「本人認証」,
+  "Verify your identity"), and every heading nothing else: refused words alone
+  would always miss one. Links, header, navigation and footer do not count.
 - Only a login on the `sent` route that pressed the route's button enters it, in
   the tab's own page on the recipe's origin, once. A login that typed a password
   leaves the page to the person, as before.
@@ -1934,12 +1908,17 @@ The rest is an agent's choice within that decision.
   its sentences says it (`saysWhereCodeGoes`) and the button's own text says
   that it sends a code (`sendsCode`): 「認証コードを送信する」 or "Send code",
   never 「次へ」 or 「送信」. Every word of that sentence must be one that
-  `send-question.ts` knows, as for the question after the press, so a code
-  already sent, a call, a condition or another task does not count. The page's
-  other texts are checked as above, and its whole text for an amount.
+  `send-question.ts` knows, as for the question after the press, so a condition
+  or another task does not count. The page's other texts are checked as above,
+  none may speak of a call or a voice, and the page shows no amount anywhere.
 - Such a page shows one button that sends, at most one address or phone number,
-  and no radio button or list: it has nothing to choose. This replaces the first
+  and no radio button, box to tick, list or button with an address on it: it has
+  nothing to choose. A number of 7 to 15 digits or marks counts as a phone
+  number; a longer one is a member's or a card's. This replaces the first
   known limit of the amendment of 2026-12-24 for such pages.
+
+The service learns the page after the choice of the mail as an emailed code's
+from a `sent` login only, so a password login's wait keeps taking any channel.
 
 A login that pressed the `sent` route's button may now enter the handler, not
 only one that typed its password. The second change also holds after a password,
@@ -1953,6 +1932,8 @@ offers one address (2026-12-24).
   words is left to the person.
 - The service reads at most three texts near the buttons, so it learns nothing
   from a page whose sentence comes after three others.
+- A page is left to the person when no short text of it names the confirmation
+  of a sign-in, or a heading names the site beside it.
 - Whose address or number the page shows is not checked.
 
 Tested with synthetic pages modelled on the two pages as they were read, unit

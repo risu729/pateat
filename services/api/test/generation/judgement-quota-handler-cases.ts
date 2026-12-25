@@ -894,6 +894,7 @@ export function registerJudgementQuotaHandlerCases({
               element("go", "button", mails ? "Verify by email" : "Send code"),
               element("other", "button", mails ? "Verify by phone" : "Back"),
             ]),
+            headings: ["Verify your identity"],
             nearButtons: ["We'll send a verification code to your email address"],
           },
         });
@@ -907,29 +908,28 @@ export function registerJudgementQuotaHandlerCases({
         target: { by: "id", value: "go" },
       });
       // The choice may itself send the code: the page after it is that code's, though its words
-      // name no source.
-      state.replies.push(
-        judgeReply({
-          decision: "challenge",
-          code: { field: "code", submit: "verify", source: "unknown" },
-        }),
-      );
-      const typed = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
-        version: 1,
-        slots: [],
-        revision: 4,
-        route: "sent",
-        observation: observation("/login/code", [
-          element("code", "text", "Verification code"),
-          element("verify", "button", "Verify"),
-        ]),
-      });
-      const mailed = (await typed.json()) as { change: { recipe: never } };
-      expect(route(mailed.change.recipe).handlers).toContainEqual(
-        expect.objectContaining({ kind: "sent-code", path: "/login/code", channel: "email" }),
-      );
+      // name no source. A password login enters no such choice, so it learns none there.
+      const typed = async (named: "sent" | "password", revision: number) => {
+        const asks = { field: "code", submit: "verify", source: "unknown" };
+        state.replies.push(judgeReply({ decision: "challenge", code: asks }));
+        const response = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
+          version: 1,
+          slots: [],
+          revision,
+          route: named,
+          observation: observation(`/login/code-${named}`, [
+            element("code", "text", "Verification code"),
+            element("verify", "button", "Verify"),
+          ]),
+        });
+        const { change } = (await response.json()) as { change: { recipe: never } };
+        return route(change.recipe).handlers!.filter(({ path }) => path === `/login/code-${named}`);
+      };
+      const mailed = expect.objectContaining({ kind: "sent-code", channel: "email" });
+      expect(await typed("password", 4)).toEqual([expect.objectContaining({ kind: "totp" })]);
+      expect(await typed("sent", 5)).toContainEqual(mailed);
       const destination = { codeDestination: { button: "go", channel: "email" } };
-      expect(await asked("sent", 5, destination)).toMatchObject({
+      expect(await asked("sent", 6, destination)).toMatchObject({
         kind: "code-destination",
         path: "/login/send",
         channel: "email",

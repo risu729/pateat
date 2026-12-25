@@ -225,8 +225,10 @@ export function destinationChosen(
   rt: Runtime,
   run: Pick<Execution, "recipe" | "metadata">,
 ): "login" | "person" | undefined {
-  if (choseDestination(run) || choseEmail(run)) return "login";
-  return rt.sentCodes.get(run.metadata.id)?.personChooses ? "person" : undefined;
+  if (choseDestination(run)) return "login";
+  // The person's own choice after a page that chose the mail is still the person's.
+  if (rt.sentCodes.get(run.metadata.id)?.personChooses) return "person";
+  return choseEmail(run) ? "login" : undefined;
 }
 
 /**

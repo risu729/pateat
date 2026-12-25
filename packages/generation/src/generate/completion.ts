@@ -605,7 +605,7 @@ export async function judgeCompletion(
       (recipe.handlers ?? []).flatMap((handler) =>
         handler.kind === "code-destination"
           ? [handler.channel]
-          : handler.kind === "email-code"
+          : handler.kind === "email-code" && route === "sent"
             ? ["email" as const]
             : [],
       ),
@@ -613,7 +613,7 @@ export async function judgeCompletion(
     if (
       judgement.totp &&
       chosen.size === 1 &&
-      codeWasSent(recipe, judgedPage.codeSource) &&
+      codeWasSent(recipe, judgedPage.codeSource, route) &&
       !stop &&
       !beside
     )
@@ -638,7 +638,7 @@ export async function judgeCompletion(
     // sign-in form.
     if (judgement.sentCode && (stop || beside))
       handlers.push({ kind: "sent-code", kept: false, reason: stop ? "stop" : "beside" });
-    else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource))
+    else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource, route))
       handlers.push({ kind: "sent-code", kept: false, reason: "words-unsent" });
     else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
     if (judgement.sentCodeDropped && !stop && !beside)

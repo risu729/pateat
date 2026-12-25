@@ -275,6 +275,26 @@ describe("a login without a password that has its code sent by email", () => {
     expect(status()).toBe("authenticated");
   });
 
+  it("takes the person's own choice after it as the person's", async () => {
+    fake.state.destinations = new Set();
+    const { h, status } = await signIn();
+    expect(clicks()).toEqual(["next", "by-mail"]);
+    show(asking);
+    fake.state.signs = () => ({
+      password: false,
+      code: true,
+      captcha: false,
+      invalid: false,
+      alert: false,
+      username: false,
+    });
+    await h.hello({ documentId: "asking" }, false);
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(clicks()).toEqual(["next", "by-mail", "confirm"]);
+    expect(executed().flatMap((entry) => entry.codeChosen ?? [])).toEqual(["person", "person"]);
+    expect(status()).toBe("authenticated");
+  });
+
   it("chooses the mail once, though its page shows again", async () => {
     const { status } = await signIn({ after: { ...pages, "by-mail": method } });
     expect(clicks()).toEqual(["next", "by-mail"]);
