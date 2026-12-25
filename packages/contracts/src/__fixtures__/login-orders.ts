@@ -690,14 +690,30 @@ function broken(
   ].includes(to.outcome ?? "");
   if (((unsent && pateatStop) || to.fillOnly === true) && holdsOrigin(to))
     names.push("held an origin for a login that sent nothing");
+  // Only a watch that ran out in the document it began in may start once more (ADR 0027
+  // amendment of 2026-12-25).
+  const lapses =
+    event["type"] === "WATCH_ENDED" &&
+    event["abandoned"] !== true &&
+    from.watch?.last !== true &&
+    from.watch?.documentId === from.document.documentId;
+  if (
+    lapses
+      ? to.lapsedWatch?.since !== from.watch?.since || to.lapsedWatch?.pages !== from.watch?.pages
+      : to.lapsedWatch !== undefined
+  )
+    names.push("kept a watch that may not start again, or lost one that may");
   return names;
 }
 
 type Reached = { metadata: LoginAttemptMetadata };
 
 // No guard reads `timing`, which only adds up where the time went; with `now` fixed at 0 it
-// never differs, and leaving it out keeps the key from depending on that.
-const key = ({ metadata }: Reached) => JSON.stringify({ ...metadata, timing: undefined });
+// never differs, and leaving it out keeps the key from depending on that. Only an ended
+// login, which takes no more events, has a `lapsedWatch`, a copy of its last watch: `broken`
+// checks each, and leaving it out keeps the ended states from being counted once per watch.
+const key = ({ metadata }: Reached) =>
+  JSON.stringify({ ...metadata, timing: undefined, lapsedWatch: undefined });
 
 /**
  * Walks every state a login of `recipes[0]` can reach; the other recipes are revisions and

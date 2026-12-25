@@ -175,6 +175,7 @@ describe("whether an announcement repeats an earlier one", () => {
     pages: [0, 1, 2, 3].filter((judged) => v.is(pages, judged)),
     path: [undefined, "/login"],
     code: [undefined, "0123456789abcdef"],
+    last: [undefined, true],
   });
   /** Whether the schema takes a login of this kind, whether or not its result settled. */
   const allowed = (login: Login) =>
@@ -269,7 +270,7 @@ describe("whether an announcement repeats an earlier one", () => {
     // One state signed in, seven never watched, one always and one either way, each of the
     // last nine with no outcome or any but `authenticated`.
     const outcomes = loginOutcomeSchema.options.length;
-    expect(watches).toHaveLength(2 * 3 * 2 * 2);
+    expect(watches).toHaveLength(2 * 3 * 2 * 2 * 2);
     expect(carried).toHaveLength(1 + (7 + watches.length + 1 + watches.length) * outcomes);
     expect(all).toHaveLength((1 + carried.length) * 2 ** 5);
     expect(idle(own, never)).toEqual([]);

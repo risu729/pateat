@@ -157,7 +157,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   ) {
     run.metadata = parseAttemptMetadata({
       ...run.metadata,
-      watch: { ...run.metadata.watch, path: pathNow(run.live) },
+      watch: {
+        ...run.metadata.watch,
+        path: pathNow(run.live),
+        // The tab went on in place from the page that stopped the login.
+        ...(watch?.path === undefined ? {} : { last: true }),
+      },
     });
     await save(rt, run);
   }

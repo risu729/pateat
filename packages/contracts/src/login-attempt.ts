@@ -241,7 +241,19 @@ export function transitionLoginAttempt(
         : moved,
     now,
   );
-  if (!watched(result)) return parseAttemptMetadata(result);
+  if (!watched(result))
+    return parseAttemptMetadata({
+      ...result,
+      // The tab still showed the document the watch began in when it ran out.
+      ...(event.type === "WATCH_ENDED" &&
+      !event.abandoned &&
+      result.state === "blocked" &&
+      watch !== undefined &&
+      !watch.last &&
+      watch.documentId === metadata.document.documentId
+        ? { lapsedWatch: { since: watch.since, pages: watch.pages } }
+        : {}),
+    });
   return parseAttemptMetadata({
     ...result,
     watch: watch ?? {
@@ -260,6 +272,44 @@ export function withdrawAccountSwitch(value: unknown): LoginAttemptMetadata {
   const metadata = parseAttemptMetadata(value);
   if (metadata.state !== "blocked" || metadata.outcome !== "account-switched") return metadata;
   return parseAttemptMetadata({ ...metadata, outcome: "wrong-account" });
+}
+
+/**
+ * Whether a login whose watch ran out may be watched again (`renewWatch`): one in the tab's
+ * own page whose tab still showed the page that stopped it. One that saw a failure shown, or
+ * an identity provider's own login inside an SSO flow, may not.
+ */
+export const watchRenewable = (metadata: LoginAttemptMetadata): boolean =>
+  metadata.lapsedWatch !== undefined &&
+  metadata.document.frameId === 0 &&
+  metadata.failureShown !== true &&
+  metadata.ssoChild === undefined;
+
+/**
+ * Watches such a login again from `now`, where it stopped: a `challenge` only reads, a result
+ * settled as unknown keeps its checks (ADR 0027 amendment of 2026-12-25). The new watch keeps
+ * the document the first one began in, so the login's next page is read, and is its last. Any
+ * other login stays as it is.
+ */
+export function renewWatch(value: unknown, now = Date.now()): LoginAttemptMetadata {
+  const metadata = parseAttemptMetadata(value);
+  if (!watchRenewable(metadata)) return metadata;
+  const { lapsedWatch, ...rest } = metadata;
+  return parseAttemptMetadata(
+    awaitPerson(
+      {
+        ...rest,
+        state: metadata.settled ? "reconciling" : "watching",
+        watch: {
+          since: Math.max(0, Math.trunc(now)),
+          documentId: metadata.document.documentId,
+          pages: lapsedWatch!.pages,
+          last: true,
+        },
+      },
+      now,
+    ),
+  );
 }
 
 /** Restart always observes; it never restores an actor snapshot with pending actions. */

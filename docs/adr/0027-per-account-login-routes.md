@@ -1129,7 +1129,10 @@ against the code by a subagent):
   changing the record's last change time, so it holds the site only until 5
   minutes after that time, and the rules for a login stopped after a submission
   apply (ADR 0021 D, 07:41 UTC amendment), also to a page the watch already
-  followed, other than the one it began in.
+  followed, other than the one it began in. A tab that still showed that first
+  page when the watch ran out is watched once more on its next page (amended
+  2026-12-25,
+  [a page left only after the watch ran out](#amendment-2026-12-25-a-page-left-only-after-the-watch-ran-out)).
 
 Implementation: the attempt contract has the `watching` state, the `WATCH_ENDED`
 event and a `watch` on the record (its start, the document it began in and its
@@ -3331,3 +3334,55 @@ item with a passkey signed in with its password
   a device
   ([ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-picked-passkey-starts-its-login)).
   Until then the item signs in as before.
+
+## Amendment 2026-12-25: a page left only after the watch ran out
+
+KrisFlyer answered a submitted password with a page of its own, "Access Blocked"
+with a robot check, before its code page
+([#2372](https://github.com/risu729/pateat/issues/2372), real Chrome, 13:19 UTC
+on 2026-12-25). Pateat never solves or avoids such a check; the person does. The
+login was watched for 10 minutes and then ended `unknown-submit`, so when the
+person solves the check later, the code page after it gets nothing. The owner
+chose (decision card, 13:37:48 UTC) that the login goes on when the same tab
+moves on to its next page within an hour, without sending the password again.
+
+**Decision** (the owner's choice; the details are an agent's):
+
+- When a watch runs out while the tab still shows the document the watch began
+  in, the ended record keeps when that watch began and the pages it sent to be
+  judged (`lapsedWatch`), and then the tab's first other top document (`next`),
+  of any site.
+- That next document, when it is one of the site, then watches the login once
+  more, for 10 minutes from that page (`renewWatch`): a `challenge` login in
+  `watching`, one settled as unknown in `reconciling`, each with the rules it
+  had. So a code page is filled as in the first watch, and the password is not
+  sent again. The 2 judged pages count over both watches.
+- It does so only within an hour of the first watch's start, in the tab's own
+  page, for a login that submitted something, and not when the page shows the
+  recipe's first step (the tab then asks or starts again as before), the site is
+  paused, another account is picked or switched to, another tab's login holds
+  the site, the recipe was withdrawn, or the login saw a failure.
+- Once: the second watch is marked `last`, also when its page was refused, as
+  for a locked vault. A login whose tab had already gone on in the first watch,
+  to another document or to another path in place, gets no second one. Nor does
+  a page after the next one, or one after a page of another site. So a tab left
+  browsing after a sign-in Pateat did not recognize is not read, or offered
+  codes, for an hour. A login that enters a code page's handler from a watch has
+  gone on itself, and a watch after that step counts as its first.
+- While it is watched again, the site's other tabs wait for it, as in the first
+  watch. Between the two watches nothing is held beyond the rule above.
+
+No site is recognized for this; it holds for any page that stops a login.
+
+**Limits.** A check that reloads its page before it is solved counts as gone on,
+so only the 10 minutes apply there. So does a check the site replaces in place,
+without a new document, after the watch ran out, or one it shows on another
+site. The login sends two records of its end (ADR 0055): one when the first
+watch ran out, and one at its real end, whose total time includes the wait
+between them and which lacks the sign-in method and the time parts the first one
+took. The recipe revision's first result (ADR 0019) stays the first end's. A
+destination the person chose for a sent code is forgotten when the first watch
+ends, so they choose it again.
+
+Logs: `login.attempt` with the reason `watch-renewed` when the second watch
+starts. Tested with synthetic pages; not yet checked on KrisFlyer.

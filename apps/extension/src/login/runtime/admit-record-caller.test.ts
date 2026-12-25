@@ -8,6 +8,7 @@ import * as recordPolicy from "./admit-record-policy";
 
 const calls = vi.hoisted(() => ({
   recordFor: vi.fn<() => LoginAttemptMetadata | undefined>(),
+  heldElsewhere: vi.fn<() => boolean>(() => false),
   forget: vi.fn(async () => undefined),
   keep: vi.fn(async () => undefined),
   quietly: vi.fn(),
@@ -19,7 +20,7 @@ const calls = vi.hoisted(() => ({
   confirmPage: vi.fn(() => undefined),
   admitRecipe: vi.fn(async () => ({ ok: true })),
 }));
-vi.mock("./hold", () => ({ recordFor: calls.recordFor }));
+vi.mock("./hold", () => ({ recordFor: calls.recordFor, heldElsewhere: calls.heldElsewhere }));
 vi.mock("./session-store", () => ({
   forget: calls.forget,
   keep: calls.keep,
@@ -143,6 +144,7 @@ function harness(entry = record()) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  calls.heldElsewhere.mockReturnValue(false);
   calls.forget.mockResolvedValue(undefined);
   calls.keep.mockResolvedValue(undefined);
   calls.saveSession.mockResolvedValue(undefined);
@@ -258,6 +260,58 @@ describe("record admission after an awaited confirmation", () => {
     expect(afterWrite).toHaveLength(1);
     expect(afterWrite[0]![1]).toMatchObject({ showsFirstStep: true, pickedAttemptId: "new-pick" });
     expect(calls.admitRecipe).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a login whose watch ran out on the page that stopped it (ADR 0027, 2026-12-25)", () => {
+  const lapsed = () =>
+    record({
+      state: "blocked",
+      outcome: "challenge",
+      lapsedWatch: { since: now - 900_000, pages: 1, next: "current" },
+    });
+
+  it("is watched again once the tab goes on from that page", async () => {
+    const h = harness(lapsed());
+    expect(await h.run()).toEqual({ ok: true });
+    expect(calls.keep).toHaveBeenCalledOnce();
+    expect(h.ctx.recorded).toMatchObject({
+      state: "watching",
+      outcome: "challenge",
+      watch: { since: now, documentId: "earlier", pages: 1, last: true },
+    });
+    expect(calls.admitRecipe).toHaveBeenCalledOnce();
+  });
+
+  it("stays stopped while another tab's login holds the site", async () => {
+    calls.heldElsewhere.mockReturnValue(true);
+    const h = harness(lapsed());
+    expect(await h.run()).toEqual({ ok: false, reason: "login-stopped", starts: [] });
+    expect(calls.keep).not.toHaveBeenCalled();
+  });
+
+  it("releases the tab once its recipe was withdrawn", async () => {
+    const h = harness(lapsed());
+    h.rt.recipes.withdrawn.mockResolvedValue(true);
+    expect(await h.run()).toEqual({ ok: true });
+    expect(calls.keep).not.toHaveBeenCalled();
+    expect(calls.forget).toHaveBeenCalledOnce();
+  });
+
+  it.each(["withdrawal", "write"] as const)("stops for a page gone during the %s", async (at) => {
+    const h = harness(lapsed());
+    const gone = async () => void h.rt.documents.delete(h.ctx.key);
+    if (at === "write") calls.keep.mockImplementation(gone as never);
+    else h.rt.recipes.withdrawn.mockImplementation((async () => (await gone(), false)) as never);
+    expect(await h.run()).toEqual({ ok: false, reason: "stale-document" });
+    expect(calls.admitRecipe).not.toHaveBeenCalled();
+  });
+
+  it("refuses the page when the renewed watch cannot be stored", async () => {
+    const h = harness(lapsed());
+    calls.keep.mockRejectedValue(new Error("storage-failed"));
+    expect(await h.run()).toEqual({ ok: false, reason: "storage-unavailable" });
+    expect(calls.admitRecipe).not.toHaveBeenCalled();
   });
 });
 

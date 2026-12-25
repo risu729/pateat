@@ -856,10 +856,10 @@ describe("production login document admission", () => {
             login: { state: "reconciling", outcome: "unknown-submit", settled: true },
           });
           expect(service.judge).not.toHaveBeenCalled();
-          // After the watch's 10 minutes, the next page of the tab ends the login where it
-          // stopped, as before.
+          // An hour after the watch began, the next page of the tab ends the login where it
+          // stopped; an earlier one is watched once more (ADR 0027 amendment of 2026-12-25).
           const now = Date.now.bind(Date);
-          const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 10 * 60_000 + 1000);
+          const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 60 * 60_000 + 1000);
           onTestFinished(() => clock.mockRestore());
           fake.state.gone.add("synthetic-document");
           await restarted.hello({ documentId: "document-1" }, false);
