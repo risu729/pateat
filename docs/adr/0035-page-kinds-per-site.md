@@ -2441,7 +2441,9 @@ The agent's choices, not confirmed by the owner:
   of a fill check and fill one after another rather than together.
 - An input drawn at an opacity under 0.5, its own and its ancestors' multiplied,
   fills nothing, nor one drawn through an SVG filter or a mask image, whose
-  effect cannot be read, or whose text is fully transparent.
+  effect cannot be read, or whose text is fully transparent. One gradient mask
+  is read since
+  [2026-12-25](#amendment-2026-12-25-an-input-that-a-gradient-mask-fades-at-its-end).
 - What lies over an input is read with every element made hit-testable, and only
   an element that draws nothing where the input is read, or a label of the input
   without a background, may lie over it, so a transparent container of notices
@@ -3302,3 +3304,45 @@ stay on the device and never hold a value, a card's name or an account.
 
 Left out: a bank account's last four digits, which some of these pages ask for
 too.
+
+## Amendment 2026-12-25: an input that a gradient mask fades at its end
+
+**Problem.** On Yahoo! Shopping's new-card form
+([#2410](https://github.com/risu729/pateat/issues/2410)) the popup's **Fill**
+put nothing in (the owner's Chrome, 2026-12-25 12:30:29 UTC, `input-hidden`,
+`stage` `show`, `input` `card-code`, `check` `mask`). The site's text field has
+an eye button at its end, and its stylesheet fades the last 18 pixels of the
+input under that button while the input has no focus:
+`mask-image: linear-gradient(90deg, #000 calc(100% - 18px), #0000)`. The check
+refused an input drawn through any mask image, and one refused input stops the
+whole fill.
+
+**Decision** (by an agent). A mask that is one `linear-gradient()` along a side
+of the box is read (`maskedBox`, `apps/extension/src/page/card-mask.ts`). The
+longest stretch that it leaves fully opaque cuts the input's box as an
+`inset()` clip does, so what is left must still be at least 8 by 8 pixels, lie
+in view at its centre and be uncovered there. What the gradient only fades
+counts as hidden. This holds for the input and for each element it is drawn
+through in its document.
+
+Clicks reach an input where a mask hides it, so the cover check, which finds a
+clip read wrongly, does not find a mask read wrongly. The mask is therefore read
+only while its box surely has the mask's own size and direction: the masked
+element and all it is drawn through are moved at most (no scaling, turning or
+mirroring), lie in no SVG drawing, and the masked element is one that does not
+break over lines.
+
+Every other mask still refuses the input: a slope, a repeating or radial
+gradient, an image, several layers, a colour other than `rgb()` or `rgba()`, a
+hint between two colours, a size, place, origin, clip or mode of its own, a box
+image, and a gradient that leaves no opaque stretch. So does any mask on or
+around a **frame**: a frame's own reading of what shows does not see a mask of
+the page around it, so the part it leaves could not be compared with the input
+inside.
+
+An independent review of the first version found that a scaled, mirrored or
+wrapped element could pass with next to nothing of the input visible; the rule
+above came from it.
+
+Tested with synthetic pages in Chromium; the mask is the one in the site's
+public stylesheet. Not yet checked on the site's own form.

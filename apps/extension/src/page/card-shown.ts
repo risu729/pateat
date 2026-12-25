@@ -1,5 +1,6 @@
 import { uncovered } from "./card-covered";
 import { shadowsOf } from "./card-paint";
+import { lengthOf, masked } from "./card-mask";
 import {
   alphaOf,
   type Box,
@@ -7,6 +8,7 @@ import {
   drawnThrough,
   filterOpacity,
   holds,
+  maskOpaqueBox,
   MIN_CARD_INPUT_OPACITY,
   type Point,
   transparent,
@@ -45,8 +47,8 @@ export type CardControlHidden =
 /**
  * Which reading made a card input transparent, by the CSS that does it: its own `opacity`
  * or `opacity()` filter below {@link MIN_CARD_INPUT_OPACITY} (`opacity`), or only together
- * with those of the elements it is drawn through (`opacity-around`), a mask image or an SVG
- * filter on it or around it (`mask`), or its text drawn fully transparent, by `color`
+ * with those of the elements it is drawn through (`opacity-around`), a mask image that cannot
+ * be read ({@link maskOpaqueBox}) or an SVG filter on it or around it (`mask`), or its text drawn fully transparent, by `color`
  * (`text-color`) or `-webkit-text-fill-color` (`text-fill-color`).
  */
 export type CardControlFaint =
@@ -63,7 +65,7 @@ export type CardControlFaint =
 function faintBy(element: Element, view: Window): CardControlFaint | undefined {
   if (drawnOpacity(element, view) < MIN_CARD_INPUT_OPACITY) {
     const around = [...drawnThrough(element, view)];
-    if (around.some(({ style }) => unreadableEffect(style))) return "mask";
+    if (around.some(({ at, style }) => unreadableEffect(at, style, view))) return "mask";
     const own = around[0]!.style;
     const opacity = Number.parseFloat(own.opacity);
     return (Number.isFinite(opacity) ? opacity : 1) * filterOpacity(own.filter) <
@@ -136,26 +138,6 @@ function contained(style: CSSStyleDeclaration): boolean {
     (style.containerType !== "" && style.containerType !== "normal") ||
     (style.contentVisibility !== "" && style.contentVisibility !== "visible")
   );
-}
-
-/**
- * A length of a computed value in CSS pixels, a percentage of `whole`, or the two added
- * as Chromium computes them (`calc(100% - 90px)`, as of a `rect()` clip-path), its pixels
- * at CSS `zoom` (`zoomOf`): a computed length is not zoomed, while the box it cuts is.
- */
-function lengthOf(text: string, whole: number, zoom: number): number | undefined {
-  const value = text.trim();
-  const sum = /^calc\((-?[\d.]+(?:e-?\d+)?)%\s+([+-])\s+([\d.]+(?:e-?\d+)?)px\)$/u.exec(value);
-  if (sum) {
-    const pixels = (sum[2] === "-" ? -1 : 1) * Number(sum[3]) * zoom;
-    const amount = (Number(sum[1]) / 100) * whole + pixels;
-    return Number.isFinite(amount) ? amount : undefined;
-  }
-  const number = Number.parseFloat(value);
-  if (!Number.isFinite(number)) return undefined;
-  if (/^-?[\d.]+(?:e-?\d+)?%$/u.test(value)) return (number / 100) * whole;
-  if (/^-?[\d.]+(?:e-?\d+)?(?:px)?$/u.test(value)) return number * zoom;
-  return undefined;
 }
 
 /**
@@ -244,7 +226,8 @@ function intersect(a: Box, b: Box): Box {
 /**
  * The part of `element`'s box that the clips of the elements it is drawn through
  * ({@link drawnThrough}) leave visible. Its own `clip-path` or `clip`, and each such
- * ancestor's, cuts it ({@link clipOf}). An ancestor's `overflow` other than `visible` cuts
+ * ancestor's, cuts it ({@link clipOf}), and so does a mask to the part it leaves opaque
+ * ({@link maskOpaqueBox}). An ancestor's `overflow` other than `visible` cuts
  * it only when that ancestor is in the element's chain of containing blocks, as an
  * overflow clip leaves out a fixed element and an absolutely placed one whose containing
  * block lies beyond it. The root element's `overflow`, or `<body>`'s while the root
@@ -275,6 +258,8 @@ function clippedBox(element: Element, scrollable: boolean): Box {
     if (own || contains) position = style.position;
     const cut = clipOf(style, own ? box : at.getBoundingClientRect(), zoomOf(at));
     if (cut) box = intersect(box, cut);
+    const opaque = maskOpaqueBox(at, style, view);
+    if (opaque) box = intersect(box, opaque);
     if (own) continue;
     let { overflowX, overflowY } = style;
     if (at === body && bodyGivesViewport) overflowX = overflowY = "visible";
@@ -304,7 +289,7 @@ function clippedBox(element: Element, scrollable: boolean): Box {
  * The box `element` shows in wherever it lies against the viewport: connected, rendered,
  * not `inert`, drawn at an opacity of at least {@link MIN_CARD_INPUT_OPACITY} together
  * with every element it is drawn through (`opacity` and `opacity()` filters multiplied;
- * none through an SVG filter or a mask), its text not fully transparent, and at least
+ * none through an SVG filter or a mask that cannot be read), its text not fully transparent, and at least
  * {@link MIN_CARD_INPUT_PX} each way once the elements around it clip it (`scrollable`:
  * as {@link clippedBox} reads it). Content that `content-visibility: auto` skips counts as
  * hidden only when it is read in view (without `scrollable`), as scrolling it into view
@@ -358,7 +343,8 @@ export function cardControlRendered(element: Element): boolean {
 export function frameElementShown(element: Element): boolean {
   const view = element.ownerDocument.defaultView;
   if (!view) return false;
-  for (const { style } of drawnThrough(element, view)) if (!boxClip(style)) return false;
+  for (const { style } of drawnThrough(element, view))
+    if (!boxClip(style) || masked(style)) return false;
   return typeof renderedBox(element, true) !== "string";
 }
 

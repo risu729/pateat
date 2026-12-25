@@ -99,6 +99,142 @@ describe("whether a card input shows", () => {
     }
   });
 
+  it("reads the part of an input that a gradient mask leaves opaque", () => {
+    const at = (style: string, around = "") =>
+      `<div style="${around}"><input id="number" type="tel" style="box-sizing: border-box; width: 100px; height: 30px; ${style}"></div>`;
+    const cases: [name: string, html: string, shown: boolean][] = [
+      // Yahoo! Shopping fades the end of the security code's input under its eye button.
+      [
+        "a faded end",
+        at("mask-image: linear-gradient(90deg, #000 calc(100% - 18px), #0000)"),
+        true,
+      ],
+      ["both ends", at("mask: linear-gradient(to left, #0000, #000 10px 90%, #0000)"), true],
+      ["a faded foot", at("mask-image: linear-gradient(black 80%, transparent)"), true],
+      ["around it", at("", "mask-image: linear-gradient(0deg, transparent 5px, black 5px)"), true],
+      ["all but its end", at("mask-image: linear-gradient(90deg, #0000 95px, #000 95px)"), false],
+      ["all but its start", at("mask-image: linear-gradient(90deg, #000 5px, #0000 5px)"), false],
+      ["all but its foot", at("mask-image: linear-gradient(#0000 25px, #000 25px)"), false],
+      ["zoomed", at("mask-image: linear-gradient(90deg, #000 10px, #0000 10px)", "zoom: 2"), true],
+      [
+        "zoomed, a thin strip",
+        at("mask-image: linear-gradient(90deg, #000 3px, #0000 3px)", "zoom: 2"),
+        false,
+      ],
+      [
+        "stops past the box",
+        at("mask-image: linear-gradient(90deg, #0000 -10px, #000 -5px 200%, #0000)"),
+        true,
+      ],
+      [
+        "stops out of order",
+        at("mask-image: linear-gradient(90deg, #0000 96px, #000 10px)"),
+        false,
+      ],
+      [
+        "two masks that leave nothing",
+        at(
+          "mask-image: linear-gradient(90deg, #000 50px, #0000 50px)",
+          "width: 100px; mask-image: linear-gradient(270deg, #000 50px, #0000 50px)",
+        ),
+        false,
+      ],
+      [
+        "a clip of what the mask leaves",
+        at(
+          "mask-image: linear-gradient(90deg, #000 50px, #0000 50px); clip-path: inset(0 0 0 45px)",
+        ),
+        false,
+      ],
+      [
+        "moved",
+        at(
+          "mask-image: linear-gradient(90deg, #000 80px, #0000)",
+          "transform: translate(10px, 5px)",
+        ),
+        true,
+      ],
+      [
+        "scaled",
+        at(
+          "mask-image: linear-gradient(90deg, #0000 97px, #000 97px); transform: scale(4); transform-origin: 0 0",
+        ),
+        false,
+      ],
+      [
+        "scaled around it",
+        at("mask-image: linear-gradient(90deg, #000 80px, #0000)", "scale: 2"),
+        false,
+      ],
+      [
+        "mirrored",
+        at("mask-image: linear-gradient(90deg, #000 20px, #0000 20px); transform: scaleX(-1)"),
+        false,
+      ],
+      [
+        "turned",
+        at("mask-image: linear-gradient(90deg, #000 20px, #0000 20px); rotate: 180deg"),
+        false,
+      ],
+      [
+        "in an SVG drawing",
+        `<svg width="400" height="120" viewBox="0 0 100 30"><foreignObject width="100" height="30">${at("mask-image: linear-gradient(90deg, #0000 96px, #000 96px)")}</foreignObject></svg>`,
+        false,
+      ],
+      [
+        "in a ruby broken over lines",
+        `<div style="width: 210px; font: 16px monospace"><ruby style="mask-image: linear-gradient(90deg, #000 180px, #0000 180px)">aaaaaaaaaaaaaaaaaaa <input id="number" type="tel" style="width: 150px"></ruby></div>`,
+        false,
+      ],
+      ["fading over all of it", at("mask-image: linear-gradient(90deg, #000, #0000)"), false],
+      ["half opaque", at("mask-image: linear-gradient(#0008, #0008)"), false],
+      ["a slope", at("mask-image: linear-gradient(45deg, #000 90%, #0000)"), false],
+      ["a hint", at("mask-image: linear-gradient(90deg, #000 80px, 90px, #0000)"), false],
+      [
+        "another colour space",
+        at("mask-image: linear-gradient(90deg, oklch(0 0 0) 80px, #0000)"),
+        false,
+      ],
+      [
+        "two layers",
+        at("mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000)"),
+        false,
+      ],
+      ["repeating", at("mask-image: repeating-linear-gradient(#000 20px, #0000 30px)"), false],
+      ["a size", at("mask: linear-gradient(#000, #000) 0 0 / 10px 10px no-repeat"), false],
+      ["a place", at("mask: linear-gradient(#000, #000) 90px 0 no-repeat"), false],
+      [
+        "its content box",
+        at("padding: 14px; mask: linear-gradient(#000, #000) content-box"),
+        false,
+      ],
+      ["by its luminance", at("mask: linear-gradient(#000, #000) luminance"), false],
+      [
+        "a box image too",
+        at(
+          "mask-image: linear-gradient(#000, #000); -webkit-mask-box-image: linear-gradient(#0000, #0000)",
+        ),
+        false,
+      ],
+    ];
+    for (const [name, html, shown] of cases) {
+      document.body.innerHTML = html;
+      expect(cardControlRendered(input()), name).toBe(shown);
+      expect(cardControlShown(input()), name).toBe(shown);
+    }
+  });
+
+  it("reads what covers an input at the part its mask leaves", () => {
+    const covered = (left: number) =>
+      `<div style="position: relative; width: 100px"><input id="number" type="tel" style="box-sizing: border-box; width: 100px; height: 30px; mask-image: linear-gradient(90deg, #000 calc(100% - 18px), #0000)">
+        <button style="position: absolute; left: ${left}px; top: 0; width: 18px; height: 30px; background: white">eye</button></div>`;
+    // The button that shows the code lies over the faded end alone.
+    document.body.innerHTML = covered(82);
+    expect(cardControlShown(input())).toBe(true);
+    document.body.innerHTML = covered(32);
+    expect(cardControlShown(input())).toBe(false);
+  });
+
   it("refuses an input whose text is fully transparent", () => {
     for (const style of [
       "color: transparent",
