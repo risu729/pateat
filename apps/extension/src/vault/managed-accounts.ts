@@ -57,7 +57,7 @@ export interface AgentAccounts {
   named(): Promise<readonly string[]>;
   /**
    * Tells the host why `tabId` waits, or that it no longer does. `named` is what the agent had
-   * named by then: the host withholds the notice while other accounts are named.
+   * named by then: the host hides a notice that a later choice has answered.
    */
   tell(tabId: number, notice: AgentNotice | undefined, named?: readonly string[]): Promise<void>;
 }

@@ -652,8 +652,9 @@ certificate. The managed build's Content Security Policy must allow the name.
 
 The last two never reach Recludat. The host answers them from its own record,
 and they do not wait behind the others. A notice says why the tab's sign-in
-waits. `named` repeats the accounts that were named by then. The host shows the
-notice to the agent only while the same ones are named:
+waits. `named` repeats the accounts that were named by then. Once the agent has
+changed them, the host hides an `unknown_account` notice, and a `choose_account`
+one that lists a named account. A question in another tab stays:
 
 ```json
 {
