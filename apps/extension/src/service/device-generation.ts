@@ -524,11 +524,12 @@ export function createDeviceGenerationBackend(options: {
       await change((record) => {
         const held = record.judgements.find(sameJudgement(judged));
         // A `partial` or `optional` verdict, or `challenge` or `unclear` for other inputs, is
-        // judged again; any other stays.
+        // judged again, as is one a failed request left; any other stays.
         taken =
           !held ||
           held.verdict === "partial" ||
           held.verdict === "optional" ||
+          (held.verdict === null && held.at < stale.unanswered) ||
           ((held.verdict === "challenge" || held.verdict === "unclear") && held.inputs !== inputs);
         const judgements = taken
           ? [

@@ -482,7 +482,8 @@ and `already-judged` after `unclear`; both complete the login here. After
 `challenge` or `rejected` it answers `judged-challenge` or `judged-rejected`:
 the login then ends `challenge`, or stays unknown after `judged-rejected`, since
 an earlier rejection does not prove this one. A row with no verdict, after the
-request failed or while it is still being judged (owner's requests run up to
+request failed (for ten minutes since the amendment of 2026-12-25) or while it
+is still being judged (owner's requests run up to
 five at a time since 2026-10-23,
 [ADR 0018](0018-recipe-generation-route.md#five-calls-at-a-time)), answers
 `judgement-unanswered`, and the login stays unknown. A watched login (below)
@@ -2091,7 +2092,8 @@ agent's are its design within that decision):
   Only a `challenge` kept for such a page with the same inputs answers it
   (`judged-challenge`), which leaves the login to the person. Each login whose
   page stays undecided costs a judgement, within the recipe's 20 a UTC day. A
-  request that failed leaves its row unanswered, as on every page.
+  request that failed leaves its row unanswered, as on every page (for ten
+  minutes since the amendment of 2026-12-25).
 - (The agent's.) A form hidden in a closed dialog on a page with no sign gets
   both `rejudge` and `addressOnly`, and `rejudge` decides: the page is judged
   afresh with nothing kept (amendment of 2026-12-10), so such a site's link page
@@ -2354,3 +2356,40 @@ number" or 「メールに届いた認証コード」. A sign-in form with a fie
 own for a code keeps S1 through its other fields.
 
 Tested with synthetic pages shaped like the site's; not yet checked on it.
+
+## Amendment 2026-12-25: a page whose judgement failed is judged again
+
+**Problem.** On `https://vercel.com/login`
+([#2292](https://github.com/risu729/pateat/issues/2292), the owner's Chrome) the
+judge request for the page that asks for the authenticator code timed out at
+12:38 UTC on 2026-12-25. It left the page's row without a verdict, and such a
+row answered `judgement-unanswered` for as long as the recipe kept its revision
+and the judge its prompt. So the login at 14:46 UTC got that answer in 0.8
+seconds with no model asked, learned no `totp` handler, and typed no code. The
+row cannot be told from one that is being judged, which is why it answers at
+all.
+
+**Decision** (by an agent). A row without a verdict answers for ten minutes from
+when its request took it (`judgementFailed`), longer than any request runs and
+the time a page tried by the generator is left alone (`ATTEMPT_WINDOW_MS`,
+[ADR 0018](0018-recipe-generation-route.md)). After that it counts as no row:
+the next login's request takes it and asks the model. The same holds for the
+page of an SSO return ([ADR 0026](0026-sign-in-through-identity-providers.md))
+and for a device that asks the models itself. A page whose judgement fails each
+time costs at most one more request per ten minutes, within the recipe's
+judgements of the day; a page judged afresh (`rejudge`) or again for other
+inputs has asked on each login before and still does.
+
+What follows from it:
+
+- Once the day's judgements or the spend limit are used up, such an old row no
+  longer answers first, so the page is answered `judgement-limit` or its like,
+  as a page never judged is, and a quiet page after a submitted credential then
+  completes the login unconfirmed.
+- Known limit: a Worker stopped between keeping a `challenge` and writing the
+  handler it found leaves a page that is judged but has no handler, which still
+  answers for the revision.
+
+Not chosen: removing the row as the request fails. A Worker that is stopped
+during the call removes nothing, and a page the model fails on would be sent
+again on every reload.

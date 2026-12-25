@@ -400,17 +400,18 @@ export interface GenerationBackend {
   /**
    * Records a page's judgement at `now`, unanswered, with the digest of the inputs its
    * description shows: a new row, one whose verdict was `partial` or `optional`, or one
-   * kept `challenge` or `unclear` for a description with other inputs (or none recorded).
+   * kept `challenge` or `unclear` for a description with other inputs (or none recorded),
+   * or one a request judged before `unanswered` left without a verdict.
    * With it, forgets the recipe's rows judged before `expired` whose
    * revision is below `revision` or whose prompt version is none of `versions`. Both
-   * happen in one write; a row with any other verdict, or an unanswered one, is left as
+   * happen in one write; a row with any other verdict, or a later unanswered one, is left as
    * it is. Returns whether this request took the row: false when another request's row
    * was there, as one written since this request's gate.
    */
   recordJudgement(
     key: JudgementKey,
     now: number,
-    stale: { expired: number; versions: readonly string[] },
+    stale: { expired: number; unanswered: number; versions: readonly string[] },
     inputs: string,
   ): Promise<boolean>;
   /**

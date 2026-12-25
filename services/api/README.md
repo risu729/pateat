@@ -642,7 +642,8 @@ neither; ADR 0029 amendment of 2026-11-17), so a repeat answers
 abstained (`unclear`), and `judged-challenge`, `judged-rejected` or
 `judgement-unanswered` when it judged the page `challenge` or `rejected` or the
 row has no verdict, as after the request failed or while it still runs (the
-row's `verdict`, ADR 0029). Of two requests for the same page that pass the gate
+row's `verdict`, ADR 0029); a row without one is taken again ten minutes after
+its request began. Of two requests for the same page that pass the gate
 at once, only the one that writes the row is sent; the other answers as the row
 does, or `judgement-unanswered`. An abstention on a `partial` request is kept as
 `partial`: another `partial` request for the path answers `already-judged`, and
