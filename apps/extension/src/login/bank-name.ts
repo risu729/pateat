@@ -104,10 +104,7 @@ export function bankNameStands(name: string, texts: readonly string[]): boolean 
   const compact = fold(name).replaceAll(" ", "");
   if ((compact.match(/\p{L}/gu)?.length ?? 0) < MIN_NAME_LETTERS) return false;
   if (!/\p{L}/u.test(compact.replaceAll(genericWords, ""))) return false;
-  const pattern = new RegExp(
-    [...compact].map((char) => char.replace(/[$()*+./?[\\\]^{|}-]/u, String.raw`\$&`)).join(" ?"),
-    "gu",
-  );
+  const pattern = new RegExp([...compact].map((char) => RegExp.escape(char)).join(" ?"), "gu");
   return sentencesOf(texts).some((sentence) => {
     pattern.lastIndex = 0;
     for (let found = pattern.exec(sentence); found; found = pattern.exec(sentence)) {
