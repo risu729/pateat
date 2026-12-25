@@ -535,9 +535,16 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
   // One still the tab's document, whose URL its own routing replaced, is asked once to
   // announce again.
   const leftIdp = (url: string | undefined) => idp && url !== undefined && url !== ctx.live.url;
+  // The tab's next document announced while this one was checked. A late announcement of the
+  // page before it is recorded with the URL the tab shows by then, the next page's, so the
+  // URL alone does not tell that the tab left it (ADR 0026, amendment of 2026-12-25).
+  const replaced = () => {
+    const latest = rt.documents.get(ctx.key);
+    return latest !== undefined && !sameLoginDocument(latest.document, ctx.document);
+  };
   const left = () => {
     reconnectLeft(rt, work, ctx.live);
-    return ctx.refuse("sso-in-progress", "idp:left");
+    return ctx.refuse("sso-in-progress", idp ? "idp:left" : "rp-return:left");
   };
   const moved = idp && leftIdp(await tabUrl(ctx.document.tabId));
   if (superseded()) return stale;
@@ -548,14 +555,18 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
    * risk check that posts itself on at once: such a page ends nothing, and the tab's next
    * page is read, once per document; a document refused so before ends the flow, so a
    * page that keeps changing its URL cannot keep a failure waiting (ADR 0026, amendment
-   * of 2026-11-22). `gone` is a page that unloaded before it answered, as a check that
-   * reloads its own URL: the tab still shows that URL, and its next document is read.
+   * of 2026-11-22). Once the tab's next document announced (`replaced`), it always waits.
+   * `gone` is a page that unloaded before it answered, as a check that reloads its own URL:
+   * the tab still shows that URL, and its next document is read.
    */
   const stop = async (reason: string, cancel = reason, gone = false) => {
     const id = ctx.document.documentId;
     const departed =
-      !work.leftWhileRead?.has(id) &&
-      (gone || rt.documents.get(ctx.key) !== ctx.live || leftIdp(await tabUrl(ctx.document.tabId)));
+      replaced() ||
+      (!work.leftWhileRead?.has(id) &&
+        (gone ||
+          rt.documents.get(ctx.key) !== ctx.live ||
+          leftIdp(await tabUrl(ctx.document.tabId))));
     if (superseded()) return stale;
     // The same document announced again at a new URL: that announcement reads it, and this
     // one's failure neither ends the flow nor counts as the document's one departure.
@@ -582,10 +593,14 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
   if (!scope) {
     const url = await tabUrl(ctx.document.tabId);
     if (superseded()) return stale;
-    if (leftIdp(url)) {
+    if (leftIdp(url) || replaced()) {
       if (work.live === ctx.live) work.live = prior;
       return left();
     }
+    // The same page announced again meanwhile: that announcement checks it.
+    const latest = rt.documents.get(ctx.key);
+    if (latest !== undefined && latest !== ctx.live && latest.token === ctx.live.token)
+      return stale;
     // An RP page after the IdP whose URL changed in place since it announced is asked to
     // announce again, as it now shows (ADR 0026, amendment of 2026-11-20).
     if (ssoReturnMoved(rt, ctx.document.tabId, url))
@@ -748,7 +763,17 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
     );
     value = undefined;
     if (rt.sso.flows.get(ctx.document.tabId) !== work) return stale;
-    if (!pressed) cancelSso(rt, ctx.document.tabId, "sso-idp-stopped");
+    if (!pressed) {
+      // Not pressed, or its answer lost, as the page went on to the next one by itself.
+      if (replaced()) {
+        // A step that was never pressed is not in flight on a page the tab left.
+        if (work.operation?.live === ctx.live && work.operation.stage !== "spent")
+          delete work.operation;
+        if (work.live === ctx.live) work.live = prior;
+        return left();
+      }
+      cancelSso(rt, ctx.document.tabId, "sso-idp-stopped");
+    }
     return { ok: false as const, reason: "sso-in-progress" };
   }
   value = undefined;

@@ -48,7 +48,10 @@ in the same tab. Amended on 2026-12-25 by an agent
 ([amendment](#amendment-2026-12-25-an-idp-page-still-rendering-its-form),
 [#2262](https://github.com/risu729/pateat/issues/2262)): before the IdP's own
 login began, a page that shows controls but no sign-in form yet is read again
-for up to 10 seconds before it ends the flow.
+for up to 10 seconds before it ends the flow. Amended on 2026-12-25 by an agent
+([amendment](#amendment-2026-12-25-a-late-announcement-with-the-next-pages-url),
+[#2329](https://github.com/risu729/pateat/issues/2329)): a page announced late,
+with the next page's URL, ends nothing once that next page announced.
 Researched from public documentation only; no real site or account has been
 used.
 
@@ -1378,6 +1381,38 @@ The agent chose this, not confirmed by the owner. Checked in Chromium with
 Mobile Suica's page as read on 2026-12-25
 (`content-sso-script-link.browser.test.ts`) and in the packaged extension
 (`sso-flow.spec.ts`), not with a real login yet.
+
+## Amendment 2026-12-25: a late announcement with the next page's URL
+
+Chosen by an agent. The synthetic same-document IdP test (`sso-flow.spec.ts`)
+kept failing in CI ([#2329](https://github.com/risu729/pateat/issues/2329)): the
+flow ended `sso-scope-changed` after its Continue was pressed. A trace of a
+local failure showed why. The page before the IdP's stay-signed-in page
+announced again just as the tab moved on, as the reading login had asked it to.
+A top document is taken with the URL its tab shows, since a document's own URL
+may have changed in place, so this late announcement was recorded with the next
+page's URL. When the next page then announced while the late one's scope was
+checked, the check failed, and the tab's URL still equalled the recorded one.
+The flow took that for a scope that no longer held on the tab's own page, and
+ended. A real sign-in whose IdP page moves on right after its press can end the
+same way.
+
+A page whose scope check fails after another document of the tab's page
+announced is a page the tab left, whatever its URL says: an IdP page refuses
+`sso-in-progress` with detail `idp:left`, an RP page with `rp-return:left`,
+nothing ends, and the newer page is read by its own announcement. The same holds
+for an IdP page whose later reading fails then, also a second time (decision 1
+of
+[2026-11-22](#amendment-2026-11-22-an-idp-page-the-tab-leaves-while-it-is-read-ends-nothing)
+allowed one such failure per document), and for a finite step that could not be
+pressed, or whose answer was lost, once the next page announced. A master
+password window the person closed still ends the flow, and so does a finite step
+that could not be pressed while no next page has announced, even when the tab's
+URL already changed. An RP page that announces again while its scope is checked
+is read by that newer announcement, as an IdP page is.
+
+Checked with local runtime tests (`sso-idp-interstitial.test.ts`) and the
+packaged synthetic flow; not on a real site.
 
 ## Known limits 2026-11-16
 
