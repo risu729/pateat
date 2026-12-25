@@ -1,7 +1,8 @@
 import { webcrypto } from "node:crypto";
 
 // Prints a new OIDC_SIGNING_KEYS value with one ES256 key (ADR 0015). The output holds
-// a private key: send it straight to the Worker secret and do not save or log it.
+// a private key: send it straight to the secret that docs/delivery.md#production-settings
+// names and do not save or log it.
 // To rotate, add the new key to the existing `keys`, publish for at least 15 minutes,
 // then switch `signingKeyId`; drop the old key once its assertions have expired.
 

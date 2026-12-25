@@ -197,8 +197,8 @@ The owner decided these on 2026-10-11, following the kogane repository:
   setting. The Worker stores them as secrets, as it did when they were set by
   hand on 2026-10-11 and 2026-12-11. The job log shows the values. That was
   weighed on 2026-12-25: the first three are visible to anyone who opens the
-  service without a sign-in, and an owner ID is a random identifier that gives
-  no access.
+  service without a sign-in, and an owner ID is a UUID, which can show when the
+  owner was created and gives no access.
 - Owner IDs: `FUMI_OWNER_ID` names the owner whose code waits fumi's offers go
   to ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), and
   `LUSTRET_OWNER_ID` the owner of
@@ -237,23 +237,24 @@ otherwise a release would apply migrations and then fail to activate a missing
 Worker. Then set the `production` environment variables `CLOUDFLARE_ACCOUNT_ID`,
 `SERVER_WORKER=pateat-api` and
 `SERVER_HEALTH_URL=https://pateat.takuk.me/health`; the account ID is not a
-secret. Put the `CLOUDFLARE_API_TOKEN` secret in the `production` environment
-only. The owner chose on 2026-10-11 to use this one token for both the
-migrations and the deployment, as in kogane, because both run in the same job.
-It is an Account API token, not a user API token, so it does not depend on one
-person's login, and its scope is as narrow as Cloudflare allows (owner decision,
-2026-10-11). The token created on 2026-10-11 is
-"pateat-github-actions-production" with Individual Workers Editor on
-`pateat-api` only and D1 Write for the whole account, because the dashboard
-offers no per-database D1 scope. The release limits itself to the recorded
-database ID. Since the owner approved routine trigger reconciliation on
-2026-11-11, its credential must also authorize the pinned CLI's configured
-Custom Domain operations; the original code-only grant description is not proof
-of that capability. See [routine trigger delivery](#routine-trigger-delivery).
-The `production` environment accepts deployments only from `main` (Deployment
-branches and tags: selected branch rule `main`, set by the owner on 2026-10-11),
-so a workflow on another branch cannot read the token. This repository does not
-supply or provision them.
+secret. Add the variables of the [Worker settings](#production-settings) there
+too. Put the `CLOUDFLARE_API_TOKEN` secret in the `production` environment only.
+The owner chose on 2026-10-11 to use this one token for both the migrations and
+the deployment, as in kogane, because both run in the same job. It is an Account
+API token, not a user API token, so it does not depend on one person's login,
+and its scope is as narrow as Cloudflare allows (owner decision, 2026-10-11).
+The token created on 2026-10-11 is "pateat-github-actions-production" with
+Individual Workers Editor on `pateat-api` only and D1 Write for the whole
+account, because the dashboard offers no per-database D1 scope. The release
+limits itself to the recorded database ID. Since the owner approved routine
+trigger reconciliation on 2026-11-11, its credential must also authorize the
+pinned CLI's configured Custom Domain operations; the original code-only grant
+description is not proof of that capability. See
+[routine trigger delivery](#routine-trigger-delivery). The `production`
+environment accepts deployments only from `main` (Deployment branches and tags:
+selected branch rule `main`, set by the owner on 2026-10-11), so a workflow on
+another branch cannot read the token. This repository does not supply or
+provision them.
 
 Each main push releases its own tested revision, but only when that revision is
 ahead of the live server. Main often gains merges faster than CI finishes, so

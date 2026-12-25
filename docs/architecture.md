@@ -5788,11 +5788,12 @@ authenticate or unlock a vault.
 Initial synced settings are server-readable so service login can restore them
 without another recovery key. E2EE settings sync is a later option. Provider
 sessions, vault values and unlock material remain device-local. Deployment
-configuration lives in cloudflare.config.ts, operator keys in Worker secrets,
-and runtime settings/recipes in D1. Use revision-checked settings updates,
-explicit conflicts and a durable local last-known-good cache; stale sync must
-not silently overwrite newer restrictions. Server revocation stops server
-access, not guaranteed erasure of offline cached material.
+configuration lives in cloudflare.config.ts and
+[GitHub environment variables](delivery.md#production-settings), operator keys
+in Worker secrets, and runtime settings/recipes in D1. Use revision-checked
+settings updates, explicit conflicts and a durable local last-known-good cache;
+stale sync must not silently overwrite newer restrictions. Server revocation
+stops server access, not guaranteed erasure of offline cached material.
 
 Claude credentials are per owner
 ([ADR 0015](adr/0015-per-owner-claude-credentials.md)): the Worker holds only

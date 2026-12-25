@@ -310,7 +310,8 @@ a credential:
   `OIDC_SIGNING_KEYS` is
   `{ "signingKeyId": "2026-10", "keys": [<private ES256 JWK>] }`.
   `mise run generate:oidc-key [kid]` prints a new value; send it straight to the
-  Worker secret. Every listed key is published in the JWKS without `d`, and only
+  secret that [production settings](../../docs/delivery.md#production-settings)
+  names. Every listed key is published in the JWKS without `d`, and only
   `signingKeyId` signs. To rotate, add the new key, wait at least 15 minutes,
   switch `signingKeyId`, and remove the old key after five more minutes. Without
   valid settings both `/.well-known` routes answer 503 and nothing is signed.
@@ -1149,7 +1150,8 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   not need it (cf deploy keeps undeclared secrets); the Worker reads it with
   `Reflect.get`. While it is unset or names no row of `owners`, `FumiOffer` is
   inert: every offer answers `not_applicable` and nothing is stored. A release
-  sets it ([production settings](../../docs/delivery.md#production-settings)).
+  sets it when the `production` environment has a variable for it
+  ([production settings](../../docs/delivery.md#production-settings)).
   Otherwise the request becomes a `CodeOffer`: the codes whose `value`, without
   the spaces and hyphens fumi keeps in a letter group (`ABC-D1E` becomes
   `ABCD1E`), is 4 to 10 ASCII letters and digits (others are dropped),
@@ -1239,7 +1241,8 @@ Only a Service Binding of the same account reaches it, and its props must be
 `Authorization` header.
 
 - `LUSTRET_OWNER_ID` names the owner. It is an optional secret that
-  `cloudflare.config.ts` does not declare, like `FUMI_OWNER_ID`. While it is
+  `cloudflare.config.ts` does not declare, and a release sets it like
+  `FUMI_OWNER_ID`. While it is
   unset or names no row of `owners`, every device route answers 503
   `internal_error` and nothing is stored.
 - The first request creates one device labelled `Lustret` in the owner's first
