@@ -11,6 +11,7 @@ import {
 import type { ListMissReport } from "../wire";
 import { newId } from "@pateat/contracts/ids";
 import { fenceHandoff } from "./sso/handoff";
+import { ssoItem } from "./sso/item";
 import { handlerPlanMiss } from "./handler-start";
 import { askedByPerson, codeStartsHeld, holdCodeStarts } from "./code-start";
 import { countIdentifierStart, identifierStart, identifierStartsLimited } from "./identifier-start";
@@ -20,6 +21,7 @@ import { unsentCode } from "./sent-code";
 import { saveSession, reportAttempt, report, startTiming } from "./attempt";
 import { addSpan, openSpans } from "./spans";
 import { openMethods } from "./methods";
+import { itemRevision } from "./refused-passwords";
 import { note, markNoted } from "./generation";
 import { signInPermission } from "./page-permission";
 import { terminal, holdsSite } from "./attempt-state";
@@ -205,7 +207,14 @@ export function startAttempt(
   // What the item holds and why the login takes its route, for its record (ADR 0055,
   // amended 2026-11-18): an SSO method only as the method chooser offered it (ADR 0085).
   const native = rt.sso.native.get(ctx.document.tabId);
-  const offered = native && sameLoginDocument(native.document, ctx.document) ? native : undefined;
+  const { account } = metadata;
+  const offered =
+    native &&
+    sameLoginDocument(native.document, ctx.document) &&
+    native.account.connectionId === account.connectionId &&
+    native.account.itemId === account.itemId
+      ? native
+      : undefined;
   openMethods(
     rt,
     metadata.id,
@@ -221,6 +230,11 @@ export function startAttempt(
       ...(offered?.passkeyRefused ? { passkeyRefused: true as const } : {}),
       ...(pastButton ? { later: true as const } : {}),
     },
+    undefined,
+    // Only a password beside an SSO method is kept back once refused.
+    rt.options.sso && ssoItem(snapshot, account.connectionId, account.itemId)
+      ? itemRevision(plan.connection, account.itemId)
+      : undefined,
   );
   addSpan(rt, metadata.id, "beforeShownMs", beforeShown);
   addSpan(rt, metadata.id, "startMs", admission);

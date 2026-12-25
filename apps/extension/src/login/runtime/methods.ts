@@ -51,6 +51,13 @@ type Kept = {
   held: Set<LoginMethod>;
   used: Set<LoginMethod>;
   marks: MethodMarks;
+  /**
+   * The item also signs in with SSO, whether or not the page's methods were offered: its
+   * revision when the login started, when its provider gives one.
+   */
+  besideSso?: { revisionDate?: string | undefined };
+  /** How many handlers the login had entered when it last submitted the password. */
+  passwordAfter?: number;
 };
 
 /** What an ended login's record and warning name. */
@@ -108,9 +115,12 @@ const keptMethodsSchema = v.pipe(
         signInFill: v.exactOptional(v.literal(true)),
         picked: v.exactOptional(v.literal(true)),
         passkeyRefused: v.exactOptional(v.literal(true)),
+        passkeyPressed: v.exactOptional(v.literal(true)),
         later: v.exactOptional(v.literal(true)),
         routeChange: v.exactOptional(v.picklist(["request-missing", "answer-failed"])),
       }),
+      besideSso: v.exactOptional(v.strictObject({ revisionDate: v.optional(v.string()) })),
+      passwordAfter: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0))),
     }),
   ),
   v.maxLength(KEPT_ATTEMPTS),
@@ -126,11 +136,11 @@ function save(rt: Runtime): void {
     .then(() =>
       storage.setItem(
         METHODS_KEY,
-        [...found.kept].map(([attemptId, { held, used, marks }]) => ({
+        [...found.kept].map(([attemptId, { held, used, ...rest }]) => ({
           attemptId,
           held: [...held],
           used: [...used],
-          marks,
+          ...rest,
         })),
       ),
     )
@@ -161,9 +171,9 @@ export async function restoreMethods(rt: Runtime, attemptIds: ReadonlySet<string
   const { kept } = found;
   const restored = new Map<string, Kept>();
   if (parsed.success)
-    for (const { attemptId, held, used, marks } of parsed.output)
+    for (const { attemptId, held, used, ...rest } of parsed.output)
       if (attemptIds.has(attemptId))
-        restored.set(attemptId, { held: new Set(held), used: new Set(used), marks });
+        restored.set(attemptId, { held: new Set(held), used: new Set(used), ...rest });
   // The restored ones are older than any opened since, so they go first.
   const opened = [...kept];
   kept.clear();
@@ -187,10 +197,16 @@ export function openMethods(
   held: Iterable<LoginMethod>,
   marks: MethodMarks = {},
   used: Iterable<LoginMethod> = [],
+  besideSso?: Kept["besideSso"],
 ): void {
   const { kept } = tablesOf(rt);
   kept.delete(attemptId);
-  kept.set(attemptId, { held: new Set(held), used: new Set(used), marks: { ...marks } });
+  kept.set(attemptId, {
+    held: new Set(held),
+    used: new Set(used),
+    marks: { ...marks },
+    ...(besideSso ? { besideSso } : {}),
+  });
   for (const old of kept.keys()) {
     if (kept.size <= KEPT_ATTEMPTS) break;
     kept.delete(old);
@@ -248,6 +264,27 @@ export function methodUsed(rt: Runtime, attemptId: string, method: LoginMethod):
   pending.delete(attemptId);
   waiting.done();
   writeWarning(rt, waiting.metadata, summary(waiting.metadata, waiting.kept));
+}
+
+/** The login submitted its item's password after entering this many handlers. */
+export function passwordUsed(rt: Runtime, attemptId: string, handlers: number): void {
+  const found = tablesOf(rt).kept.get(attemptId);
+  if (found) found.passwordAfter = handlers;
+  methodUsed(rt, attemptId, "password");
+  if (found) save(rt);
+}
+
+/**
+ * The item revision whose password the login submitted, beside an SSO method the item holds,
+ * as the last thing the site could refuse: undefined once it entered another handler since.
+ */
+export function passwordBesideSso(
+  rt: Runtime,
+  attemptId: string,
+  handlers: number,
+): Kept["besideSso"] {
+  const found = tablesOf(rt).kept.get(attemptId);
+  return found?.passwordAfter === handlers ? found.besideSso : undefined;
 }
 
 /** Why a login did not use `missed`, from what it saw. */

@@ -24,6 +24,7 @@ import { tabAttempt, recordFor, heldForLogin, showHeld } from "./hold";
 import { endManual, manualAuthorizationCurrent } from "./manual-scope";
 import { terminal } from "./attempt-state";
 import { addAskFill, reloginLimited } from "./relogin";
+import { itemRevision, passwordRefused } from "./refused-passwords";
 import { reviewRequests, parkedOn, retryAfterPasskey, passkeyAnsweredOn } from "./passkey";
 import { startsFor } from "./generation-scope";
 import { attachBindingReview, detachBindingReview } from "./binding-review";
@@ -34,7 +35,7 @@ import {
   repairKept,
   type StartFacts,
 } from "./admit-start-policy";
-import { planStart, type AllowedPlan, type PlanScope } from "./admit-plan";
+import { planStart, type AllowedPlan, type PlanScope, type StartPlan } from "./admit-plan";
 import { refuseStart, repairStart, watchRefused } from "./admit-unfit";
 import { chooseOnList, type ListChoice } from "./admit-list";
 import { masterPasswordFor, startPathOf } from "./admit-ready";
@@ -62,6 +63,33 @@ function signsInAnew(ctx: AdmitStartContext, plan: AllowedPlan): boolean {
         step.fields.some(({ slot }) => slot === "username" || slot === "password"),
     );
 }
+
+/**
+ * Whether a new login by itself would submit a password the site refused (ADR 0085). One that
+ * starts at a handler, hands off to an IdP or stops before a password submits none.
+ */
+async function refusedBefore(rt: Runtime, ctx: AdmitStartContext, plan: StartPlan) {
+  if (!plan.ok || ctx.previous || ctx.switched || ctx.manual || ctx.handler !== undefined)
+    return false;
+  if ("handoff" in plan || "stopAt" in plan) return false;
+  // An entry of a page's account list leads to the password, which the list's recipe may
+  // not say.
+  const listed = ctx.chooser !== undefined && !ctx.shownOther;
+  if (plan.route.route !== "password" || !(listed || signsInAnew(ctx, plan))) return false;
+  if ("chosen" in plan && pickedByPerson(plan.chosen?.source)) return false;
+  if (nativePick(rt, ctx)) return false;
+  const { origin, connectionId, itemId } = plan.account;
+  const revision = itemRevision(plan.connection, itemId);
+  return passwordRefused({ origin, connectionId, itemId, ...revision });
+}
+
+/** Whether the person picked the item's password in this document's method choice. */
+function nativePick(rt: Runtime, ctx: AdmitStartContext): boolean {
+  const native = rt.sso.native.get(ctx.document.tabId);
+  return native?.picked === true && sameLoginDocument(native.document, ctx.document);
+}
+
+const pickedByPerson = (source: string | undefined) => source === "pick" || source === "switch";
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -119,8 +147,6 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     return ctx.refuse("origin-busy");
   }
 
-  const asking = ctx.ask === "relogin-limit" ? ctx.ask : ctx.ask ? "account-asked" : undefined;
-
   // A new login reads its item's facts once and chooses its route from them (ADR 0027);
   // a resumed one keeps those in its record, so a sync cannot change its route.
   // While the tab asks after a rejection, a stopped login or an abandoned watch, a
@@ -129,14 +155,18 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // page after its email page, gets that step filled as a new document would (ADR 0049).
   const filledKey = `${documentKey(ctx.document)} ${ctx.live.path}`;
 
-  const fill = fillsWhileAsking(
-    { resumed: ctx.previous !== undefined, switched: ctx.switched, ask: ctx.ask },
-    {
-      everyTime,
-      rejected: rt.askFills.has(documentKey(ctx.document)),
-      onPath: rt.askFills.has(filledKey),
-    },
-  );
+  const askScope = () => ({
+    asking:
+      ctx.ask === "relogin-limit" ? ctx.ask : ctx.ask ? ("account-asked" as const) : undefined,
+    fill: fillsWhileAsking(
+      { resumed: ctx.previous !== undefined, switched: ctx.switched, ask: ctx.ask },
+      {
+        everyTime,
+        rejected: rt.askFills.has(documentKey(ctx.document)),
+        onPath: rt.askFills.has(filledKey),
+      },
+    ),
+  });
 
   // A new login answers the page's own passkey request when its item holds a passkey
   // (ADR 0034), as one picked in the popup and one on a chooser's list do, instead of
@@ -161,11 +191,24 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     sameLoginDocument(handoff.document, ctx.document)
   )
     return ctx.refuse("no-route", "sso-identifier:ended");
-  const scope: PlanScope = { snapshot, asking, fill, pausedStart, pageRequest };
-  const planned = await planStart(rt, ctx, scope);
+  let scope: PlanScope = { snapshot, ...askScope(), pausedStart, pageRequest };
+  let planned = await planStart(rt, ctx, scope);
   if (!planned || rt.documents.get(ctx.key) !== ctx.live)
     return { ok: false, reason: "stale-document" };
   if (planned.starts) return watchRefused(rt, ctx, planned.starts);
+  // The site refused this password of an item that also signs in with SSO: the page is
+  // planned again as one of a tab that asks, so it is filled and nothing is pressed.
+  if (!ctx.ask && (await refusedBefore(rt, ctx, planned.plan))) {
+    ctx.ask = "password-refused";
+    // Its automatic choice of the password then logs in for no one but the person's pick.
+    const native = rt.sso.native.get(ctx.document.tabId);
+    if (native && sameLoginDocument(native.document, ctx.document)) native.refused = true;
+    scope = { ...scope, ...askScope() };
+    planned = await planStart(rt, ctx, scope);
+    if (!planned) return { ok: false, reason: "stale-document" };
+    if (planned.starts) return watchRefused(rt, ctx, planned.starts);
+  }
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   const { viaPasskey, deferred } = planned;
   let { plan } = planned;
 
@@ -269,7 +312,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // login a popup pick started goes on (ADR 0062).
   const picking = ctx.previous
     ? rt.picked.get(ctx.document.tabId)?.attemptId === ctx.previous.id
-    : "chosen" in plan && (plan.chosen?.source === "pick" || plan.chosen?.source === "switch");
+    : "chosen" in plan && pickedByPerson(plan.chosen?.source);
 
   if (!ctx.paused && !picking && (await pauseOf(rt, ctx.live)) !== undefined) {
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };

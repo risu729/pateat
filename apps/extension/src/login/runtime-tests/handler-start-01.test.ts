@@ -12,8 +12,18 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, connectionId, itemId, target, recipe, savedBinding, harness, sender } =
-  createRuntimeTestHarness(fake);
+const { REFUSED_PASSWORDS_KEY } = await import("../runtime/refused-passwords");
+const {
+  origin,
+  connectionId,
+  itemId,
+  target,
+  recipe,
+  savedBinding,
+  liveRevisionDate,
+  harness,
+  sender,
+} = createRuntimeTestHarness(fake);
 
 describe("a login that starts at a passkey handler its page shows alone (ADR 0049)", () => {
   afterEach(() => {
@@ -154,27 +164,36 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
       entry.type === "refused" ? [`${entry.reason} ${"detail" in entry ? entry.detail : ""}`] : [],
     );
 
-  it("presses the handler's button with the account and signs in", async () => {
-    shows(["Verify"]);
-    const used = remembered();
-    const { handlerHello, reports } = start([used]);
-    expect(await handlerHello()).toEqual({ ok: true });
-    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
-      timeout: 10_000,
-    });
-    // Only the handler's press ran; the variant's steps were never typed.
-    expect(executed()).toEqual(["click:Verify"]);
-    expect(withPasskey).toHaveBeenCalled();
-    expect(status()![0]).toMatchObject({
-      route: "password",
-      handlers: [{ index: 0, start: 2 }],
-      startStep: 2,
-      stepCount: 3,
-    });
-    expect(reports).toContainEqual(
-      expect.objectContaining({ type: "start", startHandler: 0, startStep: 2 }),
-    );
-  }, 20_000);
+  // The refused password (ADR 0085 amendment of 2026-12-25) is not what this login sends.
+  it.each([false, true])(
+    "presses the handler's button and signs in: password refused %s",
+    async (refused) => {
+      if (refused)
+        fake.state.storage[REFUSED_PASSWORDS_KEY] = [
+          { origin, connectionId, itemId, revisionDate: liveRevisionDate },
+        ];
+      shows(["Verify"]);
+      const used = remembered();
+      const { handlerHello, reports } = start([used]);
+      expect(await handlerHello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 10_000,
+      });
+      // Only the handler's press ran; the variant's steps were never typed.
+      expect(executed()).toEqual(["click:Verify"]);
+      expect(withPasskey).toHaveBeenCalled();
+      expect(status()![0]).toMatchObject({
+        route: "password",
+        handlers: [{ index: 0, start: 2 }],
+        startStep: 2,
+        stepCount: 3,
+      });
+      expect(reports).toContainEqual(
+        expect.objectContaining({ type: "start", startHandler: 0, startStep: 2 }),
+      );
+    },
+    20_000,
+  );
   it("sends the item's username with the press to compare", async () => {
     shows(["Verify"]);
     const seen: (string | undefined)[] = [];

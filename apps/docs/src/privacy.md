@@ -92,6 +92,13 @@ or username-comparison proofs. Interrupted operations leave a session record
 with opaque account/document references and operation identifiers; that record
 does not restore permission to act.
 
+When a site shows an error after Pateat submitted the password of an item that
+also has an SSO method, this device keeps the site's address, the item's
+identifiers and the time the item was last changed, so that Pateat does not
+submit that password by itself again. It keeps neither the password nor the
+username, and nothing from a private window. The entry goes when that password
+is submitted again, as after you choose the account in the popup.
+
 To write or repair an SSO entry recipe, Pateat sends the selected method's
 bracketed provider label with the sanitized site-page description to the paired
 service and Anthropic, or directly to Anthropic when you use your own key

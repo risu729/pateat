@@ -12,6 +12,7 @@ import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 import { DEFAULT_PROBE_ORIGIN, DEMO_PROBE_ACCOUNT, type ProbeAccount } from "../dummy";
 import { createLoginPauses, LOGIN_PAUSES_KEY } from "../pause";
 import { CODE_NOTICES_KEY, createCodeNotices } from "../code-notices";
+import type { RefusedPassword } from "./refused-passwords";
 import type { PausingSettings } from "../sites";
 import { createAccountPicks } from "../switch";
 import { noLoginRecipes } from "./deps";
@@ -170,7 +171,14 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    */
   const passwordFills = new Map<
     number,
-    { attemptId: string; submitted: boolean; /** The last submitting step's time. */ at?: number }
+    {
+      attemptId: string;
+      submitted: boolean;
+      /** The last submitting step's time. */
+      at?: number;
+      /** The refusals the password's submission ended, unless nothing was pressed (ADR 0085). */
+      forgot?: { operationId: string; entries: Promise<RefusedPassword[]> };
+    }
   >();
 
   /** By tab: the URL of the document the attempt's first fill ran in, for E3. */

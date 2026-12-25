@@ -22,8 +22,9 @@ const tabId = v.pipe(v.number(), v.integer(), v.minValue(0));
  * Why a tab asks for an account instead of logging in (ADR 0021 D, ADR 0062): the site did
  * not accept its last login (`rejected`) or another tab's that still asks
  * (`rejected-elsewhere`), or this tab's own login stopped after a submission or its watch
- * ended before it signed in (`stopped-login`); these three fill the page once with the one
- * account to use, pressing nothing. Or two automatic logins of the site ended signed in
+ * ended before it signed in (`stopped-login`), or the site refused this password of an item
+ * that also signs in with SSO (`password-refused`, ADR 0085); these four fill the page once
+ * with the one account to use, pressing nothing. Or two automatic logins of the site ended signed in
  * within 10 minutes (`relogin-limit`), or an account was picked for the site in this
  * browser session without making it the default (`one-time-pick`, ADR 0063); these two
  * fill nothing.
@@ -32,6 +33,7 @@ export const askReasonSchema = v.picklist([
   "rejected",
   "rejected-elsewhere",
   "stopped-login",
+  "password-refused",
   "relogin-limit",
   "one-time-pick",
 ]);
@@ -57,6 +59,8 @@ export function choiceReason(
       rejected: "The last login in this tab did not go through.",
       "rejected-elsewhere": "A login in another tab did not go through.",
       "stopped-login": "The last login on this site stopped in this tab.",
+      "password-refused":
+        "This site did not accept this item's password before, so Pateat only fills it. Choose the account to log in with it.",
       "relogin-limit":
         "Pateat logged in to this site twice in the last 10 minutes, so it waits for you to choose.",
       "one-time-pick":
