@@ -18,6 +18,7 @@ import { missNow, showsNow } from "./markers";
 import { manualAuthorizationCurrent } from "./manual-scope";
 import { planFor } from "./plan";
 import { sentRouteMiss } from "./sent-miss";
+import { passwordStart } from "./steps";
 import type { PickedAccount } from "./session-schemas";
 import type { AdmitStartContext } from "./admit-context";
 import type { Runtime } from "./state";
@@ -141,7 +142,12 @@ export async function planStart(
     route: LoginRecipe,
     from: typeof ctx.later,
   ): Promise<StartPlan | undefined> => {
+    const beside =
+      ctx.previous || ctx.chooser || ctx.handler !== undefined
+        ? []
+        : passwordStart(route, ctx.live.path, from);
     let planned = await planFor(rt, snapshot, ctx.live, route, {
+      beside,
       ...(sentMiss === undefined ? { sent: true } : { sentMiss }),
       ...(asking ? { asking } : {}),
       ...(fill ? { fill } : {}),
@@ -162,6 +168,7 @@ export async function planStart(
       return undefined;
     if (planned.ok && "fillOnly" in planned && planned.route.route !== "password") {
       planned = await planFor(rt, snapshot, ctx.live, route, {
+        beside,
         ...(asking ? { asking } : {}),
         ...(pausedStart ? { paused: true } : {}),
         ...(from && !from.button ? { later: true } : {}),

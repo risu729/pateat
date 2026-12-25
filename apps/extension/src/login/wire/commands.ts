@@ -333,15 +333,20 @@ export const commandSchema = v.variant("type", [
   }),
   /**
    * Asks which of `usernames` equals the value the page itself put into the account input
-   * `targets` name before anyone typed (ADR 0028 amendment of 2026-10-23). Answered once
-   * per document; only the index leaves the content script.
+   * `targets` name, else shows beside `beside`, before anyone typed (ADR 0028 amendments
+   * of 2026-10-23 and 2026-12-25). Answered once per document; only
+   * the index leaves the content script.
    */
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.site.account"),
     token: id,
     path,
-    targets: v.pipe(v.array(loginFieldTargetSchema), v.minLength(1), v.maxLength(8)),
+    targets: v.pipe(v.array(loginFieldTargetSchema), v.maxLength(8)),
+    /** Password inputs, beside which the page shows its account as text. */
+    beside: v.exactOptional(
+      v.pipe(v.array(loginFieldTargetSchema), v.minLength(1), v.maxLength(8)),
+    ),
     usernames: v.pipe(
       v.array(v.pipe(v.string(), v.maxLength(4096))),
       v.minLength(2),

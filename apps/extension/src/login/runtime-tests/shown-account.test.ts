@@ -1,0 +1,250 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  laterStartSteps,
+  parseLoginRecipe,
+  type LoginRecipe,
+  type LoginStep,
+} from "@pateat/contracts";
+import { passwordStart } from "../runtime/steps";
+import type { LoginPauses } from "../pause";
+import type { LoginReport } from "../runtime/report";
+import { laterReadiness } from "../wire";
+const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
+vi.mock("wxt/browser", () => ({ browser: fake.browser }));
+vi.stubEnv("MODE", "production");
+const { createRuntimeTestHarness } = await import("./harness");
+const { itemId, otherItemId, target, recipe, uriMatch, harness, liveDefault } =
+  createRuntimeTestHarness(fake);
+
+const fill = (path: string, ...slots: ("username" | "password")[]) => ({
+  kind: "fill" as const,
+  path,
+  fields: slots.map((slot) => ({
+    slot,
+    target: target(slot === "username" ? "email" : "password"),
+  })),
+});
+const click = (path: string, value: string, purpose: "advance" | "submit") => ({
+  kind: "click" as const,
+  path,
+  target: target(value),
+  purpose,
+});
+/** An email page, then a password page, on one path or two. */
+const emailFirst = (first: string, second: string) =>
+  parseLoginRecipe({
+    ...recipe,
+    slots: ["username", "password"],
+    steps: [
+      fill(first, "username"),
+      click(first, "next", "advance"),
+      fill(second, "password"),
+      click(second, "login", "submit"),
+    ],
+    maxSubmissions: 2,
+  });
+const starting = (index: number, partial = false) => ({
+  variants: new Map([[0, [index]]]),
+  partial: new Set(partial ? [`0:${index}`] : []),
+  button: false,
+});
+
+describe("where a login starts with the password alone (ADR 0028 amendment of 2026-12-25)", () => {
+  const beside = [target("password")];
+
+  it("is a password page, or a later step on the email page's own path", () => {
+    expect(passwordStart(recipe, "/signin", undefined)).toEqual(beside);
+    expect(passwordStart(emailFirst("/signin", "/signin"), "/signin", starting(2))).toEqual(beside);
+    expect(passwordStart(emailFirst("/id", "/signin"), "/signin", starting(2))).toEqual(beside);
+  });
+
+  it("is no page that asks for the identifier, another path or a verification page", () => {
+    const used = emailFirst("/signin", "/signin");
+    expect(passwordStart(used, "/signin", undefined)).toEqual([]);
+    expect(passwordStart(used, "/other", starting(2))).toEqual([]);
+    expect(passwordStart(used, "/signin", starting(3))).toEqual([]);
+    const confirm: LoginRecipe = { ...recipe, pageKind: "confirm" };
+    expect(passwordStart(confirm, "/signin", undefined)).toEqual([]);
+  });
+
+  it("takes a step with both inputs only where the identifier's does not show", () => {
+    const both = parseLoginRecipe({
+      ...recipe,
+      slots: ["username", "password"],
+      steps: [fill("/signin", "username", "password"), recipe.steps[1]!],
+    });
+    expect(passwordStart(both, "/signin", undefined)).toEqual([]);
+    expect(passwordStart(both, "/signin", starting(0))).toEqual([]);
+    expect(passwordStart(both, "/signin", starting(0, true))).toEqual(beside);
+  });
+});
+
+describe("the account a password page shows (ADR 0028 amendment of 2026-12-25)", () => {
+  beforeEach(() => {
+    fake.state.storage = {};
+    fake.state.session = {};
+    fake.state.messages = [];
+    fake.state.present = undefined;
+    fake.state.siteAccount = { ok: true, index: 1 };
+  });
+  afterEach(() => {
+    fake.state.siteAccount = { ok: false };
+    fake.state.awaitReply = undefined;
+    fake.state.pageUrl = "https://login.example/signin";
+    fake.state.observedPath = "/signin";
+    for (const listener of fake.state.removed.splice(0)) listener(1);
+  });
+  const asked = () => fake.state.messages.filter((entry) => entry.type === "login.site.account");
+  const attempts = () => fake.state.storage["pateat.login-attempts.v5"];
+  function password(
+    settings: Parameters<typeof harness>[0] = {},
+    used: LoginRecipe = recipe,
+    reports: LoginReport[] = [],
+    live: Parameters<typeof harness>[1] = {},
+  ) {
+    const h = harness(
+      { siteDefaults: [], bindings: [], ...settings },
+      {
+        allowedOrigins: [],
+        username: true,
+        otherUsername: true,
+        report: (entry) => reports.push(entry),
+        uris: async () => ({
+          ok: true,
+          data: uriMatch({
+            candidates: [itemId, otherItemId].map((id) => ({
+              itemId: id,
+              matches: [{ uriIndex: 0, match: 0 as const }],
+            })),
+          }),
+        }),
+        ...live,
+      },
+    );
+    h.recipes.recipe.mockResolvedValue(used);
+    h.fields.mockImplementation(async ({ account, fieldId }) =>
+      fieldId === "login.username"
+        ? account.itemId === itemId
+          ? "a@example.com"
+          : "b@example.com"
+        : "synthetic-secret",
+    );
+    return h;
+  }
+
+  it("logs in with the item it names, and never saves it", async () => {
+    const reports: LoginReport[] = [];
+    const h = password({}, recipe, reports);
+    expect(await h.hello()).toEqual({ ok: true });
+    expect(asked()).toEqual([
+      expect.objectContaining({
+        path: "/signin",
+        targets: [],
+        beside: [target("password")],
+        usernames: ["a@example.com", "b@example.com"],
+      }),
+    ]);
+    await vi.waitFor(() =>
+      expect(attempts()).toMatchObject([
+        { state: "authenticated", account: { itemId: otherItemId } },
+      ]),
+    );
+    expect(reports).toContainEqual(
+      expect.objectContaining({ type: "start", account: "site-value", itemId: otherItemId }),
+    );
+    expect(h.store.update).not.toHaveBeenCalled();
+    expect(h.settings.settings.siteDefaults).toEqual([]);
+  });
+
+  it("asks the person where it names none, as before", async () => {
+    fake.state.siteAccount = { ok: false, spent: true };
+    const h = password();
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    // Announced again, its content script would answer no more.
+    expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
+    expect(asked()).toHaveLength(1);
+    expect(attempts()).toBeUndefined();
+  });
+
+  it("logs in once where the page announces again during the wait", async () => {
+    const h = password();
+    let again: Promise<unknown> | undefined;
+    fake.state.onSiteAccount = async () => {
+      if (again) return;
+      again = h.hello();
+      await vi.waitFor(() => expect(asked()).toHaveLength(2));
+    };
+    await h.hello();
+    fake.state.onSiteAccount = undefined;
+    expect(await again).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(attempts()).toMatchObject([
+        { state: "authenticated", account: { itemId: otherItemId } },
+      ]),
+    );
+  });
+
+  it("is not read with a saved default, which logs in", async () => {
+    await password({ siteDefaults: [liveDefault()] }).hello();
+    await vi.waitFor(() => expect(attempts()).toMatchObject([{ account: { itemId } }]));
+    expect(asked()).toEqual([]);
+  });
+
+  it("is not read on a paused site", async () => {
+    const pauses = { until: async () => Date.now() + 60_000 } as unknown as LoginPauses;
+    expect(await password({}, recipe, [], { pauses }).hello()).toEqual({
+      ok: false,
+      reason: "paused",
+    });
+    expect(asked()).toEqual([]);
+  });
+
+  it("is not read on a page that asks for the identifier", async () => {
+    const both = parseLoginRecipe({
+      ...recipe,
+      slots: ["username", "password"],
+      steps: [fill("/signin", "username", "password"), recipe.steps[1] as LoginStep],
+    });
+    await password({}, both).hello();
+    expect(asked()).toEqual([expect.objectContaining({ targets: [target("email")] })]);
+    expect(asked()[0]).not.toHaveProperty("beside");
+  });
+
+  // Microsoft shows its email and its password page on one path.
+  it.each(["/signin/pwd", "/signin/id"])(
+    "is read where a login starts at its later password step on %s",
+    async (path) => {
+      const used = emailFirst("/signin/id", path);
+      const shown = new Set(["password", "login"]);
+      fake.state.present = shown;
+      fake.state.pageUrl = `https://login.example${path}`;
+      fake.state.observedPath = path;
+      fake.state.awaitReply = (readiness) => ({
+        ok: (readiness as unknown as { targets: { value: string }[] }).targets.every((entry) =>
+          shown.has(entry.value),
+        ),
+      });
+      const h = password({}, used);
+      h.recipes.recipe.mockResolvedValue(path === "/signin/id" ? used : undefined);
+      h.recipes.starts.mockResolvedValue([
+        {
+          path: "/signin/id",
+          steps: [used.steps[0]!],
+          later: laterStartSteps(used).map(laterReadiness),
+        },
+      ]);
+      Object.assign(h.recipes, { later: async () => [used] });
+      expect(await h.hello()).toEqual({ ok: true });
+      expect(asked()).toEqual([
+        expect.objectContaining({
+          path,
+          targets: path === "/signin/id" ? [target("email")] : [],
+          beside: [target("password")],
+        }),
+      ]);
+      await vi.waitFor(() =>
+        expect(attempts()).toMatchObject([{ account: { itemId: otherItemId } }]),
+      );
+    },
+  );
+});

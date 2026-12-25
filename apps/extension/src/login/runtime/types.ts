@@ -135,8 +135,9 @@ export type LiveDocument = {
   /** A single-match account choice, valid while every connection's snapshot is unchanged. */
   autoChoice?: { snapshots: string; connectionId: string; itemId: string };
   /**
-   * The document's content script compared the value the page set in its account input
-   * (ADR 0028 amendment of 2026-10-23), which it answers only once.
+   * The document's content script compared the value the page set in its account input, or
+   * the address it shows beside its password (ADR 0028 amendments of 2026-10-23 and
+   * 2026-12-25), which it answers only once.
    */
   siteAsked?: true;
   /** A provider URI match for `topUrl`, valid while its snapshot is unchanged. */

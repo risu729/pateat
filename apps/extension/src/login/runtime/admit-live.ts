@@ -60,6 +60,10 @@ export function nextLive(
     ...(sameDocument && oldLive.path === path && oldLive.notStarted
       ? { notStarted: oldLive.notStarted }
       : {}),
+    // Its content script compares the account the page names once.
+    ...(sameDocument && oldLive.token === token && oldLive.siteAsked
+      ? { siteAsked: true as const }
+      : {}),
     // A secret answer reported on this path, until the path offers a sign-in form instead.
     ...(signIn?.path !== path &&
     ((unoffered?.path === path && unoffered.why === "text-answer") ||

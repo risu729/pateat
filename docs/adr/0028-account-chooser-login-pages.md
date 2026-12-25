@@ -63,6 +63,11 @@ Amended on 2026-12-24 (owner, 18:02 UTC, "Press it after the AI checks"):
 [a remembered account's card in place of a stored form](#amendment-2026-12-24-a-remembered-accounts-card-in-place-of-a-stored-form)
 is sent as a list too, and a part of the page is no list entry.
 
+Amended on 2026-12-25 (owner, 11:59 UTC, "Decide by the address shown",
+implemented, local tests only): with several matching items and no default,
+[the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
+picks the item whose username equals it.
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -989,3 +994,63 @@ Known limits:
 Tested locally with pages made up from the logged description. The real page's
 markup was not read, and none of this is checked on muse.ai yet, nor where its
 "Use another account" leads.
+
+## Amendment 2026-12-25: the address a password page shows
+
+Owner (risu), 2026-12-25 at 11:59 UTC, asked whether the address shown on
+Microsoft's password page should decide which account is used: "Decide by the
+address shown". Context:
+[#2351](https://github.com/risu729/pateat/issues/2351): a university's housing
+portal opened `login.microsoftonline.com` with the account already named, so the
+page asked for its password alone. Three items matched, none was the site
+default, and the login was refused `account-ambiguous`. The amendment of
+2026-10-23 reads an input's value, and that page has none to read: its email
+input stays in the form, transparent, of no size and empty.
+
+When several items match and none is the site default, on a site that is not
+paused and in a tab that does not ask, and a new login would start at a step
+that fills a password and no username, the page's text names the account where
+its inputs do not:
+
+- **What is read.** The rendered text of the password input's own form and of
+  the first eight `h1` to `h3` headings, with everything the amendment of
+  2026-11-17 leaves out. It names an account only when it holds exactly one
+  email address, unmasked. Nothing is read while the page shows a field to type
+  text in outside its header and navigation.
+- **An input's value first.** Where the page set a value in a username input the
+  recipe has on the path, as in a read-only input, its inputs alone are
+  compared, as before.
+- **Which step.** The step the login starts at decides, not the path: Microsoft
+  shows its email and its password page on one path. A step with both inputs
+  counts where only its password shows
+  ([ADR 0049](0049-start-at-a-later-step.md)). A verification page keeps its own
+  rule ([ADR 0035](0035-page-kinds-per-site.md)), and a login that goes on from
+  an earlier page keeps its account.
+- **Only the page's own text.** Once anyone typed in the document or Pateat
+  started a step or a detail fill there, no text is read, since a page may show
+  what was typed. Nor is it where the recording of the amendment of 2026-10-23
+  did not start with the document or ended at its limit of 64 inputs.
+- **When.** At once where the page shows such an address with its password. Else
+  it is looked for once more when the page has loaded and its DOM has had no
+  change for a second, at most 2 seconds later
+  ([ADR 0082](0082-waits-on-signals.md)), as a page may show it after the
+  password. The login asks in the popup only then; where one of the items has an
+  SSO method, the popup already offers the choice meanwhile. An account picked
+  there during the wait wins.
+- **Once a document.** The content script answers one such question and nothing
+  after that, whichever way it compared, so an email page that already asked it
+  leaves none for a password page shown later in the same document.
+- The rest is as in the amendment of 2026-10-23: at most 32 items, only the
+  item's index comes back, the item is used for this document and the login it
+  starts, `login.start` names it `site-value`, and nothing is saved as the
+  default. The address and usernames are never stored, logged or sent.
+
+Accepted with it: another site can open a page such as Microsoft's with an
+account of its choice named in the link (`login_hint`), and the item of that
+account then logs in without a question. It has to name an account the vault
+holds for that page, and the password goes only to the page the item matches.
+
+Not done: a saved default still wins over the address, and a fill for another
+account than the one shown stops as before. A masked address picks nothing, as
+two accounts can share a mask. A page that shows a second address in the form,
+such as a help desk's in plain text, still asks in the popup.

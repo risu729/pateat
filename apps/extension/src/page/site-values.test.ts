@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
+  matchingUsername,
+  sharedSiteValue,
   recordSiteValues,
   sameAccountValue,
   siteValue,
-  siteValueChoice,
   stopSiteValues,
 } from "./site-values";
 
@@ -101,31 +102,35 @@ describe("siteValue", () => {
   });
 });
 
-describe("siteValueChoice", () => {
-  it("names the one username equal to the page's value, ignoring ASCII case", async () => {
+describe("sharedSiteValue", () => {
+  it("is the page's value, in every input", async () => {
     recordSiteValues(document, window);
     const input = add('<input type="email" value="B@Example.com">');
+    const copy = add('<input type="email" value="B@Example.com">');
     await settle();
-    expect(siteValueChoice(window, [input], ["a@example.com", "b@example.com"])).toBe(1);
+    expect(sharedSiteValue(window, [input])).toBe("B@Example.com");
+    expect(sharedSiteValue(window, [input, copy])).toBe("B@Example.com");
   });
 
-  it("names none for a value equal to no username or to several", async () => {
-    recordSiteValues(document, window);
-    const input = add('<input type="email" value="c@example.com">');
-    await settle();
-    expect(siteValueChoice(window, [input], ["a@example.com", "b@example.com"])).toBeUndefined();
-    expect(siteValueChoice(window, [input], ["c@example.com", "C@example.com"])).toBeUndefined();
-  });
-
-  it("names none when an input holds no recorded value or the inputs differ", async () => {
+  it("is none when an input holds no recorded value or the inputs differ", async () => {
     recordSiteValues(document, window);
     const first = add('<input type="email" value="a@example.com">');
     const second = add('<input type="email" value="b@example.com">');
     const blank = add('<input type="email">');
     await settle();
-    const usernames = ["a@example.com", "b@example.com"];
-    expect(siteValueChoice(window, [first, second], usernames)).toBeUndefined();
-    expect(siteValueChoice(window, [first, blank], usernames)).toBeUndefined();
+    expect(sharedSiteValue(window, [first, second])).toBeUndefined();
+    expect(sharedSiteValue(window, [first, blank])).toBeUndefined();
+    expect(sharedSiteValue(window, [])).toBeUndefined();
+  });
+});
+
+describe("matchingUsername", () => {
+  it("names the one username equal to the value, ignoring ASCII case, never several", () => {
+    const usernames = ["a@example.com", "b@example.com", "A@example.com", ""];
+    expect(matchingUsername(usernames, "B@Example.com")).toBe(1);
+    expect(matchingUsername(usernames, "c@example.com")).toBeUndefined();
+    expect(matchingUsername(usernames, "a@example.com")).toBeUndefined();
+    expect(matchingUsername(usernames, "")).toBeUndefined();
   });
 });
 
