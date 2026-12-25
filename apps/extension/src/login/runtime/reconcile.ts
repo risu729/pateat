@@ -34,7 +34,7 @@ import { sampleSignedIn, notJudged, learn } from "./judge";
 import { refusedAnswer, parkedFor, bridgeAnswer } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
-import { enterHandler } from "./handlers";
+import { enterHandler, sentCodeLeftForApp } from "./handlers";
 import { addressSubmitted } from "./sent-route";
 import { advanceMiss, afterOwnStep, signInState, signedInAtOnce } from "./sign-in";
 import { repairLaterStep } from "./repair-run";
@@ -395,7 +395,11 @@ export async function reconcile(
         ),
       );
       if (!clicked) return undefined;
-      if (clicked.targets.some((state) => state !== "missing" && state !== "unusable")) {
+      if (
+        clicked.targets.some((state) => state !== "missing" && state !== "unusable") &&
+        // The site took the sent code and asks for the next one in the same input.
+        !(inFlight.handler !== undefined && (await sentCodeLeftForApp(rt, run, inFlight.handler)))
+      ) {
         if (run.heldClick === run.metadata.stepIndex && run.metadata.settled !== true)
           return "held";
         if (clicked.path === inFlight.step.path) {

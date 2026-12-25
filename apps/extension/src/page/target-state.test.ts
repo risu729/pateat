@@ -569,3 +569,94 @@ describe("targetState", () => {
     });
   });
 });
+
+// Vercel's "Verify Your Identity" (#2292), read in the owner's Chrome on 2026-12-25: one input
+// under six drawn boxes, which took the mailed code on the page before.
+describe("one input that takes a mailed code, then an authenticator app's", () => {
+  const field = { by: "name", value: "digits" } as const;
+  const codePage = (heading: string, text: string, label: string) => `<main>
+      <h1>${heading}</h1>
+      <div><div><div>${text}</div></div></div>
+      <form><div style="position:relative;width:300px;height:40px">
+        <div><div></div><div></div><div></div></div><div><div></div><div></div><div></div></div>
+        <input autocomplete="one-time-code" aria-label="${label}" aria-invalid="false"
+          data-input-otp="true" inputmode="numeric" maxlength="6" name="digits" value=""
+          style="position:absolute;inset:0;width:calc(100% + 52px);clip-path:inset(0 52px 0 0);color:transparent">
+      </div><button type="submit">Verify Code</button></form>
+      <button type="button">Use Passkey</button><button type="button">Use another method</button>
+    </main>`;
+
+  it("reads the app's page as the app's alone", () => {
+    page(
+      codePage(
+        "Verify Your Identity",
+        "Enter the 6-digit code from your authenticator app. It changes every 30 seconds.",
+        "Enter the 6-digit code from your authenticator app",
+      ),
+    );
+    expect(targetState(document, field, "watched-totp-code")).toBe("unique");
+    expect(targetState(document, field, "next-app-code")).toBe("unique");
+    expect(targetState(document, field, "totp-code")).toBe("unique");
+    expect(targetState(document, field, "sent-code")).toBe("unusable");
+  });
+
+  it.each([
+    ["beside the input", "Incorrect code. You can also enter a code from your authenticator app."],
+    ...[
+      `<div role="alert">コードが正しくありません</div>`,
+      `<p role="status">That is not a valid code.</p>`,
+      `<p aria-live="polite">We couldn't verify the code.</p>`,
+      `<output>Too many attempts.</output>`,
+      `<div><svg width="8" height="8"></svg>Incorrect code</div>`,
+      `<label for="other">認証できませんでした</label>`,
+      `<p>We couldn\u2019t verify the code.</p>`,
+      `<p>The code doesn\u2019t match.</p>`,
+      `<p>Please try\n   again.</p>`,
+      `<p>正しく<br>ありません</p>`,
+      `<p>Please enter a valid code.</p>`,
+      `<p>2 attempts remaining</p>`,
+      `<p>コードが違っています</p>`,
+      `<p>有効なコードを入力してください</p>`,
+      `<p>${"long ".repeat(5_000)}</p>`,
+    ].map((more) => [`in ${more}`, "Enter a code from your authenticator app.", more]),
+  ])(
+    "does not take the mail's page for the app's when it refuses the code %s",
+    (_, text, more = "") => {
+      page(codePage("Verification", text!, "Enter the 6-digit code") + more);
+      expect(targetState(document, field, "watched-totp-code")).toBe("unique");
+      expect(targetState(document, field, "next-app-code")).toBe("unusable");
+    },
+  );
+
+  it("nor when a message beside its open dialog refuses the code", () => {
+    page(
+      `<div role="dialog" aria-modal="true">${codePage("Verification", "Enter a code from your authenticator app.", "Enter the code")}</div><ol aria-hidden="true"><li>Incorrect code</li></ol>`,
+    );
+    expect(targetState(document, field, "watched-totp-code")).toBe("unique");
+    expect(targetCheck(document, field, "next-app-code")).toBe("code-refused");
+  });
+
+  it("nor when its script refuses the input's value", () => {
+    page(codePage("Verification", "Enter a code from your authenticator app.", "Enter the code"));
+    document.querySelector("input")!.setCustomValidity("x");
+    expect(targetCheck(document, field, "next-app-code")).toBe("code-refused");
+  });
+
+  it("nor when it marks the input invalid", () => {
+    page(codePage("Verification", "Enter a code from your authenticator app.", "Enter the code"));
+    document.querySelector("input")!.setAttribute("aria-invalid", "true");
+    expect(targetState(document, field, "next-app-code")).toBe("unusable");
+  });
+
+  it("reads the mailed code's page as the mail's alone", () => {
+    page(
+      codePage(
+        "Verification",
+        "We sent a 6-digit code to person@example.com. Enter it below.",
+        "Enter the 6-digit code",
+      ),
+    );
+    expect(targetState(document, field, "watched-totp-code")).toBe("unusable");
+    expect(targetState(document, field, "sent-code")).toBe("unique");
+  });
+});

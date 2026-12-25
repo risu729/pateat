@@ -176,6 +176,8 @@ export function createBrowserFake() {
      * `watched-totp-code` (ADR 0027 amendment of 2026-11-17).
      */
     appCode: new Set<string>(),
+    /** Code fields whose page says that a code was refused: none usable for `next-app-code`. */
+    refusedCode: new Set<string>(),
     /** The document's answer to `login.code.watch`: its code field's digest now. */
     codeDigest: "0000000000000000" as string | undefined,
     /** Inputs edited since Pateat's fill: unusable for `filled` (ADR 0041). */
@@ -356,7 +358,9 @@ export function createBrowserFake() {
                   (require === "sent-code" && !state.codeSent.has(value)) ||
                   (require === "chosen-code" && state.appCode.has(value)) ||
                   (require === "code-destination" && !state.destinations.has(value)) ||
-                  (require === "watched-totp-code" && !state.appCode.has(value))
+                  (require === "watched-totp-code" && !state.appCode.has(value)) ||
+                  (require === "next-app-code" &&
+                    (!state.appCode.has(value) || state.refusedCode.has(value)))
                 ? "unusable"
                 : "unique";
         /** Why a target has its state, as the content script explains it for the log. */
@@ -380,6 +384,7 @@ export function createBrowserFake() {
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-not-sent";
+          if (require === "next-app-code" && state.refusedCode.has(value)) return "code-refused";
           if (require === "watched-totp-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"

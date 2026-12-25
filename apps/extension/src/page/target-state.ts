@@ -12,7 +12,7 @@ import type { TargetCheck, TargetRequirement, TargetState } from "../login/wire"
 import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
-import { codeFieldSource } from "./code-source";
+import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { ownLabel } from "../observation/extract-labels";
@@ -309,6 +309,8 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * `totp-code`, a writable input whose page does not say its code was sent,
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
  * empty writable input whose page names an authenticator app, same amendment; with
+ * `next-app-code`, one whose page also says of no code that it was refused ({@link codeRefused}),
+ * ADR 0027 amendment of 2026-12-25; with
  * `sent-code`, an empty writable input whose page says its code was sent, ADR 0092; with
  * `chosen-code`, one whose page names no authenticator app; with `code-destination`, the
  * control of a page that asks where to send a code and offers one address or number,
@@ -352,11 +354,12 @@ export function targetState(
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
     (require === "passkey-button" && !passkeyControl(element, target)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
-    (require === "watched-totp-code" &&
+    ((require === "watched-totp-code" || require === "next-app-code") &&
       !(
         writable(element) &&
         element.value === "" &&
-        codeFieldSource(element) === "authenticator"
+        codeFieldSource(element) === "authenticator" &&
+        !(require === "next-app-code" && codeRefused(element))
       )) ||
     (require === "sent-code" &&
       !(writable(element) && element.value === "" && codeFieldSource(element) === "sent")) ||
@@ -381,8 +384,9 @@ export function targetState(
  * disabled, read-only or no such control (`not-writable`, `not-clickable`); then, for a
  * `described-…` requirement, the first reason the page's description does not see it
  * ({@link presenceMiss}); for `totp-code`, a writable input whose page says its code was
- * sent (`code-sent`); for `watched-totp-code`, one whose page says so, one whose page names
- * no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`); for
+ * sent (`code-sent`); for `watched-totp-code` and `next-app-code`, one whose page says so, one whose page
+ * names no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`), and for
+ * the latter one whose page says a code was refused (`code-refused`); for
  * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
  * a value (`code-typed`), and for `chosen-code` one whose page names an authenticator app or
  * that holds a value; for `code-destination`, why the page is not one whose code Pateat sends
@@ -406,6 +410,7 @@ export function targetCheck(
     require === "settable" ||
     require === "totp-code" ||
     require === "watched-totp-code" ||
+    require === "next-app-code" ||
     require === "sent-code" ||
     require === "chosen-code";
   const clicking = require === "clickable" || require === "described-clickable";
@@ -419,10 +424,14 @@ export function targetCheck(
     return "not-writable";
   if (clicking && !clickable(element, { fragment })) return "not-clickable";
   if (require === "totp-code") return "code-sent";
-  if (require === "watched-totp-code" && element instanceof HTMLInputElement) {
+  if (
+    (require === "watched-totp-code" || require === "next-app-code") &&
+    element instanceof HTMLInputElement
+  ) {
     const source = codeFieldSource(element);
     if (source !== "authenticator") return source === "sent" ? "code-sent" : "code-unnamed";
-    return "code-typed";
+    if (element.value !== "") return "code-typed";
+    return require === "next-app-code" && codeRefused(element) ? "code-refused" : "unusable";
   }
   if (require === "sent-code" && element instanceof HTMLInputElement)
     return codeFieldSource(element) === "sent" ? "code-typed" : "code-not-sent";

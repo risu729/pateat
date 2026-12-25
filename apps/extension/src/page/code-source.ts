@@ -6,7 +6,7 @@ import {
   nearCodeTexts,
 } from "../observation/extract-near-text";
 import { queryAll } from "./shadow";
-import { buttonText, controlText, renderedText } from "./text";
+import { buttonText, controlText, readBehindModal, renderedText } from "./text";
 
 /**
  * Where the code `field` takes comes from, as its page's words say (`codeSourceOf`, ADR
@@ -46,6 +46,38 @@ function codeFieldTexts(field: HTMLElement, options: { statement?: boolean }): s
 }
 
 /**
+ * Words, per language, that say a code was refused, or ask for the right one. A page that says so
+ * without them is read as the next one, so they are many and short: a page wrongly read as
+ * refusing is only left to the person. Read with straight apostrophes and one space between
+ * words; Japanese phrases without any. A language is added here, never a site.
+ */
+const refusedWords =
+  /\b(?:incorrect|invalid|wrong|expired|mismatch|unrecogni[sz]ed|unsuccessful|rejected|denied|declined|failed|failure|errors?|again|unable to|not able to|already (?:been )?used|been used|too many|attempts? (?:left|remaining)|(?:a|the) (?:valid|correct|right) (?:code|one)|(?:not|no longer|isn't|wasn't) (?:(?:appear|seem) to be )?(?:(?:a|the) )?(?:correct|valid|right|active|accepted|found|recogni[sz]ed)|(?:doesn't|didn't|does not|did not|do not|don't) (?:match|work|recogni[sz]e)|(?:couldn't|could not|can't|cannot) (?:be )?(?:verif|validat|confirm|recogni[sz]e|accept))/iu;
+const refusedPhrases =
+  /誤り|誤って|間違|違います|違って|異なり|異なって|合っていません|正しくあり|正しくない|正しい.{0,12}入力|有効な.{0,12}入力|有効ではあり|無効|不正|エラー|一致し(?:ない|ません|ていません|ておりません)|期限が?(?:切れ|過ぎ)|期限を過ぎ|使用済|失敗|できません|できない|もう一度|再度|再入力|やり直/u;
+/** How much of the page a refusal is looked for in; a longer page is taken as refusing. */
+const refusalLimit = 20_000;
+
+/**
+ * Whether the page of a code `field` says that a code was refused: the field is marked invalid,
+ * or any text of the page, also behind an open dialog, says so, wherever the page writes it.
+ * Words that only advise what to do when a code does not work count too. Only this flag leaves
+ * the function.
+ */
+export function codeRefused(field: HTMLInputElement): boolean {
+  const { ownerDocument: document } = field;
+  if (field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true") return true;
+  if (field.validity.customError) return true;
+  const text = readBehindModal(document, () => renderedText(document.body, refusalLimit)) ?? "";
+  const words = text.normalize("NFKC").replaceAll("\u2019", "'").replaceAll(/\s+/gu, " ");
+  return (
+    text.length > refusalLimit ||
+    refusedWords.test(words) ||
+    refusedPhrases.test(words.replaceAll(" ", ""))
+  );
+}
+
+/**
  * Words, per language, that say a code approves something other than a sign-in: a transfer,
  * payment, order or withdrawal, or a change to the account. In a sentence an English verb of
  * a change counts only before a determiner, and "close" only with an account, so "the app
@@ -66,7 +98,7 @@ const purposeActions =
 const mailSettings =
   /(?:迷惑メール(?:設定|フィルタ|対策|防止)?|受信(?:設定|拒否|制限)|ドメイン指定(?:受信)?)[ー」』]*[のをご\s]*(?:設定[」』のをご\s]*)?(?:解除|変更)/gu;
 const notYou =
-  /(\bif\b[^.]{0,60}\b(?:wasn['']?t you|was not you|(?:didn['']?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
+  /(\bif\b[^.]{0,60}\b(?:wasn['\u2019]?t you|was not you|(?:didn['\u2019]?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
 
 /**
  * Whether the page of a code `field` says its code approves something other than a sign-in,

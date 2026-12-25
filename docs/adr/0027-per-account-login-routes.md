@@ -256,6 +256,11 @@ Amended on 2026-12-24 by
 (owner, 23:28 UTC; implemented): a recipe is judged at most 200 times a UTC day,
 not 20, and the service stops at $50 a day, not $5.
 
+Amended on 2026-12-25 (chosen by an agent, see
+[the amendment below](#amendment-2026-12-25-an-apps-code-after-a-sent-one-in-the-same-input)):
+a page that asks for an authenticator app's code in the input that took the sent
+code is the next page, not the sent code's shown again.
+
 Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
 (owner, 03:57 UTC, implemented): a failure or a `rejected` judgement no longer
@@ -3252,6 +3257,47 @@ would not have entered it either.
 The extension reads the page's words the same way when it enters a handler. So
 on a page whose other words name no source, a `totp` handler is refused beside
 such a sentence too.
+
+## Amendment 2026-12-25: an app's code after a sent one, in the same input
+
+**Problem.** After Vercel took the mailed code
+([#2292](https://github.com/risu729/pateat/issues/2292)), the page asked for an
+authenticator app's code, "Verify Your Identity", on the same path and in an
+input with the same `name`. The mailed code's `sent-code` handler has no button,
+so its input is what the login's submission is held on. That input still showed,
+so for two minutes the login read the page as one still taking the mailed code,
+then left it to the person. The page was never judged, and no `totp` handler was
+learned.
+
+**Decision** (by an agent). A page is no longer a `sent-code` handler's page
+once its words name an authenticator app, the handler's input is empty again,
+and nothing says that a code was refused (`next-app-code`,
+`sentCodeLeftForApp`):
+
+- The submission's hold ends there, so the page is judged, or its known handler
+  entered, as any page after a step.
+- The handler is not counted as shown again, so a `totp` handler on the same
+  path and input is entered, once per login as before.
+- A page that refuses the sent code stays that handler's, also when it offers to
+  take an app's code instead, so a wrong code is not followed by another one. An
+  input marked invalid says so, or any text of the page, also behind an open
+  dialog (`codeRefused`, a list of words, and a page of more than 20,000
+  characters counts too). Such a page is held and then left to the person. So is
+  an app's page that only advises what to do when a code does not work.
+- Once a page refused the sent code, this login types no app's code on that
+  path, also when the message closes by itself (`codeRefusedAt`).
+- The same holds in a new document of the path: after a sent code was typed
+  there, a `totp` handler needs a page that names the app and refuses nothing.
+
+**Limits.** An app's page that shows the sent code's button beside another input
+is still held for two minutes, then left to the person. A refusal in words the
+list lacks, or one that shows only after the page already named the app, is not
+seen.
+
+A login still types one app's code at most, and one sent code. What it types is
+unchanged for a page whose words name no app.
+
+Tested with synthetic pages shaped like Vercel's; not yet checked on the site.
 
 ## Amendment 2026-12-25: a passkey button away from the login form
 
