@@ -93,6 +93,8 @@ export type GeneratedPageRejection =
   | "unsafe-control"
   /** A card judgement the local checks refused (ADR 0035 amendment of 2026-12-11). */
   | CardFormRejection
+  /** A card choice that names no card of the request (ADR 0035 amendment of 2026-12-25). */
+  | "unknown-card"
   /**
    * A `confirm` or `unclear` plan fills a form that also sets a new password anywhere but
    * its current password input, or with anything but the password

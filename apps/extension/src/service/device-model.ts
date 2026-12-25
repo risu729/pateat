@@ -234,15 +234,20 @@ export function callCostMicroUsd(body: string, response: DeviceModelResponse): n
 type DeviceModelRequests = Partial<SsoTransport> &
   Pick<
     ServiceTransport,
-    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
+    | "generateRecipe"
+    | "generateEntry"
+    | "generateLogout"
+    | "judgeCompletion"
+    | "judgeCardForm"
+    | "judgeCardChoice"
   >;
 const timed = ({ timing }: { timing?: ServiceTiming }) => (timing ? { timing } : {});
 /** Every generation or judge route can say the service did not call the model. */
 type Unavailable = { version: 1; status: "unavailable"; reason: GenerationUnavailableReason };
 
 /**
- * The service's generation, logout (ADR 0063), judge and card judgement (ADR 0035 amendment
- * of 2026-12-11) requests, made with this device's key when one is saved (ADR 0040): each
+ * The service's generation, logout (ADR 0063), judge, card judgement and card choice (ADR
+ * 0035 amendments of 2026-12-11 and 2026-12-25) requests, made with this device's key when one is saved (ADR 0040): each
  * `model-call` answer is sent to Anthropic here and the request is sent again with the
  * responses so far, until the service answers otherwise. A spend stop
  * reached here answers as the service's own stops do. Without a key the requests go as
@@ -566,6 +571,13 @@ export function createDeviceModel(options: {
               ...(deviceModel ? { deviceModel } : {}),
             }),
           ) as ReturnType<DeviceModelRequests["judgeCardForm"]>,
+        judgeCardChoice: (origin, credential, request) =>
+          relay((deviceModel) =>
+            transport.judgeCardChoice(origin, credential, {
+              ...request,
+              ...(deviceModel ? { deviceModel } : {}),
+            }),
+          ) as ReturnType<DeviceModelRequests["judgeCardChoice"]>,
       };
     },
   };

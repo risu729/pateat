@@ -110,6 +110,12 @@ export const cardEn = {
   "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.":
     "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.",
   "Filled from {{card}}": "Filled from {{card}}",
+  "Filled from {{card}}, your default for this site. To use another card here, choose it and press Fill.":
+    "Filled from {{card}}, your default for this site. To use another card here, choose it and press Fill.",
+  "Filled from {{card}}, chosen because its name matches this login. To use another card here, choose it and press Fill.":
+    "Filled from {{card}}, chosen because its name matches this login. To use another card here, choose it and press Fill.",
+  "Filled from {{card}}, chosen by AI from your cards' names. To use another card here, choose it and press Fill.":
+    "Filled from {{card}}, chosen by AI from your cards' names. To use another card here, choose it and press Fill.",
   "Stop filling automatically": "Stop filling automatically",
   "Stop choosing this card": "Stop choosing this card",
   "The site asked again. Check the card in your vault, then fill.":

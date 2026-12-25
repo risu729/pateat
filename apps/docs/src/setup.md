@@ -509,10 +509,21 @@ last 10 minutes, it asks for an account instead of logging in a third time.
 ### Card checks after a login
 
 Some card companies ask, once you are logged in, for the expiry date and the
-security code of the card they already know. The first time, open the popup,
-choose the card under **Card details** and press **Fill**. From then on Pateat
-fills those two by itself for that login. It never fills the card number, and
-you press the page's button yourself.
+security code of the card they already know. Pateat fills those two by itself.
+It never fills the card number, and you press the page's button yourself.
+
+The first time, Pateat chooses the card itself: your default card for the site,
+or the one card whose name holds what the site's address and your login's name
+share, such as "Example Bank Gold" for the login "Example Bank" on
+`example-bank.com`. When the names do not decide it, Pateat's AI chooses from
+the names of your cards ([what is sent](./privacy.md#your-pateat-service)). The
+popup then says which card went in and what chose it. Pateat keeps that card for
+the login once the site has taken it, and tries at most twice before that.
+
+When neither decides, or to use another card, open the popup, choose the card
+under **Card details** and press **Fill**. From then on Pateat uses that one. It
+chooses no card by itself again for a login on a site where you chose or stopped
+one, where the site refused one, or after its two tries.
 
 Pateat keeps the card for one login and one site, so two logins can use a card
 each. It keeps none, and says so under **Card details**, when it does not know
@@ -529,7 +540,8 @@ the login, or when the page may take a payment. It fills nothing by itself when:
   reloaded the page. Press **Fill** in the popup, or use a new tab.
 
 If the site's next page asks for the two again after you sent them, Pateat
-forgets the card. Check it in your vault, then choose it again. If you fill
+forgets the card. It forgets one it chose itself also when the site asks again
+later in the same tab. Check it in your vault, then choose it again. If you fill
 another card that Pateat cannot keep, the one it kept before stays. To stop at
 any time, press **Stop filling automatically** in the popup on that page. For a
 card that asks for the master password it is **Stop choosing this card**.

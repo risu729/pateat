@@ -24,6 +24,7 @@ import {
   type CardFillFailure,
   type CardFillRequest,
   type CardFillResponse,
+  type CardPickedBy,
   type CardSection,
   type CardSectionResponse,
 } from "./card-fill-wire";
@@ -65,7 +66,12 @@ export type CardFillMarker = { via: "shortcut"; by: string; unless?: () => Promi
  * amendment of 2026-12-25). `current` tells, each time the fill reads the tab again,
  * whether that login and its card still stand and no other work of Pateat holds the tab.
  */
-export type CardFillAuto = { via: "auto"; current(): Promise<boolean> };
+export type CardFillAuto = {
+  via: "auto";
+  /** What chose the card, when the person did not (`card-pick.ts`). */
+  by?: CardPickedBy | undefined;
+  current(): Promise<boolean>;
+};
 
 /** A marked fill's refusal when its `unless` answered true: no log line, no response. */
 export type CardFillHeld = { ok: false; reason: "watching" };
@@ -232,7 +238,7 @@ export function createCardFill(options: {
           ? {
               ...line,
               via: marker.via,
-              ...(line.document || marker.via === "auto" ? {} : { by: marker.by }),
+              ...(line.document || !marker.by ? {} : { by: marker.by }),
             }
           : line,
       );
@@ -443,6 +449,7 @@ export function createCardFill(options: {
           fillId,
           card,
           auto: auto !== undefined,
+          by: auto?.by,
         }))
       )
         return fail("not-ready");

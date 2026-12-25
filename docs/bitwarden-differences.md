@@ -299,13 +299,16 @@ owner's decisions of 2026-12-11).
   page never fills a card: a card item has no URIs, so anything automatic would
   give the number to any page that looks like a payment form.
 - One exception, which the official extension does not have: a page that asks a
-  signed-in person for a card's expiry date and security code alone. The person
-  chooses the card once in the popup, and from then on Pateat fills those two by
-  itself for that login. It never fills the number or presses the button, leaves
-  a page that shows an amount or names an order or payment to the person, and
-  forgets the card once the site asks again
-  ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form);
-  owner, 2026-12-25 12:08 UTC).
+  signed-in person for a card's expiry date and security code alone. Pateat
+  fills those two by itself, with the card the person chose there in the popup
+  or, when they chose none, one chosen by its name or by the AI from the cards'
+  names. It never fills the number or presses the button, leaves a page that
+  shows an amount or names an order or payment to the person, and forgets the
+  card once the site asks again
+  ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
+  and its
+  [later amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai);
+  owner, 2026-12-25 12:08 and 17:46 UTC).
 - Pateat's AI judges which inputs take the card details, reading a page's
   description with its Japanese and English words (as カード番号, 有効期限 or
   セキュリティコード), and the device's local rules only check what it names.

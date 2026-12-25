@@ -394,8 +394,11 @@ The agent's choices, not confirmed by the owner:
 ## Consequences
 
 The service holds which sites a user signs in to and their page labels and field
-names. Deleting the log does not affect recipes or settings. Raw page HTML stays
-out of the repository, so a public corpus depends on the observation extractor.
+names, and since 2026-12-25 the names of vault items in the rows of one question
+(owner, 17:46 UTC,
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)).
+Deleting the log does not affect recipes or settings. Raw page HTML stays out of
+the repository, so a public corpus depends on the observation extractor.
 
 ## Alternatives
 

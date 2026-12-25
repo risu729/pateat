@@ -470,6 +470,30 @@ test("a kept card shows what went in, and can be stopped", async () => {
   expect(cards.fill).not.toHaveBeenCalled();
 });
 
+test.each([
+  ["site-default", "Filled from Visa, your default for this site."],
+  ["name", "Filled from Visa, chosen because its name matches this login."],
+  ["ai", "Filled from Visa, chosen by AI from your cards' names."],
+] as const)("a card chosen by %s says so, and how to use another", async (picked, text) => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: {
+      ...asks,
+      preselect: { connectionId: "demo-personal", itemId: "visa", by: "linked" },
+      verify: { login: "Taro at Example", linked: true, filled: true, picked },
+    },
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect
+    .element(section.getByText(`${text} To use another card here, choose it and press Fill.`))
+    .toBeVisible();
+  await expect
+    .element(section.getByRole("button", { name: "Stop filling automatically" }))
+    .toBeVisible();
+});
+
 test("a kept card with a re-prompt is only preselected", async () => {
   const cards = cardClient({
     version: 1,

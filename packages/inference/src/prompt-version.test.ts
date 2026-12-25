@@ -1,5 +1,10 @@
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { describe, expect, it } from "vitest";
+import {
+  cardChoiceAnswerSchema,
+  cardChoiceInstructions,
+  cardChoicePromptVersion,
+} from "./card-choice";
 import { cardFormAnswerSchema, cardFormInstructions, cardFormPromptVersion } from "./card-form";
 import {
   completionBesideInstructions,
@@ -64,6 +69,14 @@ describe("prompt versions", () => {
       await promptVersion(cardFormInstructions, JSON.stringify(toJsonSchema(cardFormAnswerSchema))),
     );
     expect(await cardFormPromptVersion()).not.toBe(await completionPromptVersion());
+    // So does the choice of a card by the items' names (second card amendment of 2026-12-25).
+    expect(await cardChoicePromptVersion()).toBe(
+      await promptVersion(
+        cardChoiceInstructions,
+        JSON.stringify(toJsonSchema(cardChoiceAnswerSchema)),
+      ),
+    );
+    expect(await cardChoicePromptVersion()).not.toBe(await cardFormPromptVersion());
   });
 
   it("changes when the instruction text or the response format changes", async () => {

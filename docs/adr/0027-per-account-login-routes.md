@@ -18,6 +18,9 @@ Its item fact, route order, custom-field offers and model input are amended on
 ([amendment](#amendment-2026-11-07-one-item-for-password-and-sso)). How the 20
 judgements a recipe has a UTC day are counted is amended on 2026-12-24
 ([amendment](#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)).
+That the model never gets an item's name has one exception since 2026-12-25
+(owner, 17:46 UTC,
+[amendment](#amendment-2026-12-25-item-names-sent-to-choose-a-card)).
 Amends
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) (which item answers a
@@ -519,7 +522,9 @@ These rules work from any account, in any order.
 - Custom-field names allowed for automatic fill, with positions, and the shapes
   above.
 - Never: values, item names, item or account IDs, and the facts (password, TOTP,
-  passkey or SSO present).
+  passkey or SSO present). One question that is no part of a login holds item
+  names since 2026-12-25
+  ([amendment](#amendment-2026-12-25-item-names-sent-to-choose-a-card)).
 
 ### Implementation choices
 
@@ -3426,3 +3431,12 @@ extension's fill rule (`acceptsSecret`) takes the same inputs. It holds for a
   page dropped before is judged again.
 
 Tested with synthetic pages; not yet checked on Qiita.
+
+## Amendment 2026-12-25: item names sent to choose a card
+
+Decided by the owner (2026-12-25 17:46 UTC, "Let the AI choose too when no name
+matches"). [What the model receives](#what-the-model-receives) still holds for
+every request that generates or judges a recipe. One other request, which
+chooses the card for a card verification form, holds the names of the login item
+and of the account's card items, with long numbers and email addresses hidden:
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai).

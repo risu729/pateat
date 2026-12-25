@@ -336,7 +336,8 @@ export const inferenceLog = sqliteTable(
       .references(() => owners.id),
     /**
      * `generate`, `judge`, or `card-form` for a payment page's card judgement (ADR 0035
-     * amendment of 2026-12-11), whose row names no recipe.
+     * amendment of 2026-12-11) and `card-choice` for the choice of a card by the vault
+     * items' names (amendment of 2026-12-25), whose rows name no recipe.
      */
     role: text("role", { enum: callRoles }).notNull(),
     /** Null for a request answered without a model call. */
@@ -476,7 +477,10 @@ export const inferenceLog = sqliteTable(
     // Joins a recipe's rows with its revisions, for the backfill and the corpus.
     index("inference_log_owner_recipe").on(table.ownerId, table.recipeId),
     index("inference_log_created").on(table.createdAt),
-    check("inference_log_role_check", sql`${table.role} IN ('generate', 'judge', 'card-form')`),
+    check(
+      "inference_log_role_check",
+      sql`${table.role} IN ('generate', 'judge', 'card-form', 'card-choice')`,
+    ),
   ],
 );
 
@@ -674,8 +678,9 @@ export const generationAttempts = sqliteTable(
 );
 
 /**
- * The owner's card judgement requests of the current UTC day (ADR 0035 amendment of
- * 2026-12-11), one row each, written just before its first model call, whatever fallbacks
+ * The owner's card judgement and card choice requests of the current UTC day (ADR 0035
+ * amendments of 2026-12-11 and 2026-12-25), one row each, written just before its first
+ * model call, whatever fallbacks
  * it then made or whose key paid them; `CARD_FORM_JUDGEMENTS_PER_DAY` of them answer the
  * next request `card-form-limit`. Earlier days' rows go with the next one written, and
  * deleting the owner's request log deletes them too.

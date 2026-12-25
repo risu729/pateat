@@ -879,6 +879,7 @@ export default defineBackground(() => {
     pause: login.pauseOf,
     service: generationService,
     judgeCardForm: generationRequests.judgeCardForm,
+    judgeCardChoice: generationRequests.judgeCardChoice,
     report: diagnosticsLog.cardForm,
     fields: loginFields,
     askMasterPassword,

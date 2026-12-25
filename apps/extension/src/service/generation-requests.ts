@@ -37,6 +37,8 @@ export function createGenerationRequests(to: {
       keepAlive(requests(origin).generateLogout(origin, ...request)),
     judgeCardForm: (origin, ...request) =>
       keepAlive(requests(origin).judgeCardForm(origin, ...request)),
+    judgeCardChoice: (origin, ...request) =>
+      keepAlive(requests(origin).judgeCardChoice(origin, ...request)),
     samplePage: (...request) => keepAlive(to.samplePage(...request)),
   } satisfies DeviceGenerationRequests & Pick<ServiceTransport, "samplePage">;
 }

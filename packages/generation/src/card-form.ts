@@ -1,4 +1,4 @@
-import type { CardFormRequest, CardFormResult } from "@pateat/contracts";
+import type { CardFormRequest, CardFormResult, DeviceModel } from "@pateat/contracts";
 import {
   cardFormInstructions,
   cardFormPromptVersion,
@@ -26,6 +26,23 @@ import {
  * 2026-12-24): about $14 a day at 1.4 cents a page.
  */
 export const CARD_FORM_JUDGEMENTS_PER_DAY = 1_000;
+
+/**
+ * What a request that counts as one of the day's card judgements checks and writes around
+ * its first model call: a card judgement, or a card choice (`card-choice.ts`).
+ */
+export const cardJudgementCount = (
+  backend: Pick<GenerationBackend, "cardFormsSince" | "recordCardForm">,
+  device: DeviceModel | undefined,
+) => ({
+  gate: async (now: number) =>
+    !device?.responses.length &&
+    (await backend.cardFormsSince(utcDayStart(now))) >= CARD_FORM_JUDGEMENTS_PER_DAY
+      ? ("card-form-limit" as const)
+      : undefined,
+  // Earlier days' counts decide nothing any more.
+  beforeSend: (now: number) => backend.recordCardForm(now, utcDayStart(now)),
+});
 
 /**
  * `POST /v1/card-forms`. A request over the owner's daily count of card judgements is
@@ -59,13 +76,7 @@ export async function judgeCardForm(
   const call = await backend.call({
     ...logged,
     device: request.deviceModel,
-    gate: async (now) =>
-      !request.deviceModel?.responses.length &&
-      (await backend.cardFormsSince(utcDayStart(now))) >= CARD_FORM_JUDGEMENTS_PER_DAY
-        ? "card-form-limit"
-        : undefined,
-    // Earlier days' counts decide nothing any more.
-    beforeSend: (now) => backend.recordCardForm(now, utcDayStart(now)),
+    ...cardJudgementCount(backend, request.deviceModel),
     invoke: (model) =>
       createCardFormJudge({ model, ...roleConfig })({
         document,
