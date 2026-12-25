@@ -313,6 +313,29 @@ export function identifierOnlyButton(
     ? { path, target: last.target }
     : undefined;
 }
+/**
+ * Whether the `password` route types the username and nothing else, and ends with the press
+ * that sends it: no alternative and no known button leads to a password. A page after it that
+ * says a sign-in link was sent is then the site's own next step, also for an item with a
+ * password (ADR 0092 amendment of 2026-12-25).
+ */
+export function typesUsernameAlone(
+  recipe: Pick<LoginRecipe, "steps" | "alternatives" | "handlers" | "passkeyOnly">,
+): boolean {
+  const last = recipe.steps.at(-1);
+  const fills = recipe.steps.slice(0, -1);
+  return (
+    !recipe.passkeyOnly &&
+    !recipe.alternatives?.length &&
+    !(recipe.handlers ?? []).some((handler) => handler.kind === "password") &&
+    last?.kind === "click" &&
+    loginStepEffect(last) !== "prepare" &&
+    fills.length > 0 &&
+    fills.every(
+      (step) => step.kind === "fill" && step.fields.every((field) => field.slot === "username"),
+    )
+  );
+}
 /** The `sent` route's steps, with its learned button or {@link identifierOnlyButton}. */
 function sentSteps(recipe: LoginRecipe): LoginStep[] {
   const sent = recipe.sent ?? identifierOnlyButton(recipe);

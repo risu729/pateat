@@ -61,7 +61,8 @@ describe("readOperator", () => {
   const rt = {} as Runtime;
   const run = ({ route = "sent", frameId = 0, origin = "https://app.site.example" } = {}) =>
     ({
-      recipe: { origin: "https://app.site.example" },
+      // Its password route types a password.
+      recipe: { origin: "https://app.site.example", steps: [] },
       metadata: { route },
       live: { document: { frameId, origin } },
     }) as unknown as Execution;

@@ -18,6 +18,7 @@ import {
   routeSlots,
   routeSteps,
   sentRouteFits,
+  typesUsernameAlone,
 } from "./login/routes";
 
 // The `sent` route and the `link` handler (ADR 0092, delivery 8). Synthetic recipes only.
@@ -370,6 +371,28 @@ describe("a first page that asks for the username alone (ADR 0092, 2026-12-25)",
     const other = more(value);
     expect(identifierOnlyButton(other)).toBeUndefined();
     expect(recipeHasRoute(other, "sent")).toBe(false);
+  });
+
+  it("says when the password route types the username alone, for its link page", () => {
+    expect(typesUsernameAlone(numberFirst)).toBe(true);
+    expect(typesUsernameAlone(parseLoginRecipe(recipe))).toBe(true);
+    expect(typesUsernameAlone(parseLoginRecipe(plain))).toBe(true);
+    const password = field("password", "password", "/password");
+    const button = { kind: "password", path: "/how", target: { by: "id", value: "use-password" } };
+    for (const other of [
+      { slots: ["username", "password"], steps: [...page.steps, password] },
+      { slots: ["username", "password"], steps: [field("password", "password"), ...page.steps] },
+      {
+        slots: ["username", "custom-1"],
+        steps: [page.steps[0], field("custom-1", "branch"), page.steps[1]],
+      },
+      { handlers: [button] },
+    ])
+      expect(typesUsernameAlone(more(other)), JSON.stringify(other)).toBe(false);
+    expect(typesUsernameAlone({ ...numberFirst, passkeyOnly: true })).toBe(false);
+    const alternatives = [{ slots: ["username"], steps: numberFirst.steps }];
+    expect(typesUsernameAlone({ ...numberFirst, alternatives })).toBe(false);
+    expect(typesUsernameAlone({ steps: numberFirst.steps.slice(1) })).toBe(false);
   });
 
   it("starts no login where the next page is known to offer a password", () => {

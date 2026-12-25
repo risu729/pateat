@@ -19,6 +19,7 @@ import {
   judgedCodeInput,
   fillRoles,
   splitCodeInputs,
+  typesUsernameAlone,
   type GenerationUnavailableReason,
   type LoginObservation,
   type LoginRecipe,
@@ -644,11 +645,16 @@ export async function judgeCompletion(
     if (judgement.sentCodeDropped && !stop && !beside)
       handlers.push({ kind: "sent-code", kept: false, reason: judgement.sentCodeDropped });
     // A page that says a sign-in link was sent (ADR 0092, delivery 8) follows the
-    // `sent` route's press, so only a `sent` login's page keeps one; never a stop's page
+    // `sent` route's press, or that of a `password` route that types the username alone
+    // (amendment of 2026-12-25), so only such a login's page keeps one; never a stop's page
     // or one beside the sign-in form.
     if (judgement.link && (stop || beside))
       handlers.push({ kind: "link", kept: false, reason: stop ? "stop" : "beside" });
-    else if (judgement.link && route !== "sent")
+    else if (
+      judgement.link &&
+      route !== "sent" &&
+      !(route === "password" && typesUsernameAlone(recipe))
+    )
       handlers.push({ kind: "link", kept: false, reason: "not-sent-route" });
     else if (judgement.link) keep({ kind: "link" });
     if (judgement.linkDropped && !stop && !beside)

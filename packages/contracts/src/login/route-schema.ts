@@ -90,7 +90,8 @@ export const loginHandlerSchema = v.variant("kind", [
    * A page that says a sign-in link was sent by email (ADR 0092, delivery 8), judged `link`
    * after the `sent` route's press, also one with an input for a code the opened link shows
    * (amendment of 2026-12-24): no element of its own, so it shows when its path shows with
-   * the route's fill fields hidden or gone, and only a `sent` login reads it.
+   * the route's fill fields hidden or gone, and only a login that typed the username alone
+   * reads it (`typesUsernameAlone`, amendment of 2026-12-25).
    */
   v.strictObject({ kind: v.literal("link"), path }),
   /**

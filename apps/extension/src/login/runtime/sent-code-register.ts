@@ -19,6 +19,7 @@ import { current, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
 import { forgetSentCode, reportWait, sweepSentCodes, type SentCodeWait } from "./sent-code";
 import { givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
+import { followsSentLink } from "./sent-route";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
 
@@ -57,16 +58,18 @@ export function sentCodeChannel(
  * neither yet, as on its first run, where the press comes before the judge names the next
  * page. A link comes only by email, so an `any` wait is on `email` only when every code
  * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
- * page still gets its link. On another route, a code of the `sent-code` handlers' channel.
- * Undefined for a login on another route whose recipe has no such handler.
+ * page still gets its link. On another route, a code of the `sent-code` handlers' channel, and
+ * a known page's link where the login follows one ({@link followsSentLink}). Undefined for a
+ * login on another route whose recipe has no such handler.
  */
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,
 ): { kind: CodeWaitKind; channel: CodeWaitChannel } | undefined {
   const codes = sentCodeChannel(run.recipe, run.metadata.route);
-  if (run.metadata.route !== "sent")
+  const links =
+    followsSentLink(run) && (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
+  if (run.metadata.route !== "sent" && !links)
     return codes === undefined ? undefined : { kind: "code", channel: codes };
-  const links = (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
   if (links && codes === undefined) return { kind: "link", channel: "email" };
   if (codes !== undefined && !links) return { kind: "code", channel: codes };
   return { kind: "any", channel: codes === "email" ? "email" : "any" };
@@ -233,6 +236,8 @@ async function register(
 export async function registerSentCode(
   rt: Runtime,
   run: Execution,
+  /** The page the login reached says a link was sent, so a wait for one is right. */
+  onLinkPage = false,
 ): Promise<SentCodeWait | undefined> {
   const pending = rt.firstCodes.get(run.metadata.id);
   if (pending) {
@@ -249,6 +254,16 @@ export async function registerSentCode(
       showSentCode(rt, known);
       return known;
     }
+    forgetSentCode(rt, run.metadata.id);
+  } else if (
+    !onLinkPage &&
+    known?.kind === "link" &&
+    !known.stopped &&
+    asked &&
+    asked.kind !== "link"
+  ) {
+    // The recipe knew only a link page, and this page asks for a code, which such a wait never
+    // brings (ADR 0092 amendment of 2026-12-25).
     forgetSentCode(rt, run.metadata.id);
   } else if (known && (!known.ended || known.stopped)) {
     // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).

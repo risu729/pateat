@@ -163,7 +163,7 @@ export async function awaitSentLink(
   path: string,
   challenge: () => Promise<unknown>,
 ): Promise<boolean> {
-  const wait = await registerSentCode(rt, run);
+  const wait = await registerSentCode(rt, run, true);
   if (!wait || wait.kind === "code" || wait.ended || wait.stopped) return false;
   const site = registrableSite(run.recipe.origin);
   const { document } = run.live;

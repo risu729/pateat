@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
 import type { CodeWaitHandle, CodeWaitResult, CodeWaits } from "../../service/code-waits";
+import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 import { RemoteReadError } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, target, savedBinding, startsOf, harness } = createRuntimeTestHarness(fake);
+const { origin, target, savedBinding, startsOf, harness, uriMatch } =
+  createRuntimeTestHarness(fake);
 
 // The `sent` route and the `link` page (ADR 0092, delivery 8): an item with a username and
 // neither a password nor a passkey types it on an email-only page and presses Continue,
@@ -17,6 +19,9 @@ const { origin, target, savedBinding, startsOf, harness } = createRuntimeTestHar
 describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
   afterEach(() => {
     vi.useRealTimers();
+    fake.state.signIn = false;
+    fake.state.signs = undefined;
+    fake.state.loaded = true;
     for (const listener of fake.state.removed.splice(0))
       for (const tabId of [1, 2]) listener(tabId);
   });
@@ -107,6 +112,7 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     };
     return waits;
   }
+  const noSigns = { password: false, code: false, captcha: false, invalid: false, alert: false };
   const presses = () =>
     fake.state.messages.filter(
       (entry) =>
@@ -304,15 +310,127 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     10_000,
   );
 
-  it("takes the password route instead for an item with a password", async () => {
+  // As Beem's, whose item holds a password that its login page never asks for (issue #2384,
+  // ADR 0092 amendment of 2026-12-25).
+  it("opens the link on the password route too for an item with a password", async () => {
+    pressSends();
+    fake.state.signs = noSigns;
     const waits = codeWaits();
-    const { h } = signIn(waits, {}, true);
+    const { h, report } = signIn(waits, {}, true);
     expect(await h.hello()).toEqual({ ok: true });
-    await vi.waitFor(() => expect(status()).toMatchObject([{ route: "password" }]), {
+    await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(1), { timeout: 6_000 });
+    expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]);
+    expect(status()).toMatchObject([{ route: "password", state: "watching" }]);
+    expect(waits.pressedAtRegister).toEqual([0]);
+    expect(waits.registerCodeWait).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: "email", kind: "link" }),
+    );
+    expect(waitReports(report)).toEqual([
+      ["registered", undefined],
+      ["link", undefined],
+      ["opened", "via-site"],
+    ]);
+    expect(presses()).toBe(1);
+    // The link's page signs in, then shows the site's home page.
+    fake.state.tabUrls = {};
+    fake.state.observedPath = "/home";
+    fake.state.pageUrl = `${origin}/home`;
+    fake.state.present = new Set(["logout"]);
+    await h.hello({ documentId: "signed-in-document", url: `${origin}/home` }, false);
+    await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
       timeout: 6_000,
     });
-    expect(waits.registerCodeWait).not.toHaveBeenCalled();
-  });
+  }, 10_000);
+
+  // Another account of the site, asked for its password in place on the link page's path.
+  it.each([
+    ["at once", 0, true],
+    ["after a moment", 700, true],
+    ["once it loaded", 700, false],
+  ])(
+    "goes on to a password page that shows on the link page's path %s",
+    async (_, after, loaded) => {
+      const observation = {
+        version: 1,
+        origin,
+        path: "/signin",
+        language: "en",
+        complete: true,
+        candidates: [
+          { id: "c1", role: "password", target: target("password"), label: "Password" },
+          { id: "c2", role: "button", target: target("login"), label: "Log in" },
+        ],
+      };
+      fake.state.onExecute = async (message) => {
+        if ((message["operation"] as { step: { kind: string } }).step.kind !== "click") return;
+        fake.state.present = new Set();
+        fake.state.signs = noSigns;
+        fake.state.loaded = loaded;
+        const show = () => {
+          fake.state.present = new Set(["password", "login"]);
+          fake.state.signIn = true;
+          fake.state.signs = { ...noSigns, password: true };
+          fake.state.loaded = true;
+          fake.state.extracted = { login: { ok: true, observation } };
+        };
+        if (after) setTimeout(show, after);
+        else show();
+      };
+      const { completion: _completion, ...open } = recipe;
+      const known = parseLoginRecipe({
+        ...open,
+        steps: [steps[0], { ...steps[1], purpose: "advance" }],
+        handlers: [{ kind: "link", path: "/signin" }],
+      });
+      const generation = {
+        available: vi.fn<LoginGeneration["available"]>(async () => "sent"),
+        generate: vi.fn<LoginGeneration["generate"]>(async () => ({
+          outcome: "abstained",
+          reason: "ambiguous",
+        })),
+        generateEntry: vi.fn<LoginGeneration["generateEntry"]>(),
+        judge: vi.fn<LoginGeneration["judge"]>(async () => ({ verdict: "challenge" })),
+        slotFields: vi.fn<LoginGeneration["slotFields"]>(async () => undefined),
+      };
+      const { h, report } = signIn(
+        codeWaits(),
+        { generation, uris: async () => ({ ok: true, data: uriMatch() }) },
+        true,
+      );
+      h.recipes.recipe.mockResolvedValue(known);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(generation.generate).toHaveBeenCalledOnce(), {
+        timeout: 12_000,
+      });
+      expect(waitReports(report)).not.toContainEqual(["link", undefined]);
+      expect(fake.state.tabUpdates).toEqual([]);
+    },
+    20_000,
+  );
+
+  it("waits for no link where the password route types a password", async () => {
+    pressSends();
+    const waits = codeWaits();
+    const { h } = signIn(waits, {}, true);
+    const typed = parseLoginRecipe({
+      ...recipe,
+      slots: ["username", "password"],
+      steps: [
+        steps[0],
+        { kind: "fill", path: "/signin", fields: [{ slot: "password", target: target("secret") }] },
+        steps[1],
+      ],
+    });
+    h.recipes.recipe.mockResolvedValue(typed);
+    fake.state.present = new Set(["email", "secret", "continue"]);
+    await h.hello();
+    await vi.waitFor(() => expect(presses()).toBe(1), { timeout: 6_000 });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ route: "password" }]));
+    expect(waits.registerCodeWait).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "link" }),
+    );
+    expect(fake.state.tabUpdates).toEqual([]);
+  }, 10_000);
 
   it("never takes the sent route for an item with a passkey", async () => {
     const waits = codeWaits();

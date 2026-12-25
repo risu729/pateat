@@ -11,6 +11,8 @@ import type { PageJudgementContext, Device } from "./context";
 export function registerJudgementAddressOnlyCases({
   element,
   observation,
+  complete,
+  emailPage,
   route,
   owner,
   post,
@@ -24,6 +26,8 @@ export function registerJudgementAddressOnlyCases({
   PageJudgementContext,
   | "element"
   | "observation"
+  | "complete"
+  | "emailPage"
   | "route"
   | "owner"
   | "post"
@@ -229,5 +233,62 @@ export function registerJudgementAddressOnlyCases({
         device.ownerId,
       ),
     ).toEqual([{ logged: 2 }]);
+  });
+
+  it("learns the link page of a password login that types the username alone (#2384)", async () => {
+    const device = await owner();
+    const checkPage = {
+      ...observation("/login/check", [element("resend", "button", "Resend")]),
+      headings: ["Check your email"],
+    };
+    const judged = async (recipeId: string) => {
+      state.replies.push(judgeReply({ decision: "challenge", link: true }));
+      const { body } = await complete(device, recipeId, 1, checkPage);
+      return (body as { change?: { recipe: never } }).change;
+    };
+    const made = async (page: object, answer: object, slots: object[]) => {
+      const result = { decision: "plan", pageKind: "sign-in", irreversible: "no", ...answer };
+      state.replies.push({ text: JSON.stringify({ result }) });
+      const body = { version: 1, observation: page, slots, signedIn: false };
+      const response = await post(device, "/v1/recipes/generate", body);
+      const { change } = (await response.json()) as {
+        change: { recipeId: string; recipe: never };
+      };
+      return change;
+    };
+    const { username, password } = builtInLoginSlots;
+    // As Beem's recipe: its one page types the address and only goes on.
+    const address = await made(
+      emailPage,
+      {
+        fields: [{ slot: "username", candidate: "email" }],
+        action: { candidate: "next", purpose: "advance" },
+      },
+      [username],
+    );
+    expect(route(address.recipe).sent).toBeUndefined();
+    const learned = route((await judged(address.recipeId))!.recipe);
+    expect(learned.handlers).toEqual([{ kind: "link", path: "/login/check" }]);
+    expect(learned.sent).toEqual({ path: "/login", target: { by: "id", value: "next" } });
+    // A form that types the password too, beside a button that mails a link.
+    const both = await made(
+      observation("/both", [
+        element("email", "email", "Email"),
+        element("password", "password", "Password"),
+        element("sign-in", "button", "Sign in"),
+        element("mail-link", "button", "Email me a sign-in link"),
+      ]),
+      {
+        fields: [
+          { slot: "username", candidate: "email" },
+          { slot: "password", candidate: "password" },
+        ],
+        action: { candidate: "sign-in", purpose: "submit" },
+        sendButton: "mail-link",
+      },
+      [username, password],
+    );
+    expect(route(both.recipe).sent).toBeDefined();
+    expect(await judged(both.recipeId)).toBeUndefined();
   });
 }

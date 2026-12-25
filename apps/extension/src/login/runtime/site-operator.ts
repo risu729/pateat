@@ -3,6 +3,7 @@ import * as v from "valibot";
 import { termsHostsResultSchema } from "../wire";
 import { current, send } from "./attempt";
 import type { SentCodeWait } from "./sent-code";
+import { followsSentLink } from "./sent-route";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
 
@@ -122,9 +123,10 @@ export function operatorOf(
 }
 
 /**
- * Reads who runs the site from the page the `sent` route is about to press on, for a wait that
- * may bring a link. Only this page is asked, just before its press: not the page after it, and
- * not a frame's or another site's document. A page that does not answer names no one.
+ * Reads who runs the site from the page a login that follows a mailed link is about to press
+ * on, for a wait that may bring one. Only this page is asked, just before its press: not the
+ * page after it, and not a frame's or another site's document. A page that does not answer
+ * names no one.
  */
 export async function readOperator(
   rt: Runtime,
@@ -135,7 +137,7 @@ export async function readOperator(
   delete wait.operator;
   const { document } = run.live;
   const site = registrableSite(run.recipe.origin);
-  if (wait.kind === "code" || run.metadata.route !== "sent" || document.frameId !== 0) return;
+  if (wait.kind === "code" || !followsSentLink(run) || document.frameId !== 0) return;
   if (site === undefined || registrableSite(document.origin) !== site) return;
   const answer = v.safeParse(
     termsHostsResultSchema,
