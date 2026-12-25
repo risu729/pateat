@@ -68,6 +68,25 @@ test("encrypted RP SSO maps the exact saved IdP account, executes its native rec
   });
 });
 
+test("an IdP page that shows its footer links before its sign-in form is still signed in to", async () => {
+  await withVaultProfile(async (open) => {
+    const browser = await open();
+    const { options, evidence } = await configureSso(browser, "late-form");
+    const page = await browser.context.newPage();
+    await page.goto(origins.rp + "/login");
+    await chooseExample(await openSsoPopup(browser, options, page));
+    await expect(page.locator("#authenticated")).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(
+        async () =>
+          (await ssoStatus(options)).attempts.find((attempt) => attempt.route === "sso")?.state,
+      )
+      .toBe("authenticated");
+    expect(evidence).toEqual({ entries: 1, posts: 1, matched: true, returns: 1, unsafeClicks: 0 });
+    await unchangedIdpDefault(options);
+  });
+});
+
 /**
  * Runs an instant-return test with the RP's redirect hops served for real, and checks the
  * tab never showed a browser error page on the way.
@@ -187,6 +206,8 @@ for (const scenario of [
   test(
     "the packaged SSO parent stops on an IdP " + scenario + " page before another effect",
     async () => {
+      // Three of the pages are read for 10 seconds before the flow stops.
+      test.slow();
       await withVaultProfile(async (open) => {
         const browser = await open();
         const { options, evidence } = await configureSso(browser, scenario);
@@ -198,6 +219,9 @@ for (const scenario of [
           .poll(
             async () =>
               (await ssoStatus(options)).attempts.find((attempt) => attempt.route === "sso")?.state,
+            // A page with controls that names nothing may still render a sign-in form for the
+            // usual wait of a step, 10 seconds (ADR 0026, amendment of 2026-12-25).
+            { timeout: 20_000 },
           )
           .toBe("blocked");
         expect(evidence).toEqual({

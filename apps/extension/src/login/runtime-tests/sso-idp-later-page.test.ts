@@ -420,6 +420,7 @@ describe("an IdP page that is neither its sign-in form nor a finite step", () =>
     reading = { kind: "unknown", controls: true };
     const methods = h.idpPage("idp-methods", "/authsvc");
     expect(await ssoAdmit(h.rt, methods.ctx)).toEqual({ ok: false, reason: "sso-idp-stop" });
+    expect(methods.ctx.refuse).toHaveBeenCalledWith("sso-idp-stop", "idp:unknown");
     expect(h.work.ended).toBe(true);
   });
   it.each([
@@ -443,6 +444,17 @@ describe("an IdP page that is neither its sign-in form nor a finite step", () =>
     reading = { kind: "unknown", controls: true };
     const page = h.idpPage("idp-choice", "/choose");
     expect(await ssoAdmit(h.rt, page.ctx)).toEqual({ ok: false, reason: "sso-idp-stop" });
+    // Only before that login began may the page still be rendering its sign-in form, so only
+    // then is it asked to wait for one (ADR 0026, amendment of 2026-12-25).
+    expect(
+      delivery.mock.calls.findLast(([, message]) => message["type"] === "login.sso.idp")?.[1],
+    ).toEqual({
+      version: 1,
+      type: "login.sso.idp",
+      token: page.live.token,
+      username: expect.any(String),
+      ...(signedIn ? {} : { settleMs: 10_000 }),
+    });
     expect(h.work.ended).toBe(true);
   });
   it("admits a page with its own choices with the IdP's own login while it runs", async () => {
@@ -490,6 +502,10 @@ describe("an IdP page that is neither its sign-in form nor a finite step", () =>
     reading = { kind: "unsafe", reason: "permission-or-account-creation" };
     const page = h.idpPage("idp-consent", "/consent");
     expect(await ssoAdmit(h.rt, page.ctx)).toEqual({ ok: false, reason: "sso-idp-stop" });
+    expect(page.ctx.refuse).toHaveBeenCalledWith(
+      "sso-idp-stop",
+      "idp:unsafe:permission-or-account-creation",
+    );
     expect(h.work.ended).toBe(true);
   });
   it("stops once the IdP's own login ended blocked", async () => {
