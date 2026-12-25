@@ -2637,7 +2637,11 @@ the judge gives one, with the code's `channel` (`email` or `sms`), for a code it
 says was sent on a page whose words read `sent`, and it may share the `totp`
 handler's path, input and button. Its code field's requirement is `sent-code`,
 an empty writable input whose page reads as `sent` (`code-not-sent` or
-`code-typed` otherwise). Once the login entered a `code-destination` handler, or
+`code-typed` otherwise). Before a `sent-code` or `totp` handler's code goes in,
+a choice of two radio buttons in its form whether the site should know this
+browser again, with none chosen, gets the one that declines (`declineTrust`,
+[ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-choice-to-register-this-browser)).
+Once the login entered a `code-destination` handler, or
 left that page's choice among several addresses to the person and kept its wait
 (`personChooses`, also in a watched login), it is `chosen-code`, which only a
 page that names an authenticator app fails, and a `totp` handler's is
