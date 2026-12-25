@@ -168,7 +168,7 @@ describe("the first code page of a site (ADR 0092)", () => {
     url: "chrome-extension://synthetic-extension/popup.html",
   };
 
-  /** A login of the site, whose password leads to `next`; the judge learns the code page. */
+  /** A login of the site, whose last click leads to `next`; the judge learns the code page. */
   function login(waits: CodeWaits | undefined, next: () => void, known = before) {
     const report = vi.fn<(report: LoginReport) => void>();
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {

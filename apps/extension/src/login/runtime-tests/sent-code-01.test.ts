@@ -225,6 +225,23 @@ describe("codes sent to the person (ADR 0092)", () => {
     expect(codeFills()).toEqual([{ slot: "sent-code", value: "482913", secret: "otp" }]);
   }, 10_000);
 
+  it("still clicks when the service never answers the registration", async () => {
+    vi.useFakeTimers();
+    onClick({ login: toCode });
+    const { waits } = codeWaits();
+    waits.registerCodeWait.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ kind: "failed", error: "unreachable" }), 15_000),
+        ),
+    );
+    const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => clicks("login") === 1);
+    expect(waits.registerCodeWait).toHaveBeenCalled();
+  });
+
   it("types a TOTP instead on the same input when the page does not say a code was sent", async () => {
     // Luma's page: one input for an authenticator code or an emailed one.
     const totpHandler = { ...sentHandler, kind: "totp" as const };

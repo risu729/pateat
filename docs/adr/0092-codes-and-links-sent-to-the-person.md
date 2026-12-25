@@ -1668,7 +1668,9 @@ that a login never runs do not count, as the password's for an item without one.
 
 **Limits.** On a route that does submit, a code mailed after an earlier step
 that only advances still finds no wait. Before a known code page the click now
-waits for the registration on such a route too, for at most 5 seconds, and the
-popup shows the wait even when a password page follows.
+waits for the registration on such a route too, for at most the service's
+15-second bound, and the popup shows the wait even when a password page follows.
+A registration that took all of that bound also used up the click's own time, on
+any route, so the click never went to the page; that time now starts after it.
 
 Tested with synthetic pages, unit tests only; not yet checked on Vercel.
