@@ -588,6 +588,11 @@ describe("pageStatusLines", () => {
       ["recipe", "idle", "This site has a recipe for this page."],
       ["refused", "err", "Pateat did not log in: Pateat could not save the login's state."],
     ]);
+    expect(lines({ refused: { reason: "item-missing" } })[1]).toEqual([
+      "refused",
+      "err",
+      "Pateat did not log in: the vault item saved for this site is not in the vault on this device; choose another account.",
+    ]);
     expect(lines({ refused: { reason: "field-unavailable", detail: "x" } })[1]).toEqual([
       "refused",
       "err",

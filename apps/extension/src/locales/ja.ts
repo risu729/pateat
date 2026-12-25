@@ -270,6 +270,8 @@ export const ja = {
   "Pateat could not save the login's state": "ログインの状態を保存できませんでした",
   "the recipe has no way to log in with this vault item":
     "この保管庫のアイテムでログインする方法がレシピにありません",
+  "the vault item saved for this site is not in the vault on this device; choose another account":
+    "このサイトに保存したアイテムがこの端末の保管庫にありません。別のアカウントを選んでください",
   "the site's sign-in link was not pressed": "サイトのログインリンクを押しませんでした",
   "the chosen account changed": "選択されたアカウントが変更されました",
   "the vault item's username could not be read, so its account cannot be found on the list":

@@ -239,7 +239,9 @@ export async function bindingFor(
 > {
   const connection = catalog.connections.find((entry) => entry.id === choice.connectionId);
   const item = connection?.items.find((entry) => entry.id === choice.itemId);
-  if (!connection?.userId || !item) return { ok: false, reason: "vault-unavailable" };
+  if (!connection?.userId) return { ok: false, reason: "vault-unavailable" };
+  // As when a saved default names an item deleted since, or one this device cannot read.
+  if (!item) return { ok: false, reason: "item-missing" };
   const owner = {
     provider: connection.provider,
     server: connection.server,
@@ -483,7 +485,13 @@ export async function planFor(
       if (route.route === "passkey") {
         // The route fills nothing, so no binding is read, built or saved (ADR 0027).
         const owner = choiceAccount(rt, catalog, chosen, live.document.origin);
-        if (!owner) return { ok: false as const, reason: "vault-unavailable" };
+        if (!owner)
+          return {
+            ok: false as const,
+            reason: catalog.connections.find((entry) => entry.id === chosen.connectionId)?.userId
+              ? "item-missing"
+              : "vault-unavailable",
+          };
         binding = {
           origin: live.document.origin,
           connectionId: chosen.connectionId,
@@ -573,13 +581,22 @@ export async function planFor(
     const connection = catalog.connections.find((entry) => entry.id === plan.account.connectionId);
     if (
       !connection ||
-      // Review blocks only the affected items; unrelated items in the connection stay usable.
       (connection.state !== undefined &&
         connection.state !== "ready" &&
-        connection.state !== "review-required") ||
-      connection.quarantinedItemIds?.includes(plan.account.itemId)
+        connection.state !== "review-required")
     )
-      return { ok: false as const, reason: "vault-unavailable" as const };
+      return {
+        ok: false as const,
+        reason: "vault-unavailable" as const,
+        detail: unsearchedCode(connection?.state ?? "vault-unavailable"),
+      };
+    // Review blocks only the affected items; unrelated items in the connection stay usable.
+    if (connection.quarantinedItemIds?.includes(plan.account.itemId))
+      return {
+        ok: false as const,
+        reason: "vault-unavailable" as const,
+        detail: "item-in-review",
+      };
     return {
       ...plan,
       connection,

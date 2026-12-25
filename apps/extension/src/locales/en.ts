@@ -268,6 +268,8 @@ export const en = {
   "Pateat could not save the login's state": "Pateat could not save the login's state",
   "the recipe has no way to log in with this vault item":
     "the recipe has no way to log in with this vault item",
+  "the vault item saved for this site is not in the vault on this device; choose another account":
+    "the vault item saved for this site is not in the vault on this device; choose another account",
   "the site's sign-in link was not pressed": "the site's sign-in link was not pressed",
   "the chosen account changed": "the chosen account changed",
   "the vault item's username could not be read, so its account cannot be found on the list":

@@ -18,6 +18,7 @@ const {
   savedBinding,
   otherItemId,
   uriMatch,
+  liveDefault,
   harness,
 } = createRuntimeTestHarness(fake);
 
@@ -879,6 +880,14 @@ describe("production login document admission", () => {
       );
       expect(await h.hello()).toEqual({ ok: false, reason: "vault-unavailable" });
       expect(h.fields).not.toHaveBeenCalled();
+    });
+    it("report a default whose item is not in the vault as missing (#2345)", async () => {
+      const h = harness({
+        siteDefaults: [liveDefault({ itemId: "80000000-0000-4000-8000-00000000dead" })],
+      });
+      expect(await h.hello()).toEqual({ ok: false, reason: "item-missing" });
+      expect(h.fields).not.toHaveBeenCalled();
+      expect(executes()).toEqual([]);
     });
     it("report a default awaiting field review as unavailable without matching", async () => {
       const uris = vi.fn<LiveUriMatcher>(async () => ({ ok: true, data: uriMatch() }));
