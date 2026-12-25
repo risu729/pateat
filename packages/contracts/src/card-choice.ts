@@ -18,7 +18,24 @@ export const MAX_CARD_CHOICES = 100;
 export const MAX_CARD_CHOICE_NAME = 128;
 
 const digitRun = /\p{Nd}{4,}/u;
-const emailAddress = /[^\s@]*@[^\s@]*/u;
+/** What an email address holds before its `@`, one character of it. */
+const localPart = /[\w.%+-]/u;
+
+/**
+ * A word that holds an `@` with its email address as `[email]`: what is surely the address
+ * alone, so Japanese text right beside it stays, else the whole word. In linear time, for
+ * any name.
+ */
+function maskedAddress(word: string): string {
+  const [before, after, ...more] = word.split("@");
+  if (before === undefined || after === undefined) return word;
+  let start = before.length;
+  while (start > 0 && localPart.test(before[start - 1]!)) start -= 1;
+  const domain = /^[\w-]+(?:\.[\w-]+)+/u.exec(after)?.[0];
+  return start === before.length || domain === undefined || more.length
+    ? "[email]"
+    : `${before.slice(0, start)}[email]${after.slice(domain.length)}`;
+}
 
 /**
  * An item's name as it may leave the device: in NFKC on one line, each run of four or more
@@ -29,9 +46,9 @@ export function maskedItemName(name: string): string {
   const masked = name
     .normalize("NFKC")
     .replaceAll(/[\p{C}\s]+/gu, " ")
-    // First what is surely the address alone, so Japanese text right beside one stays.
-    .replaceAll(/[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/gu, "[email]")
-    .replaceAll(new RegExp(emailAddress, "gu"), "[email]")
+    .split(" ")
+    .map(maskedAddress)
+    .join(" ")
     .replaceAll(new RegExp(digitRun, "gu"), "[number]")
     .trim();
   return [...masked].slice(0, MAX_CARD_CHOICE_NAME).join("").trim();
