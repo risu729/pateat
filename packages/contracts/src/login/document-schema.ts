@@ -13,6 +13,7 @@ import {
   unique,
   type LoginTarget,
   sameLoginTarget,
+  type LoginStep,
 } from "./targets";
 import {
   recipeLayoutKeySchema,
@@ -31,6 +32,7 @@ import {
   type LoginRouteBody,
 } from "./route-schema";
 import type { ChooserBranch, ChooserClick } from "./branch-schema";
+import { fillsNoIdentifier } from "./routes";
 
 /**
  * A recipe whose only member is `entry` (ADR 0031): the start path of a page without a
@@ -529,6 +531,11 @@ function passkeyBesideList(
  * 0028, and the entry itself is never stored.
  */
 export const CHOOSER_ENTRY_TARGET = { by: "text", value: "[account]" } as const;
+/** Whether steps begin at a password and type no identifier, as after a list named one. */
+const startsWithPassword = (steps: readonly LoginStep[]) =>
+  fillsNoIdentifier(steps) &&
+  steps[0]!.kind === "fill" &&
+  steps[0]!.fields.some(({ slot }) => slot === "password");
 /**
  * The login recipe a chooser's login runs (ADR 0028): the click on the list, as an
  * `advance` step on the chooser's path, then the steps of the branch it leads to, once
@@ -536,7 +543,8 @@ export const CHOOSER_ENTRY_TARGET = { by: "text", value: "[account]" } as const;
  * handlers and account switch, and one submission more than the branch for the click. It
  * always has the `username` slot, which picks the account's entry. For `other-shown` it is
  * the `other` branch alone, without a click, and only once that branch starts on the
- * chooser's path. `undefined` when the chooser has no button for the click, or the result
+ * chooser's path; for `account-shown` the account's branch alike, and only where that one
+ * starts with the password and types no identifier. `undefined` when the chooser has no button for the click, or the result
  * is no valid recipe.
  */
 export function chooserRoute(
@@ -545,9 +553,10 @@ export function chooserRoute(
 ): LoginRecipe | undefined {
   // The passkey button beside the list is its own route, stored whole (ADR 0079).
   if (click === "passkey") return recipe.chooser.passkey;
-  if (click === "other-shown") {
-    const shown = recipe.chooser.afterOther;
+  if (click === "other-shown" || click === "account-shown") {
+    const shown = chooserBranch(recipe, chooserClickBranch(click));
     if (!shown || shown.steps[0]!.path !== recipe.chooser.path) return undefined;
+    if (click === "account-shown" && !startsWithPassword(shown.steps)) return undefined;
     const { alternatives: _alternatives, passkey: _passkey, sent: _sent, ...rest } = shown;
     const parsed = v.safeParse(loginRecipeSchema, {
       ...rest,
@@ -590,7 +599,8 @@ export function chooserRoute(
 /**
  * The clicks a login can take on a chooser's list, each with its `chooserRoute`: an
  * account's entry, the `continue` and `other` buttons the chooser has, and `other-shown`
- * once its `other` branch starts on the list's path.
+ * once its `other` branch starts on the list's path. An `account-shown` start is no click a
+ * recipe must have: `chooserRoute` answers none where the account's branch cannot start.
  */
 function chooserClicks(recipe: LoginChooserRecipe): ChooserClick[] {
   const { chooser } = recipe;

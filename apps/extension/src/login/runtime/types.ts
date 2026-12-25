@@ -588,7 +588,7 @@ export /**
 /**
  * Where a recipe starts: its first steps, or for a chooser recipe (ADR 0028) `list`, the
  * list's own buttons, when it shows the list of accounts, and as its steps the first step
- * of its `other` branch when that starts on the list's path.
+ * of each branch a login may start on there without a click.
  */
 /**
  * One layout a new login may run (ADR 0060), in the order it is tried, with the later

@@ -3,12 +3,14 @@ import {
   layoutStartTargets,
   chooserRoute,
   fillsNoIdentifier,
+  laterStartSteps,
   startRoutes,
+  type ChooserClick,
   type LoginChooserRecipe,
   type LoginRecipe,
   type LoginStep,
 } from "@pateat/contracts";
-import { firstReadiness, startReadiness } from "../wire";
+import { firstReadiness, laterReadiness, startReadiness } from "../wire";
 import { probeMode } from "./constants";
 import { type LiveDocument, type Readiness } from "./types";
 import { rankedLayouts, listReadiness, showsNow } from "./markers";
@@ -32,6 +34,31 @@ async function refusedAlone(
     if (fillsNoIdentifier(steps) && !(await showsNow(rt, live, firstReadiness(steps))))
       refused.add(steps[0]!);
   return refused;
+}
+
+/** The clicks of a login that starts on a branch the list's path already shows (ADR 0028). */
+const SHOWN_BRANCHES = ["other-shown", "account-shown"] as const satisfies ChooserClick[];
+export type ShownBranch = (typeof SHOWN_BRANCHES)[number];
+
+/**
+ * The branch whose form the page shows now where the list would be, as after the person
+ * pressed one of the list's buttons, or where the site skipped the list for the account it
+ * already knows (ADR 0028). The `other` branch goes first: its form asks for the account.
+ */
+async function branchShown(
+  rt: Runtime,
+  live: LiveDocument,
+  chooser: LoginChooserRecipe,
+): Promise<{ click: ShownBranch; route: LoginRecipe } | undefined> {
+  for (const click of SHOWN_BRANCHES) {
+    const route = chooserRoute(chooser, click);
+    if (!route) continue;
+    const readiness = firstReadiness(route.steps);
+    // Only a step that waits for an element: one that needs none would show on any page.
+    // oxlint-disable-next-line no-await-in-loop -- two branches, the first that shows counts
+    if (readiness.targets.length && (await showsNow(rt, live, readiness))) return { click, route };
+  }
+  return undefined;
 }
 
 /**
@@ -59,19 +86,13 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
       );
       const shows = await showsNow(rt, ctx.live, { ...listReadiness(rt, list), targets: buttons });
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-      // Nor the form's layouts when the page shows the list's `other` branch's form in its
-      // place, as after the person pressed the button for another account, and none of the
-      // form's first steps: the branch starts there below (ADR 0028).
-      const branch = chooserRoute(list, "other-shown")?.steps;
-      const branchReadiness = branch?.length ? firstReadiness(branch) : undefined;
-      const branchShows =
-        !shows &&
-        branchReadiness !== undefined &&
-        branchReadiness.targets.length > 0 &&
-        (await showsNow(rt, ctx.live, branchReadiness));
+      // Nor the form's layouts when the page shows the form of one of the list's branches in
+      // its place and none of the form's first steps: the branch starts there below (ADR
+      // 0028).
+      const branch = shows ? undefined : await branchShown(rt, ctx.live, list);
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       // Every layout of the form counts (ADR 0060), not only the newest.
-      const forms = branchShows
+      const forms = branch
         ? ((await Promise.resolve(rt.recipes.layouts?.(ctx.document.origin, ctx.live.path)).catch(
             () => undefined,
           )) ?? [{ recipe: ctx.recipe }])
@@ -79,13 +100,19 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       let formShows = false;
       /* eslint-disable no-await-in-loop */
-      for (const readiness of forms.flatMap((form) => startReadiness(form.recipe))) {
+      // The password alone may be the form's own later step, which starts as such and only
+      // where nothing says that the page is signed in (ADR 0049).
+      const formStarts = (form: LoginRecipe) => [
+        ...startReadiness(form),
+        ...(branch?.click === "account-shown" ? laterStartSteps(form).map(laterReadiness) : []),
+      ];
+      for (const readiness of forms.flatMap((form) => formStarts(form.recipe))) {
         formShows = await showsNow(rt, ctx.live, readiness);
         if (formShows) break;
       }
       /* eslint-enable no-await-in-loop */
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-      if (shows || (branchShows && !formShows)) ctx.recipe = undefined;
+      if (shows || (branch && !formShows)) ctx.recipe = undefined;
     }
   }
 
@@ -180,28 +207,18 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
       ctx.recipe = chooserRoute(ctx.chooser, ctx.previous?.chooser?.click ?? "entry");
   }
 
-  // The chooser's path shows its `other` branch's form instead of the list, as after the
-  // person pressed the button for another account there: a new login starts on that
-  // branch and clicks nothing on the list (ADR 0028). While the list shows, it goes first.
-  ctx.shownOther = false;
+  // The chooser's path shows the form of one of its branches instead of the list: a new
+  // login starts on that branch and clicks nothing on the list (ADR 0028). While the list
+  // shows, it goes first.
+  ctx.shownBranch = undefined;
 
-  const shownRoute = ctx.chooser && chooserRoute(ctx.chooser, "other-shown");
-
-  const shownStart = shownRoute && firstReadiness(shownRoute.steps);
-
-  if (
-    ctx.chooser &&
-    shownStart?.targets.length &&
-    !ctx.previous &&
-    ctx.start?.path === ctx.live.path
-  ) {
-    const shows =
-      (await showsNow(rt, ctx.live, shownStart)) &&
-      !(await showsNow(rt, ctx.live, listReadiness(rt, ctx.chooser)));
+  if (ctx.chooser && !ctx.previous && ctx.start?.path === ctx.live.path) {
+    const shown = await branchShown(rt, ctx.live, ctx.chooser);
+    const instead = shown && !(await showsNow(rt, ctx.live, listReadiness(rt, ctx.chooser)));
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-    if (shows) {
-      ctx.recipe = shownRoute;
-      ctx.shownOther = true;
+    if (instead) {
+      ctx.recipe = shown.route;
+      ctx.shownBranch = shown.click;
     }
   }
 

@@ -6,6 +6,7 @@ import {
   rankLayouts,
   sameLoginTarget,
   valueShapeOf,
+  type LoginAttemptMetadata,
   type LoginDocument,
   type LoginObservation,
   type ListClick,
@@ -573,15 +574,19 @@ export const showsNow = async (
   readiness: LoginReadiness,
 ): Promise<boolean> => (await missNow(rt, live, readiness)) === undefined;
 
+/** Whether a login's first step is a click on a chooser's page: none on a shown branch. */
+export const clicksList = ({ chooser }: LoginAttemptMetadata): boolean =>
+  chooser !== undefined && chooser.click !== "other-shown" && chooser.click !== "account-shown";
+
 /**
- * Whether a chooser login's first step is its click on the list (ADR 0028): not when it
- * started on the `other` branch's form already shown on the list's path, nor when it
+ * A chooser login whose first step is its click on the list (ADR 0028): not when it
+ * started on a branch's form already shown on the list's path, nor when it
  * pressed the passkey button beside the list (ADR 0079).
  */
 export const listOf = (_rt: Runtime, run: Execution) =>
   run.chooser &&
   run.metadata.chooser &&
-  run.metadata.chooser.click !== "other-shown" &&
+  clicksList(run.metadata) &&
   run.metadata.chooser.click !== "passkey"
     ? { chooser: run.chooser, click: run.metadata.chooser.click }
     : undefined;

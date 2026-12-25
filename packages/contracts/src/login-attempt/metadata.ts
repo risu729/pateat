@@ -52,7 +52,7 @@ export const attemptMetadataSchema = v.pipe(
     facts: loginItemFactsSchema,
     /**
      * For a chooser recipe's login (ADR 0028): what it clicks on the list, or
-     * `other-shown` when the list's path showed the `other` branch's form instead; this
+     * `other-shown` or `account-shown` when the list's path showed that branch's form; this
      * decides the branch whose steps follow (`chooserRoute`).
      */
     chooser: v.optional(v.strictObject({ click: chooserClickSchema })),
@@ -221,7 +221,7 @@ export const attemptMetadataSchema = v.pipe(
      * ever prepared, whatever the item holds later; a handler entered before it moves it
      * along with the plan. A `passkey` route the login switched to keeps it, and never
      * falls back to the password. A chooser login's plan starts with its click on the list
-     * (ADR 0028), unless it started on the shown `other` branch, so its stop lies in or
+     * (ADR 0028), unless it started on a shown branch, so its stop lies in or
      * just past the branch it runs.
      */
     stopAt: v.optional(v.pipe(integer(MAX_ATTEMPT_STEPS), v.minValue(1))),

@@ -66,7 +66,9 @@ is sent as a list too, and a part of the page is no list entry.
 Amended on 2026-12-25 (owner, 11:59 UTC, "Decide by the address shown",
 implemented, local tests only): with several matching items and no default,
 [the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
-picks the item whose username equals it.
+picks the item whose username equals it. For the same page, where its path holds
+a list, a login also starts at
+[the password page after an account's entry](#amendment-2026-12-25-the-password-page-after-an-accounts-entry-shown-alone).
 
 Amended on 2026-12-25 (an agent's choice):
 [a label with words stands for its button without words](#amendment-2026-12-25-a-row-whose-button-has-no-words),
@@ -1058,6 +1060,67 @@ Not done: a saved default still wins over the address, and a fill for another
 account than the one shown stops as before. A masked address picks nothing, as
 two accounts can share a mask. A page that shows a second address in the form,
 such as a help desk's in plain text, still asks in the popup.
+
+## Amendment 2026-12-25: the password page after an account's entry, shown alone
+
+The address rule above did not reach the page it was made for everywhere
+([#2351](https://github.com/risu729/pateat/issues/2351)): on 2026-12-25 at 13:16
+UTC, in the owner's Chrome, "Sign On" on `my.unsw.edu.au` opened Microsoft's
+`/[id]/oauth2/v2.0/authorize` with "Enter password" for a remembered account.
+The recipe of that path is a list of accounts, whose `afterAccount` branch holds
+exactly this page. A new login could start on the list or on the `other`
+branch's form (`other-shown`, 2026-10-16), not here, so it ended
+`first-step-missing` and nothing was filled.
+
+A new login now also starts on the `afterAccount` branch without a click
+(`account-shown` in the attempt record and as `list` in `login.start`), by the
+rules of `other-shown`: the branch's first step is on the list's path and shows,
+and the list does not show. It runs that branch alone, with its handlers and
+markers. The details are the agent's:
+
+- **Only a password.** The branch's first step fills a password, and the branch
+  types no identifier. One that starts with a code, a press or an identifier
+  does not start a login by itself, as such a page may follow a sign-in or ask
+  for another account.
+- **The other form first.** Where the `other` branch's form shows, the login
+  starts there. Beside an identifier input the page asks to fill, the password
+  alone does not start
+  ([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)).
+- **The form's own step first.** Where the recipe also holds a sign-in form on
+  that path and the password is a later step of it, the login starts there, as
+  before, with that start's check that the page is not signed in
+  ([ADR 0049](0049-start-at-a-later-step.md)).
+- **The account** is chosen as on any page that asks for a password alone: the
+  saved default, the only match, or the address the page shows; else the popup
+  asks. The address counts on the `other` branch's form too, where that form
+  asks for a password alone. A fill for another account than the address shown
+  stops, or presses the page's control for another account where the recipe or
+  the page has one ([ADR 0078](0078-the-pages-own-account-switch.md)).
+- **A passkey** goes before the password here too
+  ([ADR 0036](0036-passkey-after-the-identifier.md)): the rule that a click on
+  the list comes first holds only for a login that clicks there. This changes
+  `other-shown` as well.
+
+Since the page is a start, it also does what any first step does, as listed for
+`other-shown` above. The person's own click on the list leads to the same page:
+
+- In the same document nothing starts by itself after a login ended
+  `account-not-listed` or the page was refused `account-ambiguous`, until a
+  reload or a pick in the popup. After a login that finished there, as
+  `wrong-account`, the page counts as shown after a logout.
+- In a new document a login starts as on any password page. Where several
+  accounts matched, the address of the account they clicked picks the item. With
+  a saved default the list did not show, that default is used, unless the
+  address shows another account.
+
+**Known limits.** With a saved default or a single match, a page that names its
+account by a name or a masked address gets that item's password, as every
+password page does, also right after the person clicked another account on the
+list; the site then refuses it. As for any first step, a signed-in marker the
+page shows does not keep the login from starting, nor does another recipe's
+later step on the same path. Several list layouts are ranked by their buttons
+and the page's language, and only the first one's branch is started, as for
+`other-shown`. Checked with local tests, not in the owner's Chrome yet.
 
 ## Amendment 2026-12-25: a row whose button has no words
 

@@ -335,7 +335,7 @@ export async function admit(
     layoutChoices: undefined!,
     layoutCount: undefined!,
     chooser: undefined!,
-    shownOther: undefined!,
+    shownBranch: undefined,
     later: undefined!,
     revised: undefined!,
     // A handler shown alone is no first step: it may start a login only where no login

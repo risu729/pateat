@@ -55,7 +55,7 @@ export function createAttemptMetadata(input: {
   fillOnly?: boolean;
   signInFill?: boolean;
   fillPermissionSource?: "site" | "default";
-  /** For a chooser recipe's login (ADR 0028): what it clicks on the list, or `other-shown`. */
+  /** For a chooser recipe's login (ADR 0028): what it clicks on the list, or the branch already shown. */
   chooser?: ChooserClick;
   /** For an item without a password: where its `password` route stops (ADR 0036). */
   stopAt?: number;

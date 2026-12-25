@@ -246,6 +246,49 @@ export function registerChooserRecipes({
       expect(chooserRoute(elsewhere, "other-shown")).toBeUndefined();
     });
 
+    it("runs the account's branch alone when its password shows on the list's path", () => {
+      const stored = v.parse(loginChooserRecipeSchema, chooser());
+      const shown = {
+        ...recipe(),
+        slots: ["password"],
+        steps: [
+          {
+            kind: "fill" as const,
+            path: "/login",
+            fields: [{ slot: "password", target: { by: "id" as const, value: "password" } }],
+            effect: "prepare" as const,
+          },
+          {
+            kind: "click" as const,
+            path: "/login",
+            target: { by: "id" as const, value: "next" },
+            purpose: "submit" as const,
+          },
+        ],
+        alternatives: undefined,
+        passkey: undefined,
+        revision: 2,
+      };
+      const route = (steps: LoginStep[], slots = shown.slots) =>
+        chooserRoute(
+          withChooserBranch(stored, "account", { ...shown, slots, steps }),
+          "account-shown",
+        );
+      expect(chooserClickBranch("account-shown")).toBe("account");
+      expect(route(shown.steps)).toMatchObject({ slots: ["password"], steps: shown.steps });
+      expect(chooserRoute(stored, "account-shown")).toBeUndefined();
+      const [password, submit] = shown.steps as [(typeof shown.steps)[0], LoginStep];
+      // One on another path never shows on the list's, one that asks for the account does not
+      // follow a list, and a press or a code alone says nothing of a sign-in.
+      expect(route([{ ...password, path: "/password" } as LoginStep, submit])).toBeUndefined();
+      const username = { slot: "username", target: { by: "id" as const, value: "email" } };
+      const code = { slot: "totp", target: { by: "id" as const, value: "code" } };
+      const filling = (...fields: unknown[]) => ({ ...password, fields }) as LoginStep;
+      expect(route([filling(username), submit], ["username"])).toBeUndefined();
+      expect(route([filling(code), submit], ["totp"])).toBeUndefined();
+      expect(route([submit])).toBeUndefined();
+    });
+
     it("never holds a branch whose route with the click on the list is no recipe", () => {
       const base = v.parse(
         loginChooserRecipeSchema,

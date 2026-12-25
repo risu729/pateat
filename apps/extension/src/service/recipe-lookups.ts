@@ -1,5 +1,6 @@
 import {
   chooserLayouts,
+  chooserRoute,
   isSsoDocument,
   findChooserLayout,
   findLayoutRecipe,
@@ -185,7 +186,11 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
     const routes = [
       ...layouts.flatMap(startRoutes),
       ...choosers
-        .map((recipe) => recipe.chooser.afterOther?.steps ?? [])
+        .flatMap((recipe) =>
+          (["other-shown", "account-shown"] as const).map(
+            (click) => chooserRoute(recipe, click)?.steps ?? [],
+          ),
+        )
         // Only a step that waits for an element: one that needs none would show on the list
         // as well.
         .filter(([step]) => step?.path === path && loginReadiness(step).targets.length > 0),
@@ -371,8 +376,8 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
       // Every variant starts on the recipe's start path (ADR 0027), in every layout (ADR
       // 0060): a recipe is one start with every layout's first steps. A chooser recipe (ADR
       // 0028) starts where its list shows, once one of its buttons or a listed account
-      // does, or its `other` branch's first step on that path, as when the person pressed
-      // the button for another account; an entry recipe (ADR 0031) is left out: the runtime
+      // does, or a branch's first step on that path, as when the person pressed the button
+      // for another account or the site skipped the list; an entry recipe (ADR 0031) is left out: the runtime
       // counts its path as a start for generation through `entries` instead.
       // A recipe that holds a sign-in form and a list (ADR 0028) is one start: the page
       // shows either on the same path.

@@ -120,11 +120,11 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   )
     repairShown(rt, ctx, ctx.recipe, ctx.shown);
   // A generated chooser's path that shows a sign-in form instead of its list, where the
-  // form is no `other` branch's page, is sent as a form (ADR 0041 section 6, #1248).
+  // form is no branch's page, is sent as a form (ADR 0041 section 6, #1248).
   else if (
     ctx.chooser &&
     !ctx.previous &&
-    !ctx.shownOther &&
+    !ctx.shownBranch &&
     !(probeMode && ctx.live.document.origin === rt.vars.origin) &&
     ctx.shown?.path === ctx.live.path &&
     !ctx.shown.accounts &&

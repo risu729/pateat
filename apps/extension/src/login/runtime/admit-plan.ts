@@ -143,7 +143,7 @@ export async function planStart(
     from: typeof ctx.later,
   ): Promise<StartPlan | undefined> => {
     const beside =
-      ctx.previous || ctx.chooser || ctx.handler !== undefined
+      ctx.previous || (ctx.chooser && !ctx.shownBranch) || ctx.handler !== undefined
         ? []
         : passwordStart(route, ctx.live.path, from);
     let planned = await planFor(rt, snapshot, ctx.live, route, {
@@ -263,7 +263,7 @@ export async function planStart(
   // before its password route; another account uses the list. A login that only fills, or
   // asks, presses nothing, and while the button does not show the list is used.
   const passkeyRoute =
-    !ctx.previous && ctx.chooser && !ctx.shownOther
+    !ctx.previous && ctx.chooser && !ctx.shownBranch
       ? chooserRoute(ctx.chooser, "passkey")
       : undefined;
   let viaPasskey = false;
@@ -302,7 +302,7 @@ export async function planStart(
     plan.reason === "no-route" &&
     !ctx.previous &&
     ctx.chooser &&
-    !ctx.shownOther &&
+    !ctx.shownBranch &&
     !viaPasskey
   ) {
     const { afterAccount: _afterAccount, ...lists } = ctx.chooser.chooser;

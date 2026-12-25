@@ -82,7 +82,7 @@ async function refusedBefore(rt: Runtime, ctx: AdmitStartContext, plan: StartPla
   if ("handoff" in plan || "stopAt" in plan) return false;
   // An entry of a page's account list leads to the password, which the list's recipe may
   // not say.
-  const listed = ctx.chooser !== undefined && !ctx.shownOther;
+  const listed = ctx.chooser !== undefined && !ctx.shownBranch;
   if (plan.route.route !== "password" || !(listed || signsInAnew(ctx, plan))) return false;
   if ("chosen" in plan && pickedByPerson(plan.chosen?.source)) return false;
   if (nativePick(rt, ctx)) return false;
@@ -243,7 +243,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
       repairKept(unfit, {
         ...facts,
         chooser: ctx.chooser !== undefined,
-        shownOther: ctx.shownOther,
+        shownBranch: ctx.shownBranch !== undefined,
         deferred: deferred !== undefined,
         later: ctx.later !== undefined,
         probe: probeMode && ctx.document.origin === rt.vars.origin,
@@ -263,11 +263,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
 
   // A new login on a chooser's list decides what it clicks there for its account (ADR
   // 0028), and takes the route that click leads to. A fill-only login presses nothing.
-  let click: ListChoice | undefined = ctx.shownOther
-    ? "other-shown"
-    : viaPasskey
-      ? "passkey"
-      : undefined;
+  let click: ListChoice | undefined = ctx.shownBranch ?? (viaPasskey ? "passkey" : undefined);
 
   let listMiss: ListMissReport | undefined;
 
@@ -275,7 +271,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   if (
     !ctx.previous &&
     chooser &&
-    !ctx.shownOther &&
+    !ctx.shownBranch &&
     !viaPasskey &&
     !("fillOnly" in plan || "signInFill" in plan)
   ) {

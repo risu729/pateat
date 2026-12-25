@@ -794,10 +794,10 @@ Decision:
    the account it filled in itself.
 4. **Where it holds.** For the page's announcement, in the tab's page and in
    frames; for the choice among layouts, where a refused step no longer counts
-   as shown; for a chooser's `other-shown` form; after a passkey button that led
-   to no request; and once more for the login's own wait at the step it started
-   at, as when the page changed since or a resumed login has typed nothing yet.
-   That wait ends `elements-timeout` with `identifier`, never
+   as shown; for a chooser's branch shown without a click; after a passkey
+   button that led to no request; and once more for the login's own wait at the
+   step it started at, as when the page changed since or a resumed login has
+   typed nothing yet. That wait ends `elements-timeout` with `identifier`, never
    `credential-rejected`, and the login is then `blocked` `retry-limit` at once,
    with no second wait, and the page goes for repair as in 6 while that status
    stays. A `passkey` route's button counts as missing there though it shows,

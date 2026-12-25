@@ -25,11 +25,13 @@ export type ListClick = v.InferOutput<typeof listClickSchema>;
  * How a chooser login (ADR 0028) entered its branch: by its click on the list,
  * `other-shown` when its path already showed the `other` branch's form instead of the
  * list, as after the person pressed the button for another account, so it clicked nothing,
+ * `account-shown` when it showed the page after an account's entry in the same way,
  * or `passkey` when it pressed the passkey button beside the list instead (ADR 0079).
  */
 export const chooserClickSchema = v.picklist([
   ...listClickSchema.options,
   "other-shown",
+  "account-shown",
   "passkey",
 ]);
 export type ChooserClick = v.InferOutput<typeof chooserClickSchema>;
