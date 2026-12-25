@@ -286,6 +286,14 @@ export const PROBLEM_EVENT_FIELDS = {
     kept: "flag",
     url: "path",
   },
+  "login.moved-code": {
+    origin: "origin",
+    recipe: "recipe",
+    recipeRevision: "count",
+    outcome: "code",
+    reason: "code",
+    url: "path",
+  },
   "login.refused": {
     origin: "origin",
     recipe: "recipe",
@@ -512,6 +520,9 @@ export const PROBLEM_INFO_LINES = {
     "not-offered",
     "sender-not-saved",
   ],
+  // A code page on another origin of the login's site where no code was typed, or that did
+  // not go on after it (ADR 0022 amendment of 2026-12-25).
+  "login.moved-code": ["refused", "unanswered"],
   "recipe.generate": ["skipped", "abstained", "unavailable"],
 } as const satisfies Partial<Record<ProblemEventName, "any" | readonly string[]>>;
 

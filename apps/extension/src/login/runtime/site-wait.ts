@@ -107,7 +107,7 @@ function reportLapse(
 /**
  * Ends each stored login whose wait for the site or watch ran out (ADR 0022, amended
  * 2026-11-03), at the time it ran out, unless what is kept in memory still decides it: the
- * tab's running login, a page that asked for a passkey holding it, or a check of the tab's
+ * tab's running login, a page that asked for a passkey or a code holding it, or a check of the tab's
  * new page. Then sets the alarm for the next one. Run when the site-wait alarm fires.
  */
 export async function endSiteWaits(rt: Runtime): Promise<void> {
@@ -130,7 +130,10 @@ export async function endSiteWaits(rt: Runtime): Promise<void> {
     [...rt.admitting.keys()].some((key) => key.startsWith(`${stored.document.tabId}:`)) ||
     rt.siteMoves.has(stored.document.tabId);
   const decided = (stored: LoginAttemptMetadata) =>
-    reading(stored) || rt.passkeyPages.get(stored.document.tabId)?.attemptId === stored.id;
+    reading(stored) ||
+    [rt.passkeyPages, rt.movedCodes].some(
+      (pages) => pages.get(stored.document.tabId)?.attemptId === stored.id,
+    );
   for (const [key, stored] of [...rt.persisted]) {
     // A previous write yields: another alarm or tab-close may have ended or removed
     // a later snapshot entry. Never report or restore that stale copy.

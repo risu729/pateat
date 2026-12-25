@@ -173,7 +173,7 @@ function provenLogins(rt: Runtime, live: LiveDocument): LoginAttemptMetadata[] {
  * The item's authority on the page now, or undefined when the vault, the settings or the
  * item's URIs no longer give it, or it asks for the master password, which no wait asks for.
  */
-async function eligibleItem(
+export async function eligibleItem(
   rt: Runtime,
   { live, snapshot }: ConfirmCodePage,
   account: ConfirmCodeAccount["account"],
@@ -183,10 +183,11 @@ async function eligibleItem(
   const connection = scoped.catalog.connections.find((entry) => entry.id === account.connectionId);
   const item = connection?.items.find((entry) => entry.id === account.itemId);
   const { settings } = snapshot.snapshot;
+  const use = getItemEligibility(settings, scoped.catalog, account.connectionId, account.itemId);
   if (
     !connection ||
     !item ||
-    !getItemEligibility(settings, scoped.catalog, account.connectionId, account.itemId).eligible ||
+    !use.eligible ||
     !item.allowedOrigins.includes(live.document.origin) ||
     (connection.state !== undefined && !["ready", "review-required"].includes(connection.state)) ||
     connection.quarantinedItemIds?.includes(item.id) ||
@@ -194,7 +195,7 @@ async function eligibleItem(
     itemAsksForMasterPassword(settings, item, live.url)
   )
     return undefined;
-  return { connection, item };
+  return { connection, item, fieldIds: use.fieldIds };
 }
 
 /** The document's live record, while the tab shows it. */

@@ -32,6 +32,11 @@ export const CONFIRM_SHOWN_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}shown`;
  */
 export const CONFIRM_CODE_ATTEMPT_PREFIX = `${CONFIRM_ATTEMPT_PREFIX}code:`;
 /**
+ * Marks the attempt ID of the code a login types on another origin of its site (ADR 0022
+ * amendment of 2026-12-25): that origin is not the login's, whose own steps stay as they are.
+ */
+export const MOVED_CODE_ATTEMPT_PREFIX = "moved-code:";
+/**
  * Whether a fill chosen by the account the page shows must not go in: the page no longer
  * shows that account's username in its header or navigation, nor its all-digit username
  * masked (`showsMaskedNumber`), or the command carries no account to compare. The

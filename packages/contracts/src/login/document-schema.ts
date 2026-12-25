@@ -31,6 +31,7 @@ import {
   type LoginRecipe,
   type LoginRouteBody,
 } from "./route-schema";
+import { movedCodesOffOrigin } from "./moved-codes";
 import type { ChooserBranch, ChooserClick } from "./branch-schema";
 import { fillsNoIdentifier } from "./routes";
 
@@ -386,6 +387,13 @@ export const recipeDocumentSchema = v.pipe(
         (route) => markersOffOrigin(origin, route),
       ),
     "Completion marker names the recipe's own origin",
+  ),
+  v.check(
+    ({ origin, layouts, chooser }) =>
+      [...(layouts ?? []), ...chooserBranchBodies(chooser)].every((route) =>
+        movedCodesOffOrigin(origin, route),
+      ),
+    "Moved code page is of the recipe's own origin",
   ),
   v.check(
     ({ chooser }) =>

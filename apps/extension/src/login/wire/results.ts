@@ -174,7 +174,8 @@ export const executionResultSchema = v.strictObject({
    * and its input takes digits only (`code-letters`). With `codeStart`, a code is not typed,
    * or its button not pressed, on a page that also asks for something else, shows an amount
    * or says the code approves something other than a sign-in (`code-page`), nor typed from
-   * an authenticator app where the page's words no longer name one (`code-unnamed`).
+   * an authenticator app where the page's words no longer name one (`code-unnamed`), or, on a
+   * page of another origin that holds the login, where they say it was sent (`code-sent`).
    */
   detail: v.optional(
     v.picklist([
@@ -220,6 +221,7 @@ export const executionResultSchema = v.strictObject({
       "form-invalid",
       "code-unwatched",
       "code-typed",
+      "code-sent",
       "code-not-sent",
       "code-letters",
       "code-unnamed",
@@ -263,6 +265,12 @@ export const awaitResultSchema = v.strictObject({
   /** With `timeout`, why the step was not ready at the last check. */
   miss: v.optional(v.picklist(AWAIT_MISSES)),
 });
+/** The answer to `login.code.gone`. */
+export const codeGoneResultSchema = v.variant("ok", [
+  /** `moved`: the page is on another path than the code's, in the same document. */
+  v.strictObject({ ok: v.literal(true), moved: v.boolean() }),
+  v.strictObject({ ok: v.literal(false) }),
+]);
 /** Why an observation is incomplete; see `ObservationGap`. Value-free codes only. */
 export const observationGaps = [
   "unfillable-field",

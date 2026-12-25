@@ -1,5 +1,6 @@
 import { judgeSsoCompletion } from "./sso-completion";
 import {
+  canonicalJson,
   codeInputByName,
   codeWasSent,
   handlerTargets,
@@ -36,6 +37,7 @@ import { loginMoveFits } from "@pateat/contracts/site";
 import {
   addCompletion,
   addHandler,
+  addMovedCode,
   completionInstructions,
   completionPromptVersion,
   completionStopInstructions,
@@ -53,7 +55,7 @@ import {
   type UnitSources,
   type UnsentRequest,
 } from "../backend";
-import { branchUnit, handlerUnit, markerUnit } from "../units";
+import { branchUnit, handlerUnit, markerUnit, movedCodeUnit } from "../units";
 import {
   type UnsentAnswer,
   roleConfig,
@@ -69,6 +71,7 @@ import {
   ATTEMPT_WINDOW_MS,
   judgementFailed,
   judgementQuota,
+  movedPageVersion,
   utcDayStart,
   staleHead,
 } from "./policy";
@@ -242,6 +245,8 @@ export async function judgeCompletion(
   // markers there carry that origin.
   const moved = observation.origin !== head.recipe.origin;
   if (moved && !loginMoveFits(head.recipe.origin, observation.origin, true)) return null;
+  // Only a page of the site itself may ask for the item's code (its amendment of 2026-12-25).
+  const movedOnSite = moved && loginMoveFits(head.recipe.origin, observation.origin, false);
   if (
     !recipe ||
     !recipeHasRoute(recipe, route) ||
@@ -320,7 +325,11 @@ export async function judgeCompletion(
     revision: head.revision,
     origin: observation.origin,
     path: observation.path,
-    promptVersion: addressOnly ? addressOnlyVersion(usualVersion) : promptVersion,
+    promptVersion: addressOnly
+      ? addressOnlyVersion(usualVersion)
+      : movedOnSite
+        ? movedPageVersion(usualVersion)
+        : promptVersion,
     codeSource: judgedCodeSource(observation),
   };
   /**
@@ -441,7 +450,13 @@ export async function judgeCompletion(
           {
             expired: utcDayStart(now),
             unanswered: now - ATTEMPT_WINDOW_MS,
-            versions: [usualVersion, stopVersion, besideVersion, addressOnlyVersion(usualVersion)],
+            versions: [
+              usualVersion,
+              stopVersion,
+              besideVersion,
+              addressOnlyVersion(usualVersion),
+              movedPageVersion(usualVersion),
+            ],
           },
           inputs,
         )
@@ -572,21 +587,27 @@ export async function judgeCompletion(
     let changed: LoginRecipe | undefined;
     // Kinds and refusal reasons only: never an element, label or value.
     const handlers: {
-      kind: Parameters<typeof addHandler>[2]["kind"];
+      kind: Parameters<typeof addHandler>[2]["kind"] | "moved-code";
       kept: boolean;
       reason?: string;
     }[] = [];
-    /** The handler added to the revision after the judged one, with what came before. */
-    const keep = (handler: Parameters<typeof addHandler>[2]) => {
-      const base = changed ?? recipe;
-      const added = addHandler(base, observation, handler);
+    /** Keeps what one kind added in the revision after the judged one, with what came before. */
+    const note = (
+      kind: (typeof handlers)[number]["kind"],
+      base: LoginRecipe,
+      added: ReturnType<typeof addHandler>,
+    ) => {
       if (added.ok) changed = changed ? { ...added.recipe, revision: base.revision } : added.recipe;
       handlers.push({
-        kind: handler.kind,
+        kind,
         kept: added.ok,
         ...(added.ok ? {} : { reason: added.reason }),
       });
       return added.ok;
+    };
+    const keep = (handler: Parameters<typeof addHandler>[2]) => {
+      const base = changed ?? recipe;
+      return note(handler.kind, base, addHandler(base, observation, handler));
     };
     // A page beside the sign-in form keeps only a `detail` handler (ADR 0061).
     if (judgement.passkey && beside)
@@ -645,7 +666,11 @@ export async function judgeCompletion(
     // authenticator code is never the one it asks for (ADR 0027 amendment of 2026-12-24).
     else if (judgement.totp && saysCodeSent(observation))
       handlers.push({ kind: "totp", kept: false, reason: "words-sent" });
-    else if (judgement.totp) keep({ kind: "totp", ...judgement.totp });
+    // A code page on another origin is no handler: it is kept with its origin (ADR 0022).
+    else if (judgement.totp && moved) {
+      const base = changed ?? recipe;
+      note("moved-code", base, addMovedCode(base, observation, judgement.totp));
+    } else if (judgement.totp) keep({ kind: "totp", ...judgement.totp });
     // A code the judge named but its local checks refused is logged with why (ADR 0027).
     if (judgement.totpDropped && !stop && !beside)
       handlers.push({ kind: "totp", kept: false, reason: judgement.totpDropped });
@@ -727,12 +752,17 @@ export async function judgeCompletion(
     // Handlers are only appended, so the ones after the judged route's are this call's.
     const before = recipe.handlers?.length ?? 0;
     const added = (changed.handlers ?? []).slice(before).map((_, index) => before + index);
+    // A moved code page may also be named anew at its place.
+    const addedCodes = (changed.movedCodes ?? []).flatMap((code, index) => {
+      const known = recipe.movedCodes?.[index];
+      return known && canonicalJson(known) === canonicalJson(code) ? [] : [index];
+    });
     const written = await writeJudged(
       backend,
       head,
       branch,
       changed,
-      judged(added.map(handlerUnit)),
+      judged([...added.map(handlerUnit), ...addedCodes.map(movedCodeUnit)]),
     );
     if (written?.ok) {
       await backend.keepLogRevision(call.logId, written.change.revision);

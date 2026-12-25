@@ -46,6 +46,7 @@ import type { SettingsRuntime, LoginRuntimeOptions } from "./deps";
 import type { DetailFillGrant } from "./detail-popup";
 import type { BindingReviewState } from "./binding-review-state";
 import type { ManualStart } from "./manual-scope";
+import type { MovedCodePage } from "./moved-code";
 import type { PersonStep } from "./types";
 import type { SentCodeWait } from "./sent-code";
 
@@ -178,6 +179,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       submitted: boolean;
       /** The last submitting step's time. */
       at?: number;
+      /** The time of the step that sent the password, which a later submitting step keeps. */
+      sentAt?: number;
       /** The refusals the password's submission ended, unless nothing was pressed (ADR 0085). */
       forgot?: { operationId: string; entries: Promise<RefusedPassword[]> };
     }
@@ -236,6 +239,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     number,
     { attemptId: string; document: LoginDocument; requestedAt: number }
   >();
+
+  /**
+   * By tab: the page of another origin of the site that asks for the authenticator app's
+   * code once a top-level attempt sent its password, while it holds the attempt (ADR 0022
+   * amendment of 2026-12-25). Kept in memory only: a restarted worker types no code there.
+   */
+  const movedCodes = new Map<number, MovedCodePage>();
 
   /**
    * By tab: the check of a move to another origin after a passkey answer, a password
@@ -623,6 +633,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     passkeyAnswers,
     personSteps,
     passkeyPages,
+    movedCodes,
     siteMoves,
     moveJudgements,
     leftFrames,

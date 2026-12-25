@@ -181,6 +181,19 @@ describe("problem report contract (ADR 0066)", () => {
       );
     for (const outcome of ["entered", "detail-saved", "detail-kept"])
       expect(accepts(problemReportSchema, info("login.handler", { outcome }))).toBe(false);
+    // A code page on another origin of the site that got no code, or did not go on (ADR 0022).
+    for (const [outcome, sent] of [
+      ["refused", true],
+      ["unanswered", true],
+      ["held", false],
+      ["typed", false],
+      ["sent", false],
+      ["signed-in", false],
+    ] as const)
+      expect(
+        accepts(problemReportSchema, info("login.moved-code", { outcome, reason: "no-totp" })),
+        outcome,
+      ).toBe(sent);
     expect(accepts(problemReportSchema, info("login.entry", { outcome: "pressed" }))).toBe(false);
     expect(accepts(problemReportSchema, info("login.entry", {}))).toBe(false);
     expect(accepts(problemReportSchema, info("recipe.generate", { outcome: "recipe" }))).toBe(

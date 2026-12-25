@@ -303,6 +303,10 @@ service table, not the document, on 2026-10-23 at 21:15 UTC.
     handlers: each gets its row, all naming the same request log row. The judge
     never writes `rejection`. A `detail` handler
     ([ADR 0061](0061-personal-details-during-a-login.md)) is one of them.
+  - `moved-code:<i>`: the route's code page on another origin of the site at
+    index `i` of `movedCodes`, since 2026-12-25
+    ([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site)).
+    The judge appends them and names one anew at its place.
   - `list`: a chooser layout's list buttons (`other`, `continue`).
   - `account/<unit>` and `other/<unit>`: the units of a chooser layout's branch,
     such as `account/page:0`.
@@ -603,7 +607,9 @@ still a new recipe" above records that.
     handler, passkey route, list or SSO entry of any layout or branch is on it.
     A form shown on a recipe's code page, as USI's
     `/student/SecondFactor/ChooseAndVerifyOtp`, is a step of that login, never
-    its start page;
+    its start page. A code page on another origin of the site (`movedCodes`,
+    [ADR 0022](0022-login-attempts-per-tab-and-origin.md), since 2026-12-25)
+    names no path of the recipe's origin;
   - every element the layout's first page names resolves to exactly one
     candidate of the page's description, by the same locator. The first page is
     each variant's steps from its first, all on the start path, up to and

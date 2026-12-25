@@ -59,15 +59,16 @@ export function handlerSlots(
     : [];
 }
 /**
- * Whether the login types a TOTP code already: its route fills the `totp` slot, or it
- * entered a `totp` handler. A login types one code at most, so a wrong code is never
+ * Whether the login types a TOTP code already: its route fills the `totp` slot, it entered a
+ * `totp` handler, or a page on another origin of its site took one (`codeTyped`). A login types one code at most, so a wrong code is never
  * retried into a lockout (ADR 0027).
  */
 export function attemptUsesCode(
   recipe: LoginRecipe,
-  metadata: Pick<LoginAttemptMetadata, "route" | "variant" | "handlers">,
+  metadata: Pick<LoginAttemptMetadata, "route" | "variant" | "handlers" | "codeTyped">,
 ): boolean {
   return (
+    metadata.codeTyped === true ||
     routeSlots(recipe, attemptRouteChoice(metadata)).includes(TOTP_HANDLER_SLOT) ||
     handlerSlots(recipe, metadata).length > 0
   );

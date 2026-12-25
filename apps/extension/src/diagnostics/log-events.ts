@@ -358,6 +358,17 @@ export const LOG_EVENTS = {
       url: "url",
     },
   },
+  "login.moved-code": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      recipe: "recipe",
+      recipeRevision: "count",
+      outcome: "code",
+      reason: "code",
+      url: "url",
+    },
+  },
   "login.refused": {
     level: "info",
     fields: {

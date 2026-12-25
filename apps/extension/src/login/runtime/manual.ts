@@ -27,6 +27,7 @@ const passiveRetryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptM
     addressWaiting(record, rt.attempts.get(live.document.tabId))) &&
   !rt.continuations.has(record.id) &&
   rt.passkeyPages.get(live.document.tabId)?.attemptId !== record.id &&
+  rt.movedCodes.get(live.document.tabId)?.attemptId !== record.id &&
   !rt.options.passkeyActive?.(live.document.documentId);
 const retryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptMetadata) =>
   terminal(record) ||

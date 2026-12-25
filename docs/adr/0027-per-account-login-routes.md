@@ -278,6 +278,13 @@ Amended on 2026-12-25 (chosen by an agent, see
 that states that a code was sent is read, and sent to the judge, from farther
 away than the six parents of the code's field.
 
+Amended on 2026-12-25 by
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site)
+(owner, 14:29 UTC; implemented): right after the password, a page on another
+origin of the site that asks for the authenticator app's code gets it, kept in
+the recipe's `movedCodes` and not as a `totp` handler, which stays bound to the
+recipe's own origin.
+
 Date: 2026-10-11
 
 ## Context
@@ -2628,6 +2635,8 @@ Decision:
   input is also a search box or a name field on many signed-in pages; S3 would
   keep those pages from completing on evidence. The judge's answer, with the
   page's words, is what names it a code field.
+  _Since 2026-12-25 one whose own label or placeholder names a one-time code is
+  S3 ([ADR 0029](0029-local-sign-in-state.md))._
 - A code page that the document swaps in place without a new document is
   reported by the document's code watch (`login.code.watch`) only for a code
   field `isCodeField` takes, so such a swap with only a plain text code input is

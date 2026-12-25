@@ -232,6 +232,11 @@ export function createBrowserFake() {
      * of 2026-11-22), by command; `{ ok: true }`, which prepares nothing, when unset.
      */
     stay: undefined as undefined | ((message: Record<string, unknown>) => unknown),
+    /**
+     * The document's answer once a code's input went away in place (ADR 0022 amendment of
+     * 2026-12-25); unreadable when unset, as from a page that went away itself.
+     */
+    codeGone: undefined as undefined | (() => unknown),
   };
   const browser = {
     runtime: {
@@ -485,6 +490,7 @@ export function createBrowserFake() {
             : { ok: true, digest: state.codeDigest };
         if (state.stay && String(message["type"]).startsWith("login.stay."))
           return state.stay(message);
+        if (message["type"] === "login.code.gone" && state.codeGone) return state.codeGone();
         if (message["type"] === "login.switch") return state.switchReply;
         if (message["type"] === "login.detail.fill") return state.detailFillReply ?? { ok: true };
         if (message["type"] === "login.choose") return state.chosen;

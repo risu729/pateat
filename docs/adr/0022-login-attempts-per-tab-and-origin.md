@@ -147,7 +147,11 @@ passkey Pateat answered as the second factor after the password counts like a
 TOTP code there. Evidence: on Oracle Cloud at 02:59 UTC, Pateat answered the
 security key request that followed the password, the tab moved to the signed-in
 `cloud.oracle.com` of another site 3 seconds later, and the login ended
-`left-origin`.
+`left-origin`. Amended again on 2026-12-25 (14:29 UTC, owner's choice "Type and
+send automatically" on a decision card; implemented): right after the password,
+a page on another origin of the same site that asks for the authenticator app's
+code gets the code of the login's own item, once; see
+[the dated amendment](#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site).
 
 ## Context
 
@@ -654,7 +658,10 @@ Accepted risk, as for the return to the attempt's own origin in ADR 0036: a site
 that rejects the credential and sends the tab to a quiet page of any site within
 30 seconds is recorded as signed in. That saves an automatic account choice and
 releases the origin early; it never submits anything again. A move to a page
-that asks for a code, a password or a CAPTCHA still ends `left-origin`.
+that asks for a code, a password or a CAPTCHA still ends `left-origin`. _Since
+2026-12-25 a page of the site that asks for the authenticator app's code right
+after the password gets it once
+([below](#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site))._
 
 Third change, the same day, under the same request: a move without a credential
 step, and a frame login's watch, were only read for a `password` login, and the
@@ -714,3 +721,172 @@ the press of its button, which this does not change.
 
 Tested with unit tests of the attempt and of the runtime on synthetic pages; not
 tried on the site.
+
+## Amendment 2026-12-25: an authenticator app's code on another origin of the site
+
+**Problem** ([#2423](https://github.com/risu729/pateat/issues/2423)). Docker's
+login submits the password on `https://login.docker.com` and moves the tab to
+`https://app.docker.com/auth/mfa`, which asks for the authenticator app's code:
+one text input with the accessible name "Authentication Code", and a "Verify"
+button that is disabled while the input is empty. A login's steps and handlers
+run on the recipe's own origin only, so no code was typed there, whatever the
+recipe had learned.
+
+**Decision** (owner, 2026-12-25 at 14:29 UTC, "Type and send automatically" on a
+decision card that asked whether to type and send the code when a login moves to
+another address of the same site): Pateat types the code of the login's own item
+there and presses the page's button. The card stated these limits: the vault
+item's URL matches the new page, only within the same site, at most 30 seconds
+after the password was submitted, and once only.
+
+**Accepted risk** (stated on the card): someone who took over a sibling host of
+the site, and can send the tab there right after the password, gets one code.
+
+The rest of this amendment is an agent's choice, not confirmed by the owner.
+
+**When a page holds the login for its code** (`movedCodeFits` and `check` in
+`apps/extension/src/login/runtime/moved-code.ts`). All of these hold:
+
+- The page is the tab's top document, over HTTPS, on another origin of the
+  login's registrable site. It shows a code input and neither a password input
+  nor a CAPTCHA.
+- The login submitted the item's password at most 30 seconds ago
+  (`SITE_MOVE_MS`), counted from the step that sent it: a later submitting step
+  does not start the time again. It is a top-level login that is not watched and
+  does not only fill, and no SSO flow's IdP login.
+- Pateat may act on the new origin: it has site access, is neither paused nor
+  excluded, and signs in by itself there.
+- The login's own item matches the page's whole URL. Another item is never used.
+- The item has an authenticator key and a readable username, which the page's
+  shown accounts are compared with.
+- The login typed no code, no step of its route fills one, and it chose no code
+  sent to the person.
+
+Everything the worker knows is read again before the code is typed and again
+before the button is pressed. The page may not change its document or its path
+between them.
+
+**The times.** The card's 30 seconds bound the move: the new page must announce
+itself within them. Finding the input, which may take a model call, comes after,
+so the code itself is typed later than that. A second bound covers the typing:
+the page may type the code at most 60 seconds after the password was submitted,
+and is refused later, whenever the move came. The longest time from the password
+to the typed code is thus 60 seconds. The button is pressed at most 30 seconds
+after the typing, so at most 90 seconds after the password.
+
+**Once only.** Before the page may type the code, the worker records on the
+stored login that it does (`codeTyped`); a login that cannot be stored types
+none. A `totp` handler counts that as the login's code (`attemptUsesCode`), so a
+return to the login's own origin types no second one, also after a worker
+restart, which forgets the hold.
+
+The other origin may have a recipe of its own that types the code of that page,
+in a handler or as its first step. A page that refuses the code and loads again
+ends this login, and that recipe would start a new one there with a second code.
+So the site is held from just before the code is typed, as after a start at a
+code page
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler),
+rule 6): for 10 minutes no login starts by itself at a code page of the
+registrable site, in any tab of the same normal or incognito session, also after
+a worker restart. Once the page says that it took nothing of the code, the hold
+is put back as it was: nothing was refused, and the page's own recipe may type
+it. The held login itself goes on, and one the person asks for in the popup
+starts.
+
+**What the page checks**, in the task that types and again in the one that
+presses, as for a login that starts at a code page
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)):
+the input is empty before the typing, the page asks for nothing else, its words
+name no amount and no other approval, and it shows no other account. It must
+also not say that the code was sent. A page that names no source of its code is
+accepted, as after any step of a login.
+
+**The code's input and button.**
+
+- The judge of [ADR 0029](0029-local-sign-in-state.md) is asked once about the
+  held page. Its `totp` answer is kept in the recipe's `movedCodes`: origin,
+  path, field and button, at most four in a layout. The next login uses it
+  without a model call.
+- Before it is used, the page is asked whether it shows that input and has that
+  button. Where one is gone, as after a change of the site, the judge is asked
+  about the page, and its answer takes the place of the page's entry. An entry
+  without a button, of a page that sent the code by itself, is out of date once
+  the code's form shows a button: the page describes itself to the worker for
+  that, and nothing is sent to the service while it shows none. A running
+  login may take over such a revision (`extendsRecipe`), as none of its steps
+  refers to these entries.
+- A login on another start path of its recipe
+  ([ADR 0060](0060-recipe-layouts.md)) keeps and uses the entries as one on the
+  recipe's own start path does.
+- It is no handler. Handlers are found by their path alone, and a path of
+  another origin says nothing of the recipe's own.
+- The service keeps one only for an HTTPS page of the recipe's site and not of
+  its own origin. The extension checks that again before it uses one.
+- Such a page is judged under a prompt version of its own (`-moved`). An earlier
+  `challenge`, kept while a recipe had no place for the page, then does not keep
+  the page from being judged once more.
+- The code and the username never go to the service or to the log.
+
+**Typing and sending.** The code is typed, the worker waits until the page
+enables the button, and presses it. A page that sends the code by itself gets no
+press. The attempt keeps its steps and state as they were after the password, as
+its steps belong to its own origin.
+
+**The end.**
+
+- From the moment the page may type it, the code is the login's credential step.
+  A next page that reads quiet completes the login, as after any code.
+- A page that takes the code without a new document completes it in place: once
+  the input is gone and the page reads quiet on another path, or on the same
+  path when it also shows the account's username. A form that is only hidden
+  while the page checks the code proves nothing.
+- A page that goes away once the code is typed, or moves to another path, before
+  the button is ready or pressed has most likely sent the code itself: nothing
+  more is pressed, and the next page or the new path decides. So does a next
+  page that is already being read when the held one is refused.
+- The held document announcing itself again changes nothing: its hold goes on,
+  with its checks.
+- Otherwise the login ends `left-origin`. That is so when a condition fails, the
+  page or the next one asks again, or no answer comes in time. The code is never
+  typed again in that login.
+- The hold ends 60 seconds after the password was submitted, or 30 seconds after
+  the code was last typed or sent. It is kept in memory only: after a worker
+  restart nothing is typed on another origin.
+- While a page holds the login, it and its frames start no login of their own.
+  When no code was typed they announce themselves again afterwards, as on any
+  page.
+
+**Logs.** `login.moved-code` names each hold, each typing and sending, and the
+reason of each end. `refused` and `unanswered` are did-nothing lines and go to
+the service ([ADR 0066](0066-problem-lines-sent-to-the-service.md)).
+
+**Known limits.**
+
+- An item whose URL names only the login's host, as
+  `https://login.docker.com/`, with a match rule narrower than the domain, does
+  not match the new page (`item-mismatch`). The code is then the person's.
+- A code page that only appears after the 30 seconds, or after a stop on another
+  page that took them up, is the person's.
+- A page of another site is never typed into.
+- A page that the judge needs over the rest of the 60 seconds for gets no code
+  in that login; the next one uses what the judge named.
+- A button that shows only once the code is in, or outside the code's form, does
+  not make an entry without a button out of date: the code is typed and its
+  press is the person's.
+- A page has one entry. A site that shows two forms at one address by turns has
+  the judge asked at each change, within the recipe's daily limit.
+- A signed-in page that sets up an authenticator app within the 30 seconds may
+  be taken for such a page when the judge names its input. It gets one code of
+  the item's current key.
+- A page that shows a spinner alone for over a second on another path may read
+  as quiet, and the login as signed in.
+
+**Alternatives.** Filling the code and leaving the press to the person; a recipe
+of the other origin of its own (its login would have to start in the middle,
+with no proof that this tab's password came first); a handler with an origin
+(every reader of handlers would have to check it, and one that did not would
+type a code on the wrong page).
+
+Tested on synthetic pages with Docker's shape: the contracts, the judge's answer
+on the service, the runtime and the page's part in Chromium. Not yet tried on
+Docker.

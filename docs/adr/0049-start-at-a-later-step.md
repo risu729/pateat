@@ -66,7 +66,12 @@ at a first step as at a later one. Amended on 2026-12-25 (an agent's choice, not
 confirmed by the owner; local tests only): on a page whose words or amount keep
 a login from starting at a code handler, a code sent to the person is typed by
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
-instead, which presses nothing.
+instead, which presses nothing. Amended on 2026-12-25 (an agent's choice, not
+confirmed by the owner; local tests only) by
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site):
+a login that types its code on another origin of the site holds the site's code
+pages as rule 6 of the 2026-12-24 amendment does, and a first step that types an
+authenticator app's code alone is held too.
 
 Date: 2026-10-18
 
@@ -604,14 +609,18 @@ the 2026-12-19 amendment hold, with these differences:
    person starts the 10 minutes again. That holds for one that signed in too,
    stricter than the card said: a site that asks a signed-in member for a code
    looks signed in all the while, so a refused code could be read as a sign-in
-   and be submitted again.
-   One that ended while it still waited for its first code, as after a reload,
-   submitted nothing and holds nothing, unless the person had started it while
-   the site was held: the page starts again once (ADR 0092 amendment of
-   2026-12-24). The hold is read again as the login starts, so of
-   two tabs opened together one starts. The hold outlives a stopped worker. A
-   login the person asks for in the popup is not held, and neither is one that
-   starts at a first step or a `passkey` handler.
+   and be submitted again. One that ended while it still waited for its first
+   code, as after a reload, submitted nothing and holds nothing, unless the
+   person had started it while the site was held: the page starts again once
+   (ADR 0092 amendment of 2026-12-24). The hold is read again as the login
+   starts, so of two tabs opened together one starts. The hold outlives a
+   stopped worker. A login the person asks for in the popup is not held, and
+   neither is one that starts at a first step or a `passkey` handler. _Since
+   2026-12-25 a first step that types an authenticator app's code alone is held,
+   unless the login first presses an account of the page's list, and a login
+   that types its code on another origin of the site holds the site for 10
+   minutes from then
+   ([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site))._
 7. **After a finished login.** In the tab of a finished login a code page counts
    as a logout only when that login ended `authenticated`, confirmed, in another
    document; after a rejected or unconfirmed one the page is the person's.

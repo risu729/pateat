@@ -1,4 +1,4 @@
-import type { LoginAttemptMetadata } from "@pateat/contracts";
+import { TOTP_HANDLER_SLOT, type LoginAttemptMetadata, type LoginStep } from "@pateat/contracts";
 import { saveSession } from "./attempt";
 import { personPick } from "./page-permission";
 import { terminal } from "./attempt-state";
@@ -10,12 +10,20 @@ import type { Runtime } from "./state";
 // A login that starts at a code page (ADR 0049 amendment of 2026-12-24) has no step before
 // it that a site's own limits or the re-login guard (ADR 0062) would count, so a refused
 // code whose page shows again, or opens in another tab, could be answered over and over.
-// The site is held for a time from the moment such a login starts.
+// The site is held for a time from the moment such a login starts, and so it is once a login
+// types its code on another origin of the site (ADR 0022 amendment of 2026-12-25).
 
 const keyOf = (origin: string, incognito: boolean) =>
   reloginKey(siteOf(origin) ?? origin, incognito);
 
-/** Whether another login started at a code page of the origin's site a short time ago. */
+/** Whether a login that runs `steps` from the first types an authenticator app's code alone there. */
+export const startsWithCode = ([first]: readonly LoginStep[]): boolean =>
+  first?.kind === "fill" && first.fields.every((field) => field.slot === TOTP_HANDLER_SLOT);
+
+/**
+ * Whether another login started at a code page of the origin's site, or typed its code on
+ * another origin of it, a short time ago.
+ */
 export function codeStartsHeld(rt: Runtime, origin: string, incognito: boolean): boolean {
   const held = rt.codeStarts.get(keyOf(origin, incognito));
   const age = held ? Date.now() - held.at : -1;
@@ -32,12 +40,15 @@ export function askedByPerson(rt: Runtime, tabId: number, manual: boolean): bool
   return manual || (pick !== undefined && pick.attemptId === undefined);
 }
 
-/** Holds the site of a login that starts at a code page, in every tab of its session. */
+/**
+ * Holds the site of a login that starts at a code page, or types its code on another origin
+ * of the site, in every tab of its session. Answers once the hold was given to be stored.
+ */
 export function holdCodeStarts(
   rt: Runtime,
   { id, account }: Pick<LoginAttemptMetadata, "id" | "account">,
   incognito: boolean,
-): void {
+): Promise<void> {
   const key = keyOf(account.origin, incognito);
   const again = codeStartsHeld(rt, account.origin, incognito);
   rt.codeStarts.delete(key);
@@ -52,6 +63,26 @@ export function holdCodeStarts(
     if (rt.codeStarts.size <= 256) break;
     rt.codeStarts.delete(oldest);
   }
+  return quietly(rt, () => saveSession(rt));
+}
+
+/** The site's hold as it is, for {@link undoCodeStart}. */
+export const codeStartOf = (rt: Runtime, origin: string, incognito: boolean) =>
+  rt.codeStarts.get(keyOf(origin, incognito));
+
+/**
+ * Puts back the site's hold from before a login's own, `before`, once its page took nothing of
+ * the code: nothing was typed, so nothing was refused, and the page's own recipe may type it.
+ */
+export function undoCodeStart(
+  rt: Runtime,
+  attemptId: string,
+  before: ReturnType<typeof codeStartOf>,
+): void {
+  const [key] = holdOf(rt, attemptId) ?? [];
+  if (key === undefined) return;
+  if (before) rt.codeStarts.set(key, before);
+  else rt.codeStarts.delete(key);
   void quietly(rt, () => saveSession(rt));
 }
 

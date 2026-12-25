@@ -8,7 +8,8 @@ import type { Runtime } from "./state";
 
 type Page = Omit<LoginFieldPage, "attemptId">;
 
-function pageOf(rt: Runtime, live: LiveDocument): Page | undefined {
+/** The page a remote source checks a read of `live`'s document against, while it is known. */
+export function pageOf(rt: Runtime, live: LiveDocument): Page | undefined {
   const { document, url, topUrl, incognito } = live;
   const top =
     document.frameId === 0

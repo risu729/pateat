@@ -4,6 +4,7 @@ import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
 import { characterMember } from "./chosen-characters";
 import { boxInput } from "../login/inputs";
+import { codeMarked } from "./target-state";
 import { autocompleteTokens } from "./targets";
 import { collapseText, readBehindModal, renderedText } from "./text";
 import { elementProperty } from "./form-native";
@@ -42,7 +43,8 @@ export interface PageSigns {
   readonly password: boolean;
   /**
    * S3: a shown input a one-time code goes in, or a page whose headings ask for the
-   * code or where to send it (`pageAsksForCode`).
+   * code or where to send it (`pageAsksForCode`). Without the login's own sign-in form
+   * (`form`), also an input that names itself a one-time code's (`showsNamedCode`).
    */
   readonly code: boolean;
   /** S4: a shown CAPTCHA widget. */
@@ -368,6 +370,18 @@ function showsCode(document: Document): boolean {
 }
 
 /**
+ * S3 also: a shown input that names itself a one-time code's (`codeMarked`), as Docker's
+ * "Authentication Code" on a plain text input (ADR 0029 amendment of 2026-12-25).
+ */
+function showsNamedCode(document: Document): boolean {
+  return readingPage(() =>
+    queryAll<HTMLInputElement>(document, "input").some(
+      (input) => writableInput(input) && codeMarked(input) && !characterMember(input),
+    ),
+  );
+}
+
+/**
  * Whether every such input is one of `own`, the login's sign-in inputs: a numeric member
  * number of ten digits or fewer looks like a code input.
  */
@@ -508,7 +522,8 @@ export function showsMaskedNumber(document: Document, username: string): boolean
  * sign-in inputs a new document after the submission shows, when the sign-in form came
  * back in one: with no earlier reading to compare with, any mark on them and any text of
  * an alert next to them count (owner, 2026-10-12 22:03 UTC); `keyed` are those of them
- * entered on the page's software keyboard. Without either, F1 and F2 are not read.
+ * entered on the page's software keyboard. Without either, F1 and F2 are not read. `form`
+ * says that the page shows the login's own sign-in form (S1), which may have a code field.
  */
 export function pageSigns(
   document: Document,
@@ -518,12 +533,14 @@ export function pageSigns(
     keyed = new Set(),
     username,
     masked,
+    form = false,
   }: {
     submitted?: SubmittedPage;
     reshown?: readonly HTMLInputElement[];
     keyed?: ReadonlySet<HTMLInputElement>;
     username?: string;
     masked?: boolean;
+    form?: boolean;
   } = {},
 ): PageSigns {
   // A sign-in input of the step newly marked invalid, or of the re-shown form marked so.
@@ -545,7 +562,7 @@ export function pageSigns(
   const captcha = showsCaptcha(document);
   return {
     password: showsPassword(document),
-    code: showsCode(document) || pageAsksForCode(document),
+    code: showsCode(document) || (!form && showsNamedCode(document)) || pageAsksForCode(document),
     captcha,
     ...(captcha && !passedCaptcha(document) ? { captchaUnsolved: true as const } : {}),
     invalid,

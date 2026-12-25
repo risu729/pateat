@@ -107,7 +107,10 @@ export function deliverStep(
       !rt.effects.get(tabId)?.passkey
     ) {
       // A later submit, as of a code, sends the password no more.
-      if (!fill.forgot) passwordSubmitted(rt, run.metadata, operation.operationId);
+      if (!fill.forgot) {
+        passwordSubmitted(rt, run.metadata, operation.operationId);
+        fill.sentAt = at;
+      }
       fill.submitted = true;
       fill.at = at;
     }

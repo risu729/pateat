@@ -8,6 +8,7 @@ import {
   recoverLoginAttempt,
   followPage,
   personAnswered,
+  routeSteps,
   transitionLoginAttempt,
   type LoginAttemptMetadata,
   sameLoginDocument,
@@ -17,7 +18,7 @@ import { newId } from "@pateat/contracts/ids";
 import { fenceHandoff } from "./sso/handoff";
 import { ssoItem } from "./sso/item";
 import { handlerPlanMiss } from "./handler-start";
-import { askedByPerson, codeStartsHeld, holdCodeStarts } from "./code-start";
+import { askedByPerson, codeStartsHeld, holdCodeStarts, startsWithCode } from "./code-start";
 import { countIdentifierStart, identifierStart, identifierStartsLimited } from "./identifier-start";
 import { quietly } from "./session-store";
 import { codeAwaitsClick, autoSubmitted } from "./steps";
@@ -150,10 +151,15 @@ export function startAttempt(
       : handlerPlanMiss(plan, startKind, { waits: rt.codeWaits !== undefined });
   if (handlerMiss) return { refused: ctx.refuse("no-route", `handler-start:${handlerMiss}`) };
   // Another tab may have started one since this page was read; nothing waits from here to
-  // `holdCodeStarts` below (ADR 0049 amendment of 2026-12-24).
+  // `holdCodeStarts` below (ADR 0049 amendment of 2026-12-24). A first step that types an
+  // authenticator app's code alone is the same page to the person, and is held too.
   const codeStart = startKind === "totp" || startKind === "sent-code";
   if (
-    codeStart &&
+    (codeStart ||
+      (!ctx.later &&
+        ctx.handler === undefined &&
+        (click === undefined || ctx.shownBranch !== undefined) &&
+        startsWithCode(routeSteps(ctx.recipe, plan.route)))) &&
     !askedByPerson(rt, ctx.document.tabId, ctx.manual !== undefined) &&
     codeStartsHeld(rt, ctx.document.origin, ctx.incognito === true)
   )
@@ -271,7 +277,7 @@ export function startAttempt(
   if (typedFor !== undefined) holdPassword(rt, metadata.id, typedFor);
   // For a while no other login starts by itself at a code page of the site (ADR 0049
   // amendment of 2026-12-24).
-  if (codeStart) holdCodeStarts(rt, metadata, ctx.incognito === true);
+  if (codeStart) void holdCodeStarts(rt, metadata, ctx.incognito === true);
   if (countsStart) countIdentifierStart(rt, planned, ctx.incognito === true);
   // No listed account fits, and the list has no button for another one (ADR 0028).
   if (click === "none") metadata = transitionLoginAttempt(metadata, { type: "NOT_LISTED" });

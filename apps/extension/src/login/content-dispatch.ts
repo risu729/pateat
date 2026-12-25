@@ -36,7 +36,7 @@ import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
-import { saysCodeSent } from "../page/code-page";
+import { codePageDigest, saysCodeSent } from "../page/code-page";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { changedSincePress, quietSinceError } from "./content-responses";
@@ -80,7 +80,7 @@ import {
   clearOffSignIn,
 } from "./content-dom";
 import { executeNative } from "./content-execute";
-import { codePageDigest } from "../page/code-page";
+import { codeGone } from "./content-code-gone";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
 /** The input each of `targets` finds, for those that find exactly one. */
@@ -803,6 +803,10 @@ export function createContentListener(context: ContentSession) {
       respond({ ok: true });
       return false;
     }
+    if (command.type === "login.code.gone") {
+      void codeGone(document, command, context).then(respond, () => respond(undefined));
+      return true;
+    }
     if (command.type === "login.code.watch") {
       // Answers the code field's digest now, then reads it again at each change of the page
       // (ADR 0082), at most once per `checkGapMs`, until it differs from the baseline; then
@@ -875,6 +879,7 @@ export function createContentListener(context: ContentSession) {
               ? { submitted: context.submitted }
               : {}),
           ...(username === undefined ? {} : { username, masked }),
+          form: command.own !== undefined,
         });
         const swapped = command.swapped?.some((target) => {
           const [input, ...others] = matches(target);

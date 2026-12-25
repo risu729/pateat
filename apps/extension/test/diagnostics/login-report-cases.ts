@@ -360,6 +360,43 @@ export function registerLoginReportCases({ readSummary }: Pick<LogTestContext, "
     vi.restoreAllMocks();
   });
 
+  it("logs a code page on another origin of a login's site, never its code (ADR 0022)", async () => {
+    const log = createDiagnosticsLog({
+      build: { version: "0.1.0", revision: "1c42ad3" },
+      settings: async () => {
+        throw new Error("not needed");
+      },
+      recipeCache: async () => undefined,
+      connections: async () => ({ ok: true, kind: "status", connections: [] }),
+      databaseName: `log-test-${crypto.randomUUID()}`,
+      scope: { addEventListener: () => undefined } as never,
+    });
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const page = {
+      type: "moved-code",
+      tabId: 4,
+      origin: "https://app.login.example",
+      recipeId: "synthetic-recipe",
+      recipeRevision: 2,
+    } as const;
+    log.login({ ...page, outcome: "held" });
+    log.login({ ...page, outcome: "refused", reason: "item-mismatch" });
+    const lines = async () =>
+      (await log.logger.entries()).filter((entry) => entry.event === "login.moved-code");
+    await vi.waitFor(async () => expect(await lines()).toHaveLength(2));
+    const common = {
+      origin: expect.any(String),
+      recipe: expect.any(String),
+      recipeRevision: 2,
+      tab: 4,
+    };
+    expect((await lines()).map((entry) => [entry.level, entry.fields])).toEqual([
+      ["info", { ...common, outcome: "held" }],
+      ["info", { ...common, outcome: "refused", reason: "item-mismatch" }],
+    ]);
+    vi.restoreAllMocks();
+  });
+
   it("logs why a move to another origin did not complete a login (ADR 0022)", async () => {
     const log = createDiagnosticsLog({
       build: { version: "0.1.0", revision: "1c42ad3" },

@@ -189,6 +189,17 @@ function recipeFacts(recipe: LoginRecipe | LoginChooserRecipe): {
               .join("; ")
           : "None",
       ],
+      [
+        "Code pages on other addresses",
+        recipe.movedCodes?.length
+          ? recipe.movedCodes
+              .map(
+                (code) =>
+                  `Fill the authenticator app's code into ${describeTarget(code.field)}${code.target ? ` and click ${describeTarget(code.target)}` : " and let the page submit it"} on ${code.origin}${code.path}`,
+              )
+              .join("; ")
+          : "None",
+      ],
       ["Submissions", `At most ${recipe.maxSubmissions}`],
     ],
     // A password route with several identifier sets lists each with its own steps (ADR 0027);

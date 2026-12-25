@@ -107,6 +107,27 @@ describe("pageSigns", () => {
     expect(pageSigns(document)).toEqual(none);
   });
 
+  it("reads a plain text input that names itself a one-time code's", () => {
+    // Docker's code page (#2423): its heading "Two-Factor Authentication" names no code.
+    const docker = (attributes = "", label = "Authentication Code") =>
+      `<h1>Two-Factor Authentication</h1><p>Enter the authentication code to sign in.</p>
+       <form><label for="code">${label}</label><input type="text" name="code" id="code" ${attributes}>
+       <button disabled>Verify</button></form>`;
+    document.body.innerHTML = docker();
+    expect(pageSigns(document)).toEqual({ ...none, code: true });
+    // Beside the login's own sign-in form it is a field of that form.
+    expect(pageSigns(document, { form: true })).toEqual(none);
+    for (const attributes of ["disabled", "readonly", "hidden", 'autocomplete="name"']) {
+      document.body.innerHTML = docker(attributes);
+      expect(pageSigns(document), attributes).toEqual(none);
+    }
+    // One that names something else, or that only stands near such words.
+    for (const label of ["Security code", "Email for your authentication code", "Search"]) {
+      document.body.innerHTML = docker("", label);
+      expect(pageSigns(document), label).toEqual(none);
+    }
+  });
+
   it("reads no code or password input whose maxlength of 0 takes no character", () => {
     // As the page's description, which leaves such an input out (ADR 0027 amendment of
     // 2026-11-22); a number input's `maxlength`, which the browser ignores, still counts.
