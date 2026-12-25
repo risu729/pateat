@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Globe, Star, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../options/button";
-import { cardDestinationText } from "../login/card-destination";
+import { accountDigitsText, cardDestinationText } from "../login/card-destination";
 import { leftOutText } from "../login/detail-wire";
 import {
   cardDefaultFailureText,
@@ -146,12 +146,17 @@ function filledText(
   t: TFunction,
   kept: string | undefined,
 ): string {
-  const { remembered } = response;
+  const { remembered, account } = response;
   if (remembered === undefined)
     return t("Filled the card details. Check them, then submit the form yourself.");
-  const filled = t(
-    "Filled the expiry date and the security code. Check them, then press the page's button yourself.",
-  );
+  const filled = account?.item
+    ? t(
+        "Filled the expiry date, the security code and the bank account's last 4 digits from {{item}}. Check them, then press the page's button yourself.",
+        { item: account.item },
+      )
+    : t(
+        "Filled the expiry date and the security code. Check them, then press the page's button yourself.",
+      );
   return remembered === "saved"
     ? filled
     : t("{{filled}} {{why}}", { filled, why: cardNotRememberedText(remembered, t, kept) });
@@ -320,6 +325,11 @@ export function CardFillSection({
           {verifyText(section, t)}
         </p>
       )}
+      {section.verify?.account && (
+        <p id="popup-card-account" className="popup-choice-sub">
+          {accountDigitsText(section.verify.account, t)}
+        </p>
+      )}
       {section.destinations.length > 0 && (
         <ul
           id="popup-card-destinations"
@@ -429,10 +439,15 @@ export function CardFillSection({
       {/* A card with a re-prompt is never filled without a press. */}
       {section.ready && section.verify?.login && !section.verify.linked && !chosen?.reprompt && (
         <p id="popup-card-verify-next" className="popup-choice-sub">
-          {t(
-            "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.",
-            { login: section.verify.login },
-          )}
+          {section.destinations.some(({ details }) => details.includes("account-last-4"))
+            ? t(
+                "Next time, Pateat fills the expiry date and security code by itself for {{login}}, and the bank account's digits if your vault holds them. It never fills the card number or presses the button.",
+                { login: section.verify.login },
+              )
+            : t(
+                "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.",
+                { login: section.verify.login },
+              )}
         </p>
       )}
       {section.verify?.linked && section.documentId && (

@@ -86,7 +86,11 @@ number, which has no website, goes only into the site of the login item you
 linked it to, after you confirmed the link in the popup. A card's expiry date
 and security code also go in by themselves on a page of that site that asks for
 those two after a login, from the card you chose there or, when you chose none,
-one Pateat chose by its name; its number never does. A
+one Pateat chose by its name; its number never does.
+When such a page also asks for the last four digits of the bank account the card
+is paid from and names the bank, those four digits go in too, from the one item
+of your vault with that bank's name, although its website is another one. The
+rest of the account number never leaves the extension. A
 card you fill from the popup's **Card details** goes only into the payment page
 you pressed **Fill** on, into the inputs Pateat's AI judged to take it. Pateat
 refuses to fill when the inputs' form, or a submit button of it, would send the

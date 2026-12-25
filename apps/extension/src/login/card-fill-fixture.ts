@@ -6,7 +6,7 @@ import { createCardFill, type CardFillDone } from "./card-fill";
 import type { CardFillInput } from "./card-fill-wire";
 import { createCardFrameReports } from "./card-form-describe";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
-import type { CardVerifyHooks } from "./card-verify";
+import type { CardLogin, CardVerifyHooks } from "./card-verify";
 import type { PauseState } from "./pause";
 
 // A synthetic tab for the popup's card Fill in the worker (ADR 0035 amendment of
@@ -191,6 +191,11 @@ export function setup(
     filled?: (done: CardFillDone) => void;
     /** A card verification form's part (`card-verify.ts`). */
     verify?: CardVerifyHooks;
+    /** The tab's login, and the texts of the input for a bank account's last digits, unlabelled. */
+    login?: Pick<CardLogin, "account">;
+    texts?: () => string[] | undefined;
+    /** What fields of other items than the card hold; one that throws cannot be read. */
+    values?: Record<string, () => string>;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog();
@@ -245,12 +250,13 @@ export function setup(
     },
     fields: async ({ fieldId }) => {
       reads.push(fieldId);
-      return CARD[fieldId as keyof typeof CARD];
+      return options.values?.[fieldId]?.() ?? CARD[fieldId as keyof typeof CARD];
     },
     uses: { all: async () => new Map(), note: async (...args) => void notes.push(args) },
     askMasterPassword,
     report: (line) => lines.push(line),
     ...(options.verify ? { verify: options.verify } : {}),
+    login: options.login ?? { account: async () => undefined },
     filled: (entry) => {
       done.push(entry);
       options.filled?.(entry);
@@ -269,6 +275,7 @@ export function setup(
       if (typed.type === "card.fill.document") asked.push(typed.inputs);
       if (typed.type === "card.fill.frame")
         return vouch(typed.frame, reportFrom, target.documentId, typed.area);
+      if (typed.type === "card.account") return { ok: true, labels: [], texts: options.texts?.() };
       if (typed.type !== "card.fill.document") return { ok: true };
       const entry = tabState!.documents.find((doc) => doc.documentId === target.documentId)!;
       const authorize = async (

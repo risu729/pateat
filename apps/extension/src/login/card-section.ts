@@ -30,6 +30,7 @@ import {
   chooseCard,
   type CardChoice,
 } from "./card-choice";
+import type { FindAccountDigits } from "./card-account-digits";
 import type { CardUses } from "./card-uses";
 import type { CardVerifyView } from "./card-verify";
 import { cardLast4, MAX_CARD_GUESS_READS, rankCards, type CardFacts } from "./details";
@@ -161,6 +162,8 @@ export function createCardSections(options: {
   hints: AskHints;
   /** The tab's login and card kept for a card verification form (`card-verify.ts`). */
   verify?(tabId: number, state: CardTabState): Promise<CardVerifyView>;
+  /** What gives a card verification form's bank account digits (`card-account-digits.ts`). */
+  accountDigits: FindAccountDigits;
 }) {
   /** Kept guesses by tab, document and vault, with a digest of the page's answer. */
   const guesses = new Map<string, { key: string; vault: string; chosen: string | undefined }>();
@@ -408,7 +411,19 @@ export function createCardSections(options: {
       ready && state.verifies
         ? ((await options.verify?.(tabId, state).catch(() => undefined)) ?? {})
         : undefined;
-    const { linked: kept, ...view } = verify ?? {};
+    const { linked: kept, account: gave, ...view } = verify ?? {};
+    const digits =
+      verify &&
+      (await options
+        .accountDigits(tabId, state, { settings, catalog: response.catalog })
+        .catch(() => undefined));
+    // The item is named once its digits are in the page: before that its field is not read,
+    // so whether it gives any is not known.
+    const from = view.filled ? gave : undefined;
+    const item = response.catalog.connections
+      .find((entry) => entry.id === from?.connectionId)
+      ?.items.find((entry) => entry.id === from?.itemId)?.label;
+    const mayFill = !view.filled && digits?.source !== undefined;
     const linked = kept && cards.find((card) => cardKey(card) === cardKey(kept));
     // The card kept for the login comes first, also past the list's end.
     if (linked && !listed.includes(linked)) listed.splice(-1, 1, linked);
@@ -427,14 +442,30 @@ export function createCardSections(options: {
     return {
       ...base,
       ready,
-      destinations,
+      // A bank account's digits only where an item gave or may give them; else
+      // `verify.account` says that they are left to the person.
+      destinations:
+        item || mayFill
+          ? destinations
+          : destinations.map(({ host, details }) => ({
+              host,
+              details: details.filter((detail) => detail !== "account-last-4"),
+            })),
       // A card with no synced reference can be no default; the popup offers none for it.
       cards: listed.map((card) =>
         cardReference(card, response.catalog) ? card : { ...card, noDefault: true as const },
       ),
       ...(choice.card && choice.by ? { preselect: { ...ref(choice.card), by: choice.by } } : {}),
       ...(choice.conflict ? { conflict: true as const } : {}),
-      ...(verify ? { verify: { ...view, ...(linked ? { linked: true as const } : {}) } } : {}),
+      ...(verify
+        ? {
+            verify: {
+              ...view,
+              ...(linked ? { linked: true as const } : {}),
+              ...(digits && !mayFill ? { account: item ? { item } : {} } : {}),
+            },
+          }
+        : {}),
       ...(defaults.site || defaults.all
         ? {
             defaults: {

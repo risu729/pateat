@@ -266,6 +266,35 @@ describe("card judgement of a payment page (ADR 0035 amendment of 2026-12-11)", 
     ]);
   });
 
+  it("leaves out an input for a bank account's digits that cannot take them, and logs why", async () => {
+    const device = await owner();
+    const details = [
+      { candidate: "c2", field: "card-expiry", format: "mm/yy" },
+      { candidate: "c3", field: "card-code" },
+    ];
+    // The input takes 19 characters, so it may ask for a whole number.
+    const digits = { candidate: "c1", field: "account-last-4" };
+    const result = {
+      decision: "card-form",
+      purpose: "verification",
+      details: [...details, digits],
+    };
+    replies.push(JSON.stringify({ result }));
+    expect(await judge(device, { document: "top", observation: page })).toEqual({
+      version: 1,
+      status: "judged",
+      purpose: "verification",
+      details,
+    });
+    const [row] = await logOf(device.ownerId);
+    expect(row).toMatchObject({ outcome: "ok" });
+    expect(JSON.parse(row!["result"] as string)).toEqual({
+      purpose: "verification",
+      details,
+      accountDropped: "not-input",
+    });
+  });
+
   it("answers a frame's single card input, and a top page whose card inputs are all in frames", async () => {
     const device = await owner();
     // A payment service's frame that holds only the number, as Stripe Elements shows it.

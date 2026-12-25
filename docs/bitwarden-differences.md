@@ -308,7 +308,11 @@ owner's decisions of 2026-12-11).
   ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
   and its
   [later amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai);
-  owner, 2026-12-25 12:08 and 17:46 UTC).
+  owner, 2026-12-25 12:08 and 17:46 UTC). Where such a page also asks for the
+  last four digits of the bank account the card is paid from and names the bank,
+  they come from the one vault item of that name, though it is another site's
+  ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from);
+  owner, 2026-12-25 17:46 UTC).
 - Pateat's AI judges which inputs take the card details, reading a page's
   description with its Japanese and English words (as カード番号, 有効期限 or
   セキュリティコード), and the device's local rules only check what it names.

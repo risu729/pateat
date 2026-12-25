@@ -967,7 +967,9 @@ they are, `payment` when the card is charged or saved to be charged, or
 
 Its `details` name the card inputs of the document, each one at most once; each
 detail is `{ candidate, field, format?, part? }` with `field` one of
-`card-number`, `card-expiry`, `card-code`, `card-name` and `card-brand`, `part`
+`card-number`, `card-expiry`, `card-code`, `card-name`, `card-brand` and
+`account-last-4` (the last four digits of the bank account the card is paid
+from, the last one), `part`
 a card number's digit group from 1 (no `format`) or an expiry date's `month`
 (`mm`, `m`) or `year` (`yy`, `yyyy`; a select's keeps the model's, `yyyy` when
 it named none, as the device matches its options by four digits or two),
@@ -991,6 +993,13 @@ page's registrable domain is named `same-site` (`frame-site`). One document may
 name any card detail alone, since a payment service may put the number, expiry
 date and code each in its own frame; the device judges whether the page's
 documents make a card (`cardFormComplete`).
+
+A bad `account-last-4` refuses nothing: it alone is left out. That is so when
+`purpose` is not `verification` or the other details are more than an expiry
+date or code (`not-asked`), when its input is no text, telephone or number input
+without a `maxlength` or with one of 4 (`not-input`), and when any other check
+above fails for it. The request log's result carries the code as
+`accountDropped`; the answer does not.
 
 Every call goes to Claude with the owner's judge models, never Clef. The owner's
 card judgement requests are counted per UTC day in `card_form_judgements`, one

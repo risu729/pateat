@@ -31,7 +31,11 @@ card issuer asks for after the login, by itself; it is built, with synthetic
 tests only. Where the person chose none,
 [a later amendment of that day](#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)
 has the card chosen by its item's name, or by the AI from the names; it is
-built, with synthetic tests only. Deliveries 2 and 3 conservatively leave code
+built, with synthetic tests only.
+[A further one](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+adds the last four digits of the bank account the card is paid from, built and
+tested the same way.
+Deliveries 2 and 3 conservatively leave code
 inputs and software keyboards to the person;
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
 has Pateat type a mailed or texted code after the login. Delivery 3's session
@@ -1948,7 +1952,7 @@ the page is. The popup's section and its **Fill** read that state
   memory by tab and document ID while the tab shows the same page (at most 32
   documents a tab), and a blocked state of the same top document keeps the
   documents and frames the tab's state had, but is never `complete`.
-- The device keeps judgements in `pateat.card-forms.v2` (`storage.local`,
+- The device keeps judgements in `pateat.card-forms.v3` (`storage.local`,
   trusted contexts only; `apps/extension/src/login/card-form-cache.ts`), one per
   origin, path (as the description carries it, token segments as `[id]`) and
   kind of document (`top` or `frame`), at most 200, the oldest stored going
@@ -3362,7 +3366,10 @@ ends (`apps/extension/src/login/card-verify.ts`).
   `fill`, `personal-details` not `off`, a site that is allowed and neither
   excluded nor paused, and no private window that automatic login is off in.
 - The command names an expiry date and a security code only: its schema admits
-  no other field, and the worker never reads `card.number` for this form.
+  no other field, and the worker never reads `card.number` for this form. Since
+  a
+  [later amendment](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+  it may also name the input for a bank account's last four digits.
 - All or nothing: a value in any input, or a select whose first choice was
   changed, stops it (`not-empty`), and so does a card input that the judgement
   did not name (`other-input`).
@@ -3442,8 +3449,10 @@ the popup then asks for the card once more.
 line with the outcome `refused` and the reason `asked-again` or `in-place`. They
 stay on the device and never hold a value, a card's name or an account.
 
-Left out: a bank account's last four digits, which some of these pages ask for
-too.
+A bank account's last four digits, which some of these pages ask for too, were
+left out here; a
+[later amendment](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+adds them.
 
 ## Amendment 2026-12-25: an input that a gradient mask fades at its end
 
@@ -3696,3 +3705,126 @@ brand names no issuer and the list would be made of site names.
 
 Tested with synthetic pages, names and answers only; no model was asked, and it
 is not yet checked on the issuer's page.
+
+## Amendment 2026-12-25: the last four digits of the bank account a card is paid from
+
+**Problem.** JP BANK CARD's page that checks the card
+([#2383](https://github.com/risu729/pateat/issues/2383)) asks, beside the expiry
+date and the security code, for 「お支払い口座の口座番号下4桁」, and says under
+the input that it means the ゆうちょ銀行 account. The vault holds that number in
+a custom field of the bank's own login item, which is another site's.
+
+**Decision** (owner, 2026-12-25 17:46 UTC, on a decision card, choosing
+"Automatic when the bank name matches"). When the input's own explanation names
+a bank and exactly one vault item has that name, the last four digits of its
+account number are filled without asking. No other digit is given to the page.
+This is the one exception to decision 13 of
+[ADR 0061](0061-personal-details-during-a-login.md), for this detail only.
+
+Everything below was chosen by an agent and is not confirmed by the owner.
+
+### Which input
+
+- The card judgement gets one more detail, `account-last-4`: one plain input
+  (`text`, `tel` or `number`) that declares a `maxlength` of 4 or none, never
+  split. A longer one may take the whole number.
+- An answer whose `account-last-4` fails a check (a password or longer input,
+  two inputs, another `autocomplete`, an input of another detail or form) loses
+  that detail alone, and the expiry date and code are filled as before. The
+  service's request log says which check dropped it (`accountDropped`).
+- It counts only in a document whose `purpose` is `verification`, beside the
+  expiry date or the security code and no other card detail
+  (`accountDigitsAsked` in `packages/contracts/src/card-form.ts`). Named
+  anywhere else, as on a payment form or alone, it is dropped in the same way
+  (`not-asked`). The result's schema refuses it there, and a payment form's fill
+  command cannot name it.
+- A card verification form may ask for it once. A page without it is judged and
+  filled as before. The answer's schema is strict on both sides, so the service
+  and the extension are released together, and the kept judgements move to
+  `pateat.card-forms.v3`, so pages are judged once more.
+
+### Which vault item
+
+The device decides this without a model (`accountDigitsSource` in
+`apps/extension/src/login/card-account-digits.ts`), in the vault account of the
+tab's login only; where no login is known, nothing is filled there.
+
+- The page's document reads the text that belongs to the input itself
+  (`ownInputTexts` in `apps/extension/src/observation/input-texts.ts`): the
+  label, `title` and description the page ties to it, and its own table row,
+  list item, or definition with its term and that term's other definitions, when
+  that holds no other field, hidden ones included. While that holds, the row
+  around the table or list the input is in counts too, as the real page's
+  nesting is not known, but not the other entries inside it. Without such a row
+  it is the largest element at most three levels up that holds only this field,
+  or the one further up that also holds its `<label>`. A button in the row is no
+  field, and its text does not count; a link's does, as it may be the bank's
+  name. The page's title, headings, announcements, another input's row and a
+  text that only stands near it never count. The text stays on the device.
+- Before any item is looked for, the device checks by itself that the input asks
+  for such digits (`asksAccountDigits` in
+  `apps/extension/src/login/account-words.ts`), as the model may be wrong. One
+  of its texts must ask for exactly the last four of an account's number in one
+  run of words, as 口座番号下4桁, 記号番号の末尾四桁 or "last 4 digits of your
+  bank account", and not show them. Where the input has a label or its row a
+  heading, one of these must ask for those digits too, and what is left of each
+  without such words must name no other number, digits, date or secret:
+  引き落とし金額, 会員番号下4桁, 暗証番号, 口座番号の上4桁 and
+  口座名義人の電話番号 are refused. When that label does not name an account
+  itself, no explanation may ask for the end of another number. Else the input
+  stays empty (`other-number`), also in the rare case where a label only denies
+  the other number.
+- An item is the bank's when its whole name stands in that text
+  (`bankNameStands` in `apps/extension/src/login/bank-name.ts`), compared in
+  NFKC without spaces or case. A name inside a longer one does not count, as
+  三井住友 in 三井住友信託銀行, nor does one in a sentence that excludes it
+  (以外, ません, "not"). A name of fewer than three letters, or of generic words
+  alone such as 銀行, お客様, 給与口座, メインバンク or "Joint account", never
+  counts. Where that cannot be told, it does not count.
+- Exactly one item must match, with exactly one text or hidden custom field
+  whose whole name says it is an account number (`namesAccountNumber` in
+  `account-words.ts`). The name must be 番号 alone, or one phrase for such a
+  number (口座番号, 記号番号, 通帳番号, "account number", "account no.",
+  "account #"). Beside it only a few harmless words may stand (銀行, ゆうちょ,
+  普通, 通常, 総合, 当座, 貯金, 預金, 口座, 通帳, "bank", "savings", "checking",
+  "passbook"), and the item's own name. A note in brackets may hold only the
+  same words. Any other word refuses the field, so a name such as 番号（取引用）
+  must be changed by the person first.
+- An item in the trash, excluded, not selected, waiting for a review or with
+  Bitwarden's re-prompt counts as a match, since the page may mean it, but it is
+  never read. So does an excluded field. The item policy of
+  [ADR 0023](0023-synced-vault-policy.md) applies as everywhere.
+- The value must be digits alone, with spaces or hyphens between them at most,
+  and at least five, so that four are never the whole number. Only the last four
+  leave the function that reads it.
+
+### The fill
+
+- The digits go in with the expiry date and the security code, by themselves and
+  at the popup's **Fill**, under the same checks, and are taken back with them.
+  Before any value is given, the worker asks the page for the input's text again
+  and stops the fill when the text, the login or the vault would now give
+  another answer.
+- Where no item gives them, the other two still go in and the input stays empty.
+- The popup names the item only once its digits are in the page. Before that its
+  field has not been read, so the popup lists the detail alone, or says that the
+  person must enter the digits when no item can give them. The `card.fill` line
+  says `bank`: `filled`, or the reason as a code. It names no item and holds no
+  digit.
+- Nothing is kept as a link: the item is looked for each time. The tab's record
+  of its last fill holds the item's ID, so that the popup can name it.
+- When the site asks again after a submission, the card is forgotten as before,
+  also where the bank digits were the wrong value: the page does not say which
+  one it refused.
+
+### Limits
+
+- A text that names several banks of which the vault holds only one takes that
+  one, as the owner's rule is about the vault's items.
+- An item named otherwise than the page writes the bank, such as ゆうちょ for
+  ゆうちょ銀行, gives nothing.
+- An item whose only account field holds the seven-digit number for transfers
+  from other banks gives the end of that one, though the page may mean the
+  記号番号's.
+- Tested on synthetic pages only, one of them laid out as the page above. Not
+  yet checked on the site's own form.

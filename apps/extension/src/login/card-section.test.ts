@@ -1,5 +1,6 @@
 import { createDefaultSettings, type LocalSettings, type VaultCatalog } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
+import type { AccountDigits, FindAccountDigits } from "./card-account-digits";
 import type { CardTabState } from "./card-form-state";
 import { cardChoices } from "./card-choice";
 import { createCardSections, orderCards } from "./card-section";
@@ -105,6 +106,7 @@ function setup(
     hints?: unknown;
     uses?: Map<string, number>;
     verify?: CardVerifyView;
+    accountDigits?: FindAccountDigits;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog(CARDS);
@@ -127,6 +129,7 @@ function setup(
     },
     uses: { all: async () => options.uses ?? new Map(), note: async () => undefined },
     hints,
+    accountDigits: options.accountDigits ?? (async () => undefined),
     ...(options.verify ? { verify: async () => options.verify! } : {}),
   });
   return { section: sections.section, reads, hints };
@@ -637,5 +640,74 @@ describe("the section of a card verification form (ADR 0035 amendment of 2026-12
     expect(await run.section(7, asks, true)).toBeUndefined();
     // A whole card form is none of them.
     expect(await run.section(7, state(), true)).toMatchObject({ ready: true });
+  });
+
+  describe("that asks for the paying bank account's last four digits", () => {
+    const [document] = asks.documents;
+    if (document?.judgement.outcome !== "judged") throw new Error("Not judged");
+    const { judgement } = document;
+    const account = {
+      candidate: "c3",
+      field: "account-last-4" as const,
+      target: { by: "id" as const, value: "bank" },
+    };
+    const asksAccount: CardTabState = {
+      ...asks,
+      documents: [
+        { ...document, judgement: { ...judgement, details: [...judgement.details, account] } },
+      ],
+    };
+    const digits = (itemId?: string): FindAccountDigits =>
+      vi.fn(
+        async () =>
+          ({
+            ...(itemId ? { source: { connectionId: "personal", itemId } } : {}),
+            miss: "no-item",
+          }) as AccountDigits,
+      );
+    const others = ["card-expiry", "card-code"];
+    const gave = { connectionId: "personal", itemId: "master-1" };
+
+    it("names the detail, and no item before its field is read", async () => {
+      const accountDigits = digits("visa-1");
+      const run = setup({ verify: { login: "Synthetic login" }, accountDigits });
+      expect(await run.section(7, asksAccount, true)).toMatchObject({
+        destinations: [{ details: [...others, "account-last-4"] }],
+        verify: { login: "Synthetic login" },
+      });
+      expect((await run.section(7, asksAccount, true))?.verify).not.toHaveProperty("account");
+      expect(accountDigits).toHaveBeenCalled();
+      expect(run.reads).toEqual([]);
+    });
+
+    it("says that they are left to the person when no item does", async () => {
+      const run = setup({ verify: {}, accountDigits: digits() });
+      const section = await run.section(7, asksAccount, true);
+      expect(section?.verify).toEqual({ account: {} });
+      expect(section?.destinations).toEqual([{ host: "shop.example.test", details: others }]);
+    });
+
+    it("names the item that gave the ones in the page, whichever would give them now", async () => {
+      const filled = { linked: kept, filled: true as const };
+      const run = setup({ verify: { ...filled, account: gave }, accountDigits: digits("visa-1") });
+      expect(await run.section(7, asksAccount, true)).toMatchObject({
+        destinations: [{ details: [...others, "account-last-4"] }],
+        verify: { filled: true, account: { item: "Mastercard" } },
+      });
+      // None went in, though an item would give them now.
+      const without = setup({ verify: filled, accountDigits: digits("visa-1") });
+      const section = await without.section(7, asksAccount, true);
+      expect(section?.verify).toEqual({ filled: true, linked: true, account: {} });
+      expect(section?.destinations).toEqual([{ host: "shop.example.test", details: others }]);
+    });
+
+    it("offers the other two when the search for the item fails", async () => {
+      const accountDigits: FindAccountDigits = async () => {
+        throw new Error("Synthetic");
+      };
+      const section = await setup({ verify: {}, accountDigits }).section(7, asksAccount, true);
+      expect(section).toMatchObject({ ready: true, destinations: [{ details: others }] });
+      expect(section?.verify).toEqual({});
+    });
   });
 });

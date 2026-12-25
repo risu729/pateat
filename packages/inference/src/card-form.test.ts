@@ -125,6 +125,115 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     expect(cardFormInstructions).toMatch(/never a sign-in, .*bank account or search input/u);
   });
 
+  describe("a check of the card that asks for its bank account's last four digits (ADR 0035 amendment of 2026-12-25)", () => {
+    const account = (extra: Partial<ObservedCandidate> = {}) => ({
+      ...paymentPage,
+      title: "Register your membership",
+      candidates: [
+        ...paymentPage.candidates,
+        input("c14", "text", { label: "口座番号下[number]桁", maxLength: 4, ...extra }),
+        input("c15", "text", { label: "口座番号下[number]桁", maxLength: 4 }),
+      ],
+    });
+    const digits = { candidate: "c14", field: "account-last-4" };
+    const checked = [whole[1], whole[2]];
+    const run = (purpose: string, details: unknown[], extra?: Partial<ObservedCandidate>) =>
+      judge(answer({ decision: "card-form", purpose, details })).judge(top(account(extra)));
+
+    it("names their input beside the expiry date or the code", async () => {
+      const answers = [
+        [...checked, digits],
+        [whole[1], digits],
+        [whole[2], digits],
+      ];
+      const judged = await Promise.all(answers.map((details) => run("verification", details)));
+      expect(judged).toMatchObject(
+        answers.map((details) => ({ status: "ok", value: { details } })),
+      );
+      const [first] = judged;
+      if (first?.status !== "ok") throw new Error(first?.status);
+      expect(v.is(cardFormResultSchema, { version: 1, status: "judged", ...first.value })).toBe(
+        true,
+      );
+      expect(cardFormInstructions).toContain("name it account-last-4");
+    });
+
+    it("names it after the others, wherever the answer had it", async () => {
+      expect(await run("verification", [digits, ...checked])).toMatchObject({
+        status: "ok",
+        value: { details: [...checked, digits] },
+      });
+    });
+
+    it("leaves it out of a payment form's answer, and of one without those two", async () => {
+      const left = [
+        ["payment", checked],
+        ["unclear", checked],
+        ["verification", [whole[0], ...checked]],
+        ["verification", [{ candidate: "c7", field: "card-name" }]],
+      ] as const;
+      const judged = await Promise.all(
+        left.map(([purpose, details]) => run(purpose, [...details, digits])),
+      );
+      expect(judged.map((entry) => entry.status === "ok" && entry.value.details)).toEqual(
+        left.map(([, details]) => details),
+      );
+      expect(judged.map((entry) => entry.status === "ok" && entry.value.accountDropped)).toEqual(
+        left.map(() => "not-asked"),
+      );
+      // Alone, nothing is left of the answer.
+      expect(await run("verification", [digits])).toMatchObject({
+        status: "abstained",
+        reason: "no-card-form",
+      });
+    });
+
+    it.each([
+      ["a longer input, which may take the whole number", {}, { maxLength: 8 }, "not-input"],
+      ["a password input", {}, { role: "password" }, "not-input"],
+      ["a part", { part: "1" }, {}, "part"],
+      ["a format", { format: "mm" }, {}, "format"],
+      ["an input the page names another", {}, { autocomplete: "cc-csc" }, "autocomplete"],
+      ["no input of the page", { candidate: "c99" }, {}, "unknown-candidate"],
+      ["the code's own input", { candidate: "c6" }, {}, "duplicate-candidate"],
+      ["an input of another form", {}, { group: "form:9" }, "several-forms"],
+    ] as const)(
+      "drops it alone, and says why for the log, for %s",
+      async (_name, entry, extra, accountDropped) => {
+        const bad = { ...digits, ...entry };
+        const judged = await Promise.all(
+          [
+            [...checked, bad],
+            [bad, ...checked],
+          ].map((details) => run("verification", details, extra)),
+        );
+        for (const outcome of judged)
+          expect(outcome).toMatchObject({
+            status: "ok",
+            value: { purpose: "verification", details: checked, accountDropped },
+          });
+      },
+    );
+
+    it("drops both of two inputs for them", async () => {
+      const outcome = await run("verification", [
+        ...checked,
+        digits,
+        { ...digits, candidate: "c15" },
+      ]);
+      expect(outcome).toMatchObject({
+        status: "ok",
+        value: { details: checked, accountDropped: "duplicate-field" },
+      });
+    });
+
+    it("still refuses the whole answer for a fault of the others", async () => {
+      expect(
+        await run("verification", [whole[1], { ...whole[2], candidate: "c99" }, digits]),
+      ).toMatchObject({ status: "failed", detail: "unknown-candidate" });
+    });
+  });
+
   it("takes a card brand's radio group for the brand only", async () => {
     // Oracle's "Card Type" with Visa, Mastercard, Amex and JCB radio buttons, synthetic.
     const brands = input("c14", "radio-group", {

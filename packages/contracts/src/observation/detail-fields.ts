@@ -8,7 +8,9 @@ import type { LoginObservation } from "./page";
  * The input roles each detail's fill rule admits; `card-code` also limits the length, and
  * a value written with `/` or `-` never goes into a number input, which takes digits only.
  * A split date's part may also be a select; a card's brand is only ever a select or a
- * radio group, and its holder name goes into a text input only.
+ * radio group, and its holder name goes into a text input only. A bank account's last four
+ * digits go into one input that declares four characters or no limit, as a longer one may
+ * take the whole number.
  */
 function admitsDetail(
   {
@@ -22,6 +24,12 @@ function admitsDetail(
   },
   field: ObservedCandidate,
 ): boolean {
+  if (detail === "account-last-4")
+    return (
+      part === undefined &&
+      ["text", "tel", "number"].includes(field.role) &&
+      (field.maxLength === undefined || field.maxLength === 4)
+    );
   if (typeof part === "string") return ["text", "tel", "number", "select"].includes(field.role);
   if (field.role === "number" && format !== undefined && /[/-]/u.test(format)) return false;
   if (detail === "card-code")
@@ -71,8 +79,14 @@ export function detailInputRefusal(
   button: ObservedCandidate,
 ): string | undefined {
   // A card's holder name and brand are only a payment form's (ADR 0035 amendment of
-  // 2026-12-11): no sign-in page's handler fills them.
-  if (entry.detail === "card-name" || entry.detail === "card-brand") return "not-input";
+  // 2026-12-11), and a bank account's digits a card verification form's: no sign-in page's
+  // handler fills them.
+  if (
+    entry.detail === "card-name" ||
+    entry.detail === "card-brand" ||
+    entry.detail === "account-last-4"
+  )
+    return "not-input";
   const refusal = detailFieldRefusal(entry, field);
   if (refusal) return refusal;
   if (button.role !== "button") return "submit-not-button";

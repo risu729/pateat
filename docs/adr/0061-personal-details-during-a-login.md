@@ -184,7 +184,10 @@ decrypts identity and card items and lists their fields in the catalog
     exactly one field gives it, a login fills it without a link, as a linked
     value, and saves the link once it is confirmed (10:12 UTC, "1, 2 and 3, all
     of them"). This narrows decided 2 for these two details: the only field is
-    no guess to confirm.
+    no guess to confirm. One exception, for one other detail: the last four
+    digits of the bank account a card is paid from come from the bank's own item
+    ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from),
+    owner, 2026-12-25 17:46 UTC).
 
 ## Decision
 
