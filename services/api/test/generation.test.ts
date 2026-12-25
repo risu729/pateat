@@ -36,6 +36,7 @@ import { registerWithoutModelCases } from "./generation/without-model-cases";
 import { registerTimingCases } from "./generation/timing-cases";
 import { registerPageSampleCases } from "./generation/page-sample-cases";
 import { registerPasskeyOnlyCases } from "./generation/passkey-only-cases";
+import { registerSignInPageCases } from "./generation/sign-in-page-cases";
 import { registerLayoutCases } from "./generation/layout-cases";
 import { registerRepairCases } from "./generation/repair-cases";
 import { registerProvenanceCases } from "./generation/provenance-cases";
@@ -698,6 +699,10 @@ describe("signed-in page samples (ADR 0029, owner 2026-10-18 08:05 UTC)", () => 
 
 describe("passkey-only authenticated recipe generation", () => {
   registerPasskeyOnlyCases(context);
+});
+
+describe("the page after the username marked new-password (ADR 0018 amendment of 2026-12-25)", () => {
+  registerSignInPageCases(context);
 });
 
 describe("recipe layouts (ADR 0060)", () => {

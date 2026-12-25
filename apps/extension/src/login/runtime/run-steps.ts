@@ -3,6 +3,7 @@ import {
   fillOnlyStops,
   nextLoginOperation,
   loginStepEffect,
+  onSignInPage,
   parseAttemptMetadata,
   passkeyAnswersRequest,
   recoverLoginAttempt,
@@ -274,6 +275,18 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // the recipe's leading fills (ADR 0027 amendment of 2026-12-11).
       if (!onList && (await typeIdentifierFirst(rt, run))) continue;
       if (!current(rt, run) || run.metadata.state !== "ready") return;
+      // Only the tab's own page takes a password in an input marked `new-password` (ADR
+      // 0018 amendment of 2026-12-25).
+      if (onSignInPage(upcoming) && run.live.document.frameId !== 0) {
+        await change(
+          rt,
+          run,
+          { type: "FAILED", reason: "structural-mismatch" },
+          undefined,
+          "not-sign-in",
+        );
+        return;
+      }
       let miss: AwaitMiss | undefined;
       noteStepWait(rt, run);
       const awaited: LoginReadiness = onList

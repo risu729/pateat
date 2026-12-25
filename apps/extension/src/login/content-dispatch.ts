@@ -76,6 +76,7 @@ import {
   describesNothing,
   describesNothingYet,
   modalsStillOpen,
+  clearOffSignIn,
 } from "./content-dom";
 import { executeNative } from "./content-execute";
 import { codePageDigest } from "../page/code-page";
@@ -435,18 +436,27 @@ export function createContentListener(context: ContentSession) {
       // elements are ready; never mutates.
       void (async () => {
         const until = Date.now() + command.timeoutMs;
+        // The password typed before the page of its button changed is not left there, whatever
+        // ended the wait (ADR 0018 amendment of 2026-12-25).
+        const { signInPage, require: needs } = command.readiness;
+        const leave = () => {
+          if (signInPage && needs === "clickable") clearOffSignIn(signInPage, context.filled);
+        };
         // Cancellation is set by the independent background message listener.
         while (!context.cancelled && !ready(command.readiness)) {
           if (command.readiness.revealed && readingPage(() => revealsPassword(command.readiness)))
             return { ok: false, reason: "revealed" };
           if (Date.now() >= until) {
             const miss = readingPage(() => readinessMiss(command.readiness));
+            leave();
             return { ok: false, reason: "timeout", ...(miss ? { miss } : {}) };
           }
           // eslint-disable-next-line no-await-in-loop
           await pageChange(document, until, context.waits.signal);
         }
-        return context.cancelled ? { ok: false, reason: "cancelled" } : { ok: true };
+        if (!context.cancelled) return { ok: true };
+        leave();
+        return { ok: false, reason: "cancelled" };
       })().then(respond, () => respond({ ok: false, reason: "cancelled" }));
       return true;
     }

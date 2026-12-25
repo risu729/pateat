@@ -20,6 +20,7 @@ import { inPageChrome } from "../page/account-list";
 import { codeMarked } from "../page/target-state";
 import { clickLayers } from "../page/overlaid-control";
 import { passwordFormFieldTarget } from "../page/password-form-field";
+import { signInPage } from "../page/sign-in-page";
 import { redactsPath } from "./path";
 import {
   buttonText,
@@ -702,6 +703,12 @@ function readLogin(
   // A chosen characters group of selects the description cannot mark leaves its selects
   // out, as controls the executor cannot act on (ADR 0091).
   const characters = withCharacterMembers(document, withSplitParts(document, chosen));
+  // The page whose only field is marked `new-password` and that reads as a sign-in page is
+  // stored with what it says (ADR 0018 amendment of 2026-12-25).
+  const signIn = signInPage(document);
+  for (const entry of characters.chosen)
+    if (signIn && entry.draft.element === signIn.input)
+      entry.draft = { ...entry.draft, signInPage: signIn.words };
   const finalGap = characters.unmarked.size > 0 ? (gap ?? "unsupported-control") : gap;
   const page = observe(document, characters.chosen, finalGap === undefined);
   const observed = withGap(signOn ? withSignOnTexts(page, document) : page, finalGap);

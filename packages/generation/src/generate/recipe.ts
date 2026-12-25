@@ -1,4 +1,5 @@
 import {
+  advancesUsername,
   isGeneratedRecipeId,
   namesPasskey,
   loginStepEffect,
@@ -27,6 +28,7 @@ import {
 import {
   accountListGenerationInstructions,
   accountListGenerationPromptVersion,
+  asksSignInPage,
   carriedSlotNames,
   createFieldMappingDecider,
   createRecipeGenerator,
@@ -35,6 +37,8 @@ import {
   generationPromptVersion,
   passkeyOnlyGenerationInstructions,
   passkeyOnlyGenerationPromptVersion,
+  signInPageGenerationInstructions,
+  signInPageGenerationPromptVersion,
   type FiniteChoiceModel,
 } from "@pateat/inference";
 import * as v from "valibot";
@@ -354,6 +358,12 @@ export async function generateRecipe(
     : (baseRecipe?.steps ?? []).some(
         (step) => step.kind === "fill" && step.fields.some((field) => field.slot === "password"),
       );
+  // The page follows the one whose `advance` took the account's username, so its only field
+  // may be marked `new-password` (ADR 0018 amendment of 2026-12-25). A page that takes the
+  // place of that advance is no page after it.
+  const afterUsername =
+    !replacesLast && baseRecipe !== undefined && advancesUsername(baseRecipe.steps);
+  const signInPage = asksSignInPage(observation, afterUsername);
   // A custom field the owner's saved bindings of this recipe already name keeps that name,
   // on any page (ADR 0027, amended 2026-10-19), so a recipe generated again after its
   // revocation still fits its bindings. Only names and field references are read, and the
@@ -386,6 +396,12 @@ export async function generateRecipe(
 
   const call = await backend.call({
     ...logged,
+    ...(signInPage
+      ? {
+          promptVersion: await signInPageGenerationPromptVersion(),
+          request: { ...logged.request, instructions: signInPageGenerationInstructions },
+        }
+      : {}),
     device: request.deviceModel,
     // A repair's answer may merge into a layout or write nothing, so it names none.
     recipe: {
@@ -410,6 +426,7 @@ export async function generateRecipe(
         startPage,
         carriedNames,
         ...(passwordFilled === undefined ? {} : { passwordFilled }),
+        ...(afterUsername ? { afterUsername } : {}),
         ...(passkeyOnly ? { passkeyOnly } : {}),
         ...(signedIn === undefined ? {} : { signedIn }),
         ...(signsInElsewhere ? { signsInElsewhere } : {}),
@@ -440,6 +457,7 @@ export async function generateRecipe(
                 startPage,
                 carriedNames,
                 ...(passwordFilled === undefined ? {} : { passwordFilled }),
+                ...(afterUsername ? { afterUsername } : {}),
               }),
           },
         }),

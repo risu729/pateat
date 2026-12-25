@@ -14,7 +14,7 @@ import { dialogOf, enqueueFlat, isButton, isScriptButton, scriptControls } from 
 // beside a field is taken for none. Text drawn by CSS (`content`, a background image) is not
 // seen.
 
-const headings = "h1, h2, h3, h4, h5, h6, [role='heading' i]";
+export const headings = "h1, h2, h3, h4, h5, h6, [role='heading' i]";
 /** Regions whose text may answer what was typed, an `<output>` among them. */
 const answers = `${liveRegions}, output`;
 
@@ -22,7 +22,7 @@ const styleOf = (element: Element) =>
   elementProperty(element, "ownerDocument").defaultView!.getComputedStyle(element);
 
 /** Whether the element has a box or, with `display: contents`, its children may. */
-function drawn(element: Element): boolean {
+export function drawn(element: Element): boolean {
   if (Element.prototype.checkVisibility.call(element)) return true;
   const parent = styleOf(element).display === "contents" ? flatParent(element) : null;
   return parent !== null && drawn(parent);
@@ -154,12 +154,16 @@ function wordsOf(parts: readonly Part[]): string | undefined {
   return uncutText(parts.map(({ text }) => text).join("")) ?? "";
 }
 
-/** What `element`'s own attributes and the elements they name say of it. */
-const attributeWords = (element: Element, reading: Reading) => [
-  ...referenced(element, [
-    ...idList(element, "aria-labelledby"),
-    ...idList(element, "aria-describedby"),
-  ]).map((named) => wordsOf(partsOf(named, reading))),
+/** What `element`'s own attributes and the elements they name (`by`) say of it. */
+const attributeWords = (
+  element: Element,
+  reading: Reading,
+  by: readonly string[] = ["aria-labelledby", "aria-describedby"],
+) => [
+  ...referenced(
+    element,
+    by.flatMap((attribute) => idList(element, attribute)),
+  ).map((named) => wordsOf(partsOf(named, reading))),
   ...["aria-label", "placeholder", "title"].map(
     (name) => uncutText(element.getAttribute(name)) ?? "",
   ),
@@ -192,11 +196,19 @@ function buttonWords(button: HTMLElement, reading: Reading): string | undefined 
   return joined([own, ...attributeWords(button, reading)]) || undefined;
 }
 
-/** The words of the nearest heading before `input` in its dialog or the page around them. */
-function headingWords(input: Element, reading: Reading): string | undefined {
+/**
+ * The words of the nearest heading before `input` in its dialog or the page around them, but
+ * one that `leave` leaves out.
+ */
+function headingWords(
+  input: Element,
+  reading: Reading,
+  leave: (heading: Element) => boolean = () => false,
+): string | undefined {
   const dialog = dialogOf(input);
   for (const heading of queryAll(input.ownerDocument, headings).reverse()) {
-    if (composedOrder(heading, input) > 0 || dialogOf(heading) !== dialog) continue;
+    if (composedOrder(heading, input) > 0 || dialogOf(heading) !== dialog || leave(heading))
+      continue;
     const words = wordsOf(partsOf(heading, reading));
     if (words !== "") return words;
   }
@@ -273,4 +285,31 @@ export function formWords(
   const said = buttons.map((button) => buttonWords(button, reading));
   const text = said.length > 0 && !said.includes(undefined) && fieldWords(input, form, reading);
   return typeof text === "string" ? { button: said.join(" "), text } : undefined;
+}
+
+/**
+ * What the page says of a password input and the button that signs in with it, in a form or
+ * not, read as {@link formWords} reads a field: the nearest heading before the input that
+ * `leave` does not leave out, the input's own names (labels, `aria-label`, placeholder and
+ * title), and the button, unless it is not read now; `undefined` when any of them cannot be
+ * read or the button says nothing. Less than a form's text, which a page may change while a password is typed.
+ */
+export function signInFieldWords(
+  input: HTMLInputElement,
+  button: HTMLElement | undefined,
+  leave: (heading: Element) => boolean,
+): { heading: string; field: string; button: string } | undefined {
+  const reading = {
+    buttons: new Set<Element>(button ? [button] : []),
+    echoes: new Set<Element>(referenced(input, echoIds(input))),
+  };
+  const heading = headingWords(input, reading, leave);
+  const field = joined([
+    ...[...(input.labels ?? [])].map((label) => wordsOf(partsOf(label, reading))),
+    ...attributeWords(input, reading, ["aria-labelledby"]),
+  ]);
+  const said = button ? buttonWords(button, reading) : "";
+  return heading === undefined || field === undefined || said === undefined
+    ? undefined
+    : { heading, field, button: said };
 }

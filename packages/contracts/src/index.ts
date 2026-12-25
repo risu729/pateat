@@ -108,6 +108,11 @@ export {
   type LoginEffect,
   loginStepEffect,
   keypadStep,
+  signInWordsSchema,
+  type SignInWords,
+  sameSignInWords,
+  onSignInPage,
+  advancesUsername,
 } from "./login/targets";
 export * from "./recipe-layouts";
 export * from "./login-attempt";
@@ -144,6 +149,7 @@ export * from "./code-step";
 export * from "./email-code";
 export * from "./own-code-page";
 export * from "./send-question";
+export * from "./sign-in-page";
 export * from "./stay-question";
 export * from "./trust-choice";
 export * from "./recipes";

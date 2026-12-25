@@ -1,7 +1,11 @@
 import { observedAutocompleteTokens, observedInputModes } from "../login/autocomplete-tokens";
 import { CHARACTER_MEMBERS } from "../login/characters";
 import { SPLIT_PART_LENGTH, SPLIT_PARTS } from "../login/split";
-import { loginKeypadTargetSchema, loginMarkerTargetSchema } from "../login/targets";
+import {
+  loginKeypadTargetSchema,
+  loginMarkerTargetSchema,
+  signInWordsSchema,
+} from "../login/targets";
 import * as v from "valibot";
 
 export const identifier = v.pipe(
@@ -137,7 +141,17 @@ export const observedCandidateSchema = v.pipe(
         ),
       }),
     ),
+    // On a login page's description only: this password input marked `new-password` is the
+    // page's only field and the page reads as a sign-in page, saying these words (ADR 0018
+    // amendment of 2026-12-25). They are stored with the steps, never sent to a model.
+    signInPage: v.optional(signInWordsSchema),
   }),
+  v.check(
+    (candidate) =>
+      candidate.signInPage === undefined ||
+      (candidate.role === "password" && candidate.autocomplete === "new-password"),
+    "Only a password input for a new password carries its sign-in page's words",
+  ),
   v.check(
     (candidate) =>
       candidate.keypad === undefined || (fillRoles as readonly string[]).includes(candidate.role),

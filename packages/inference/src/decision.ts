@@ -30,6 +30,7 @@ import {
   isActionRole,
   namesPasskey,
   registersPasskey,
+  signInPassword,
   slotAcceptsOn,
   splitParts,
   validateGeneratedPage,
@@ -134,6 +135,8 @@ const optionText = {
   actionNone: "This is no sign-in form, so nothing continues or submits it.",
   passkeyNone: "No listed button signs in with a passkey.",
   switchNone: "The page shows no chosen account, or no listed element changes it.",
+  follows:
+    "The page shown after the user's saved account address was entered. Its password field is marked for a new password, which some sign-in pages do too: judge from the page's words whether it signs in to an existing account or creates one.",
 };
 
 const text = {
@@ -162,9 +165,16 @@ const text = {
  *   switch, whether the page asks a signed-in user to confirm, whether submitting cannot
  *   be undone, and whether the page shows other identifier sets.
  *
+ * `afterUsername`: the page follows the one that took the account's username; the state says
+ * so when the page's only field is marked `new-password` (ADR 0018 amendment of 2026-12-25).
+ *
  * Undefined when no element fits a slot: no form to map.
  */
-export function buildFieldQuestions(observation: LoginObservation, slots: readonly SemanticSlot[]) {
+export function buildFieldQuestions(
+  observation: LoginObservation,
+  slots: readonly SemanticSlot[],
+  afterUsername = false,
+) {
   const describe = (candidate: ObservedCandidate) =>
     describeElement(
       candidate,
@@ -173,7 +183,9 @@ export function buildFieldQuestions(observation: LoginObservation, slots: readon
     );
   const form: Questions = {};
   for (const candidate of observation.candidates) {
-    const fits = slots.filter((slot) => slotAcceptsOn(observation, slot.kind, candidate));
+    const fits = slots.filter((slot) =>
+      slotAcceptsOn(observation, slot.kind, candidate, afterUsername),
+    );
     if (fits.length === 0) continue;
     form[`el:${candidate.id}`] = {
       type: "choice",
@@ -190,7 +202,7 @@ export function buildFieldQuestions(observation: LoginObservation, slots: readon
   if (Object.keys(form).length === 0) return undefined;
   for (const slot of slots) {
     const eligible = observation.candidates.filter((candidate) =>
-      slotAcceptsOn(observation, slot.kind, candidate),
+      slotAcceptsOn(observation, slot.kind, candidate, afterUsername),
     );
     if (eligible.length === 0) continue;
     form[`slot:${slot.id}`] = {
@@ -264,6 +276,7 @@ export function buildFieldQuestions(observation: LoginObservation, slots: readon
       language,
       ...(title === undefined ? {} : { title }),
       ...(headings === undefined ? {} : { headings }),
+      ...(afterUsername && signInPassword(observation) ? { follows: optionText.follows } : {}),
     },
     slots,
     elements: observation.candidates.map((candidate) => ({
@@ -309,6 +322,8 @@ export type FieldDecisionRequest = {
   carriedNames?: ReadonlyMap<string, string>;
   /** As for generation: whether an earlier page of the route fills the password. */
   passwordFilled?: boolean;
+  /** As for generation: whether the page follows the one that took the account's username. */
+  afterUsername?: boolean;
   /**
    * The device's hint that the page shows the user signed in (ADR 0035). A page with it
    * is left to generation, which weighs it for a confirmation's page kind.
@@ -356,7 +371,7 @@ export function createFieldMappingDecider(config: {
     if (request.signedIn === true)
       return { status: "abstained", reason: "insufficient-evidence", calls: 0, usage: noUsage };
 
-    const built = buildFieldQuestions(observation.output, slots.output);
+    const built = buildFieldQuestions(observation.output, slots.output, request.afterUsername);
     if (built === undefined)
       return { status: "abstained", reason: "no-login-form", calls: 0, usage: noUsage };
     const { state, form, page } = built;
@@ -456,7 +471,10 @@ function interpret(
   slots: readonly SemanticSlot[],
   answers: Record<string, Answer>,
   minProbability: number,
-  request: Pick<FieldDecisionRequest, "startPage" | "carriedNames" | "passwordFilled">,
+  request: Pick<
+    FieldDecisionRequest,
+    "startPage" | "carriedNames" | "passwordFilled" | "afterUsername"
+  >,
 ): Interpreted {
   const choices = new Map<string, { choice: string; probability: number | undefined }>();
   const yes = new Map<string, number>();
@@ -549,6 +567,9 @@ function interpret(
     named,
     request.startPage ?? true,
     request.carriedNames,
+    // As in generation, a page asked about here is a sign-in form's.
+    false,
+    request.afterUsername,
   );
   // Options are pre-filtered, so a rejection here is a cross-form joint mapping, a lone
   // `new-password` field without an identifier of its form, an account switch that does

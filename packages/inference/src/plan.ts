@@ -2,6 +2,7 @@ export {
   characterMembers,
   isActionRole,
   loneNewPassword,
+  signInPassword,
   slotAccepts,
   slotAcceptsOn,
   slotFitsRole,

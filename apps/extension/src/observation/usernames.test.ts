@@ -369,6 +369,29 @@ describe("withoutUsernames", () => {
     ).toBe(true);
   });
 
+  it("refuses a page whose sign-in words hold a username, as they are stored as read", () => {
+    const words = { heading: "Password", button: "Log in" };
+    const page = (signInPage: object) =>
+      observation({
+        candidates: [
+          {
+            id: "c1",
+            role: "password",
+            target: { by: "id", value: "secret" },
+            autocomplete: "new-password",
+            signInPage: { ...words, ...signInPage },
+          },
+          ...observation().candidates.slice(1),
+        ],
+      });
+    expect(withoutUsernames(page({}), ["taro"]).ok).toBe(true);
+    for (const said of [{ heading: "Welcome, taro" }, { title: "taro - Log in" }])
+      expect(withoutUsernames(page(said), ["taro"])).toEqual({
+        ok: false,
+        reason: "username-shown",
+      });
+  });
+
   it("reads the raw path for a username that the sent path carries as [id] (ADR 0039)", () => {
     const username = "member0123456789abcdef";
     const page = observation({ path: "/u/[id]/login" });

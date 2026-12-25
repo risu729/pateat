@@ -11,6 +11,7 @@ import {
   loginMarkerTargetSchema,
   loginOriginSchema,
   loginStepEffect,
+  signInPageSteps,
   stepTargetCount,
   identifier,
   revision,
@@ -489,6 +490,10 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
         ),
       ),
     "Input-triggered effects cannot have a fallback click on the same path",
+  ],
+  [
+    (recipe) => variantsOf(recipe).every(({ steps }) => signInPageSteps(steps)),
+    "A sign-in page's new-password field follows the page that took the username",
   ],
   // Variants are told apart by their slots, and every variant starts on the recipe's start
   // page. Each one submits, so a later page can never continue one variant of several.

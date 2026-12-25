@@ -331,6 +331,30 @@ const fields = v.pipe(
     "Duplicate fill targets",
   ),
 );
+const signInWord = v.optional(loginTextTargetSchema.entries.value);
+/**
+ * What a sign-in page whose only field is a password input marked `new-password` said when it
+ * was learned (ADR 0018 amendment of 2026-12-25), each cut and redacted as a described label
+ * is: its title, the heading nearest above the field, the field's own names, and its button.
+ */
+export const signInWordsSchema = v.strictObject({
+  title: signInWord,
+  heading: signInWord,
+  field: signInWord,
+  button: loginTextTargetSchema.entries.value,
+});
+export type SignInWords = v.InferOutput<typeof signInWordsSchema>;
+/** Whether such a page says exactly what another did. */
+export const sameSignInWords = (left: SignInWords, right: SignInWords): boolean =>
+  (["title", "heading", "field", "button"] as const).every((part) => left[part] === right[part]);
+/**
+ * On the fill of a password input marked `new-password` that is its page's only field, and on
+ * the press after it (ADR 0018 amendment of 2026-12-25): the page is typed into and submitted
+ * only while it reads as a sign-in page and says exactly these words, read again just before
+ * each. Only on the page after the one that took the account's identifier
+ * ({@link signInPageSteps}).
+ */
+const signInPage = v.optional(signInWordsSchema);
 export const loginStepSchema = v.variant("kind", [
   v.pipe(
     v.strictObject({
@@ -339,6 +363,7 @@ export const loginStepSchema = v.variant("kind", [
       fields,
       effect: v.optional(v.picklist(["prepare", "advance", "submit"]), "prepare"),
       event: v.optional(v.picklist(["input", "change"])),
+      signInPage,
     }),
     v.check(
       (step) =>
@@ -358,6 +383,17 @@ export const loginStepSchema = v.variant("kind", [
     v.check(
       (step) => step.effect === "prepare" || step.fields.every((field) => !field.characters),
       "Chosen characters are filled by a preparing fill",
+    ),
+    v.check(
+      ({ signInPage: marked, effect, fields: [field, ...others] }) =>
+        marked === undefined ||
+        (effect === "prepare" &&
+          others.length === 0 &&
+          field!.slot === "password" &&
+          field!.keypad === undefined &&
+          field!.split === undefined &&
+          field!.characters === undefined),
+      "A sign-in page's new-password field takes the password alone",
     ),
   ),
   v.pipe(
@@ -388,6 +424,7 @@ export const loginStepSchema = v.variant("kind", [
        * of 2026-12-25): the page's only field, still empty when the button is pressed.
        */
       codeField: v.optional(loginFieldTargetSchema),
+      signInPage,
     }),
     v.check(
       (step) =>
@@ -414,6 +451,15 @@ export const loginStepSchema = v.variant("kind", [
       (step) => step.codeField === undefined || step.sendsCode === true,
       "Only a press that sends a code names the code's input",
     ),
+    v.check(
+      (step) =>
+        step.signInPage === undefined ||
+        (step.purpose === "submit" &&
+          step.press === undefined &&
+          step.shows === undefined &&
+          step.sendsCode === undefined),
+      "A sign-in page's new-password field is submitted by pressing its button",
+    ),
   ),
   v.strictObject({
     kind: v.literal("wait"),
@@ -438,6 +484,48 @@ export const fillsLonePassword = (
 ): boolean =>
   step.fields.some((field) => isLonePassword(field.target)) &&
   step.fields.every((field) => isLonePassword(field.target) || field.slot === "totp");
+/** Whether a step runs only while its page reads as a sign-in page (`signInPage`). */
+export const onSignInPage = (step: v.InferOutput<typeof loginStepSchema> | undefined): boolean =>
+  (step?.kind === "fill" || step?.kind === "click") && step.signInPage !== undefined;
+/**
+ * Whether steps end with the `advance` that sent the account's username on: the last fill
+ * typed it, only that advance follows it, and no step fills the password (ADR 0018 amendment
+ * of 2026-12-25). Only the page after such steps may take a marked fill.
+ */
+export function advancesUsername(steps: readonly v.InferOutput<typeof loginStepSchema>[]): boolean {
+  const last = steps.at(-1);
+  const filled = steps.map((step) => step.kind).lastIndexOf("fill");
+  const fills = (step: (typeof steps)[number] | undefined, slot: string) =>
+    step?.kind === "fill" && step.fields.some((field) => field.slot === slot);
+  return (
+    last !== undefined &&
+    loginStepEffect(last) === "advance" &&
+    fills(steps[filled], "username") &&
+    steps
+      .slice(filled, -1)
+      .every((step) => ["prepare", undefined].includes(loginStepEffect(step))) &&
+    !steps.some((step) => fills(step, "password"))
+  );
+}
+/**
+ * Whether each marked fill of a route follows the page that took the username
+ * ({@link advancesUsername}) and comes right before its own press on its page, marked with the
+ * same words, and no other press is marked. So no route starts with one.
+ */
+export const signInPageSteps = (steps: readonly v.InferOutput<typeof loginStepSchema>[]): boolean =>
+  steps.every((step, index) => {
+    if (!(step.kind === "fill" || step.kind === "click") || !step.signInPage) return true;
+    if (step.kind === "click")
+      return steps[index - 1]?.kind === "fill" && onSignInPage(steps[index - 1]);
+    const after = steps[index + 1];
+    return (
+      advancesUsername(steps.slice(0, index)) &&
+      after?.kind === "click" &&
+      after.signInPage !== undefined &&
+      sameSignInWords(after.signInPage, step.signInPage) &&
+      after.path === step.path
+    );
+  });
 export const stepTargetCount = (step: v.InferOutput<typeof loginStepSchema>) =>
   step.kind === "fill" ? step.fields.length : 1;
 /**

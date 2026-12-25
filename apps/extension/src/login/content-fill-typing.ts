@@ -22,6 +22,7 @@ import {
   isOnly,
   stillNames,
   stillAsks,
+  readsSignIn,
   enter,
 } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
@@ -224,6 +225,8 @@ export async function typeField(
       if (!passiveCurrent()) return "form-changed";
       if (operation.signInFill && !untouched(window, all)) return "field-changed";
       if (pagePath() !== step.path) return "page-changed";
+      if (step.kind === "fill" && step.signInPage && !readsSignIn(input, step.signInPage))
+        return "not-sign-in";
       return !stillNames(field.target, input) ||
         !usable(input, index) ||
         formOf(input) !== form ||
@@ -272,6 +275,7 @@ export async function typeField(
     if (keypad && keypadOpen(keypad))
       return typeKeypad(native, { form, keypadOf }, fieldTyping, { typedFirst: true });
   }
+  if (stopped === "not-sign-in") return fail("structural-mismatch", stopped);
   if (stopped && code?.submitted()) return fail("submitted");
   // A value the page kept a character of out is never submitted.
   if (stopped && !taken(input, stopped)) {

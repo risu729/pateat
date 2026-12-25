@@ -8,6 +8,7 @@ import {
   type LoginTarget,
   sameLoginTarget,
   loginStepEffect,
+  onSignInPage,
 } from "./targets";
 import {
   type LoginRecipe,
@@ -183,7 +184,9 @@ export function fillsNoIdentifier(steps: readonly LoginStep[]): boolean {
  * (`partial`), as a site that remembers the account shows its sign-in form with the
  * password input alone (Duolingo, 2026-10-24); `absent` lists the targets it drops, which
  * must not show then. A password input located by its form (ADR 0037 amendment of
- * 2026-12-25) never starts one alone, whole or not: a re-check page may show the same.
+ * 2026-12-25) never starts one alone, whole or not: a re-check page may show the same. Nor
+ * does the marked fill of a `new-password` field (`signInPage`, ADR 0018 amendment of
+ * 2026-12-25), which only the page after the account's identifier may take.
  * `alone` marks a step from which on the variant types no account identifier
  * ({@link fillsNoIdentifier}).
  */
@@ -204,7 +207,8 @@ export function laterStartSteps(recipe: LoginRecipe): {
       const whole =
         index > 0 &&
         step.fields.some((field) => field.slot !== TOTP_HANDLER_SLOT) &&
-        !fillsLonePassword(step)
+        !fillsLonePassword(step) &&
+        !onSignInPage(step)
           ? [{ variant: variantIndex, index, step, ...alone(step) }]
           : [];
       const partial = passwordOnly(step);

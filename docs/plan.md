@@ -3043,15 +3043,17 @@ observation-local candidate IDs, check slot/role compatibility, joint mapping
 uniqueness and same-form grouping, refuse secrets in new-password fields except
 a sign-in form's lone one beside the identifier the plan fills
 ([ADR 0018](adr/0018-recipe-generation-route.md#decision), owner decision of
-2026-10-12), and apply the shared recipe step contract. They return explicit ok,
-abstained or failed outcomes. Usage sums every attempt, including failed
-retries; one attempt without reported usage makes the total unknown. Retries
-default to none and are bounded; timeouts, caller cancellation and byte limits
-on the sent instructions, input and output schema or questions are enforced
-locally (provider envelope overhead is not counted). SDK telemetry is disabled
-per call so prompts, page text and outputs never reach global integrations. The
-finite-choice state carries page context and the slots (meanings plus any ADR
-0010 hints); eligible elements appear solely as question options.
+2026-10-12) or the only field of a sign-in page after the username
+([its amendment of 2026-12-25](adr/0018-recipe-generation-route.md#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password)),
+and apply the shared recipe step contract. They return explicit ok, abstained or
+failed outcomes. Usage sums every attempt, including failed retries; one attempt
+without reported usage makes the total unknown. Retries default to none and are
+bounded; timeouts, caller cancellation and byte limits on the sent instructions,
+input and output schema or questions are enforced locally (provider envelope
+overhead is not counted). SDK telemetry is disabled per call so prompts, page
+text and outputs never reach global integrations. The finite-choice state
+carries page context and the slots (meanings plus any ADR 0010 hints); eligible
+elements appear solely as question options.
 
 Per [ADR 0010](adr/0010-inference-field-hints.md), slots may name the allowed
 vault field and give the coarse shape (length, character classes, email form) of
