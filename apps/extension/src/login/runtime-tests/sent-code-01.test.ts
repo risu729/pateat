@@ -186,6 +186,16 @@ describe("codes sent to the person (ADR 0092)", () => {
     expect(watches()).toMatchObject([{ path: "/verify", target: target("code") }]);
     expect(codeFills()).toEqual([{ slot: "sent-code", value: "482913", secret: "otp" }]);
     expect(clicks("confirm")).toBe(1);
+    // Only the code's own button answers a dialog that asks whether to stay signed in.
+    expect(
+      fake.state.messages.flatMap((entry) => {
+        const { operation, codeSubmit } = entry as unknown as {
+          operation?: { step: { target?: { value: string } } };
+          codeSubmit?: true;
+        };
+        return codeSubmit ? [operation?.step.target?.value] : [];
+      }),
+    ).toEqual(["confirm"]);
     expect(waits.ackCodeWait).toHaveBeenCalledWith(handle);
     expect(waits.removeCodeWait).not.toHaveBeenCalled();
     expect(learnedSenders(h)).toBe(0);
@@ -195,6 +205,18 @@ describe("codes sent to the person (ADR 0092)", () => {
     const logged = JSON.stringify(report.mock.calls);
     for (const secret of ["482913", "mailer.example", "person@example.com"])
       expect(logged).not.toContain(secret);
+  }, 10_000);
+
+  it("has a frame wait for no dialog after its code's button", async () => {
+    onClick({ login: toCode, confirm: toHome });
+    const h = harness({}, { passkeys: noPasskey, codeWaits: codeWaits().waits });
+    h.recipes.recipe.mockResolvedValue(sent);
+    const top = "https://login.example/home";
+    fake.state.tabUrls[1] = top;
+    const frame = { frameId: 3, documentId: "frame-document", tab: { id: 1, url: top } };
+    expect(await h.hello(frame)).toEqual({ ok: true });
+    await vi.waitFor(() => expect(clicks("confirm")).toBe(1), { timeout: 6_000 });
+    expect(fake.state.messages.some((entry) => "codeSubmit" in entry)).toBe(false);
   }, 10_000);
 
   it("does so before the click that only goes on, as with an address alone (#2292)", async () => {

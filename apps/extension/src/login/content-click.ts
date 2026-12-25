@@ -11,6 +11,7 @@ import {
   takesClick,
 } from "../page/code-destination";
 import { pageChange } from "../page/page-change";
+import { beforePress, staySignedInAnswer, type BeforePress } from "../page/stay-signed-in";
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
@@ -158,25 +159,88 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // answered as made; one the moving events already stopped clicked nothing.
   const pressing = () =>
     !nativeCancelled() && pagePath() === step.path && Date.now() < operation.expiresAt;
+  const waiting = {
+    expiresAt: operation.expiresAt,
+    stop: context.waits.signal,
+    // The dialog's own form, too, is sent only where the background allows (ADR 0051).
+    refused: async (button: HTMLElement) =>
+      (await destinationRefusal(() => clickDestinations(button))) !== undefined,
+  };
   if (step.sendsCode) {
-    await sendCode(step.target, pressing, {
-      expiresAt: operation.expiresAt,
-      stop: context.waits.signal,
-      // The dialog's own form, too, is sent only where the background allows (ADR 0051).
-      refused: async (button) =>
-        (await destinationRefusal(() => clickDestinations(button))) !== undefined,
-    });
+    await sendCode(step.target, pressing, waiting);
     return { ok: true, mutation: "possible" };
   }
-  if ((await pressElement(element, pressing)) === "missed")
-    return nativeCancelled()
-      ? fail("cancelled", "document-cancelled")
-      : pagePath() !== step.path
-        ? fail("cancelled", "page-changed")
-        : Date.now() >= operation.expiresAt
-          ? fail("cancelled", "operation-expired")
-          : fail("structural-mismatch", "target-missing");
-  return { ok: true, mutation: "possible" };
+  const asked = command.codeSubmit
+    ? {
+        before: readingPage(() => beforePress(document, clicked)),
+        leaving: new AbortController(),
+      }
+    : undefined;
+  const leave = () => asked?.leaving.abort();
+  if (asked) window.addEventListener("beforeunload", leave);
+  try {
+    if ((await pressElement(element, pressing)) === "missed")
+      return nativeCancelled()
+        ? fail("cancelled", "document-cancelled")
+        : pagePath() !== step.path
+          ? fail("cancelled", "page-changed")
+          : Date.now() >= operation.expiresAt
+            ? fail("cancelled", "operation-expired")
+            : fail("structural-mismatch", "target-missing");
+    if (asked) await declineToStay(clicked, asked, pressing, waiting);
+    return { ok: true, mutation: "possible" };
+  } finally {
+    window.removeEventListener("beforeunload", leave);
+  }
+}
+
+/** How a press after the step's own goes on: until when, and where it may send a form. */
+interface Waiting {
+  readonly expiresAt: number;
+  readonly stop: AbortSignal;
+  readonly refused: (button: HTMLElement) => Promise<boolean>;
+}
+
+/**
+ * How long after a code's button is pressed a dialog that asks whether to stay signed in is
+ * waited for. The page opens it itself, before it sends the code (国立国会図書館サーチ), so this
+ * is a bound (ADR 0082), not time the page needs.
+ */
+const STAY_QUESTION_MS = 1_000;
+
+/**
+ * Signs in without staying signed in when the page answers the press of a code's button with a
+ * dialog that asks only that (`staySignedInAnswer`, owner, 2026-12-25). Reads the page again at
+ * each of its changes until it leaves its path or document or {@link STAY_QUESTION_MS} ran out.
+ * Any other dialog is left to the person.
+ */
+async function declineToStay(
+  clicked: HTMLElement,
+  { before, leaving }: { before: BeforePress; leaving: AbortController },
+  pressing: () => boolean,
+  { expiresAt, stop, refused }: Waiting,
+): Promise<void> {
+  const until = Math.min(expiresAt - ANSWER_MS, Date.now() + STAY_QUESTION_MS);
+  const answer = () => readingPage(() => staySignedInAnswer(document, clicked, before));
+  // A page on its way to another document opens no dialog, and the step's answer must leave
+  // before the document does.
+  const { signal: leaves } = leaving;
+  const going = () => pressing() && !leaves.aborted && Date.now() < expiresAt - ANSWER_MS;
+  // The first read is made whatever the time is, and none starts after it ran out.
+  for (let first = true; going() && (first || Date.now() < until); first = false) {
+    const button = answer();
+    if (button) {
+      // oxlint-disable-next-line no-await-in-loop -- one question to the background a dialog
+      if ((await refused(button)) || !going()) return;
+      // The page may have drawn its dialog again meanwhile.
+      if (answer() !== button) continue;
+      // oxlint-disable-next-line no-await-in-loop -- the one press that ends the loop
+      await pressElement(button, () => going() && answer() === button);
+      return;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
+    await pageChange(document, until, AbortSignal.any([stop, leaves]));
+  }
 }
 
 /** What is left of an operation's time once its last press is made, for its answer. */
@@ -195,15 +259,7 @@ const ANSWER_MS = 1_000;
 async function sendCode(
   target: LoginTarget,
   pressing: () => boolean,
-  {
-    expiresAt,
-    stop,
-    refused,
-  }: {
-    expiresAt: number;
-    stop: AbortSignal;
-    refused: (button: HTMLElement) => Promise<boolean>;
-  },
+  { expiresAt, stop, refused }: Waiting,
 ): Promise<void> {
   const until = expiresAt - ANSWER_MS;
   const going = () => pressing() && Date.now() < until;

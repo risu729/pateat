@@ -211,6 +211,12 @@ export const commandSchema = v.variant("type", [
      */
     codeChosen: v.optional(v.picklist(["login", "person"])),
     /**
+     * With the click that submits a one-time code in the page itself, not a frame: a dialog the page then opens that asks only
+     * whether to stay signed in is answered without it (`staySignedInAnswer`, ADR 0092
+     * amendment of 2026-12-25).
+     */
+    codeSubmit: v.optional(v.literal(true)),
+    /**
      * With a login's own preparing fill: a password input whose page cancels every key may
      * take its value from the software keyboard the page shows for it (ADR 0067 amendment of
      * 2026-12-24). Never with a fill-only login or a fill the person asked for. The page

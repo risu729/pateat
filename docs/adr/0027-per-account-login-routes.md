@@ -3187,7 +3187,8 @@ page is judged again, as its kept judgement is keyed by the code's source, and a
 whether to register the browser; Pateat declines since the
 [ADR 0092 amendment of the same day](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-choice-to-register-this-browser).
 国立国会図書館サーチ asks once more in a dialog when 「次回から省略する」 or the
-like is not ticked. That press stays the person's.
+like is not ticked. Pateat leaves the box and presses 「ログイン」 there since
+[another ADR 0092 amendment of that day](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-dialog-that-asks-whether-to-stay-signed-in).
 
 Tested with synthetic pages shaped like the two sites; not yet checked on them.
 The service deploys before the extension, since the earlier contract refuses

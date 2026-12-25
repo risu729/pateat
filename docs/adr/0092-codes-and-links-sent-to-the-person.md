@@ -1900,3 +1900,74 @@ The cost is that such a site asks for a code at every login, which Pateat types.
 
 Tested with synthetic pages. The site's real option texts have not been read
 yet; the check in the owner's Chrome follows.
+
+## Amendment 2026-12-25: a dialog that asks whether to stay signed in
+
+**Problem.** On 国立国会図書館サーチ
+([#2344](https://github.com/risu729/pateat/issues/2344)) the press of
+「ログイン」 on the code page sends nothing yet when its box to stay signed in
+is not ticked. The page opens a modal dialog,
+「「ログインしたままにする」設定の確認」, with that box again and a second
+「ログイン」. Pateat had typed the code and pressed the button, and the login
+then waited for the person.
+
+**Decision** (owner, 2026-12-25 09:17 UTC, in the project: "The NDL one is the
+same case as Kuroneko"). Pateat signs in without staying signed in: it leaves
+the box unticked and presses the dialog's 「ログイン」.
+
+An agent chose the bounds. No rule names a site
+([ADR 0033](0033-no-site-specific-features.md)), so it holds on every code page
+(`staySignedInAnswer`):
+
+- **When.** After Pateat itself pressed the button that submits a one-time code,
+  a handler's or a route step's (`codeSubmit` with the command), in the page
+  itself. A frame may be taken away as soon as its code is accepted, and the
+  step's answer must leave before that, so a frame waits for nothing. The dialog
+  is waited for at most 1 second and read again at each change of the page. The
+  wait ends at once when the page leaves its path or its document
+  ([ADR 0082](0082-waits-on-signals.md)).
+- **Which dialog.** The one modal dialog that opened after the press. Each of
+  its sentences must be a known one about staying signed in, matched whole: how
+  long it lasts, that no login is needed meanwhile, or to leave the box on a
+  shared computer (`asksOnlyToStaySignedIn`). Two reviews showed why: a list of
+  refused words missed the registration of a device and the end of other
+  sessions, and a list of known words let them combine into a subscription's
+  renewal.
+- **Which box.** Its only field is one checkbox whose whole label says to stay
+  signed in, enabled, not required and not ticked. A label with a "not" would
+  mean the opposite, and is not known.
+- **Which button.** The only one there with the text of the button just pressed
+  and no other name, and that text only says to sign in. One that says yes, OK,
+  confirm or next is the person's, and so is a dialog with a button that says
+  no: beside a question, that press would agree to stay signed in. Every other
+  button must only close, and a link may only close or name a page of help; each
+  counts by every name it has, shown, read out or drawn. The destination of the
+  dialog's own form is checked as any press's is, and the dialog is read again
+  right before the press.
+- **What is not read.** The person's is also a dialog that holds a frame, media,
+  a page's own undefined element, an image that is not marked as decoration, a
+  drawing with a name outside such a control, text for the eye alone, a script's
+  own control, a control that draws into a shadow tree, an amount or a part
+  still loading, one that is itself a form, or one that has a name or
+  description elsewhere on the page with other words or none. What a style sheet
+  draws, what a drawing without a name shows and a paragraph that comes after
+  the press are not seen.
+- **What stays.** Any other dialog is the person's, also one whose box the page
+  ticked itself. Pateat never changes the box.
+- **Nothing is sent.** The dialog's text is read in the page and not logged.
+
+This is the reverse of a native login's *Yes* on a page of its own that asks the
+same
+([ADR 0065](0065-optional-pages-after-a-sign-in.md#amendment-2026-11-22-a-native-login-presses-yes-on-a-stay-signed-in-question)),
+which the owner chose for identity providers; here the person's site asks beside
+a box that the page leaves unticked.
+
+The costs: such a site asks for a login again once its session ends, and a code
+page that neither leaves nor opens a dialog answers up to 1 second later.
+
+Tested with a synthetic dialog that has the heading, box, help text, icons and
+names of the site's published scripts. One paragraph of the real one comes from
+the site's content server, which refuses to give it outside the dialog (403), so
+its words are unknown. If they are not among the known sentences, the dialog
+stays the person's until they are added; the check in the owner's Chrome, once
+the site asks for a code again, shows which.
