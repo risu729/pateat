@@ -9,7 +9,9 @@ import {
   fillLoginBinding,
   findLoginBinding,
   heldRouteMissing,
+  identifierLeadsToPassword,
   identifierOnlyBefore,
+  identifierOnlyButton,
   handoffStopOrMiss,
   loginFieldSource,
   loginDisplayNames,
@@ -752,6 +754,11 @@ export async function planFor(
     if (!item.held) return item.miss === undefined ? undefined : { miss: item.miss };
     const { resolved, known, username } = item;
     if (item.has) {
+      // Read only where it matters; layouts that cannot be read name no password.
+      const layouts = identifierOnlyButton(recipe)
+        ? await Promise.resolve(rt.recipes.layoutsOf?.(recipe.origin, recipe.id)).catch(() => [])
+        : [];
+      if (identifierLeadsToPassword(recipe, layouts)) return { miss: "password-next" };
       if (!sentRouteFits(recipe, known, username)) return { miss: "route-unfit" };
       return { ...resolved, facts: known };
     }

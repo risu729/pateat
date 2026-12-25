@@ -64,7 +64,7 @@ export function routeSteps(
 ): LoginStep[] {
   if (choice.route === "passkey")
     return [recipe.passkey ? passkeyStep(recipe.passkey) : requestStep(recipe, from)];
-  if (choice.route === "sent") return sentRouteSteps(recipe);
+  if (choice.route === "sent") return sentSteps(recipe);
   return passwordVariants(recipe)[choice.variant]?.steps ?? [];
 }
 /**
@@ -88,7 +88,7 @@ export function recipeSlots(recipe: LoginRecipe): string[] {
  */
 export function routeFillTargets(recipe: LoginRecipe, route: LoginRoute): LoginTarget[] {
   if (route === "sent")
-    return sentRouteSteps(recipe).flatMap((step) =>
+    return sentSteps(recipe).flatMap((step) =>
       step.kind === "fill" ? step.fields.map((field) => field.target) : [],
     );
   if (route !== "password") return [];
@@ -107,7 +107,7 @@ export function routeFillTargets(recipe: LoginRecipe, route: LoginRoute): LoginT
  */
 export function routePaths(recipe: LoginRecipe, route: LoginRoute): string[] {
   if (route === "passkey") return [recipe.passkey?.path ?? recipe.steps[0]!.path];
-  if (route === "sent") return recipe.sent ? [recipe.sent.path] : [];
+  if (route === "sent") return [...new Set(sentSteps(recipe).map((step) => step.path))];
   return [
     ...new Set(
       passwordVariants(recipe).flatMap((variant) => variant.steps.map((step) => step.path)),
@@ -233,11 +233,56 @@ export function passwordOnly(
     : undefined;
 }
 /**
+ * The button a `sent` login presses on a recipe that knows no button which sends a code or
+ * link, only a first page that asks for the username alone and goes on, as V Point's number
+ * and 「次へ」 (ADR 0092 amendment of 2026-12-25): its steps prepare nothing but `username`
+ * fields on the start path and end with an `advance` click there, which no recipe with
+ * alternatives does. Where that click leads is unknown to the recipe. Undefined for any
+ * other recipe.
+ */
+export function identifierOnlyButton(
+  recipe: Pick<LoginRecipe, "steps" | "sent" | "passkeyOnly">,
+): { path: string; target: LoginTarget } | undefined {
+  const { steps } = recipe;
+  const path = steps[0]?.path;
+  const last = steps.at(-1);
+  if (
+    recipe.sent ||
+    recipe.passkeyOnly ||
+    path === undefined ||
+    last?.kind !== "click" ||
+    last.path !== path ||
+    loginStepEffect(last) !== "advance"
+  )
+    return undefined;
+  const fills = steps.slice(0, -1);
+  return fills.length > 0 &&
+    fills.every(
+      (step) =>
+        step.kind === "fill" &&
+        step.path === path &&
+        loginStepEffect(step) === "prepare" &&
+        step.fields.every(
+          (field) =>
+            field.slot === "username" &&
+            field.keypad === undefined &&
+            field.characters === undefined,
+        ),
+    )
+    ? { path, target: last.target }
+    : undefined;
+}
+/** The `sent` route's steps, with its learned button or {@link identifierOnlyButton}. */
+function sentSteps(recipe: LoginRecipe): LoginStep[] {
+  const sent = recipe.sent ?? identifierOnlyButton(recipe);
+  return sent ? sentRouteSteps({ ...recipe, sent }) : [];
+}
+/**
  * Whether the recipe offers the route. A passkey-only recipe has no password route
  * (ADR 0053); every other recipe has it.
  */
 export function recipeHasRoute(recipe: LoginRecipe, route: LoginRoute): boolean {
-  if (route === "sent") return sentRouteSteps(recipe).length > 0 && !sentButtonLeadsOn(recipe);
+  if (route === "sent") return sentSteps(recipe).length > 0 && !sentButtonLeadsOn(recipe);
   return route === "passkey"
     ? recipe.passkey !== undefined
     : route === "password" && passwordVariants(recipe).length > 0;
@@ -371,15 +416,37 @@ export function chooseLoginRoute(
  * Whether a new login takes the `sent` route (ADR 0092, delivery 8), tried last, after
  * the passkey, SSO and password routes: the recipe has it, and the item holds a username
  * (`username`) but neither a password nor a passkey, discoverable or not. Where the page
- * may start it is the runtime's to check: each press makes the site send a mail.
+ * may start it is the runtime's to check: each press may make the site send a mail.
  */
 export function sentRouteFits(
   recipe: LoginRecipe,
   facts: Pick<LoginItemFacts, "password" | "passkey">,
   username: boolean,
 ): boolean {
-  return username && !facts.password && !facts.passkey && recipeHasRoute(recipe, "sent");
+  return (
+    username &&
+    !facts.password &&
+    !facts.passkey &&
+    recipeHasRoute(recipe, "sent") &&
+    !identifierLeadsToPassword(recipe)
+  );
 }
+/**
+ * Whether the recipe or another of its `layouts` knows that the site takes a password,
+ * while its {@link identifierOnlyButton} only goes on: an item without one, whose password
+ * the person may have forgotten to save, then never sends its username there (ADR 0092
+ * amendment of 2026-12-25).
+ */
+export const identifierLeadsToPassword = (
+  recipe: LoginRecipe,
+  layouts: readonly LoginRecipe[] = [],
+): boolean =>
+  identifierOnlyButton(recipe) !== undefined &&
+  [recipe, ...layouts].some(
+    (layout) =>
+      (layout.handlers ?? []).some((handler) => handler.kind === "password") ||
+      variantsOf(layout).some(({ slots }) => slots.includes("password")),
+  );
 /**
  * The route the item would take that the recipe lacks (ADR 0058 A), for a new login whose
  * plan found no route from the item's facts: `passkey` when the item holds a discoverable
@@ -689,6 +756,8 @@ export function extendsRecipe(previous: LoginRecipe, next: LoginRecipe): boolean
     revision: undefined,
     handlers: undefined,
     completion: undefined,
+    // Learning that its Continue sends a link changes no step (`identifierOnlyButton`).
+    sent: recipe.sent ?? identifierOnlyButton(recipe),
   });
   return (
     canonicalJson(fixed(previous)) === canonicalJson(fixed(next)) &&

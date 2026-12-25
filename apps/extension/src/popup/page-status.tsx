@@ -180,6 +180,8 @@ const SENT_NOT_TAKEN: Record<string, string> = {
   "method-picked": "another way to sign in was picked",
   "passkey-unknown": "the vault could not tell whether the item holds a passkey",
   "route-unfit": "the recipe's email step does not fit this item",
+  "password-next": "the site asks for a password on its next page",
+  "start-limit": "it already typed the username and went on twice in the last 10 minutes",
   "not-learnable": "the recipe has no step that types the username on its first page",
   "repair-not-due":
     "the recipe was sent to learn the button that sends the email less than 3 days ago",

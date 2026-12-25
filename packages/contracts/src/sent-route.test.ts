@@ -6,8 +6,11 @@ import { recipeCompletionRequestSchema } from "./generation";
 import { parseLoginRecipe } from "./login/account";
 import { loginRecipeSchema, sentRouteSteps } from "./login/route-schema";
 import {
+  extendsRecipe,
   handlerSteps,
   heldRouteMissing,
+  identifierLeadsToPassword,
+  identifierOnlyButton,
   recipeHasRoute,
   sentButtonLeadsOn,
   routeFillTargets,
@@ -35,6 +38,12 @@ const recipe = {
   sent: { path: "/signin", target: send },
   handlers: [{ kind: "link", path: "/check-email" }],
   maxSubmissions: 2,
+} as const;
+/** The same page with a button that signs in, so nothing says yet that it sends one. */
+const { sent: _sent, handlers: _handlers, ...unsent } = recipe;
+const plain = {
+  ...unsent,
+  steps: [recipe.steps[0], { ...recipe.steps[1], purpose: "submit" }],
 } as const;
 /** The judge request of the page its press left. */
 const judged = {
@@ -144,7 +153,6 @@ describe("the sent route (ADR 0092, delivery 8)", () => {
     expect(sentRouteFits(parsed, none, false)).toBe(false);
     expect(sentRouteFits(parsed, { ...none, password: true }, true)).toBe(false);
     expect(sentRouteFits(parsed, { ...none, passkey: true }, true)).toBe(false);
-    const { sent: _sent, handlers: _handlers, ...plain } = recipe;
     expect(sentRouteFits(parseLoginRecipe(plain), none, true)).toBe(false);
   });
 
@@ -177,7 +185,6 @@ describe("the sent route (ADR 0092, delivery 8)", () => {
   });
 
   it("is the route a recipe lacks for an item it fits, on a start page typing the username", () => {
-    const { sent: _sent, handlers: _handlers, ...plain } = recipe;
     const lacking = parseLoginRecipe(plain);
     const none = { password: false, passkey: false, discoverablePasskey: false };
     expect(heldRouteMissing(lacking, none, true, true)).toBe("sent");
@@ -304,5 +311,83 @@ describe("a judged page after the address alone was submitted (ADR 0029, 2026-12
       expect(accepts({ route })).toBe(true);
       expect(accepts({ route, addressOnly: true })).toBe(false);
     }
+  });
+});
+
+describe("a first page that asks for the username alone (ADR 0092, 2026-12-25)", () => {
+  // As V Point's `/tm/pc/login/STKIp0002010.do`: a number and 「次へ」.
+  const page = unsent;
+  const numberFirst = parseLoginRecipe(page);
+  const facts = { password: false, passkey: false };
+  const more = (value: object) => parseLoginRecipe({ ...page, ...value });
+  const field = (slot: string, id: string, path = "/signin") => ({
+    kind: "fill",
+    path,
+    fields: [{ slot, target: { by: "id", value: id } }],
+  });
+
+  it("offers the sent route with its Continue, typing and pressing the same", () => {
+    expect(identifierOnlyButton(numberFirst)).toEqual(recipe.sent);
+    expect(recipeHasRoute(numberFirst, "sent")).toBe(true);
+    expect(routeSteps(numberFirst, { route: "sent" })).toEqual(
+      routeSteps(parseLoginRecipe(recipe), { route: "sent" }),
+    );
+    expect(routePaths(numberFirst, "sent")).toEqual(["/signin"]);
+    expect(routeFillTargets(numberFirst, "sent")).toEqual([email]);
+    expect(sentRouteFits(numberFirst, facts, true)).toBe(true);
+    expect(sentRouteFits(numberFirst, facts, false)).toBe(false);
+    expect(sentRouteFits(numberFirst, { ...facts, password: true }, true)).toBe(false);
+    expect(sentRouteFits(numberFirst, { ...facts, passkey: true }, true)).toBe(false);
+    expect(
+      heldRouteMissing(numberFirst, { ...facts, discoverablePasskey: false }, true, true),
+    ).toBeUndefined();
+  });
+
+  it.each<[string, object]>([
+    [
+      "goes on to a password page",
+      {
+        slots: ["username", "password"],
+        steps: [...page.steps, field("password", "password", "/password")],
+      },
+    ],
+    [
+      "types the password on the first page",
+      { slots: ["username", "password"], steps: [field("password", "password"), ...page.steps] },
+    ],
+    [
+      "types another detail there",
+      {
+        slots: ["username", "custom-1"],
+        steps: [page.steps[0], field("custom-1", "branch"), page.steps[1]],
+      },
+    ],
+    [
+      "signs in with its button",
+      { steps: [page.steps[0], { ...page.steps[1], purpose: "submit" }] },
+    ],
+  ])("offers none where the recipe %s", (_, value) => {
+    const other = more(value);
+    expect(identifierOnlyButton(other)).toBeUndefined();
+    expect(recipeHasRoute(other, "sent")).toBe(false);
+  });
+
+  it("starts no login where the next page is known to offer a password", () => {
+    const known = more({
+      handlers: [{ kind: "password", path: "/how", target: { by: "id", value: "use-password" } }],
+    });
+    // A login already running on the route keeps it.
+    expect(recipeHasRoute(known, "sent")).toBe(true);
+    expect(identifierLeadsToPassword(known)).toBe(true);
+    expect(sentRouteFits(known, facts, true)).toBe(false);
+    expect(identifierLeadsToPassword(numberFirst)).toBe(false);
+  });
+
+  it("takes a revision that learned that its Continue sends a link as an extension", () => {
+    const linked = parseLoginRecipe({ ...recipe, revision: 2 });
+    expect(extendsRecipe(numberFirst, linked)).toBe(true);
+    const magic = { path: "/signin", target: { by: "id", value: "magic" } } as const;
+    const other = parseLoginRecipe({ ...recipe, revision: 2, sent: magic });
+    expect(extendsRecipe(numberFirst, other)).toBe(false);
   });
 });

@@ -306,6 +306,9 @@ export const en = {
     "the vault could not tell whether the item holds a passkey",
   "the recipe's email step does not fit this item":
     "the recipe's email step does not fit this item",
+  "the site asks for a password on its next page": "the site asks for a password on its next page",
+  "it already typed the username and went on twice in the last 10 minutes":
+    "it already typed the username and went on twice in the last 10 minutes",
   "the recipe has no step that types the username on its first page":
     "the recipe has no step that types the username on its first page",
   "the recipe was sent to learn the button that sends the email less than 3 days ago":

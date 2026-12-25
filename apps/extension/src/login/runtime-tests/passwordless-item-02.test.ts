@@ -969,22 +969,17 @@ describe("an item without a password, up to its password (ADR 0036)", () => {
       expect(Date.now() - since).toBeLessThan(14_000);
       expect(passwordRead(h)).toBe(false);
     });
-    it("still refuses an item without a passkey, naming it", async () => {
-      const { h, report } = begin("/signin", undefined, {
+    it("types the username and goes on for an item without a passkey, and no further", async () => {
+      vi.useFakeTimers();
+      const { h } = begin("/verify", undefined, {
         live: { passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })) },
       });
-      expect(await h.hello()).toEqual({ ok: false, reason: "no-route" });
-      // Its username could go the `sent` way, but only a generated recipe is repaired to
-      // learn the button (ADR 0092, ADR 0058 A), and the log says so.
-      expect(report).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: "refused",
-          reason: "no-route",
-          detail: "sent-not-taken:repair-not-generated",
-        }),
-      );
-      expect(executed()).toEqual([]);
-      expect(status() ?? []).toEqual([]);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => executed().length === 2);
+      // The `sent` route with a button not known to send anything (ADR 0092, amendment of
+      // 2026-12-25); what follows is tested in `sent-identifier.test.ts`.
+      expect(status()).toMatchObject([{ route: "sent", stepCount: 2 }]);
+      expect(passwordRead(h)).toBe(false);
     });
   });
 });

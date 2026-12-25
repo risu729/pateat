@@ -28,6 +28,7 @@ import {
   type PickedAccount,
   type PendingChoice,
   type CodeStart,
+  type IdentifierStarts,
   type Relogins,
   type EntryPress,
   type EntryBlock,
@@ -411,6 +412,12 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    */
   const codeStarts = new Map<string, CodeStart>();
 
+  /**
+   * By site, incognito and item: when its last automatic logins that end with a page's
+   * Continue began, the oldest first (ADR 0092 amendment of 2026-12-25).
+   */
+  const identifierStarts = new Map<string, IdentifierStarts>();
+
   /** By tab: its sign-in entry press, kept until the tab closes (ADR 0031). */
   const entryPresses = new Map<number, EntryPress>();
 
@@ -639,6 +646,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     ssoHandoffs,
     relogins,
     codeStarts,
+    identifierStarts,
     entryPresses,
     pressing,
     entryChecks,

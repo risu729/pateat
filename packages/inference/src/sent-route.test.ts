@@ -176,13 +176,17 @@ describe("an identifier-first Continue named as the send button (ADR 0092, deliv
 describe("a link page learned after the sent route's press (ADR 0092, delivery 8)", () => {
   const sentPage = page("/check-email", [element("resend", "button", "Resend")]);
 
-  it("adds a link handler with no element, only to a recipe with the sent route", () => {
+  it("adds a link handler with no element, only to a recipe with a button that sends one", () => {
     const { recipe } = recipeOf("continue");
     const added = addHandler(recipe, sentPage, { kind: "link" });
     expect(added).toMatchObject({ ok: true });
     if (!added.ok) throw new Error(added.reason);
     expect(added.recipe.handlers).toEqual([{ kind: "link", path: "/check-email" }]);
-    expect(addHandler(recipeOf().recipe, sentPage, { kind: "link" })).toEqual({
+    // A button that signs in is not known to send a link.
+    const { recipe: other } = recipeOf();
+    const [fill, click] = other.steps;
+    const signsIn = { ...other, steps: [fill!, { ...click!, purpose: "submit" }] } as typeof other;
+    expect(addHandler(signsIn, sentPage, { kind: "link" })).toEqual({
       ok: false,
       reason: "no-sent-route",
     });
@@ -323,6 +327,19 @@ describe("the judge's link answer (ADR 0092, delivery 8)", () => {
       const outcome = await answer(candidates, result);
       expect(outcome).toMatchObject({ status: "ok", value: { linkDropped: "input" } });
       expect(outcome.status === "ok" && "link" in outcome.value).toBe(false);
+    });
+  });
+});
+
+describe("a page after a Continue known only to go on (ADR 0092, 2026-12-25)", () => {
+  it("shows that the Continue sends the link once it says that one was sent", () => {
+    const { recipe } = recipeOf();
+    expect(recipe.sent).toBeUndefined();
+    const linked = addHandler(recipe, page("/check-email", []), { kind: "link" });
+    if (!linked.ok) throw new Error(linked.reason);
+    expect(linked.recipe).toMatchObject({
+      sent: { path: "/signin", target: { by: "id", value: "continue" } },
+      handlers: [{ kind: "link", path: "/check-email" }],
     });
   });
 });
