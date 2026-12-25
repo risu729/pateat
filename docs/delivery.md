@@ -40,6 +40,14 @@ Rules and their reasons:
   ([run 40034957203](https://github.com/risu729/pateat/actions/runs/40034957203)).
   With the variables set, `Verify` also leaves out the extension builds, which
   only the moved suites read.
+- In a local `mise run check`, the long suites take turns instead: the order
+  walks start after the unit tests and every component suite but
+  `//tests/options:test`, which CI runs beside them, and the Playwright suite
+  starts after the walks. On a busy machine they ran past their time limits side
+  by side, which failed tests that a run on their own passed
+  ([#2403](https://github.com/risu729/pateat/issues/2403)). The default limits
+  leave room for a machine a few times slower than CI's, since they only stop a
+  test that hangs.
 - The component suites start after the builds and run side by side, each on a
   port of its own.
 - The Playwright suite runs as five shards with three workers each, split by
@@ -189,10 +197,10 @@ The owner decided these on 2026-10-11, following the kogane repository:
   a secret, workflows do not synchronize it, and it needs no GitHub environment
   variable or Worker secret; a release deploys the committed list.
 - Worker settings: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER`,
-  `FUMI_OWNER_ID`, `CLOUDFLARE_ACCOUNT_ID`, `LUSTRET_WORKER_ID` and
-  `LUSTRET_OWNER_ID` are not secret. Their source is a variable of the same name
-  in the `production` environment, declared in the private `infra` repository,
-  and every release sends them to the Worker
+  `FUMI_OWNER_ID`, `FUMI_WORKER_ID`, `CLOUDFLARE_ACCOUNT_ID`,
+  `LUSTRET_WORKER_ID` and `LUSTRET_OWNER_ID` are not secret. Their source is a
+  variable of the same name in the `production` environment, declared in the
+  private `infra` repository, and every release sends them to the Worker
   ([handbook](https://github.com/risu729/handbook/blob/main/development/worker-settings.md)).
   Change a value there. A release leaves out a name without a variable, and the
   Worker keeps the value it holds, so removing a variable does not remove the
@@ -216,6 +224,11 @@ The owner decided these on 2026-10-11, following the kogane repository:
   deploys with, names the issuer of its token. Both are optional and undeclared
   like the owner IDs. While one is unset, `ManagedBrowser` answers 503. A Worker
   that is deleted and created again gets a new ID.
+- fumi's Worker: `FUMI_WORKER_ID` is the ID of the one Worker that offers codes
+  to `FumiOffer`, optional and undeclared like the others. The check also needs
+  `CLOUDFLARE_ACCOUNT_ID`. Until every offer is known to carry fumi's token,
+  `FumiOffer` only logs whether a call names this Worker, and answers it either
+  way.
 - Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
   name in the `production` environment, and every release overwrites the
   Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at

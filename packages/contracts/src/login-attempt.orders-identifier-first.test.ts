@@ -17,7 +17,7 @@ const recipe = {
 
 it(
   "keeps an attempt's limits in every order of events: a passkey button after the identifier",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(recipe, {
       choice: { route: "passkey" },

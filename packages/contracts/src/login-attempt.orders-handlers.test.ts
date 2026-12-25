@@ -15,7 +15,7 @@ const recipe = {
 
 it(
   "keeps an attempt's limits in every order of events: a code handler after a click",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(
       {
@@ -40,7 +40,7 @@ it(
 
 it(
   "keeps an attempt's limits in every order of events: a handler a later revision adds",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(recipe, { facts, focused: true }, [
       {
@@ -56,7 +56,7 @@ it(
 
 it(
   "keeps an attempt's limits in every order of events: a passkey pressed instead",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(
       {

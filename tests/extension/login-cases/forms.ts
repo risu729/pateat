@@ -117,7 +117,7 @@ export function registerForms({
         await pointer.goto(
           `${fixture.origin}/delayed-result?shown=****9999&switch-pointer=****1234`,
         );
-        await expect(pointer.locator("#authenticated")).toBeVisible({ timeout: 10_000 });
+        await expect(pointer.locator("#authenticated")).toBeVisible();
         expect(new URL(pointer.url()).searchParams.get("shown")).toBe("****1234");
         await pointer.close();
         await expect.poll(status).not.toContain("authenticated");
@@ -139,7 +139,7 @@ export function registerForms({
         await inPlace.goto(
           `${fixture.origin}/delayed-result?shown=****9999&switch-pointer=****1234&switch-in-place`,
         );
-        await expect(inPlace.locator("#authenticated")).toBeVisible({ timeout: 10_000 });
+        await expect(inPlace.locator("#authenticated")).toBeVisible();
         await expect(inPlace.locator("#shown")).toHaveText("Signed in as ****1234");
         expect(inPlaceLoads).toBe(1);
         await inPlace.close();

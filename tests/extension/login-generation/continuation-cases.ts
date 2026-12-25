@@ -136,7 +136,7 @@ export function registerContinuations({
             const next = await browser.context.newPage();
             await next.goto(`${site}${start}${query}`);
             // The password fill waits for the page to settle before its account check.
-            await expect(next.locator("#signed-in")).toBeVisible({ timeout: 10_000 });
+            await expect(next.locator("#signed-in")).toBeVisible();
             expect(claude.prompts).toHaveLength(3);
             expect([...new Set(externalRequests)].sort()).toEqual(["https://127.0.0.1", site]);
           },

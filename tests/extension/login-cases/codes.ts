@@ -131,7 +131,7 @@ export function registerCodes({
           const page = await context.newPage();
           await page.goto(`${fixture.origin}/totp?${query}`);
           // The password fill waits for the page to settle before its account check.
-          await expect(page.locator("#authenticated")).toBeVisible({ timeout: 10_000 });
+          await expect(page.locator("#authenticated")).toBeVisible();
           await expect.poll(status).toContain('"authenticated"');
           // One input event per digit; the page joins the six inputs into the code.
           expect(await codeEvidence(page)).toEqual({
@@ -163,7 +163,7 @@ export function registerCodes({
             JSON.stringify(await send(options, { version: 1, type: "login.probe.status" }));
           const page = await context.newPage();
           await page.goto(`${fixture.origin}/totp-typed${query}`);
-          await expect(page.locator("#authenticated")).toBeVisible({ timeout: 10_000 });
+          await expect(page.locator("#authenticated")).toBeVisible();
           await expect.poll(status).toContain('"authenticated"');
           // The page submits the code on its last character; nothing is clicked.
           expect(await codeEvidence(page)).toEqual({
