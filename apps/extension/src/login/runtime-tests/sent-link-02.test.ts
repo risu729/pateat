@@ -453,7 +453,7 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
         completion: undefined,
         steps: [
           { ...steps[0], effect: "prepare" },
-          { ...steps[1], purpose: "advance" },
+          { ...steps[1], purpose: "submit" },
         ],
       });
       const waits = codeWaits();

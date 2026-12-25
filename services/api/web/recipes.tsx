@@ -1,5 +1,7 @@
 import {
+  identifierLeadsToPassword,
   passwordVariants,
+  recipeHasRoute,
   recipeSlots,
   storedLayoutRecipe,
   storedLayouts,
@@ -167,7 +169,9 @@ function recipeFacts(recipe: LoginRecipe | LoginChooserRecipe): {
         "Sent sign-in",
         recipe.sent
           ? `Type the username and click ${describeTarget(recipe.sent.target)} on ${recipe.sent.path} for an account with neither a password nor a passkey, which makes the site send a code or a sign-in link`
-          : "None",
+          : recipeHasRoute(recipe, "sent") && !identifierLeadsToPassword(recipe)
+            ? "The steps above, for an account with neither a password nor a passkey: where the button leads is not known, and the next page is left to the person or to a handler"
+            : "None",
       ],
       [
         "Handlers",

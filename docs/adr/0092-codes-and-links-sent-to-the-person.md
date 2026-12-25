@@ -105,6 +105,12 @@ link in mail of another domain opens without a press when the sign-in page's own
 terms links name that domain as the site's operator; see
 [the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
 
+Amended on 2026-12-25 (approved by the owner, 05:07 UTC, details chosen by an
+agent, part of it implemented): the `sent` route also starts on a first page
+that asks for the username alone and only goes on, whose button is not known to
+send anything; see
+[the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -383,7 +389,9 @@ input left to the person; its value is not read
 An item with a username and neither a password nor a passkey gets the route
 `sent`, tried last (passkey, SSO, password, `sent`). Generation learns the first
 step: the username and the button that sends the code or link ("Continue with
-email"). The wait is registered just before that press. Each press makes the
+email"), or takes a Continue that only goes on
+([amendment of 2026-12-25](#amendment-2026-12-25-a-first-page-that-only-goes-on)).
+The wait is registered just before that press. Each press makes the
 site send a mail, so this route starts only in a new login, including an
 automatic re-login after a logout
 ([ADR 0062](0062-log-in-again-after-a-logout.md); amendment of 2026-12-20,
@@ -1768,3 +1776,71 @@ already.
 Tested with synthetic pages, unit tests and a fake service. The hosts were read
 once from the real `platform.claude.com/login`, without signing in. Not yet
 checked in a real login.
+
+## Amendment 2026-12-25: a first page that only goes on
+
+**Problem.** The owner's item for V Point (`tsite.jp`) holds a 16-digit number
+as its username and neither a password nor a passkey. The first page asks for
+that number and has 「次へ」, which leads to a choice of method and then to a
+page with 「メール送信」. The recipe knew the number and 「次へ」, but no button
+that sends a mail, so nothing started (2026-12-25 03:42 UTC, `login.refused`
+`no-route` `sent-not-taken:repair-not-due`). A repair could not help: no button
+on that page sends one.
+
+**Decision** (owner, 2026-12-25 05:07:30 UTC, on a decision card about a written
+proposal: go on automatically up to typing the mailed code). It is built in two
+steps. This amendment is the first: the first page. Choosing the mail among the
+methods and pressing the button that sends it come after the texts of those
+pages have been read in the owner's Chrome. No rule names a site
+([ADR 0033](0033-no-site-specific-features.md)).
+
+**The route.** A recipe without a `sent` button offers the `sent` route when its
+steps only type the username on the start page and end with an `advance` click
+there (`identifierOnlyButton`). The login types and presses the same two steps.
+A recipe whose steps go on to a password page, type anything else or sign in
+with that button has no such route, as before.
+
+The rest is an agent's choice within the approved proposal:
+
+- **The press counts as a submission**, as any press of the route does, and a
+  wait for a code or a link is registered before it: on many sites "Continue"
+  alone sends the mail.
+- **The next page** is judged as any page after a login's press. A code page or
+  a link page is handled as after a known button. Any other page is left to the
+  person, with the login watched and its wait kept.
+- **A link page teaches the button.** When the next page says that a link was
+  sent, the recipe learns that this Continue sends it (`sent`).
+- **Not where the site takes a password.** When any layout of the recipe types a
+  password or knows a button that leads to one (`password` handler), an item
+  without one starts nothing (`sent-not-taken:password-next`): the person may
+  have forgotten to save the password, and the username would be sent for
+  nothing.
+- **No repair for the button.** A recipe that offers the route this way is no
+  longer sent for repair to learn a send button.
+- **Two starts in 10 minutes.** Such a login mostly ends with the person, so the
+  limit of [ADR 0062](0062-log-in-again-after-a-logout.md) C, which counts
+  logins that signed in, does not stop a repeat in another tab. A login that
+  Pateat starts by itself this way is counted when it starts, for each site,
+  item and normal or incognito session, and a third within 10 minutes does not
+  start (`sent-not-taken:start-limit`). The person's own start from the popup is
+  neither held nor counted; an account chosen because the page shows its
+  username is Pateat's own start, here and for the hold of a login that starts
+  at a code page ([ADR 0049](0049-start-at-a-later-step.md)). The counts are
+  kept for the browser session, without the username.
+
+**Costs, accepted** (in the proposal the owner approved).
+
+- An item with a username and neither a password nor a passkey now has its
+  username typed and sent on any site whose first page only goes on, also where
+  the person forgot to save the password. On some of these sites the press sends
+  a mail.
+- Such a login does not learn an ordinary password page that comes next. Until
+  an item with a password logs in there, the username is sent again on each
+  visit, within the limit above.
+- Once a link page taught the button, the first later login with a password on
+  that site stops at its password page, since the recipe it learns no longer
+  offers the link. The next one runs through.
+- A login left on the next page is watched for up to 10 minutes, and until then
+  no other tab of the site logs in by itself.
+
+Tested with synthetic pages and unit tests only; not yet checked on V Point.

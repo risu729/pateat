@@ -22,10 +22,13 @@ export function codeStartsHeld(rt: Runtime, origin: string, incognito: boolean):
   return age >= 0 && age < CODE_START_HOLD_MS;
 }
 
-/** Whether the person asked for the tab's next login in the popup: no hold stops it. */
+/**
+ * Whether the person asked for the tab's next login in the popup: no hold stops it. The
+ * account the page itself shows (`site`) is Pateat's own pick, not the person's.
+ */
 export function askedByPerson(rt: Runtime, tabId: number, manual: boolean): boolean {
   const pick = rt.picked.get(tabId);
-  return manual || (pick !== undefined && pick.attemptId === undefined);
+  return manual || (pick !== undefined && !pick.site && pick.attemptId === undefined);
 }
 
 /** Holds the site of a login that starts at a code page, in every tab of its session. */

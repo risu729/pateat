@@ -304,6 +304,9 @@ export const ja = {
   "another way to sign in was picked": "別のログイン方法が選ばれました",
   "the vault could not tell whether the item holds a passkey":
     "アイテムにパスキーがあるかを保管庫から確認できませんでした",
+  "the site asks for a password on its next page": "このサイトは次のページでパスワードを求めます",
+  "it already typed the username and went on twice in the last 10 minutes":
+    "この10分間に、ユーザー名を入力して次のページへ進む操作を2回行いました",
   "the recipe's email step does not fit this item":
     "レシピのメール送信の手順がこのアイテムに合いません",
   "the recipe has no step that types the username on its first page":

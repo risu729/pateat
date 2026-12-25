@@ -14,6 +14,7 @@ import {
   namesAuthenticatorChoice,
   namesPasswordChoice,
   passwordVariants,
+  identifierOnlyButton,
   recipeHasRoute,
   refillsLoginSlot,
   replacesClick,
@@ -589,8 +590,12 @@ export function addHandler(
     )
       return { ok: false, reason: "step-target" };
   }
+  // A Continue known only to go on, whose next page says that a link was sent, is the button
+  // that sends it (ADR 0092 amendment of 2026-12-25).
+  const sent = handler.kind === "link" ? identifierOnlyButton(base) : undefined;
   const recipe = v.safeParse(loginRecipeSchema, {
     ...base,
+    ...(sent ? { sent } : {}),
     revision: base.revision + 1,
     handlers: [...handlers, { ...handler, path: page.path }],
   });

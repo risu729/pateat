@@ -2697,18 +2697,26 @@ tried after the `passkey` and `password` routes refused, when the recipe has its
 `sent` button (generation's `sendButton`,
 `packages/inference/src/send-button.ts`): it types the `username` that the
 `password` route's first variant types on the start page and presses the button,
-which makes the site send a code or a sign-in link (`sentRouteSteps`). The
-item's own password field must hold no value, even one the account may not fill,
-and a vault search for its passkeys, made also where the page's passkey requests
-are not answered, must finish and find none; a site whose passkey requests go to
-the browser (ADR 0007) never takes it. A recipe whose `sent` button a variant
-clicks with another step after it, as an identifier-first Continue before the
-password page, has no such route (`sentButtonLeadsOn`; assembly drops the button
-and its `link` pages when a continuation follows that click). Only a new login
-in the top document of a tab, shown or not (ADR 0092 amendment of 2026-12-18),
-takes it, an automatic re-login after a logout (ADR 0062 A) of a login that
-ended `authenticated` included (ADR 0092 amendment of 2026-12-20), never a
-paused site, a later-step start or a chooser's login
+which makes the site send a code or a sign-in link (`sentRouteSteps`). A recipe
+without that button takes the route too when its steps only type the username on
+the start page and end with an `advance` click there (`identifierOnlyButton`,
+[ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-first-page-that-only-goes-on)):
+it presses that click, whose next page is judged, and which a `link` page
+teaches the recipe as its `sent` button. It starts nothing where a layout of the
+recipe types a password or has a `password` handler, and by itself at most twice
+in 10 minutes for each site and item
+(`apps/extension/src/login/runtime/identifier-start.ts`). The item's own
+password field must hold no value, even one the account may not fill, and a
+vault search for its passkeys, made also where the page's passkey requests are
+not answered, must finish and find none; a site whose passkey requests go to the
+browser (ADR 0007) never takes it. A recipe whose `sent` button a variant clicks
+with another step after it, as an identifier-first Continue before the password
+page, has no such route (`sentButtonLeadsOn`; assembly drops the button and its
+`link` pages when a continuation follows that click). Only a new login in the
+top document of a tab, shown or not (ADR 0092 amendment of 2026-12-18), takes
+it, an automatic re-login after a logout (ADR 0062 A) of a login that ended
+`authenticated` included (ADR 0092 amendment of 2026-12-20), never a paused
+site, a later-step start or a chooser's login
 (`apps/extension/src/login/runtime/sent-route.ts`). A generated recipe without
 the route, whose start page types the username and does not lead on to another
 page with an `advance` first, is sent for repair for such an item as

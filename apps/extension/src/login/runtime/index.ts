@@ -28,6 +28,8 @@ import {
   NOTED_KEY,
   RELOGINS_KEY,
   CODE_STARTS_KEY,
+  IDENTIFIER_STARTS_KEY,
+  identifierStartSchema,
   DETAIL_OFFERS_KEY,
   PENDING_DETAILS_KEY,
   REFUSED_PROPOSALS_KEY,
@@ -65,6 +67,7 @@ import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
 import { linkOfferMoved } from "./link-offer";
+import { identifierStartKey } from "./identifier-start";
 import { reloginLimited } from "./relogin";
 import {
   passkeyReverification,
@@ -304,6 +307,7 @@ function startRuntime(rt: Runtime) {
       NOTED_KEY,
       RELOGINS_KEY,
       CODE_STARTS_KEY,
+      IDENTIFIER_STARTS_KEY,
       DETAIL_OFFERS_KEY,
       PENDING_DETAILS_KEY,
       REFUSED_PROPOSALS_KEY,
@@ -374,6 +378,13 @@ function startRuntime(rt: Runtime) {
     if (codes.success)
       for (const entry of codes.output)
         rt.codeStarts.set(reloginKey(entry.site, entry.incognito), entry);
+    const identifiers = v.safeParse(
+      v.pipe(v.array(identifierStartSchema), v.maxLength(256)),
+      stored[IDENTIFIER_STARTS_KEY] ?? [],
+    );
+    if (identifiers.success)
+      for (const entry of identifiers.output)
+        rt.identifierStarts.set(identifierStartKey(entry), entry);
     const logged = v.safeParse(
       v.pipe(v.array(v.tuple([v.string(), v.array(v.string())])), v.maxLength(256)),
       stored[NOTED_KEY] ?? [],
