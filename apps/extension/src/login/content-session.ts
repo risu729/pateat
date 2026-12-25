@@ -62,8 +62,6 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   // Set once this document's login has ended; it then watches for its first step to show
   // again, as after a logout, when the page logs in again (ADR 0062).
   let ended = false;
-  // The site rejected that login here: the form showing with the failure asks at once.
-  let rejected = false;
   // This document carries a login that has not ended, and the path its page last showed:
   // a same-document URL change to another path is reported, so a login watched after its
   // submission reads a single-page site's next route as the tab's next page (ADR 0027).
@@ -620,11 +618,9 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     } else if (parsed.output.starts) {
       watch(parsed.output.starts, parsed.output.generate === true, parsed.output.entry === true);
       // In the document that logged in, a form still showing does not log in again; only its
-      // next appearance does (ADR 0021 D, ADR 0062). After a rejection it is the form shown
-      // again, and after a sign-out in place, whose card was reported since the login ended,
+      // next appearance does (ADR 0021 D, ADR 0062). After a sign-out in place, whose card was reported since the login ended,
       // the list stored for that card is no form the login ran on.
-      if (ended && !rejected && !start)
-        announced = !signedOut.has(pagePath()) && starts.some(ready);
+      if (ended && !start) announced = !signedOut.has(pagePath()) && starts.some(ready);
       // A refused start means the background did not see the form on this path yet, for
       // example while the tab still shows the previous URL.
       if (start) retry();
@@ -786,12 +782,6 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     set ended(value: typeof ended) {
       ended = value;
       signedOut.clear();
-    },
-    get rejected() {
-      return rejected;
-    },
-    set rejected(value: typeof rejected) {
-      rejected = value;
     },
     get carrying() {
       return carrying;

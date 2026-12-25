@@ -128,6 +128,12 @@ Amended on 2026-10-19 by [ADR 0052](0052-immediate-ui-stored-passkeys.md)
 Amended for the managed backend on 2026-12-20 by
 [ADR 0093](0093-recludat-managed-vault.md).
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a rejected login no longer ends or gives up its
+record. It stays watched with the mark `failureShown`, while its tab and the
+site's other tabs ask as D says.
+
 Date: 2026-10-11
 
 ## Context

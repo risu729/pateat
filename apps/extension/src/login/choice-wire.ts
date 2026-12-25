@@ -54,8 +54,8 @@ export function choiceReason(
   if (ask === undefined) return t("matchingAccounts", { count: matches });
   return t(
     {
-      rejected: "The site did not accept the last login in this tab.",
-      "rejected-elsewhere": "The site did not accept a login in another tab.",
+      rejected: "The last login in this tab did not go through.",
+      "rejected-elsewhere": "A login in another tab did not go through.",
       "stopped-login": "The last login on this site stopped in this tab.",
       "relogin-limit":
         "Pateat logged in to this site twice in the last 10 minutes, so it waits for you to choose.",

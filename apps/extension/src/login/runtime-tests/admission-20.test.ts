@@ -727,7 +727,7 @@ describe("production login document admission", () => {
         recipeRevision: 1,
         route: "password",
         state: "blocked",
-        outcome: "credential-rejected",
+        outcome: "timeout",
         cause: "elements-timeout",
         stepIndex: 1,
         stepCount: 2,
@@ -743,7 +743,7 @@ describe("production login document admission", () => {
         ok: true,
         origin,
         recipe: "page",
-        login: { state: "blocked", outcome: "credential-rejected", cause: "elements-timeout" },
+        login: { state: "blocked", outcome: "timeout", cause: "elements-timeout" },
         refused: { reason: "no-route", detail: "password-empty:no-passkey" },
         generation: { outcome: "recipe", page: "entry" },
       });
@@ -843,21 +843,19 @@ describe("production login document admission", () => {
           setTimeout(() => void h.hello(response, false), 0);
         };
         expect(await h.hello()).toEqual({ ok: true });
-        const outcome = alert ? "credential-rejected" : "unknown-submit";
         await vi.waitFor(
           () =>
             expect(report).toHaveBeenCalledWith(
-              expect.objectContaining({ type: "attempt", outcome }),
+              expect.objectContaining({
+                type: "attempt",
+                outcome: "unknown-submit",
+                cause: "failure-shown",
+              }),
             ),
           { timeout: 8_000 },
         );
-        if (!alert)
-          await vi.waitFor(
-            () => expect(fake.state.storage["pateat.login-attempts.v5"]).toEqual([]),
-            { timeout: 8_000 },
-          );
         // The form that answered the original submission must never be filled again.
-        expect(await h.hello(response)).toEqual({ ok: false, reason: "account-asked" });
+        expect(await h.hello(response)).toMatchObject({ reason: "duplicate-document" });
         const sent = (): Record<string, unknown>[] =>
           fake.state.messages.filter((entry) => entry.type === "login.execute");
         const kinds = (offset = 0) =>

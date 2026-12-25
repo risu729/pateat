@@ -304,7 +304,7 @@ describe("a login in a frame, read on its own frame and its tab's pages (ADR 008
     await h.hello({ documentId: "page-one", url: page }, false);
     await h.hello({ frameId: 3, documentId: "frame-one", tab: { id: 1, url: page } });
     await vi.waitFor(
-      () => expect(record()).toMatchObject({ state: "blocked", outcome: "credential-rejected" }),
+      () => expect(record()).toMatchObject({ outcome: "unknown-submit", failureShown: true }),
       { timeout: 8_000 },
     );
     // The fields' marks were read in the frame's next document.

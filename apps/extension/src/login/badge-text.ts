@@ -88,9 +88,9 @@ export function choiceTitle(
     ? t(
         {
           rejected:
-            "Pateat: the site did not accept the last login in this tab. Click to choose an account.",
+            "Pateat: the last login in this tab did not go through. Click to choose an account.",
           "rejected-elsewhere":
-            "Pateat: the site did not accept a login in another tab. Click to choose an account.",
+            "Pateat: a login in another tab did not go through. Click to choose an account.",
           "stopped-login":
             "Pateat: the last login on this site stopped in this tab. Click to choose an account.",
           "relogin-limit":

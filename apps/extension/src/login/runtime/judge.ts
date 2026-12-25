@@ -905,7 +905,7 @@ export async function learn(
   if (result === "challenge" && (await toStop(rt, run))) return true;
   // A login watched at its stop submitted no password, so a page judged rejected refuses
   // none: the login stays watched (ADR 0036).
-  if (stopWatched && result === "credential-rejected") return true;
+  if (stopWatched && result === "failure") return true;
   const unconfirmed = result === "authenticated" && !confirmed;
   if (unconfirmed) delete run.choice;
   await change(rt, run, {

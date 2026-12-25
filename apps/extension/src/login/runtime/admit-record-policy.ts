@@ -41,7 +41,6 @@ export interface RecordSeen {
   readonly watchEnded?: string | undefined;
   readonly confirm?: boolean | undefined;
   readonly withdrawn?: boolean | undefined;
-  readonly rejectedHere?: boolean | undefined;
   readonly correctedHere?: boolean | undefined;
 }
 
@@ -54,7 +53,6 @@ export type RecordStep =
   | {
       kind: "read-confirm";
       read: boolean;
-      rejectedHere: boolean;
       /** A completion its own document's sign-in form corrects (ADR 0029, 2026-11-03). */
       correctedHere?: boolean;
       next: "finished-confirmed" | "submitted-confirmed";
@@ -105,9 +103,6 @@ export function nextRecordStep(
     case "finished": {
       if (!finishedLogin(recorded) || recorded.document.frameId !== 0 || page.frameId !== 0)
         return { kind: "advance", next: "stopped" };
-      const rejectedHere =
-        recorded.outcome === "credential-rejected" &&
-        recorded.document.documentId === page.documentId;
       // A login that completed in this document shortly before it shows the sign-in form
       // again did not sign in: its result was read at once and is corrected, not taken for
       // a logout (ADR 0029, amended 2026-11-03). A switch or a pick of the person's own
@@ -124,18 +119,17 @@ export function nextRecordStep(
         age < RESULT_CORRECTION_MS;
       return {
         kind: "read-confirm",
-        read: !rejectedHere && !page.hasTopUrl,
-        rejectedHere,
+        read: !page.hasTopUrl,
         ...(correctedHere ? { correctedHere } : {}),
         next: "finished-confirmed",
       };
     }
     case "finished-confirmed":
-      return (!page.showsFirstStep || seen.confirm) && !seen.rejectedHere
+      return !page.showsFirstStep || seen.confirm
         ? { kind: "keep-watching", reason: "logged-in" }
         : {
             kind: "release-finished",
-            corrected: seen.correctedHere === true && !seen.rejectedHere,
+            corrected: seen.correctedHere === true,
             next: "stopped",
           };
     case "stopped":
@@ -159,7 +153,6 @@ export function nextRecordStep(
         ? {
             kind: "read-confirm",
             read: !page.hasTopUrl,
-            rejectedHere: false,
             next: "submitted-confirmed",
           }
         : { kind: "advance", next: "done" };

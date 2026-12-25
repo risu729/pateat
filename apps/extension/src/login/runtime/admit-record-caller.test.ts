@@ -181,8 +181,8 @@ describe("record admission after an awaited confirmation", () => {
     expect(calls.admitRecipe).not.toHaveBeenCalled();
   });
 
-  it("keeps rejectedHere latched when the recorded document changes during confirmation", async () => {
-    const h = harness(record({ state: "blocked", outcome: "credential-rejected" }));
+  it("keeps a finished login when the recorded document changes during confirmation", async () => {
+    const h = harness(record({ state: "blocked", outcome: "wrong-account" }));
     const answer = deferred<object | undefined>();
     calls.confirmRecipeOn.mockReturnValue(answer.promise);
     const result = h.run();
@@ -275,21 +275,15 @@ describe("a released login that never proved it signed in (ADR 0092, 2026-12-20)
 });
 
 describe("stale-document guards around skipped reads", () => {
-  it.each(["top-url", "rejected-here", "submitted-top-url"] as const)(
+  it.each(["top-url", "submitted-top-url"] as const)(
     "still checks the document after skipped confirmation: %s",
     async (variant) => {
       const h = harness(
         variant === "submitted-top-url"
           ? record({ state: "blocked", outcome: "timeout" })
-          : variant === "rejected-here"
-            ? record({
-                state: "blocked",
-                outcome: "credential-rejected",
-                document: { origin, tabId: 1, frameId: 0, documentId: "current" },
-              })
-            : record(),
+          : record(),
       );
-      if (variant !== "rejected-here") h.ctx.live.topUrl = origin;
+      h.ctx.live.topUrl = origin;
       const decide = recordPolicy.nextRecordStep;
       vi.spyOn(recordPolicy, "nextRecordStep").mockImplementation((...args) => {
         const step = decide(...args);

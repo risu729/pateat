@@ -48,6 +48,33 @@ describe("a login's login.attempt line", () => {
     );
   });
 
+  it.each([
+    ["warn", { state: "reconciling", outcome: "unknown-submit", settled: true, watched: true }],
+    ["warn", { state: "watching", outcome: "unknown-submit" }],
+    // The person finished the sign-in, or the login enters a handler on a later page.
+    ["info", { state: "authenticated", outcome: "authenticated" }],
+    ["debug", { state: "executing" }],
+  ] as const)("logs a failure shown at %s for %o", (level, result) => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({
+      type: "attempt",
+      tabId: 7,
+      origin: "https://member.example",
+      recipeId: "gen-0123",
+      recipeRevision: 2,
+      route: "password",
+      stepIndex: 1,
+      stepCount: 2,
+      cause: "failure-shown",
+      ...result,
+    } satisfies LoginReport);
+    expect(log).toHaveBeenCalledWith(
+      "login.attempt",
+      expect.objectContaining({ cause: "failure-shown" }),
+      expect.objectContaining({ level }),
+    );
+  });
+
   // The form the `sent` route's press left shown waits for the person (ADR 0029 amendment of
   // 2026-12-25): kept in the log, as a click left to them under a CAPTCHA is.
   it.each([

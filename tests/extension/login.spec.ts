@@ -149,22 +149,18 @@ async function expectWatchingWithoutAttempt(options: Page) {
 
 async function expectInputOutcome(
   options: Page,
-  result: "authenticated" | "credential-rejected" | "unknown-submit",
+  result: "authenticated" | "failure" | "unknown-submit",
 ) {
-  // A rejected login is released at once, and the tab asks for an account (ADR 0021 D).
-  if (result === "credential-rejected") {
-    await expect
-      .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
-      .toMatchObject({ attempts: [], asks: ["rejected"] });
-    // The released page announced again and was refused while the tab asks: it never logs
-    // in again.
-    await expect
-      .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
-      .toMatchObject({ documents: [{ state: "denied", reason: "account-asked" }] });
-    expect(await send(options, { version: 1, type: "login.probe.status" })).toMatchObject({
-      attempts: [],
+  // A login that saw a failure is watched and submits nothing again, and the site's pages
+  // ask for an account (ADR 0029 amendment of 2026-12-25).
+  if (result === "failure") {
+    const failed = {
+      attempts: [{ outcome: "unknown-submit", failureShown: true, settled: true, submissions: 1 }],
       asks: ["rejected"],
-    });
+    };
+    await expect
+      .poll(async () => await send(options, { version: 1, type: "login.probe.status" }))
+      .toMatchObject(failed);
     return;
   }
   await expect

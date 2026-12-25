@@ -142,7 +142,6 @@ describe("ordered record phases", () => {
     ).toEqual({
       kind: "read-confirm",
       read: true,
-      rejectedHere: false,
       next: "submitted-confirmed",
     });
   });
@@ -208,7 +207,6 @@ describe("a completion its own document corrects (ADR 0029, amended 2026-11-03)"
     expect(finished(completed())).toEqual({
       kind: "read-confirm",
       read: true,
-      rejectedHere: false,
       correctedHere: true,
       next: "finished-confirmed",
     });
@@ -248,7 +246,7 @@ describe("a completion its own document corrects (ADR 0029, amended 2026-11-03)"
       "a failure",
       record({
         state: "blocked",
-        outcome: "credential-rejected",
+        outcome: "wrong-account",
         document: { origin, tabId: 1, frameId: 0, documentId: "current" },
         changedAt: now - 5_000,
       }),
@@ -282,7 +280,6 @@ describe("finished records precede stopped records", () => {
     expect(nextRecordStep(entry, page(), { phase: "finished" }, now)).toEqual({
       kind: "read-confirm",
       read: true,
-      rejectedHere: false,
       next: "finished-confirmed",
     });
     expect(nextRecordStep(entry, page(), { phase: "stopped" }, now)).toEqual({
@@ -313,14 +310,12 @@ describe("finished records precede stopped records", () => {
   );
 
   it.each([
-    ["credential-rejected", "current", false, false, true],
-    ["credential-rejected", "earlier", false, true, false],
-    ["credential-rejected", "earlier", true, false, false],
-    ["wrong-account", "current", false, true, false],
-    ["wrong-account", "current", true, false, false],
+    ["wrong-account", "current", false, true],
+    ["wrong-account", "earlier", false, true],
+    ["wrong-account", "current", true, false],
   ] as const)(
     "keeps confirmation explicit when it skips a read: %s/%s/%j",
-    (outcome, documentId, hasTopUrl, read, rejectedHere) => {
+    (outcome, documentId, hasTopUrl, read) => {
       const entry = record({
         state: "blocked",
         outcome,
@@ -329,41 +324,31 @@ describe("finished records precede stopped records", () => {
       expect(nextRecordStep(entry, page({ hasTopUrl }), { phase: "finished" }, now)).toEqual({
         kind: "read-confirm",
         read,
-        rejectedHere,
         next: "finished-confirmed",
       });
     },
   );
 
   it.each([
-    [false, undefined, false, "keep-watching"],
-    [false, false, false, "keep-watching"],
-    [false, true, false, "keep-watching"],
-    [true, undefined, false, "release-finished"],
-    [true, false, false, "release-finished"],
-    [true, true, false, "keep-watching"],
-    [false, undefined, true, "release-finished"],
-    [false, false, true, "release-finished"],
-    [false, true, true, "release-finished"],
-    [true, undefined, true, "release-finished"],
-    [true, false, true, "release-finished"],
-    [true, true, true, "release-finished"],
-  ] as const)(
-    "uses latched confirmation and same-page rejection: %j/%j/%j",
-    (showsFirstStep, confirm, rejectedHere, kind) => {
-      const action = nextRecordStep(
-        record({ state: "authenticated" }),
-        page({ showsFirstStep }),
-        { phase: "finished-confirmed", confirm, rejectedHere },
-        now,
-      );
-      expect(action).toEqual(
-        kind === "keep-watching"
-          ? { kind, reason: "logged-in" }
-          : { kind, corrected: false, next: "stopped" },
-      );
-    },
-  );
+    [false, undefined, "keep-watching"],
+    [false, false, "keep-watching"],
+    [false, true, "keep-watching"],
+    [true, undefined, "release-finished"],
+    [true, false, "release-finished"],
+    [true, true, "keep-watching"],
+  ] as const)("uses latched confirmation: %j/%j", (showsFirstStep, confirm, kind) => {
+    const action = nextRecordStep(
+      record({ state: "authenticated" }),
+      page({ showsFirstStep }),
+      { phase: "finished-confirmed", confirm },
+      now,
+    );
+    expect(action).toEqual(
+      kind === "keep-watching"
+        ? { kind, reason: "logged-in" }
+        : { kind, corrected: false, next: "stopped" },
+    );
+  });
 
   it.each([
     ["policy-changed", 0, "earlier", "release-stopped"],
@@ -371,7 +356,7 @@ describe("finished records precede stopped records", () => {
     ["policy-changed", 1, "earlier", "advance"],
     ["wrong-account", 0, "earlier", "advance"],
     ["account-switched", 0, "earlier", "advance"],
-    ["credential-rejected", 0, "earlier", "advance"],
+    ["interrupted", 0, "earlier", "advance"],
   ] as const)(
     "releases only a non-submitting stopped login on a new document: %s/%i/%s",
     (outcome, submissions, documentId, kind) => {
@@ -415,7 +400,7 @@ describe("submitted records and asynchronous inputs", () => {
     ["timeout", 1, 0, 1, "advance"],
     ["account-switched", 1, 0, 0, "advance"],
     ["wrong-account", 1, 0, 0, "advance"],
-    ["credential-rejected", 1, 0, 0, "advance"],
+    ["left-origin", 1, 0, 0, "advance"],
   ] as const)(
     "keeps frame, finished-login and account-switch exclusions: %s/%i/%i/%i",
     (outcome, submissions, oldFrame, frameId, kind) => {
@@ -452,7 +437,6 @@ describe("submitted records and asynchronous inputs", () => {
     expect(nextRecordStep(entry, page({ hasTopUrl: true }), { phase: "submitted" }, now)).toEqual({
       kind: "read-confirm",
       read: false,
-      rejectedHere: false,
       next: "submitted-confirmed",
     });
   });

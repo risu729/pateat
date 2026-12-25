@@ -279,7 +279,7 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
     const { h, report } = start([identity], rejecting);
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(() =>
-      expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+      expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
     );
     await vi.waitFor(() =>
       expect(fake.state.session["pateat.login-refused-proposals.v1"]).toHaveLength(1),
@@ -425,4 +425,31 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
       [identityId, birthField],
     ]);
   }, 10_000);
+
+  it.each([
+    ["without an earlier failure", false],
+    ["after an earlier failure of the same login", true],
+  ])("removes a refused answer's link %s", async (_, failedBefore) => {
+    vi.useFakeTimers();
+    const asked = parseLoginRecipe({
+      ...rejecting,
+      handlers: [{ ...handler("birth-date"), path: "/question" }],
+    });
+    const question = { path: "/question", present: ["birth", "confirm"] };
+    const refused = { path: "/signin", present: ["password", "login", "rejected"] };
+    onClick({ login: failedBefore ? refused : question, confirm: refused });
+    const { h, report } = start([identity], asked);
+    h.settings.settings.detailLinks = [birthLink] as never;
+    expect(await h.hello()).toEqual({ ok: true });
+    if (failedBefore) {
+      await until(() => status()?.[0]?.["failureShown"] === true);
+      fake.state.observedPath = question.path;
+      fake.state.pageUrl = `${origin}${question.path}`;
+      fake.state.present = new Set(question.present);
+      await h.hello({ documentId: "document-question" }, false);
+    }
+    await until(() => clicks("confirm") === 1);
+    await until(() => (h.settings.settings.detailLinks ?? []).length === 0);
+    expect(handlerReports(report)).toContainEqual([0, "detail", "detail-forgotten"]);
+  });
 });

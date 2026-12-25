@@ -256,6 +256,11 @@ Amended on 2026-12-24 by
 (owner, 23:28 UTC; implemented): a recipe is judged at most 200 times a UTC day,
 not 20, and the service stops at $50 a day, not $5.
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a failure or a `rejected` judgement no longer
+ends a watched login. It is marked `failureShown` and stays watched.
+
 Date: 2026-10-11
 
 ## Context

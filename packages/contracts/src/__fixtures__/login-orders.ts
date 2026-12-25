@@ -110,10 +110,15 @@ export type WalkStart = {
    * Leaves out the events whose orders the walks of the plain recipes already cover and
    * that only multiply the states of a longer one: a same-scope move to another document,
    * a judged page given back, newer settings for a watched login, a final retry, an
-   * unconfirmed sign-in, and the events that name an operation other than the one in
-   * flight, which every guard refuses alike.
+   * unconfirmed sign-in, a failure shown (see `failure`), and the events that name an
+   * operation other than the one in flight, which every guard refuses alike.
    */
   focused?: boolean;
+  /**
+   * Sends a failure shown in a focused walk too: its mark stays for the rest of the attempt
+   * (ADR 0029 amendment of 2026-12-25), so it doubles the states of any walk.
+   */
+  failure?: boolean;
   /**
    * Sends `CAPTCHA_PASSED` too, a CAPTCHA that passed by itself under a click left to the
    * person (ADR 0029, S4): walked for one recipe only, since it adds a press to every
@@ -160,7 +165,10 @@ function operationEvents(
 }
 
 /** Events that name nothing of the attempt's own, or only its document. */
-function fixedEvents(document: LoginDocument, focused: boolean): AttemptEvent[] {
+function fixedEvents(
+  document: LoginDocument,
+  { focused = false, failure = !focused }: WalkStart,
+): AttemptEvent[] {
   const otherOrigins = [{ ...otherOrigin, frameId: document.frameId }];
   const unfocused = [
     { type: "OBSERVED", result: "authenticated", unconfirmed: true },
@@ -173,7 +181,7 @@ function fixedEvents(document: LoginDocument, focused: boolean): AttemptEvent[] 
     ...(focused ? [] : unfocused),
     // A step whose element never showed fails before any operation.
     { type: "FAILED", reason: "structural-mismatch" },
-    ...["continue", "authenticated", "credential-rejected", "challenge", "unknown"].map(
+    ...["continue", "authenticated", "challenge", "unknown", ...(failure ? ["failure"] : [])].map(
       (result) => ({ type: "OBSERVED", result }),
     ),
     ...otherOrigins.flatMap((moved) => [
@@ -323,8 +331,9 @@ function eventsFor(
   metadata: LoginAttemptMetadata,
   recipes: readonly LoginRecipe[],
   document: LoginDocument,
-  { routes = false, focused = false, captcha = false }: WalkStart,
+  start: WalkStart,
 ): AttemptEvent[] {
+  const { routes = false, focused = false, captcha = false } = start;
   const prepares: AttemptEvent[] = [];
   const operationId = fresh(metadata);
   const recipe = recipeFor(metadata, recipes);
@@ -355,7 +364,7 @@ function eventsFor(
     ...earlier.map((used) => ({ type: "UNJUDGED", operationId: used })),
     ...planEvents(metadata, recipe, operationId),
     ...recipeEvents(metadata, recipes, metadata.document, routes),
-    ...fixedEvents(document, focused),
+    ...fixedEvents(document, start),
     ...(captcha ? [{ type: "CAPTCHA_PASSED", document: metadata.document }] : []),
   ];
 }
@@ -562,6 +571,15 @@ function broken(
     names.push("watched login acted");
   if (from.state === "watching" && to.submissions !== from.submissions)
     names.push("watched login counted a submission");
+  // The mark of a failure stays, and the login then only runs the steps of a handler it
+  // entered since: never one of its own plan again (ADR 0029 amendment of 2026-12-25).
+  if (from.failureShown === true && to.failureShown !== true) names.push("forgot a failure");
+  if (
+    from.failureShown === true &&
+    ["ready", "executing", "submit-intent"].includes(to.state) &&
+    !(to.runsUntil !== undefined && to.stepIndex < to.runsUntil)
+  )
+    names.push("acted by itself after a failure");
   // Nothing at or after the stop of an item without a password runs (ADR 0036): the login
   // never stands past it, and never prepares the step there.
   if (to.route === "password" && to.stopAt !== undefined) {
@@ -626,7 +644,8 @@ function broken(
     !(["left-origin", "interrupted"].includes(to.outcome ?? "") && identifierOnly(to)) &&
     // As the machine takes it back: only the operation in flight, before the page took it.
     !(event["undelivered"] === from.operationId && from.state === "reconciling");
-  if (delivered && to.state === "blocked" && !holdsOrigin(to))
+  // After a failure shown the other tabs ask instead (ADR 0029 amendment of 2026-12-25).
+  if (delivered && to.state === "blocked" && !holdsOrigin(to) && to.failureShown !== true)
     names.push("released an origin while a submission may still be answered");
   // And the other way: a login Pateat stopped before anything went out holds nothing, so
   // the site's other tabs log in at once (ADR 0022).

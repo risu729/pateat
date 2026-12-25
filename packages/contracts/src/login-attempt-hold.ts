@@ -5,7 +5,7 @@ import { identifierOnly } from "./login-attempt/policy";
  * A login Pateat itself stopped with nothing in flight: a withdrawn authorization, a
  * cancel, a value the page would not take, another account shown, or retries spent on
  * failures that changed nothing. It does not hold the origin against other tabs (ADR
- * 0022). A refusal by the site, a second-factor challenge, a submission limit, an
+ * 0022). A second-factor challenge, a submission limit, an
  * operation the page may have received or a result that may still arrive keeps holding.
  */
 export const stoppedByPateat = (metadata: LoginAttemptMetadata) =>
@@ -41,6 +41,8 @@ export const holdsOrigin = (entry: LoginAttemptMetadata) =>
   // A detached IdP child retains diagnostics, never a hold after the allowed RP return.
   !(entry.ssoChild?.attemptId === entry.id && entry.ssoChild.released === true) &&
   entry.state !== "authenticated" &&
+  // The site's other tabs ask after a failure shown, rather than wait (ADR 0021 D).
+  !entry.failureShown &&
   // A fill-only login never submits (ADR 0021 D).
   !entry.fillOnly &&
   !entry.signInFill &&
@@ -67,12 +69,10 @@ export const holdsOrigin = (entry: LoginAttemptMetadata) =>
 /**
  * A login that ended with a result, or that ended when the tab left its origin (ADR 0022);
  * its first step showing again in the tab's page releases its record, and the page logs in
- * again as on any visit (ADR 0062), or asks after a rejection. A switch, a stop, or a
+ * again as on any visit (ADR 0062), or asks after a failure shown. A switch, a stop, or a
  * result still being reconciled does not.
  */
 export const finishedLogin = (metadata: Pick<LoginAttemptMetadata, "state" | "outcome">) =>
   metadata.state === "authenticated" ||
   (metadata.state === "blocked" &&
-    ["credential-rejected", "wrong-account", "left-origin", "interrupted"].includes(
-      metadata.outcome ?? "",
-    ));
+    ["wrong-account", "left-origin", "interrupted"].includes(metadata.outcome ?? ""));

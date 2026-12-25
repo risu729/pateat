@@ -2265,8 +2265,8 @@ Bitwarden Cloud US account in their Chrome
   attempt's account. It is saved (`siteDefaults` plus `settings.bindings`) only
   after the outcome is `authenticated`, only for the account the attempt used,
   only when the settings revision is still the one the attempt was authorized
-  under, and only for what is missing; nothing is saved on `credential-rejected`
-  or an unknown outcome. Saving bumps the settings revision every attempt
+  under, and only for what is missing; nothing is saved on a failure or an
+  unknown outcome. Saving bumps the settings revision every attempt
   checks, so it is skipped while another login is still running; the next login
   chooses again.
 - A site default names the provider account and item
@@ -3988,14 +3988,16 @@ shows again, which never signed in and ends `challenge-abandoned` or
 Sony Bank), while since 2026-10-23 the site's other tabs sharing its cookies
 wait for the watch to end; and a rejected login, when the site answers the
 password submission with its sign-in form again (its password input and no other
-sign, even when the result stays unknown) or the login ends
-`credential-rejected`: its tab asks at once on any path and is not filled again
-there, its record is released, and the site's other tabs ask too (2026-10-13,
-`pateat.login-rejected-asks.v1`). Another tab's record that still holds the site
-blocks the ask with `origin-busy`. If the URI matches cannot be listed, the
-saved default alone is offered. Frame logins are not detected. A pick not made
-the default makes its site ask every time, filling nothing, until the browser
-closes or a default is set
+sign) or shows a failure: its tab asks at once on any path and is not filled
+again there, and the site's other tabs ask too (2026-10-13,
+`pateat.login-rejected-asks.v1`), while since 2026-12-25 the login itself goes
+on being watched
+([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)).
+Another tab's record that still holds the site blocks the ask with
+`origin-busy`. If the URI matches cannot be listed, the saved default alone is
+offered. Frame logins are not detected. A pick not made the default makes its
+site ask every time, filling nothing, until the browser closes or a default is
+set
 ([ADR 0063](adr/0063-switch-accounts-from-the-popup.md)).
 
 Later work includes independently permitted vault create/update operations,

@@ -45,7 +45,8 @@ export const loginAttemptEventSchema = v.variant("type", [
       result: v.picklist([
         "continue",
         "authenticated",
-        "credential-rejected",
+        // A sign that the sign-in failed: never a verdict on the credential (`failureShown`).
+        "failure",
         "challenge",
         "unknown",
       ]),

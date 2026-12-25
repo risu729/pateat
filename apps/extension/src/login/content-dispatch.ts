@@ -406,7 +406,6 @@ export function createContentListener(context: ContentSession) {
         context.describedWatch?.abort();
         context.codeWatch?.abort();
         stopSentCodeWatch(context);
-        context.rejected = command.outcome === "credential-rejected";
         void context.announce(false).catch(() => undefined);
       }
       return false;

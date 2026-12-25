@@ -294,7 +294,7 @@ describe("the start page's passkey route (ADR 0027)", () => {
   describe("a failure after Pateat's answer (owner, 2026-11-08)", () => {
     const rejecting = parseLoginRecipe({ ...routed, rejection: target("rejected") });
     it.each<[string, boolean, string]>([
-      ["rejects the passkey in a new document", true, "credential-rejected"],
+      ["marks a failure in a new document", true, "unknown-submit"],
       ["is watched as a challenge in the document the answer went to", false, "challenge"],
     ])("%s", async (_label, moves, outcome) => {
       fake.state.onExecute = async (message) => {

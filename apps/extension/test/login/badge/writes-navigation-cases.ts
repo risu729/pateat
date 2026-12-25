@@ -236,7 +236,7 @@ export function registerWritesNavigationCases({
     const h = harness();
     h.badge.loaded(tabId, "https://shop.example/checkout");
     // A login in a cross-origin frame reports the frame's origin.
-    h.badge.observe(attempt({ outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ outcome: "timeout" }));
     h.badge.loaded(tabId, "https://shop.example/checkout");
     h.badge.loaded(tabId, "https://shop.example/checkout#frame");
     await h.flush();

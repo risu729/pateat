@@ -263,6 +263,7 @@ export const loginOutcomeCauseSchema = v.picklist([
   "document-gone",
   "captcha-shown",
   "sign-in-shown",
+  "failure-shown",
   "identifier-unfit",
   // The page's reasons for a cancelled or failed step.
   "not-authorized",

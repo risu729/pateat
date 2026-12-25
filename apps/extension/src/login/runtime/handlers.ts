@@ -402,7 +402,7 @@ export async function enterHandler(
   }
   // A `detail` handler learned beside the sign-in form on a route path (ADR 0061) is not
   // entered for the first time while that form shows a failure beside its fields: the
-  // password was wrong, and the login ends rejected rather than with the handler.
+  // password was wrong, and the login marks a failure shown rather than entering it.
   if (
     shown.some(
       (entry) =>

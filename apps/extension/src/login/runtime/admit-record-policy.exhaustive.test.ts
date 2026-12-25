@@ -28,17 +28,34 @@ const origin = "https://login.example.com";
 const now = 4_000_000;
 const flags = [false, true];
 
-type Ending = Pick<LoginAttemptMetadata, "state" | "outcome"> & { settled?: true };
+type Ending = Pick<LoginAttemptMetadata, "state" | "outcome"> & {
+  settled?: true;
+  /** It saw a failure (ADR 0029 amendment of 2026-12-25). */
+  failed?: true;
+};
 const endings = loginAttemptStateSchema.options.flatMap((state): Ending[] => {
   if (state === "blocked")
     return loginOutcomeSchema.options
       .filter((outcome) => outcome !== "authenticated")
-      .map((outcome) => ({ state, outcome }));
+      .flatMap((outcome): Ending[] => [
+        { state, outcome },
+        ...(["challenge", "unknown-submit"].includes(outcome)
+          ? [{ state, outcome, failed: true as const }]
+          : []),
+      ]);
   if (state === "authenticated") return [{ state, outcome: "authenticated" }];
   // Watched after a challenge or after a result read as unknown (ADR 0027).
-  if (state === "watching") return [{ state, outcome: "challenge" }];
+  if (state === "watching")
+    return [
+      { state, outcome: "challenge" },
+      { state, outcome: "challenge", failed: true },
+    ];
   if (state === "reconciling")
-    return [{ state }, { state, outcome: "unknown-submit", settled: true }];
+    return [
+      { state },
+      { state, outcome: "unknown-submit", settled: true },
+      { state, outcome: "unknown-submit", settled: true, failed: true },
+    ];
   return [{ state }];
 });
 
@@ -90,6 +107,7 @@ const metadataOf = (o: Kept): LoginAttemptMetadata =>
     state: o.state,
     ...(o.outcome ? { outcome: o.outcome } : {}),
     ...(o.settled ? { settled: true } : {}),
+    ...(o.failed ? { failureShown: true } : {}),
     stepIndex: 0,
     stepCount: 1,
     submissions: o.submissions,
@@ -201,7 +219,7 @@ const framed = pages.filter(
  * What the page does with the record: `resume` it, keep watching for the first step after a
  * finished (`logged-in`) or stopped (`login-stopped`) login, or release it: to log in again as
  * on any visit (`log-in`), once more after a challenge (`restart`), to ask for an account after
- * the site refused it, after a completion its own page corrected, after a stop or during a
+ * a completion its own page corrected, after a stop or during a
  * watch (`ask-…`), or because it ended there (`end-…`).
  */
 type Fate =
@@ -210,7 +228,6 @@ type Fate =
   | "login-stopped"
   | "log-in"
   | "restart"
-  | "ask-rejected"
   | "ask-corrected"
   | "ask-stopped"
   | "ask-watched"
@@ -255,7 +272,6 @@ function fateOf(record: LoginAttemptMetadata, o: Page): Fate {
       case "read-confirm":
         seen = {
           confirm: step.read && o.recipes === "confirm",
-          rejectedHere: step.rejectedHere,
           correctedHere: step.correctedHere,
         };
         break;
@@ -271,12 +287,8 @@ function fateOf(record: LoginAttemptMetadata, o: Page): Fate {
       case "keep-watching":
         return step.reason;
       case "release-finished":
-        // `releaseFinished` asks after a rejection and a correction.
-        return step.corrected
-          ? "ask-corrected"
-          : recorded.outcome === "credential-rejected"
-            ? "ask-rejected"
-            : "log-in";
+        // `releaseFinished` asks after a correction.
+        return step.corrected ? "ask-corrected" : "log-in";
       case "release-stopped":
         return "log-in";
       case "ask-after-stop":
@@ -309,9 +321,7 @@ const ended = ({ record }: Result) =>
 /** Ended with a result, or by the tab leaving the site (ADR 0022): a logout may follow. */
 const finished = ({ record }: Result) =>
   record.state === "authenticated" ||
-  ["credential-rejected", "wrong-account", "left-origin", "interrupted"].includes(
-    record.outcome ?? "",
-  );
+  ["wrong-account", "left-origin", "interrupted"].includes(record.outcome ?? "");
 const topOnly = ({ record, page }: Result) => record.frameId === 0 && page.frameId === 0;
 /** Its watch ran out; a clock set back ends it too. */
 const ranOut = ({ record }: Result) => record.watch !== undefined && record.watch.time !== "live";
@@ -325,11 +335,13 @@ const byPateat = ({ record }: Result) =>
     (record.outcome === "cancelled" && record.submissions === 0));
 /**
  * A login that ended at a challenge in the tab's page starts again, once, unless the person
- * chose its account (ADR 0027 amendment of 2026-12-19).
+ * chose its account (ADR 0027 amendment of 2026-12-19) or it saw a failure (ADR 0029
+ * amendment of 2026-12-25).
  */
 const restarts = ({ record, page }: Result) =>
   ["challenge", "challenge-abandoned"].includes(record.outcome ?? "") &&
   record.earlier === "none" &&
+  !record.failed &&
   page.tab !== "picked-this" &&
   record.frameId === 0;
 
@@ -338,7 +350,6 @@ describe("a tab's recorded login when a page announces itself", () => {
     expect(results.length).toBeGreaterThan(50_000);
     expect([...new Set(results.map(({ fate }) => fate))].toSorted()).toEqual([
       "ask-corrected",
-      "ask-rejected",
       "ask-stopped",
       "ask-watched",
       "end-fill-only",
@@ -385,17 +396,13 @@ describe("a tab's recorded login when a page announces itself", () => {
     ).toEqual([]);
   });
 
-  it("logs in again after a logout, and asks after a rejection or a correction (ADR 0029, 0062)", () => {
+  it("logs in again after a logout, and asks after a correction (ADR 0029, 0062)", () => {
     expect(
       broken(
         (entry) => finished(entry) && !entry.record.fillOnly && topOnly(entry),
         ({ record, page }) => {
-          const rejected = record.outcome === "credential-rejected";
-          // The page the rejection was read in asks at once, on whichever path it is.
-          if (rejected && record.document === "here") return "ask-rejected";
           // A verification's page is no logout.
           if (page.shows === "nothing" || page.recipes === "confirm") return "logged-in";
-          if (rejected) return "ask-rejected";
           // The sign-in form in the completion's own page within 30 seconds: it never signed in.
           return record.state === "authenticated" &&
             record.document === "here" &&
@@ -427,8 +434,10 @@ describe("a tab's recorded login when a page announces itself", () => {
           // followed it there. Going back from there to the page the watch began in opens
           // another document than the record's, so it counts as any later page.
           if (!later && record.watch?.page !== "earlier") return "resume";
-          // While it holds the site it is resumed; a clock set back ends the hold.
-          if (!byPateat(entry) && record.age >= 0 && record.age < HOLD_MS) return "resume";
+          // While it holds the site it is resumed; a clock set back ends the hold. One that
+          // saw a failure holds nothing.
+          if (!byPateat(entry) && !record.failed && record.age >= 0 && record.age < HOLD_MS)
+            return "resume";
           const over =
             page.recipes !== "confirm" &&
             (page.shows === "first-step" || page.recipes === "withdrawn");

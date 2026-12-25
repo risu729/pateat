@@ -31,6 +31,8 @@ const passiveRetryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptM
 const retryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptMetadata) =>
   terminal(record) ||
   (record.state === "reconciling" && record.settled === true) ||
+  // After a failure shown the person may start another account at once, as when it settled.
+  (record.state === "watching" && record.failureShown === true) ||
   passiveRetryable(rt, live, record) ||
   // An SSO flow that only waits on its RP page is not active reconciliation (ADR 0026).
   ssoWaiting(rt, live, record);

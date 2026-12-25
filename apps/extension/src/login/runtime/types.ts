@@ -260,7 +260,7 @@ export type DetailSourceField = DetailLink["source"]["field"];
 export type Execution = {
   metadata: LoginAttemptMetadata;
   /** The links this login's `detail` fills used were already removed as refused (ADR 0061). */
-  detailsForgotten?: boolean;
+  detailsForgotten?: Set<number>;
   /**
    * The question field each `detail` handler this login filled a secret question's answer
    * into read from, by handler (ADR 0061). Kept in memory only.
@@ -283,6 +283,8 @@ export type Execution = {
   fillWaiting?: true;
   /** The result waits for the person beside the form the `sent` route's press left shown. */
   addressWaiting?: boolean;
+  /** How many failures shown this run read; the document of each is read no further. */
+  failures?: number;
   operation?: LoginOperation;
   /** `operation` was sent to the page, so its effect may have started. */
   delivered?: boolean;

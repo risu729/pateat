@@ -366,7 +366,8 @@ export async function continueOn(
   rt: Runtime,
   run: Execution,
 ): Promise<"none" | "qualified" | "moved"> {
-  if (!continuable(rt, run) || !rt.generation) return "none";
+  // After a failure shown no step of the page's own form runs (ADR 0029).
+  if (run.metadata.failureShown || !continuable(rt, run) || !rt.generation) return "none";
   const { recipe, metadata } = run;
   const operationId = metadata.operationId!;
   const fills = routeFillTargets(recipe, "password").slice(0, 24);

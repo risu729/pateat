@@ -173,7 +173,7 @@ describe("a page handler not entered (ADR 0066 amendment of 2026-11-07)", () => 
     h.recipes.recipe.mockResolvedValue(rejecting);
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(
-      () => expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+      () => expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
       { timeout: 6_000 },
     );
     expect(codeFills()).toEqual([]);

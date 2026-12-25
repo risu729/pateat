@@ -323,7 +323,7 @@ describe("production login document admission", () => {
       expect(stop).toHaveBeenCalledTimes(1);
     }, 10_000);
     it.each([
-      ["rejected", { state: "blocked", outcome: "credential-rejected" }],
+      ["rejected", { outcome: "unknown-submit", failureShown: true }],
       ["challenge", { state: "watching", outcome: "challenge" }],
       ["unclear", { state: "reconciling", outcome: "unknown-submit" }],
     ] as const)(
@@ -378,12 +378,14 @@ describe("production login document admission", () => {
         // The log's last word on the login: it ended, or its result settled as unknown.
         expect(report.mock.calls.at(-1)![0]).toMatchObject({
           type: "attempt",
-          ...expected,
-          ...(verdict === "unclear" ? { settled: true } : {}),
+          ...(verdict === "rejected"
+            ? { outcome: "unknown-submit", cause: "failure-shown" }
+            : expected),
+          ...(verdict === "challenge" ? {} : { settled: true }),
         });
         expect(
           report.mock.calls.filter(([value]) => value.type === "attempt" && value.settled),
-        ).toHaveLength(verdict === "unclear" ? 1 : 0);
+        ).toHaveLength(verdict === "challenge" ? 0 : 1);
       },
       10_000,
     );
@@ -794,7 +796,7 @@ describe("production login document admission", () => {
         );
         expect(service.judge).toHaveBeenCalledTimes(1);
       }, 10_000);
-      it("ends rejected rather than entering a learned detail handler beside a failure", async () => {
+      it("marks a failure rather than entering a learned detail handler beside a failure", async () => {
         fake.state.extracted = { "signed-in": besidePage };
         // A wrong password: the sign-in form shows again with its failure, beside the form
         // the path's handler was learned from.
@@ -812,8 +814,7 @@ describe("production login document admission", () => {
         lightbox();
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(
-          () =>
-            expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          () => expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
           { timeout: 6_000 },
         );
         expect(report).not.toHaveBeenCalledWith(expect.objectContaining({ type: "handler" }));

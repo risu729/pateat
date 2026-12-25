@@ -184,6 +184,12 @@ This narrows the owner's rule of 2026-11-21 for that route only. Amended on
 waits for the person while its form still shows; see
 [the amendment below](#amendment-a-failure-after-only-the-address-was-sent-2026-12-25).
 
+Amended on 2026-12-25 (owner, 03:57 UTC, "change it" on a decision card;
+implemented): a failure sign no longer ends a login. Wherever this ADR says that
+a login ends `credential-rejected`, its result is now unknown, marked
+`failureShown`, and it goes on being watched, also beside a CAPTCHA; see
+[the amendment below](#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25).
+
 Date: 2026-10-12
 
 ## Context
@@ -2158,3 +2164,77 @@ Decision (an agent's fix, not an owner decision):
 Not chosen: reading the message to tell a failed browser check from an unknown
 address (text in any language, ADR 0033); pressing the button again (each press
 makes the site send a mail).
+
+## Amendment: a failure sign no longer ends the login (2026-12-25)
+
+The owner had to finish a login by hand after Pateat had stopped in the middle
+of it, and wrote at 03:44 UTC (translated): "Even when a login fails, it may
+basically do anything except press the sign-in button. And why do we need this
+in the first place, when I am often in trouble because the login-failed verdict
+is inaccurate?" At 03:57 UTC the owner answered "change it" to the decision card
+"Drop the 'failed' verdict and use 'unknown' plus a mark that an error showed?",
+whose stated consequence was that Pateat goes on helping with codes and mail for
+10 minutes after an error too, and never presses sign-in by itself in any tab.
+
+What the verdict was needed for is that Pateat does not submit a refused
+password again, here or in another tab, and does not save the account or values
+of such a login. None of that needs the login to end.
+
+- **A mark, not a result.** A failure sign (the recipe's `rejection` element, S1
+  with F1 or F2, the judge's `rejected`) and the sign-in form shown again in the
+  first new document after the password with nothing else on it (`formAgain`)
+  give the result `unknown-submit`, watched for 10 minutes, and the mark
+  `failureShown`, which stays for the rest of the attempt. New logins never end
+  `credential-rejected`; stored records and the service's history may still hold
+  it.
+- **Beside a CAPTCHA too.** A form shown again in a new document with a failure
+  sign and a CAPTCHA is marked as well. It was left out on 2026-10-12, so that a
+  request for the CAPTCHA was not taken for a refused password. The mark says
+  nothing about the password. Without it such a login could end `challenge` and
+  start once more by itself.
+- **At once, when the sign is read:** the tab and the origin's other tabs that
+  share its cookies ask for an account (`pateat.login-rejected-asks.v1`,
+  [ADR 0021](0021-account-choice-outside-settings.md) D), and fill a page once
+  without pressing; the page that showed the failure is never filled again; the
+  popup preselects no account; and the links of the details the login typed are
+  removed ([ADR 0061](0061-personal-details-during-a-login.md)), as are those of
+  a later handler the site refuses. The login no longer holds the origin
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)), and it never starts
+  again by itself.
+- **While it is watched, it goes on helping:** a later page completes it, asks
+  for its one authenticator code, or for the code or link the site sent. The
+  document that showed the failure is read no further; the tab's next one is.
+  After its last step a login may also enter another handler of its recipe that
+  has not run yet for a page after the person's own press, such as a secret
+  question or a passkey as the second factor. The plan's own steps never run
+  again, also not after such a handler (`mayRunStep`), nor does a `password`
+  handler after the password: the person presses sign-in. While such a page
+  waits under a CAPTCHA, a login the person starts from the popup takes its
+  place.
+- **What the person then finishes saves nothing of the failed login:** no
+  account choice, no repaired field choice, no detail links and no proof for
+  verification pages ([ADR 0035](0035-page-kinds-per-site.md)), since the person
+  may have used another account or value. It does not count toward the limit of
+  [ADR 0062](0062-log-in-again-after-a-logout.md), and its tab keeps asking
+  after a later logout, until it closes or a login is started there.
+- **The popup and the icon** keep the failure badge
+  ([ADR 0038](0038-login-status-badge.md)), but say that the site showed an
+  error and that Pateat does not press sign-in again, not that the site did not
+  accept the password. For the form shown again without an error the popup keeps
+  its line of [2026-12-24](#amendment-say-that-the-form-still-shows-2026-12-24).
+  The log and the service's record name the cause `failure-shown`.
+- **Still ended at once:** a hand-off (#1847), which is never watched, and an
+  identity provider's login of an SSO flow, which ends `blocked` and cancels its
+  flow, since both origins would otherwise stay held.
+
+Not changed: a failure sign on the `passkey` route outside a new document after
+Pateat's answer, or after only an address was sent, rejects nothing and is a
+`challenge` or a wait as before; the restart after a `challenge` or a code page
+left without the mark, the login again after its tab left the origin before a
+result was read (ADR 0062), the password after a refused passkey (ADR 0034), and
+that a new tab opened after the failed one closed logs in again.
+
+The agent's proposal of only calling the result unknown was dropped after an
+independent review: another tab would have sent a wrong password again once the
+10 minutes were over. The cost is at most two more judged pages for a login that
+failed. Not checked on a real site yet.

@@ -48,10 +48,10 @@ export function registerPresentationCases({
     );
     // An outcome code stays as the log names it inside the translated text.
     h.badge.choice(tabId, undefined);
-    h.badge.observe(attempt({ outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ outcome: "timeout" }));
     await h.flush();
     expect(h.view().title).toBe(
-      "Pateat：ログインに成功しませんでした（credential-rejected）。詳しくはクリックしてください。",
+      "Pateat：ログインに成功しませんでした（timeout）。詳しくはクリックしてください。",
     );
   });
 
@@ -61,10 +61,10 @@ export function registerPresentationCases({
     await h.flush();
     expect(h.view()).toMatchObject({ text: "", title: "Pateat: held." });
 
-    h.badge.observe(attempt({ outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ outcome: "timeout" }));
     await h.flush();
     expect(h.view()).toMatchObject(FAILED);
-    expect(h.view().title).toContain("credential-rejected");
+    expect(h.view().title).toContain("timeout");
 
     const stop = h.badge.spin(tabId);
     await h.flush();
@@ -111,7 +111,7 @@ export function registerPresentationCases({
       textColor: "#ffffff",
       title: `Pateat: automatic login is paused on this site until ${localClock(until)}.`,
     };
-    h.badge.observe(attempt({ outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ outcome: "timeout" }));
     h.badge.paused(tabId, { until });
     await h.flush();
     // A pause shows over a result, and a waiting choice's amber count over a pause.
@@ -273,7 +273,7 @@ export function registerPresentationCases({
 
   it("keeps the tab's badge through an unfit recipe's report (ADR 0058 A)", async () => {
     const h = harness();
-    h.badge.observe(attempt({ outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ outcome: "timeout" }));
     await h.flush();
     const before = h.view();
     expect(before).toMatchObject(FAILED);

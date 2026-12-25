@@ -179,22 +179,27 @@ describe("the popup for a login in a frame (ADR 0086)", () => {
         expect(fake.state.session["pateat.login-rejected-asks.v1"]).toEqual([{ tabId: 1, origin }]),
       { timeout: 8_000 },
     );
-    // The frame's document is asked to announce again, not the tab's page.
-    expect(fake.state.reconnects).toContainEqual({
-      tabId: 1,
-      frameId: 3,
-      documentId: "frame-two",
-    });
+    // The frame's document that showed it goes on being watched; its next one is filled once,
+    // pressing nothing, and asks.
     expect(
       await h.hello({ frameId: 3, documentId: "frame-two", tab: { id: 1, url: page } }),
-    ).toEqual({ ok: false, reason: "account-asked" });
+    ).toMatchObject({ reason: "duplicate-document" });
+    const three = { frameId: 3, documentId: "frame-three", tab: { id: 1, url: page } };
+    expect(await h.hello(three)).toEqual({ ok: true });
+    await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
+    expect(await h.hello(three)).toEqual({ ok: false, reason: "account-asked" });
     expect(await ask(h, "login.choice.get")).toMatchObject({
       ok: true,
       origin,
-      documentId: "frame-two",
+      documentId: "frame-three",
       ask: "rejected",
       frame: true,
     });
-    expect(executes()).toHaveLength(2);
+    expect(
+      executes().map(
+        (entry) =>
+          (entry as unknown as { operation: { step: { kind: string } } }).operation.step.kind,
+      ),
+    ).toEqual(["fill", "click", "fill"]);
   }, 12_000);
 });

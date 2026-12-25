@@ -423,7 +423,7 @@ describe("an advance whose next step is on the same path (ADR 0013)", () => {
     swapForms(() => fake.state.present?.add("rejected"));
     const h = start();
     expect(await h.hello()).toEqual({ ok: true });
-    await until(settled("blocked", "credential-rejected"));
+    await until(() => status()?.[0]?.["failureShown"] === true);
     expect(executed()).toEqual(allSteps.slice(0, 2));
   });
   it("never continues when the password form shows after Next's wait but before its click", async () => {

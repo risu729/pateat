@@ -357,7 +357,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         const otherServer = { ...birthLink, server: "cloud-eu" };
         const { h, report } = start([birthLink, otherServer, phoneLink], birthValue, rejecting);
         expect(await h.hello()).toEqual({ ok: true });
-        await until(settled("blocked", "credential-rejected"), 10_000);
+        await until(() => status()?.[0]?.["failureShown"] === true, 10_000);
         await until(() => savedLinks(h)?.length === 2, 10_000);
         expect(savedLinks(h)).toEqual([otherServer, phoneLink]);
         expect(handlerReports(report)).toEqual([
@@ -371,7 +371,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         const { h, report } = start([birthLink, phoneLink], birthValue, rejecting);
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() =>
-          expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
         );
         await vi.waitFor(() => expect(savedLinks(h)).toEqual([phoneLink]));
         expect(handlerReports(report)).toEqual([
@@ -396,7 +396,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         });
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() =>
-          expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
         );
         await vi.waitFor(() => expect(savedLinks(h)).toEqual([phoneLink]));
       }, 10_000);
@@ -760,7 +760,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           },
         };
         await h.hello({ documentId: "document-next" }, false);
-        await until(settled("blocked", "credential-rejected"), 60_000);
+        await until(() => status()?.[0]?.["failureShown"] === true, 60_000);
         expect(fake.state.session[pendingKey]).toEqual([]);
         expect(savedLinks(h)).toEqual([]);
         expect(h.store.update).not.toHaveBeenCalled();

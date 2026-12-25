@@ -34,6 +34,8 @@ export function countsAsRelogin(
   return (
     next.state === "authenticated" &&
     previous.state !== "authenticated" &&
+    // The person finished it after a failure shown (ADR 0029 amendment of 2026-12-25).
+    next.failureShown !== true &&
     pickedAttemptId !== next.id
   );
 }

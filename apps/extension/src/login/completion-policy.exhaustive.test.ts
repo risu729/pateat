@@ -215,12 +215,11 @@ describe("a judged page's outcome, over every combination", () => {
     ).toEqual([]);
   });
 
-  it("rejects a credential only on the password route, and only on a rejected answer", () => {
+  it("shows a failure only on the password route, and only on a rejected answer", () => {
     expect(
       broken(
         (o) =>
-          (o.result === "credential-rejected") ===
-          (o.c.verdict === "rejected" && o.c.route === "password"),
+          (o.result === "failure") === (o.c.verdict === "rejected" && o.c.route === "password"),
       ),
     ).toEqual([]);
   });

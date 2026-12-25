@@ -592,7 +592,10 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
                   report.cause === "captcha-shown" ||
                   (report.cause === "sign-in-shown" && report.settled !== true)
                 ? "info"
-                : report.state === "blocked" || (report.settled && !report.watched)
+                : report.state === "blocked" ||
+                    (report.settled && !report.watched) ||
+                    // A failure the site showed, though the login goes on being watched.
+                    (report.cause === "failure-shown" && report.outcome === "unknown-submit")
                   ? "warn"
                   : report.watched ||
                       report.state === "watching" ||

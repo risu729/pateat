@@ -53,6 +53,7 @@ export const replaceable = (context: LoginAttemptMetadata) =>
   context.chooser === undefined &&
   context.stopAt === undefined &&
   context.fillOnly !== true &&
+  context.failureShown !== true &&
   context.stepIndex + 1 === context.stepCount;
 export const operationMatches = (context: LoginAttemptMetadata, event: LoginAttemptEvent) =>
   "operationId" in event && event.operationId === context.operationId;
@@ -129,11 +130,33 @@ export const stopsPastPlan = (
 export const stepBudget = (
   context: Pick<LoginAttemptMetadata, "route" | "stopAt" | "stepCount" | "maxSubmissions">,
 ) => context.maxSubmissions - (stopsPastPlan(context) ? 1 : 0);
+/**
+ * Whether the plan step at `index` may still run: after a failure shown only a step of a
+ * handler entered since, since the plan's own may press the site's sign-in (ADR 0029
+ * amendment of 2026-12-25).
+ */
+export const mayRunStep = (
+  context: Pick<LoginAttemptMetadata, "failureShown" | "runsUntil">,
+  index: number,
+): boolean =>
+  context.failureShown !== true || (context.runsUntil !== undefined && index < context.runsUntil);
 /** The current operation is a click or a fill that advances or submits. */
 export const effectfulOperation = (context: LoginAttemptMetadata) =>
   context.operationKind === "click" ||
   context.operationEffect === "advance" ||
   context.operationEffect === "submit";
+/**
+ * Whether a failure shown now settles the login as unknown, so its later pages may still
+ * enter handlers: only once its last step submitted. A login with steps left, or with a
+ * stop, is watched instead (`watching`), which runs none of them (ADR 0029 amendment of
+ * 2026-12-25).
+ */
+export const failureSettles = (context: LoginAttemptMetadata) =>
+  context.state !== "watching" &&
+  context.stopAt === undefined &&
+  context.operationId !== undefined &&
+  context.operationEffect === "submit" &&
+  context.stepIndex + 1 >= context.stepCount;
 export const confirmedNoMutation = (context: LoginAttemptMetadata, event: LoginAttemptEvent) =>
   event.type === "FAILED" &&
   event.mutation === "none" &&

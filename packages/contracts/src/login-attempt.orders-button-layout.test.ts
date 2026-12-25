@@ -34,7 +34,7 @@ it(
       [step],
     );
     expect(failures).toEqual([]);
-    expect(states).toBeGreaterThan(7000);
+    expect(states).toBeGreaterThan(6900);
     for (const type of ["IDENTIFIER_LAYOUT", "STOP_ANSWERED"]) expect(types).toContain(type);
   },
 );

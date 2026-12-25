@@ -230,7 +230,7 @@ export function judgedCompletionResult({
    */
   addressOnly?: boolean;
 }): {
-  result: "authenticated" | "credential-rejected" | "challenge" | "unknown";
+  result: "authenticated" | "failure" | "challenge" | "unknown";
   confirmed: boolean;
 } {
   if (!addressOnly && (verdict === "signed-in" || completes))
@@ -245,7 +245,7 @@ export function judgedCompletionResult({
   const undecided = verdict === "unclear" || verdict === "signed-in";
   const result =
     verdict === "rejected"
-      ? "credential-rejected"
+      ? "failure"
       : verdict === "challenge" ||
           (verdict === "optional" && sent) ||
           reason === "judged-challenge" ||
@@ -258,8 +258,7 @@ export function judgedCompletionResult({
   // (ADR 0027, ADR 0036), as elsewhere in the runtime.
   return {
     result:
-      (!rejects && result === "credential-rejected") ||
-      (stopAt !== undefined && result === "unknown")
+      (!rejects && result === "failure") || (stopAt !== undefined && result === "unknown")
         ? "challenge"
         : result,
     confirmed: false,

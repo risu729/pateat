@@ -486,7 +486,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         const { h } = start(rejecting);
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() =>
-          expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
         );
         expect(status()![0]).toMatchObject({ stepIndex: 3, submissions: 2 });
         expect(codeFills()).toHaveLength(1);

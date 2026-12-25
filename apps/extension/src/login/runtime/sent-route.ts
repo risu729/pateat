@@ -47,9 +47,10 @@ export function onSentPage(rt: Runtime, run: Execution): boolean {
 }
 
 /**
- * Whether the login only waits for the person beside the form its `sent` route's press left
- * shown (`formWait`): their own start of another login in the tab then replaces it, as for
- * an address the site does not know (ADR 0029 amendment of 2026-12-25).
+ * Whether the login only waits for the person (`formWait`) beside the form its `sent`
+ * route's press left shown, or on a page after a failure shown: their own start of another
+ * login in the tab then replaces it, as for an address the site does not know (ADR 0029
+ * amendments of 2026-12-25).
  */
 export const addressWaiting = (
   record: Pick<LoginAttemptMetadata, "id">,
@@ -58,7 +59,7 @@ export const addressWaiting = (
   run?.metadata.id === record.id &&
   run.addressWaiting === true &&
   ["awaiting-result", "reconciling"].includes(run.metadata.state) &&
-  addressSubmitted(run);
+  (addressSubmitted(run) || run.metadata.failureShown === true);
 
 /** Why `sentRouteAllowed` refuses this login, for the log, or undefined when it allows it. */
 export function sentRouteMiss(ctx: AdmitStartContext): string | undefined {
