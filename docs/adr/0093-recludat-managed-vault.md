@@ -127,6 +127,8 @@ guest. An agent chose these details:
 
 - The optional secret `LUSTRET_OWNER_ID` names the owner. Unset, the entrypoint
   answers nothing.
+- Since 2026-12-25 the entrypoint identifies the calling Worker by the OIDC
+  token that Cloudflare signs for it, and answers only `LUSTRET_WORKER_ID`.
 - All managed browsers of the owner share one device, labelled `Lustret`. The
   owner sees it on the management page, can move it to another settings profile
   and can revoke it there. Revoking it stops every managed browser, and no

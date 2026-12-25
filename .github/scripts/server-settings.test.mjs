@@ -36,8 +36,10 @@ test("a release sends the settings that GitHub has and leaves out the others", a
   assert.deepEqual(Object.keys(all), [
     "ACCESS_AUD",
     "ACCESS_TEAM_DOMAIN",
+    "CLOUDFLARE_ACCOUNT_ID",
     "FUMI_OWNER_ID",
     "LUSTRET_OWNER_ID",
+    "LUSTRET_WORKER_ID",
     "OIDC_ISSUER",
     "OIDC_SIGNING_KEYS",
   ]);

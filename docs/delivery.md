@@ -189,17 +189,19 @@ The owner decided these on 2026-10-11, following the kogane repository:
   a secret, workflows do not synchronize it, and it needs no GitHub environment
   variable or Worker secret; a release deploys the committed list.
 - Worker settings: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER`,
-  `FUMI_OWNER_ID` and `LUSTRET_OWNER_ID` are not secret. Their source is a
-  variable of the same name in the `production` environment, declared in the
-  private `infra` repository, and every release sends them to the Worker
+  `FUMI_OWNER_ID`, `CLOUDFLARE_ACCOUNT_ID`, `LUSTRET_WORKER_ID` and
+  `LUSTRET_OWNER_ID` are not secret. Their source is a variable of the same name
+  in the `production` environment, declared in the private `infra` repository,
+  and every release sends them to the Worker
   ([handbook](https://github.com/risu729/handbook/blob/main/development/worker-settings.md)).
   Change a value there. A release leaves out a name without a variable, and the
   Worker keeps the value it holds, so removing a variable does not remove the
-  setting. The Worker stores them as secrets, as it did when they were set by
-  hand on 2026-10-11 and 2026-12-11. The job log shows the values. That was
-  weighed on 2026-12-25: the first three are visible to anyone who opens the
-  service without a sign-in, and an owner ID is a UUID, which can show when the
-  owner was created and gives no access.
+  setting. The Worker stores them as secrets, as it did when the first of them
+  were set by hand on 2026-10-11 and 2026-12-11. The job log shows the values.
+  That was weighed on 2026-12-25: the first three are visible to anyone who
+  opens the service without a sign-in, and an owner ID is a UUID, which can show
+  when the owner was created and gives no access. Neither does the account ID,
+  which the job log showed before, or the ID of a Worker.
 - Owner IDs: `FUMI_OWNER_ID` names the owner whose code waits fumi's offers go
   to ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), and
   `LUSTRET_OWNER_ID` the owner of
@@ -209,6 +211,11 @@ The owner decided these on 2026-10-11, following the kogane repository:
   API refuses for a secret the Worker does not hold. While one is unset or names
   no owner, `FumiOffer` answers `not_applicable` and `ManagedBrowser` answers
   503. `LUSTRET_OWNER_ID` is not set yet.
+- Lustret's Worker: `LUSTRET_WORKER_ID` is the ID of the one Worker that
+  `ManagedBrowser` answers, and `CLOUDFLARE_ACCOUNT_ID`, which the release also
+  deploys with, names the issuer of its token. Both are optional and undeclared
+  like the owner IDs. While one is unset, `ManagedBrowser` answers 503. A Worker
+  that is deleted and created again gets a new ID.
 - Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
   name in the `production` environment, and every release overwrites the
   Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at
