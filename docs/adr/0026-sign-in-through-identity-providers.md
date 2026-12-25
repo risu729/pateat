@@ -1347,6 +1347,34 @@ Checked in Chromium with a page that shows its footer and a frame before its
 form (`content-sso-idp-settle.browser.test.ts`) and in the packaged extension
 (`sso-flow.spec.ts`), not on the real site yet.
 
+## Amendment 2026-12-25: a provider link that runs a script
+
+On Mobile Suica's login page the way to JRE ID is 「ログイン（JRE ID）」, a link
+whose address is `javascript:StartApplication('…')`: the page's own function
+submits a form that leads to JRE ID
+([#2347](https://github.com/risu729/pateat/issues/2347)). Pateat found the link
+and saw that its label names the JRE ID item, but refused to press any link
+whose address is not HTTP(S), and left the choice to the person
+(`entry-required`).
+
+- **Such a link may be the RP's entry, as a button may.** A `javascript:`
+  address says no more about where the press leads than a button's handler does,
+  so it counts as an entry with no known destination. Every rule for such a
+  button holds: it is pressed only as the one entry whose label names the mapped
+  IdP, as an entry a flow learned, or as the person's own choice, and the flow
+  goes on only once the tab reaches the mapped IdP.
+- **The address must stay the same** from the check to the press.
+- **It runs as a person's click does**, in the page's main world under the
+  page's own policy, as every script link of a login does since
+  [ADR 0051's amendment of 2026-11-21](0051-form-destinations-by-item-uri-match.md#amendment-2026-11-21-a-javascript-destination-runs-under-the-pages-policy).
+- **Still refused:** any other address that is not HTTP(S), as `data:`; a script
+  link for a new window; and a script link on the IdP's own pages.
+
+The agent chose this, not confirmed by the owner. Checked in Chromium with
+Mobile Suica's page as read on 2026-12-25
+(`content-sso-script-link.browser.test.ts`) and in the packaged extension
+(`sso-flow.spec.ts`), not with a real login yet.
+
 ## Known limits 2026-11-16
 
 - **A layout full of unseen markers.** An SSO layout keeps at most four

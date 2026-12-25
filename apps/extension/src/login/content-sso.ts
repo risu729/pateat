@@ -6,7 +6,7 @@ import { pressable } from "../page/target-state";
 import { findTargets } from "../page/targets";
 import { closestAcross, queryAll } from "../page/shadow";
 import { pressPointer } from "../page/pointer-press";
-import { personClick } from "../page/script-url-click";
+import { clickElement } from "../page/script-url-click";
 import { isPasswordSignIn, isSignInLink, linkContext } from "../page/sign-in-link";
 import {
   extractSignedInObservation,
@@ -75,10 +75,13 @@ type Inspected = {
   destinations: string[];
   /** The URL of a sign-in link for a new tab, which the press opens in this one instead. */
   opens?: string;
+  /** The `javascript:` URL of a link that runs one, which must stay the same until the press. */
+  script?: string;
 };
 /**
  * With `entry`, the RP's own entry is looked for, which may be a sign-in link beside the login
- * form that opens a new tab (`isSignInLink`; ADR 0026, amendment of 2026-12-25).
+ * form that opens a new tab (`isSignInLink`), or a link that runs a `javascript:` URL, which
+ * names no destination, as a button's handler does not (ADR 0026, amendments of 2026-12-25).
  */
 function inspected(
   document: Document,
@@ -103,6 +106,7 @@ function inspected(
     return { reason: "unsafe-page" };
   const destinations = [];
   let opens: string | undefined;
+  let script: string | undefined;
   const base = Reflect.apply(Document.prototype.querySelector, document, [
     "base[target]",
   ]) as Element | null;
@@ -116,14 +120,15 @@ function inspected(
     )
       return { reason: "new-context" };
     const parsed = URL.parse(link.href);
-    if (
+    if (entry && parsed?.protocol === "javascript:") script = parsed.href;
+    else if (
       !parsed ||
       !["http:", "https:"].includes(parsed.protocol) ||
       parsed.username ||
       parsed.password
     )
       return { reason: "unsafe-destination" };
-    destinations.push(parsed.href);
+    else destinations.push(parsed.href);
     if (newTab) opens = parsed.href;
   }
   for (const destination of clickDestinations(element)) {
@@ -138,6 +143,7 @@ function inspected(
     element,
     destinations: [...new Set(destinations)],
     ...(opens === undefined ? {} : { opens }),
+    ...(script === undefined ? {} : { script }),
   };
 }
 /**
@@ -395,6 +401,7 @@ export function createSsoContent(
     url: string;
     destinations: string[];
     opens?: string;
+    script?: string;
     idp?: SsoIdpExpectation;
     /** A native login's stay-signed-in press, whose `flowId` is its attempt's ID. */
     stay?: true;
@@ -458,6 +465,7 @@ export function createSsoContent(
           !("reason" in latest) &&
           latest.element === held.element &&
           latest.opens === held.opens &&
+          latest.script === held.script &&
           JSON.stringify(latest.destinations) === JSON.stringify(held.destinations)
         );
       };
@@ -466,7 +474,7 @@ export function createSsoContent(
       if (pressed !== "pressed" || !current()) return { ok: false, reason: "target-changed" };
       if (!(await authorize("click")) || !current()) return { ok: false, reason: "not-authorized" };
       // A click would open the link's new tab, where the flow has no document.
-      if (held.opens === undefined) personClick(held.element);
+      if (held.opens === undefined) clickElement(held.element);
       else (options.open ?? ((url) => document.location.assign(url)))(held.opens);
       return { ok: true };
     } finally {

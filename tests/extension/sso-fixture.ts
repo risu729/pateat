@@ -53,6 +53,8 @@ export type SsoScenario =
   | "identifier-first"
   | "identifier-first-in-place"
   | "late-form"
+  /** The site's provider link runs a `javascript:` URL that submits a form. */
+  | "script-link"
   /** The item holds two providers, and the page shows only the second one's button. */
   | "two-methods";
 export type SsoEvidence = {
@@ -96,6 +98,8 @@ export async function configureSso(
     const heading = "<h1>Sign in</h1>";
     if (scenario === "two-methods")
       return `${heading}<a id="sso-second" href="${origins.second}/login">Continue with Second</a>`;
+    if (scenario === "script-link")
+      return `${heading}<form name=menu method=GET></form><script>function start(url){document.forms.menu.action=url;document.forms.menu.submit()}</script><a id="sso" href="javascript:start('${destination}')">Continue with Example</a>`;
     const target = scenario === "new-window" ? " target=_blank" : "";
     const changed =
       scenario === "target-changed"
