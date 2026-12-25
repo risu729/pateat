@@ -87,12 +87,17 @@ export function registerLoginCandidates({
       </div></main>`,
     );
     expect(observe().candidates.map((candidate) => candidate.target.value)).toEqual(["pw", "go"]);
-    // A form directly in the body never makes the whole page its neighbourhood.
+    // A form directly in the body never makes the whole page its neighbourhood, but for a
+    // button that signs in with a passkey.
     page(
-      `<div><button id="pk">Passkey</button></div>
+      `<div><button id="news">News</button><button id="pk">Passkey</button></div>
       <form id="login"><input id="pw" type="password"><button id="go">Sign in</button></form>`,
     );
-    expect(observe().candidates.map((candidate) => candidate.target.value)).toEqual(["pw", "go"]);
+    expect(observe().candidates.map((candidate) => candidate.target.value)).toEqual([
+      "pk",
+      "pw",
+      "go",
+    ]);
   });
 
   it("leaves out a search box outside every form and the bar it sits in", () => {

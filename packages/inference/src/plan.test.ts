@@ -108,6 +108,19 @@ describe("a button beside a form without one of its own", () => {
     );
   });
 
+  it("presses it after a passkey button that stands between, described from anywhere", () => {
+    // ADR 0027 amendment of 2026-12-25; any other button there is the form's next one.
+    for (const [extra, ok] of [
+      [{ label: "Sign in with a passkey" }, true],
+      [{ label: "Sign in with a passkey", group: "f2" }, true],
+      [{ label: "Show password" }, false],
+    ] as const) {
+      const between = page();
+      between.candidates.splice(3, 0, input("key", { role: "button", ...extra }));
+      expect(validatePagePlan(between, loginSlots, { fields: both, action: submit }).ok).toBe(ok);
+    }
+  });
+
   it("presses it when other buttons outside every form follow it", () => {
     // LeetCode's sign-in page (2026-11-07): the username and password in a form, then the
     // "Sign In" button outside it, then a "Sign Up" button outside it too.
@@ -174,11 +187,7 @@ describe("a button beside a form without one of its own", () => {
       }),
     ).toEqual({ ok: false, reason: "mixed-groups" });
     const between = page();
-    between.candidates.splice(
-      3,
-      0,
-      input("passkey", { role: "button", label: "パスキーでログイン" }),
-    );
+    between.candidates.splice(3, 0, input("qr", { role: "button", label: "QRコードでログイン" }));
     expect(validatePagePlan(between, loginSlots, { fields: both, action: submit })).toEqual({
       ok: false,
       reason: "mixed-groups",
