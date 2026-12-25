@@ -323,8 +323,9 @@ export const termsHostsResultSchema = v.strictObject({
 /**
  * The answer to `login.entry.inspect`: how many elements the target names, and for exactly
  * one, why it may not be pressed apart from where it leads (`refusal`), a link's `href`
- * (a button has none) and the page's URL, each as the browser resolved it (ADR 0031). For a missing control, what the page
- * shows instead, a sign-in input or a list of accounts by email, and the HTTP status of its
+ * (a button has none) and the page's URL, each as the browser resolved it (ADR 0031).
+ * `shows` says that the page shows a sign-in input, or, for a missing control, a list of
+ * accounts by email instead; a missing control comes with the HTTP status of the page's
  * load, for the entry's repair (ADR 0041).
  */
 export const entryInspectResultSchema = v.strictObject({

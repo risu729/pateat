@@ -17,7 +17,7 @@ import {
 } from "@pateat/inference";
 import { expect, it } from "vitest";
 import { writeRecipe } from "../../src/recipe-store";
-import { documentUnits, generatedRecipeId } from "@pateat/generation";
+import { documentUnits, generatedEntryRecipeId, generatedRecipeId } from "@pateat/generation";
 import type { GenerationContext, Device } from "./context";
 
 export function registerProvenanceCases({
@@ -753,7 +753,7 @@ export function registerProvenanceCases({
       observation: topPage,
     });
     expect(await response.json()).toMatchObject({ status: "recipe" });
-    const recipeId = await generatedRecipeId(ORIGIN, "/en/");
+    const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");
     const [row, ...others] = await sources(device.ownerId, recipeId);
     expect(others).toEqual([]);
     await fromCall(device, row!, { layout: null, unit: "entry", origin: "generated", revision: 1 });

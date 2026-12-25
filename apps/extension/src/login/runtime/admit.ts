@@ -63,7 +63,12 @@ export async function admit(
   // Kept before any wait: a page Pateat does not fill reports its first step shown only once
   // per path, and its next announcement can end this one before the visit's rows take it.
   const visited = sender.tab?.id === undefined ? undefined : rt.confirmVisits.get(sender.tab.id);
-  if (shown && visited?.path === shown.path && visited.document.documentId === sender.documentId)
+  if (
+    shown &&
+    !shown.opens &&
+    visited?.path === shown.path &&
+    visited.document.documentId === sender.documentId
+  )
     visited.shown = shown;
   const requestedManual =
     sender.tab?.id === undefined ? undefined : rt.manualStarts.get(sender.tab.id);
@@ -348,8 +353,11 @@ export async function admit(
 
   // A sign-in input shows on this path, but the page only watches: logged once per
   // document and path, so a login that silently does not start can be told apart.
-  ctx.notStarted = (detail: string, visit?: ConfirmVisit) =>
-    noteNotStarted(rt, ctx.live, ctx.shown ?? visit?.shown, detail, ctx.recipe, visit);
+  // One that shows only controls (`opens`) shows none.
+  ctx.notStarted = (detail: string, visit?: ConfirmVisit) => {
+    const reported = ctx.shown ?? visit?.shown;
+    if (!reported?.opens) noteNotStarted(rt, ctx.live, reported, detail, ctx.recipe, visit);
+  };
 
   // The page after a sign-in entry press is checked before anything else runs on it, and
   // one that blocked the entry is neither sent for generation nor logged in to (ADR 0031).

@@ -100,6 +100,9 @@ const NOT_STARTED: Record<string, string> = {
   "attempt-limit": "Pateat already holds as many login records as it can",
   "storage-unavailable": "Pateat could not save the login's state",
   "no-route": "the recipe has no way to log in with this vault item",
+  // Deleted since it was saved, or one the vault cannot read (#2345).
+  "item-missing":
+    "the vault item saved for this site is not in the vault on this device; choose another account",
   "entry-blocked": "the site's sign-in link or button was not pressed",
   "account-changed": "the chosen account changed",
   "master-password-reprompt":

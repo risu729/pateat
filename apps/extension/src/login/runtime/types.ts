@@ -193,6 +193,16 @@ export type LiveDocument = {
   /** Why this document's sign-in entry was not pressed, each reason logged once at info. */
   entryRefusals?: string[];
   /**
+   * This path shows only controls where a recipe's first step is stored, one of which may
+   * open its form, and whether one is a passkey sign-in's (ADR 0031 amendment of 2026-12-25).
+   */
+  opens?: { passkey?: true | undefined };
+  /**
+   * The page showed a sign-in input, or a list of accounts, where its entry was stored: it is
+   * taken as one without an entry (ADR 0031 amendment of 2026-12-25).
+   */
+  entryPast?: true;
+  /**
    * Why the last check of this page, the new top page of a login's move to another origin
    * (ADR 0022), did not find the sign-in complete, for the log.
    */
@@ -674,4 +684,6 @@ type Shown = {
   names?: string[] | undefined;
   /** Only a passkey sign-in shows, with no field to fill (ADR 0049 amendment of 2026-12-25). */
   passkey?: true | undefined;
+  /** Only controls show, one of which may open the form (ADR 0031 amendment of 2026-12-25). */
+  opens?: { passkey?: true | undefined } | undefined;
 };

@@ -26,6 +26,7 @@ import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
 import type { PressResponses } from "./content-responses";
 import { createConfirmPage } from "./content-confirm-page";
+import { createOpensWatch } from "./content-opens";
 import {
   frameUrl,
   pagePath,
@@ -247,13 +248,17 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   // Every DOM change checks the starts; only some restart a pending decision's quiet wait
   // (`breaksQuiet`).
   const domChanged = (records: MutationRecord[]) => {
-    if (offerCap !== undefined && records.some(breaksQuiet)) pageChanged();
+    const quiet = offerCap !== undefined || opens.waiting();
+    const broken = quiet && records.some(breaksQuiet);
+    if (broken) opens.changed();
+    if (broken && offerCap !== undefined) pageChanged();
     else schedule();
   };
   function unwatch(): void {
     clearOffer();
     clearTimeout(shownTimer);
     shownTimer = undefined;
+    opens.stop();
     observer?.disconnect();
     observer = undefined;
     clearTimeout(timer);
@@ -446,6 +451,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         void announce(false, true).catch(() => undefined);
       }
       noteShown();
+      opens.look();
     }
   }
   /** Whether a start other than a `passkey` handler's (ADR 0049, 2026-12-19) is ready. */
@@ -498,8 +504,37 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       ? { passkey: true }
       : undefined;
   }
+  /**
+   * A page of the tab with only controls where a first step is watched, as a sign-in page
+   * whose button opens the form (ADR 0031 amendment of 2026-12-25): never one a login of this
+   * document ended on, nor the page of a submitted sign-in form or the next one.
+   */
+  const opens = createOpensWatch({
+    waits: () =>
+      observer !== undefined &&
+      !cancelled &&
+      !ended &&
+      watchedHere().length > 0 &&
+      submitPath !== pagePath() &&
+      !afterSubmitted() &&
+      !startReady(),
+    lists: () => listsHere() !== undefined,
+    report: (path) => {
+      void sendMessage("login", {
+        version: 1,
+        type: "login.document.ready",
+        token,
+        ...frameUrl(),
+        shown: {
+          path,
+          opens: readingPage(() => passkeyPageHere(document)) ? { passkey: true } : {},
+        },
+      }).catch(() => undefined);
+    },
+  });
   /** Lets every path be reported again, as after **Log in now** (`login.reconnect` `fresh`). */
   function forgetShown(): void {
+    opens.forget();
     clearTimeout(shownTimer);
     shownTimer = undefined;
     shown.clear();

@@ -71,6 +71,19 @@ export async function generatedRecipeId(origin: string, startPath: string) {
 }
 
 /**
+ * The ID of an origin and path's sign-in entry (ADR 0031 amendment of 2026-12-25): derived
+ * from a different input than a generated recipe's, as a logout recipe's is, so the entry is
+ * kept beside the login recipe whose form it opens on the same path.
+ */
+export async function generatedEntryRecipeId(origin: string, path: string) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(["entry", origin, path])),
+  );
+  return `gen-${new Uint8Array(digest).toHex().slice(0, 32)}`;
+}
+
+/**
  * The repair limit of ADR 0041: a device asks to repair a recipe's family at most once a
  * UTC day, whatever came of the call. The native routes (forms, lists and entries) and the
  * SSO entries (ADR 0026 amendment of 2026-11-12) are separate families, so a repair of

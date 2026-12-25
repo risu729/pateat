@@ -169,7 +169,10 @@ refusals count, and only for a fresh attempt, not a resumed one or the page
 after an account switch: without a saved default, no eligible item's URI rules
 match the page (`default-not-set` with live URI matching), and a saved default's
 item no longer matches the page (`item-origin-mismatch`). The reported reasons
-stay the same.
+stay the same. Since 2026-12-25 a third counts: a saved default's item that is
+not in the vault here (`item-missing`,
+[#2345](https://github.com/risu729/pateat/issues/2345)), which another device
+may have added since; an agent's choice.
 
 - The refusal asks for a check of each connection last checked at least ten
   seconds ago, counted from the same stored check time as every other check. A

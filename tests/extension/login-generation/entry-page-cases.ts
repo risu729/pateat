@@ -118,6 +118,122 @@ export function registerEntryPages({
       }
     });
 
+  for (const { name, stored, query, tasks } of [
+    {
+      name: "a page whose recipe is for that form, though its URL names no path",
+      stored: true,
+      query: "",
+      tasks: ["entry", "judge-sign-in"],
+    },
+    {
+      name: "a page that sent the visitor to sign in, whose form is generated then",
+      stored: false,
+      query: "&return_to=%2Fbookmarks",
+      tasks: ["entry", "generate", "judge-sign-in"],
+    },
+  ])
+    test(`a button that opens the sign-in form in place is pressed on ${name} (ADR 0031, amended 2026-12-25)`, async () => {
+      test.setTimeout(90_000);
+      const fixture = await startLoginFixture(0, { password, accountName: username });
+      const claude = syntheticClaude();
+      const service = await startSyncService({ claude: claude.answer });
+      try {
+        await withVaultProfile(
+          async (open) => {
+            const browser = await open();
+            await serveSite(browser.context, fixture);
+            // The sign-in page shows only its buttons until "Login" is pressed, as JetBrains
+            // Account's shows "Continue with email" (#2350).
+            await browser.context.route(`${site}/sign-in?**`, async (route) => {
+              const { pathname, search } = new URL(route.request().url());
+              const response = await route.fetch({ url: `${fixture.origin}${pathname}${search}` });
+              const body = (await response.text()).replace(
+                "</body>",
+                `<main id="ways"><button type="button">Create account</button>
+                <button class="email-way" type="button">Login</button></main>
+                <script>{
+                  const form = document.querySelector("form");
+                  const place = document.createComment("form");
+                  form.replaceWith(place);
+                  document.querySelector(".email-way").addEventListener("click", () => {
+                    document.querySelector("#ways").remove();
+                    place.replaceWith(form);
+                  });
+                }</script></body>`,
+              );
+              await route.fulfill({ response, body });
+            });
+            if (stored) {
+              const createdAt = Date.UTC(2026, 11, 1);
+              const recipe = {
+                version: 1,
+                id: "synthetic-form",
+                revision: 1,
+                origin: site,
+                layouts: [
+                  {
+                    key: String(createdAt),
+                    createdAt,
+                    pageKind: "sign-in",
+                    slots: ["password"],
+                    steps: [
+                      {
+                        kind: "fill",
+                        path: "/sign-in",
+                        fields: [{ slot: "password", target: { by: "id", value: "password" } }],
+                      },
+                      {
+                        kind: "click",
+                        path: "/sign-in",
+                        target: { by: "id", value: "login" },
+                        purpose: "submit",
+                      },
+                    ],
+                    maxSubmissions: 1,
+                  },
+                ],
+              };
+              const published = await service.request(`/v1/recipes/${recipe.id}`, {
+                method: "PUT",
+                body: { version: 1, expectedRevision: 0, state: "active", recipe },
+              });
+              expect(published.status).toBe(200);
+            }
+            const options = await connect(browser, service);
+
+            const runId = fixture.createRun();
+            const page = await browser.context.newPage();
+            await page.goto(`${site}/sign-in?runId=${runId}${query}`);
+            await expect(page.locator("#signed-in")).toBeVisible({ timeout: 60_000 });
+            expect(fixture.evidence(runId)).toMatchObject({ posts: 1, allMatched: true });
+            await expect
+              .poll(() => send(options, { version: 1, type: "login.probe.status" }), {
+                timeout: SETTLE_MS,
+              })
+              .toMatchObject({ attempts: [{ state: "authenticated", account: { origin: site } }] });
+            expect(claude.prompts.map((prompt) => prompt.task)).toEqual(tasks);
+            // The path keeps the button beside its form, each under an ID of its own.
+            const { changes } = (await (await service.request("/v1/recipes")).json()) as {
+              changes: { recipe?: { id: string; entry?: unknown; layouts?: unknown[] } }[];
+            };
+            expect(new Set(changes.map((change) => change.recipe?.id)).size).toBe(2);
+            expect(changes.map((change) => change.recipe)).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  entry: { path: "/sign-in", target: { by: "text", value: "Login" } },
+                }),
+                expect.objectContaining({ layouts: expect.any(Array) }),
+              ]),
+            );
+          },
+          { args: ["--ignore-certificate-errors"] },
+        );
+      } finally {
+        await service.close();
+        await fixture.close();
+      }
+    });
+
   test("an entry whose Login link leads to a sign-up form is blocked for the owner (ADR 0031, amended 2026-11-16)", async () => {
     test.setTimeout(90_000);
     const fixture = await startLoginFixture(0, { password, accountName: username });
