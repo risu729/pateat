@@ -103,7 +103,7 @@ const NOT_STARTED: Record<string, string> = {
   // Deleted since it was saved, or one the vault cannot read (#2345).
   "item-missing":
     "the vault item saved for this site is not in the vault on this device; choose another account",
-  "entry-blocked": "the site's sign-in link was not pressed",
+  "entry-blocked": "the site's sign-in link or button was not pressed",
   "account-changed": "the chosen account changed",
   "master-password-reprompt":
     "this vault item asks for the master password first; enter it in the window Pateat opens",
@@ -227,7 +227,7 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
   const generation = status.generation;
   const what =
     generation?.page === "entry"
-      ? t("the site's sign-in link")
+      ? t("the site's sign-in link or button")
       : generation?.page === "accounts"
         ? t("the site's list of accounts")
         : generation?.page === "continuation"

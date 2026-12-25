@@ -270,7 +270,8 @@ export const en = {
     "the recipe has no way to log in with this vault item",
   "the vault item saved for this site is not in the vault on this device; choose another account":
     "the vault item saved for this site is not in the vault on this device; choose another account",
-  "the site's sign-in link was not pressed": "the site's sign-in link was not pressed",
+  "the site's sign-in link or button was not pressed":
+    "the site's sign-in link or button was not pressed",
   "the chosen account changed": "the chosen account changed",
   "the vault item's username could not be read, so its account cannot be found on the list":
     "the vault item's username could not be read, so its account cannot be found on the list",
@@ -316,7 +317,7 @@ export const en = {
   "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":
     "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}",
   "the vault item has no password": "the vault item has no password",
-  "the site's sign-in link": "the site's sign-in link",
+  "the site's sign-in link or button": "the site's sign-in link or button",
   "the site's list of accounts": "the site's list of accounts",
   "the rest of the site's sign-in": "the rest of the site's sign-in",
   "the site's changed sign-in page": "the site's changed sign-in page",

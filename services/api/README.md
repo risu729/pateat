@@ -469,7 +469,7 @@ with the plan check's code (such as `incompatible-role`).
   where that layout's `step` did not show, which must follow an `advance` of a
   layout without alternatives and lists no accounts. No `base` or `branch` (400
   otherwise). An entry request takes `repair: { recipeId, revision }` for an
-  entry recipe whose link no longer shows. A revoked recipe answers
+  entry recipe whose link or button no longer shows. A revoked recipe answers
   `recipe-revoked`; one that is not this origin's active generated recipe, or a
   layout or step the recipe does not have, `recipe-conflict`; a newer revision
   than `revision` is returned as is. A later step's page is generated as a
@@ -495,10 +495,10 @@ with the plan check's code (such as `incompatible-role`).
   instructions are the generation role's plus one entry line, which no request
   with slots gets, and the model answers
   `{ "result": { "decision": "entry", "entry": "c2" } }` or abstains. The plan
-  check accepts `entry` only for such a request and only for a `link` candidate
-  whose label and locator value hold no `@`, `[email]`, `[masked]`, `[number]`
-  or run of four digits, the rule of a chooser's `other` button
-  (`account-text`); otherwise the call fails `invalid-output` with
+  check accepts `entry` only for such a request and only for a `link` or
+  `button` candidate whose label and locator value hold no `@`, `[email]`,
+  `[masked]`, `[number]` or run of four digits, the rule of a chooser's `other`
+  button (`account-text`); otherwise the call fails `invalid-output` with
   `unexpected-entry` (a request with slots), `unexpected-plan` or
   `unexpected-account-list` (an entry request answered with a plan or an account
   list), `unknown-candidate` or `incompatible-role`. The answer is stored as the

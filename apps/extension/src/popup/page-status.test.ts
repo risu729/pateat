@@ -126,7 +126,7 @@ describe("pageStatusLines", () => {
   it.each([
     [undefined, "the site's sign-in page"],
     ["accounts", "the site's list of accounts"],
-    ["entry", "the site's sign-in link"],
+    ["entry", "the site's sign-in link or button"],
     ["continuation", "the rest of the site's sign-in"],
     ["repair", "the site's changed sign-in page"],
   ] as const)("shows a request in flight for %s while the badge spins", (page, what) => {
@@ -172,7 +172,7 @@ describe("pageStatusLines", () => {
     expect(lines({ generation: { outcome: "sent", page: "entry" } })[1]).toEqual([
       "generation",
       "warn",
-      "A page was sent to the AI for the site's sign-in link, and no answer was recorded.",
+      "A page was sent to the AI for the site's sign-in link or button, and no answer was recorded.",
     ]);
   });
 

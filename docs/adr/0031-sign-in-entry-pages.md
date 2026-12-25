@@ -80,6 +80,10 @@ Amended on 2026-10-23 (owner, 11:48 UTC, implemented):
 [the matching items' usernames are hidden](#amendment-2026-10-23-the-matching-items-usernames-are-hidden)
 from the page sent, as on every page sent for generation; still no slot is sent.
 
+Amended on 2026-12-25 (owner, decision card answered at 06:39 UTC, "press on
+both"): [a button may be the entry, and the next page may be on another site the
+same item matches](#amendment-2026-12-25-buttons-and-the-items-other-sites).
+
 Date: 2026-10-12
 
 ## Context
@@ -583,3 +587,53 @@ every device, so its path no longer counts as a recipe start and the entry page
 is sent for generation again on the next visit, likely producing the same
 answer; a block keeps the revision cached and the page unsent until the owner
 acts.
+
+## Amendment 2026-12-25: buttons, and the item's other sites
+
+Asked by the owner on 2026-12-25 (06:27 UTC,
+[#2350](https://github.com/risu729/pateat/issues/2350)) and approved on a
+decision card the same day (06:39 UTC). "What may be pressed" above said to come
+back to the owner if a real entry is a button. It is: on
+`https://account.microsoft.com/account` the model named the button "ME Sign In"
+nine times since 2026-11-07, and each answer was refused as `incompatible-role`;
+the same happened on two other sites.
+
+- **A button may be the entry.** The model may name a `button` candidate, and it
+  is stored and pressed as a link is: a native button, or a control only scripts
+  make clickable, including a script link, which the observation has always
+  described as a button. Every condition before the press stays, the return path
+  in the URL included.
+- **A button that submits or resets a form never is one.** It is neither
+  described nor pressed (`submits`), since the press would send the form's data.
+  A disabled button (`disabled`) and one inside a link (`not-link`), whose
+  destination nobody checked, are left out too. A control only scripts make
+  clickable is left out inside any form, since it mostly submits it, and so is a
+  script link that a `<base href>` leads to another page.
+- **Where a button leads cannot be checked before the press**, unlike a link's
+  `href`. A press may reach an excluded site or open a window once; the check of
+  the next page then blocks the entry. No vault value is used until the page it
+  leads to runs its own recipe under its own checks.
+- **The next page may be on another site.** It was blocked as `left-site` on
+  another registrable domain. It now goes on when one of the vault items that
+  matched the pressed page matches it too, as Bitwarden's equivalent domains let
+  one item match `microsoft.com` and `live.com`. The press record keeps those
+  items' IDs. A page only another item matches is still `left-site`. When the
+  vault of one of those items cannot tell, as after it was locked or signed out,
+  the press is settled without a block, which would hold for every device; the
+  page goes on under its own checks.
+- **The prompt line** says "the one button or link" instead of "the one link".
+  `no-entry-link`, a page that lists no link, is gone: any listed control may be
+  the entry, and a page whose every control names a username is
+  `username-shown`.
+
+This replaces "Only an `<a href>` link is pressed" and "Buttons and script links
+are never pressed" above, and the sign-in control that is a button or a script
+link under [Not covered](#not-covered). A form's submit button stays uncovered,
+an element with `role="button"` other than an `<a>` is described only when an ID
+or a test attribute names it, since a text locator that may name a link never
+names one,
+and so does a button that shows the sign-in form in the same document, which a
+later change brings.
+
+Rejected: checking the URL a button would open. A page's script decides it only
+when the button is pressed.
