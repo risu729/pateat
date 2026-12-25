@@ -96,7 +96,10 @@ if (location.search === '?unattended') window.pending = window.request({ challen
  * A sign-in page whose passkey button stays disabled until its account input holds text
  * (ADR 0027 amendment of 2026-12-11). The button records what the input held and requests
  * a passkey, modal, naming the one credential `allow` (base64url); its answer signs in.
- * "Sign in with a password" only counts its presses.
+ * "Sign in with a password" only counts its presses. With `?refused` the button first asks
+ * for its options, which the site refuses, and then nothing follows (ADR 0034 amendment of
+ * 2026-12-25); with `?refused&asks` the page then asks for a passkey all the same, with
+ * options Pateat leaves to the browser.
  */
 export const identifierPasskeyPageHtml = (
   allow: string,
@@ -115,6 +118,15 @@ document.getElementById('password-login').addEventListener('click', () => { wind
 passkey.addEventListener('click', () => {
   window.evidence.passkeyClicks++;
   window.evidence.account = account.value;
+  const query = new URLSearchParams(location.search);
+  if (query.has('refused')) {
+    fetch('/passkey-options', { method: 'POST' }).then((answer) => {
+      window.evidence.optionsStatus = answer.status;
+      if (query.has('asks'))
+        navigator.credentials.get({ publicKey: { challenge: 'unreadable' } }).catch(() => undefined);
+    });
+    return;
+  }
   const publicKey = {
     challenge: crypto.getRandomValues(new Uint8Array(32)),
     allowCredentials: [{ type: 'public-key', id: fromB64u(${JSON.stringify(allow)}) }],

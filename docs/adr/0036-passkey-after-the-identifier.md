@@ -710,6 +710,11 @@ Known limits:
   recipe's own start-page passkey button is not pressed again beside the
   password, as for an item whose passkey is not discoverable: that button is no
   handler, and the service learns no second one for it.
+- A passkey button pressed at a later step, instead of the password or beside a
+  code, that leads to no passkey request still ends `challenge` after two
+  minutes: the stop after its handler holds whatever the page did. Only the
+  recipe's start-page button goes on to the password then
+  ([ADR 0034 amendment of 2026-12-25](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
 - A site that answers a failed passkey with its password form or a code page,
   and no passkey button, is read as one that asks for the next step.
 - A chooser's branch presses only a handler it holds, as the service judges no

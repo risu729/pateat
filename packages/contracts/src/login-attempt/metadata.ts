@@ -44,8 +44,8 @@ export const attemptMetadataSchema = v.pipe(
     ...ssoAttemptEntries(identifier),
     /**
      * The password route's variant chosen with it: 0 for the recipe's own steps. A
-     * `passkey` route that answers the start page's own request keeps the variant it falls
-     * back to, or that it was switched from, when one fits (ADR 0034).
+     * `passkey` route keeps the variant it falls back to, or that it was switched from,
+     * when one fits (ADR 0034).
      */
     variant: v.optional(integer(MAX_PASSWORD_ALTERNATIVES)),
     /** The item's facts read when the login started; never sent anywhere. */

@@ -43,6 +43,7 @@ export {
   describedSchema,
   codeChangedSchema,
   codeTypedSchema,
+  responsesReplySchema,
   titleReplySchema,
   codeWatchReplySchema,
   personSubmittedSchema,

@@ -38,6 +38,7 @@ import { watchCode, readChangedCode } from "./code-watch";
 import { DocumentGone } from "./document-gone";
 import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
+import { askedAfterAll } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { pressPasskeyFirst } from "./passkey-first";
 import { allowed } from "./plan-2";
@@ -178,6 +179,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   if (run.metadata.state === "reconciling" || run.metadata.state === "awaiting-result")
     await reconcileBounded(rt, run);
   while (current(rt, run) && run.metadata.state === "ready") {
+    if (await askedAfterAll(rt, run)) return;
     // The page's own passkey request decides the route before anything is submitted,
     // and that route answers it instead of taking a step on the page (ADR 0034).
     if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
@@ -321,6 +323,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         }
       } else if (waited !== "ready") return;
       if (!(await timed(rt, run, "checkMs", () => allowed(rt, run)))) return;
+      if (await askedAfterAll(rt, run)) return;
       // A request the page made while the step waited still decides the route before the
       // first submission, as a chooser login's click on its list is (ADR 0034).
       if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
@@ -451,6 +454,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
         return;
       }
+      if (await askedAfterAll(rt, run, operation)) return;
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
       const { values, chosen, expected, list } = secrets;

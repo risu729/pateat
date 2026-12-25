@@ -227,6 +227,26 @@ export function registerPageGetCases({
     expect(page.posted).toEqual([]);
   });
 
+  it.each([
+    ["an unsupported option", { publicKey, uiMode: "other" }, 1],
+    ["an aborted signal", { publicKey, signal: AbortSignal.abort() }, 1],
+    ["another credential beside the passkey", { publicKey, password: true }, 1],
+    ["no passkey", { password: true }, 0],
+    ["nothing", undefined, 0],
+  ])(
+    "says that a request with %s was made, without what it holds",
+    async (_name, options, told) => {
+      const page = fakePage();
+      const asked: unknown[] = [];
+      page.listen(({ data }) => {
+        if (data.channel === PAGE_CHANNEL && data.type === "asked") asked.push(data);
+      });
+      await expect(page.container.get(options)).resolves.toBe("native");
+      expect(page.posted).toEqual([]);
+      expect(asked).toEqual(told ? [{ channel: PAGE_CHANNEL, type: "asked" }] : []);
+    },
+  );
+
   it("returns a credential with native prototypes for a valid assertion", async () => {
     const assertion = {
       credentialId: "AQID",

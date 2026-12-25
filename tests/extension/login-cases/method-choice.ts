@@ -238,7 +238,7 @@ export function registerMethodChoice({
         const text = await status();
         expect(text).toContain('"recipeId":"demo-passkey"');
         expect(text).toContain('"route":"passkey"');
-        expect(text).not.toContain('"variant"');
+        expect(text).toContain('"variant":0');
         expect(text).not.toContain("Pateat-synthetic-only!");
       });
     } finally {
@@ -265,6 +265,32 @@ export function registerMethodChoice({
         }));
         expect(evidence).toEqual({ passkeyClicks: 1, submitClicks: 0 });
         expect(await status()).toContain('"route":"passkey"');
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
+  test("goes on to the password when the passkey button's site answers an error and never asks (ADR 0034)", async () => {
+    const fixture = await startLoginFixture();
+    try {
+      await withLoginExtension(async (context, _worker, id) => {
+        const options = await context.newPage();
+        await configure(options, id, fixture.origin, true, "discoverable");
+        const status = async () =>
+          JSON.stringify(await send(options, { version: 1, type: "login.probe.status" }));
+        const page = await context.newPage();
+        await page.goto(`${fixture.origin}/passkey?refused`);
+        await expect(page.locator("#authenticated")).toBeVisible();
+        await expect.poll(status).toContain('"authenticated"');
+        expect(await status()).toContain('"route":"password"');
+        expect(
+          await page.evaluate(() => ({
+            passkeyClicks: Number(sessionStorage.getItem("passkeyClicks") || 0),
+            submitClicks: Number(sessionStorage.getItem("submitClicks") || 0),
+            passwordMatched: sessionStorage.getItem("passwordMatched"),
+          })),
+        ).toEqual({ passkeyClicks: 1, submitClicks: 1, passwordMatched: "true" });
       });
     } finally {
       await fixture.close();
