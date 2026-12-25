@@ -278,8 +278,9 @@ describe("login runtime with a live vault field source", () => {
     await vi.waitFor(async () =>
       expect((await status()).attempts[0]).toMatchObject({ state: "authenticated" }),
     );
+    // Not the admission's look at the first step, which waits for nothing (ADR 0049).
     const waits = (fake.state.messages as Record<string, unknown>[]).filter(
-      (message) => message["type"] === "login.await",
+      (message) => message["type"] === "login.await" && message["timeoutMs"] !== 0,
     );
     expect(waits.length).toBeGreaterThan(0);
     expect(waits.map((message) => message["timeoutMs"])).toEqual(waits.map(() => 1500));

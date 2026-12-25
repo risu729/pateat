@@ -237,6 +237,11 @@ export type LoginReport = (
       laterSteps?: number;
       laterPartial?: number;
       laterMiss?: LaterMiss;
+      /**
+       * For `first-step-missing`: a first step that types a password and no identifier
+       * showed on a form that also asks for one (`StartMiss.identifier`, ADR 0049).
+       */
+      startMiss?: "identifier";
       /** The same reason was already logged for this page (ADR 0019). */
       repeat?: true;
       /**

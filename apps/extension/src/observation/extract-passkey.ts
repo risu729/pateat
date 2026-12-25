@@ -92,6 +92,10 @@ export function passkeyButtons(
   });
 }
 
+/** Whether the page shows one of the {@link passkeyButtons}, whatever else it shows. */
+export const showsPasskeyButton = (document: Document): boolean =>
+  passkeyButtons(document, describeAll(document)).length > 0;
+
 /**
  * The enabled buttons among `found` that only take a sign-in a step on ("Continue",
  * "Verify"), outside the page's header, navigation and footer, on a page whose first `h1`

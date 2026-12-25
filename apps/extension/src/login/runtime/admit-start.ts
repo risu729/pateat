@@ -35,7 +35,7 @@ import {
   type StartFacts,
 } from "./admit-start-policy";
 import { planStart, type AllowedPlan, type PlanScope } from "./admit-plan";
-import { refuseStart, repairStart } from "./admit-unfit";
+import { refuseStart, repairStart, watchRefused } from "./admit-unfit";
 import { chooseOnList, type ListChoice } from "./admit-list";
 import { masterPasswordFor, startPathOf } from "./admit-ready";
 import { reportStart, resumeAttempt, startAttempt, type StartedBy } from "./admit-attempt";
@@ -165,6 +165,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   const planned = await planStart(rt, ctx, scope);
   if (!planned || rt.documents.get(ctx.key) !== ctx.live)
     return { ok: false, reason: "stale-document" };
+  if (planned.starts) return watchRefused(rt, ctx, planned.starts);
   const { viaPasskey, deferred } = planned;
   let { plan } = planned;
 

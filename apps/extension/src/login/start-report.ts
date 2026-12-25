@@ -37,12 +37,13 @@ export function startMiss(
   // layout clicks under the same ID: `missing` is one list for every step.
   const usable = new Set(
     watched.flatMap((start) =>
-      start.targets
+      (start.barred ? [] : start.targets)
         .filter((target) => !otherKind(document, target, start.require))
         .map((target) => JSON.stringify(target)),
     ),
   );
   let found = false;
+  let identifier = false;
   for (const start of watched) {
     let all = true;
     for (const target of start.targets) {
@@ -51,7 +52,9 @@ export function startMiss(
       // page swapped for another and kept hidden: only a shown one may be a slow page's.
       // So does one of another kind than every step that names it fills, as a link where
       // the recipe learned an input (#1847): no slow page makes it usable.
+      // So does each of a step the page's account cannot take (`barred`).
       if (
+        start.barred ||
         state === "missing" ||
         state === "ambiguous" ||
         targetState(document, target, "shown") === "unusable" ||
@@ -62,7 +65,11 @@ export function startMiss(
         all = false;
       }
     }
-    found ||= all;
+    // A password step refused since its form asks for an identifier too is no step this page
+    // may still show: it is as good as missing (ADR 0049 amendment of 2026-12-25).
+    const refused = start.alone === true && stepMiss(start) === "identifier";
+    identifier ||= refused;
+    found ||= all && !refused;
   }
   const status = navigationStatus();
   const listed = [...missing.values()];
@@ -72,6 +79,7 @@ export function startMiss(
     ...(listed.length > 20
       ? { more: true as const, ...(found ? { found: true as const } : {}) }
       : {}),
+    ...(identifier ? { identifier: true as const } : {}),
     ...(status ? { status } : {}),
   };
 }

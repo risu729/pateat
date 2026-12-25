@@ -151,6 +151,22 @@ export function recipeStartSteps(recipe: LoginRecipe): LoginStep[] {
   ];
 }
 /**
+ * Whether a login that runs `steps` from the first types only a password or a one-time code
+ * there and no account identifier in any of them, as on a page that remembers the account
+ * and asks for the password alone. Such a step is no start while the page also asks for an
+ * identifier (ADR 0049 amendment of 2026-12-25).
+ */
+export function fillsNoIdentifier(steps: readonly LoginStep[]): boolean {
+  return (
+    steps[0]?.kind === "fill" &&
+    steps.every(
+      (step) =>
+        step.kind !== "fill" ||
+        step.fields.every((field) => field.slot === "password" || field.slot === TOTP_HANDLER_SLOT),
+    )
+  );
+}
+/**
  * The later steps a new login may start at when none of the recipe's first steps shows
  * (ADR 0049): each `password` variant's `fill` steps after its first, other than one that
  * fills only a TOTP code, which a running login's handler or route step answers. `index`
@@ -158,7 +174,8 @@ export function recipeStartSteps(recipe: LoginRecipe): LoginStep[] {
  * with an account identifier, first or later, may also start with its password alone
  * (`partial`), as a site that remembers the account shows its sign-in form with the
  * password input alone (Duolingo, 2026-10-24); `absent` lists the targets it drops, which
- * must not show then.
+ * must not show then. `alone` marks a step from which on the variant types no account
+ * identifier ({@link fillsNoIdentifier}).
  */
 export function laterStartSteps(recipe: LoginRecipe): {
   variant: number;
@@ -166,13 +183,17 @@ export function laterStartSteps(recipe: LoginRecipe): {
   step: Extract<LoginStep, { kind: "fill" }>;
   partial?: true;
   absent?: LoginTarget[];
+  alone?: true;
 }[] {
   return passwordVariants(recipe).flatMap((variant, variantIndex) =>
     variant.steps.flatMap((step, index) => {
       if (step.kind !== "fill") return [];
+      const rest = variant.steps.slice(index + 1);
+      const alone = (from: LoginStep) =>
+        fillsNoIdentifier([from, ...rest]) ? { alone: true as const } : {};
       const whole =
         index > 0 && step.fields.some((field) => field.slot !== TOTP_HANDLER_SLOT)
-          ? [{ variant: variantIndex, index, step }]
+          ? [{ variant: variantIndex, index, step, ...alone(step) }]
           : [];
       const partial = passwordOnly(step);
       if (!partial) return whole;
@@ -181,7 +202,14 @@ export function laterStartSteps(recipe: LoginRecipe): {
         .map((field) => field.target);
       return [
         ...whole,
-        { variant: variantIndex, index, step: partial, partial: true as const, absent },
+        {
+          variant: variantIndex,
+          index,
+          step: partial,
+          partial: true as const,
+          absent,
+          ...alone(partial),
+        },
       ];
     }),
   );

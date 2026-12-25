@@ -426,8 +426,13 @@ describe("production login document admission", () => {
         },
       ]),
     );
-    // The first wait and one per retry, each from the same step.
-    expect(fake.state.messages.filter((entry) => entry.type === "login.await")).toHaveLength(3);
+    // The first wait and one per retry, each from the same step, after the admission's own
+    // look at a step that types a password alone, which waits for nothing (ADR 0049).
+    expect(
+      fake.state.messages
+        .filter((entry) => entry.type === "login.await")
+        .map((entry) => (entry as unknown as { timeoutMs: number }).timeoutMs > 0),
+    ).toEqual([false, true, true, true]);
     expect(
       report.mock.calls.map(([entry]) => (entry.type === "attempt" ? entry.state : entry.type)),
     ).toEqual([
@@ -478,7 +483,8 @@ describe("production login document admission", () => {
     let waits = 0;
     fake.state.onAwait = () => {
       waits += 1;
-      fake.state.awaited = waits === 1 ? { ok: false, reason: "timeout" } : { ok: true };
+      // The admission looks at the step first, without a wait.
+      fake.state.awaited = waits <= 2 ? { ok: false, reason: "timeout" } : { ok: true };
     };
     const h = harness();
     expect(await h.hello()).toEqual({ ok: true });

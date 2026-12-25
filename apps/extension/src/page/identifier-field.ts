@@ -6,6 +6,8 @@ import { visible } from "./code-submission";
 import { autocompleteTokens } from "./targets";
 import { closestAcross, formOf, inputsOf, queryAll } from "./shadow";
 import { groupStem, splitGroups } from "./split-identifier";
+import { fillTouched } from "./fill-edits";
+import { presence } from "./presence";
 
 /**
  * Words that name an account identifier (ADR 0016), matched as whole words of an input's
@@ -308,6 +310,19 @@ export function identifierInput(document: Document): "sole" | "email" | undefine
       (input.type === "email" || autocompleteTokens(input).includes("email")) && !signUpForm(input),
   );
   if (emails.length) return inputs.length === 1 ? "sole" : "email";
+  const sole = soleIdentifier(inputs, document);
+  return sole && !signUpForm(sole[0]!) ? "sole" : undefined;
+}
+
+/**
+ * The one identifier `inputs`, the text inputs counted, ask for by its words alone: their only
+ * input, or the parts of one split over several (ADR 0089). `undefined` when several inputs
+ * are left, one has an autofill field name, or no words name an identifier.
+ */
+function soleIdentifier(
+  inputs: readonly HTMLInputElement[],
+  document: Document,
+): readonly HTMLInputElement[] | undefined {
   // An identifier split over several inputs counts as one input, its first (ADR 0089).
   const groups = splitGroups(document).filter((group) =>
     group.every((input) => inputs.includes(input)),
@@ -320,14 +335,136 @@ export function identifierInput(document: Document): "sole" | "email" | undefine
   const unmarked = (field: HTMLInputElement) =>
     !autocompleteTokens(field).some((token) => fieldNames.has(token));
   const group = groups.find((entry) => entry[0] === input);
-  if (group)
-    return group.every(unmarked) && !signUpForm(input) && groupNamed(group) ? "sole" : undefined;
-  if (!unmarked(input) || signUpForm(input)) return undefined;
+  if (group) return group.every(unmarked) && groupNamed(group) ? group : undefined;
+  if (!unmarked(input)) return undefined;
   const named =
     input.type === "text"
       ? identifierNamed(input)
       : (input.type === "number" || input.type === "tel") && holderNumberNamed(input);
-  return named ? "sole" : undefined;
+  return named ? counted : undefined;
+}
+
+/**
+ * Words of a text input a sign-in form shows beside the account the site already knows: an
+ * optional one, a shop's or bank branch's, the characters of a CAPTCHA, a device's name and
+ * a second factor.
+ */
+const besideWords = new Set([
+  "optional",
+  "branch",
+  "store",
+  "shop",
+  "captcha",
+  "device",
+  "otp",
+  "verification",
+]);
+const besideParts = [
+  "任意",
+  "省略",
+  "支店",
+  "店舗",
+  "店番",
+  "店名",
+  "画像",
+  "端末",
+  "デバイス",
+  "認証",
+  "確認コード",
+  "ワンタイム",
+];
+/** `identifierWords` and `identifierParts` but the word for signing in (`namesAccount`). */
+const accountWords: ReadonlySet<string> = new Set(
+  [...identifierWords].filter((word) => word !== "login"),
+);
+const accountParts = identifierParts.filter((part) => part !== "ログイン");
+const signInName = /(?:ログイン|login)[\s_-]*(?:用の?|の)?(?:id(?![a-z])|name|名)/iu;
+/**
+ * Whether an input, or the parts of a split one, that its words name an identifier is named by
+ * more than the word for signing in, which other fields of a sign-in form hold too, as
+ * `ログイン履歴に表示` or "Login code": by another word of an identifier, an ID or name to
+ * sign in with (`ログインID`), a number an account is known by, or a name or id `login`.
+ */
+function namesAccount(inputs: readonly HTMLInputElement[]): boolean {
+  const texts = [
+    ...inputs.flatMap(descriptions),
+    ...inputs.map((input) => fieldLabel(input) ?? ""),
+    ...(inputs.length > 1 ? [groupStem(inputs), groupLabel(inputs) ?? ""] : []),
+  ];
+  return (
+    texts.some(
+      (text) => holds(text, accountWords, accountParts) || signInName.test(text.normalize("NFKC")),
+    ) ||
+    namesNumber(texts) ||
+    inputs.some((input) => [input.name, input.id].some((text) => /^login$/iu.test(text)))
+  );
+}
+
+/** The part of the page around an input in no form: the nearest section, landmark or dialog. */
+const partOf = (input: HTMLInputElement) =>
+  closestAcross(
+    input,
+    "main, section, article, aside, header, footer, nav, dialog, [role='main' i], [role='region' i], [role='banner' i], [role='contentinfo' i], [role='complementary' i], [role='form' i], [role='dialog' i]",
+  );
+
+/**
+ * Whether an identifier input already holds an account the site or the browser put there:
+ * its value is not empty and the person did not type it, or it is the browser's autofill,
+ * whose value a page may not read yet. Only whether it is empty is read.
+ */
+const prefilled = (input: HTMLInputElement) =>
+  input.matches(":autofill") ||
+  (input.value !== "" && !fillTouched(input.ownerDocument.defaultView ?? window, input));
+
+/**
+ * Whether the form of the password or code inputs `fields` also asks for the account's
+ * identifier, so a login that types none there cannot sign in (ADR 0049 amendment of
+ * 2026-12-25), as JAL's sign-in form with its member number above the password (#2342). Only
+ * the visible, writable text inputs before the first of `fields` in its form count, or, for
+ * one in no form, before it among the inputs outside forms of the same part of the page
+ * (`partOf`), and never a search box or an input with a word of a coupon, order, postal or
+ * newsletter field:
+ *
+ * - those that say they take an identifier: an email input, or one whose `autocomplete` names
+ *   a username or an email;
+ * - without one of those, the only text input left once those of `besideWords` are, when it
+ *   has no other autofill field name and its words name an identifier as `identifierInput`
+ *   reads them, by more than the word for signing in (`namesAccount`); an identifier split
+ *   over several inputs counts as one.
+ *
+ * A form asks for nothing once one of them holds the account (`prefilled`). A remembered
+ * account shown as text or in a read-only or disabled input is no input to fill.
+ */
+export function identifierAsked(document: Document, fields: readonly Element[]): boolean {
+  const all = queryAll<HTMLInputElement>(document, "input");
+  const at = all.findIndex((input) => fields.includes(input));
+  if (at < 0) return false;
+  const form = formOf(all[at]!);
+  const part = form ? undefined : partOf(all[at]!);
+  const inputs = all
+    .slice(0, at)
+    .filter(
+      (input) =>
+        !fields.includes(input) &&
+        formOf(input) === form &&
+        (form !== null || partOf(input) === part) &&
+        textTypes.has(input.type) &&
+        writable(input) &&
+        presence(input) === "visible" &&
+        !searchField(input),
+    );
+  const marked = inputs.filter(
+    (input) =>
+      input.type === "email" ||
+      autocompleteTokens(input).some((token) => token === "username" || token === "email"),
+  );
+  if (marked.length) return !marked.some(prefilled);
+  const beside = (input: HTMLInputElement) =>
+    names(input, besideWords, besideParts) ||
+    holds(fieldLabel(input) ?? "", besideWords, besideParts);
+  const left = inputs.filter((input) => !beside(input));
+  const asked = soleIdentifier(left, document);
+  return asked !== undefined && namesAccount(asked) && !asked.some(prefilled);
 }
 
 /**

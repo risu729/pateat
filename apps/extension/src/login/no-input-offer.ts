@@ -1,5 +1,5 @@
 import { namesPasskey } from "@pateat/contracts";
-import { extractPasskeyObservation } from "../observation/extract";
+import { extractPasskeyObservation, showsPasskeyButton } from "../observation/extract";
 import { observedPath } from "../observation/path";
 import {
   accountEntries,
@@ -89,6 +89,25 @@ export const namedAccountsHere = (document: Document): string[] | undefined =>
 
 const sayPasskey = (value: string) => namesPasskey({ target: { by: "text", value } });
 
+/** Whether a text, a label or an input button's value of the page names a passkey. */
+const wordsNamePasskey = (document: Document): boolean =>
+  holdsText(document, sayPasskey) ||
+  queryAll(document, "input, [aria-label]").some(
+    (element) =>
+      sayPasskey(element.getAttribute("aria-label") ?? "") ||
+      (element instanceof HTMLInputElement &&
+        ["submit", "button"].includes(element.type) &&
+        sayPasskey(element.value)),
+  );
+
+/**
+ * Whether the page shows a button that signs in with a passkey by its own words, whatever
+ * fields it shows beside it. Read on every change of a page whose password step waits for the
+ * account (`orPasskey`), so the page's words are looked at first.
+ */
+export const passkeyButtonHere = (document: Document): boolean =>
+  readingPage(() => wordsNamePasskey(document) && showsPasskeyButton(document));
+
 /**
  * On a path where a recipe's first step is watched, whether the page shows only a passkey
  * sign-in: its passkey button, or a step button under a heading that names a passkey, and no
@@ -98,16 +117,7 @@ const sayPasskey = (value: string) => namesPasskey({ target: { by: "text", value
  */
 export const passkeyPageHere = (document: Document): boolean =>
   readingPage(
-    () =>
-      (holdsText(document, sayPasskey) ||
-        queryAll(document, "input, [aria-label]").some(
-          (element) =>
-            sayPasskey(element.getAttribute("aria-label") ?? "") ||
-            (element instanceof HTMLInputElement &&
-              ["submit", "button"].includes(element.type) &&
-              sayPasskey(element.value)),
-        )) &&
-      extractPasskeyObservation(document, { heading: true }).ok,
+    () => wordsNamePasskey(document) && extractPasskeyObservation(document, { heading: true }).ok,
   );
 
 /**

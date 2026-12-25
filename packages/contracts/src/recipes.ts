@@ -77,7 +77,7 @@ const shownTargets = (step: LoginStep): LoginTarget[] =>
       : [];
 
 /** The passkey route's steps and each password variant's, in that order. */
-const startRoutes = (recipe: LoginRecipe): LoginStep[][] => [
+export const startRoutes = (recipe: LoginRecipe): LoginStep[][] => [
   ...(recipe.passkey ? [routeSteps(recipe, { route: "passkey" })] : []),
   ...passwordVariants(recipe).map((variant) => variant.steps),
 ];
@@ -103,12 +103,17 @@ export function layoutStartTargets(recipe: LoginRecipe): LoginTarget[] {
 /**
  * The elements of each route's and variant's first step (ADR 0060), when it is on the
  * start path: a layout whose page shows every element of one of them can start a login.
- * A first step that waits for an element to go names none, so it shows no start.
+ * A first step that waits for an element to go names none, so it shows no start. One of
+ * `refused`, which the page does not take as a start though its elements show, as a password
+ * step beside an empty identifier input (ADR 0049 amendment of 2026-12-25), is left out.
  */
-export function layoutFirstSteps(recipe: LoginRecipe): LoginTarget[][] {
+export function layoutFirstSteps(
+  recipe: LoginRecipe,
+  refused: ReadonlySet<LoginStep> = new Set(),
+): LoginTarget[][] {
   const start = recipe.steps[0]!.path;
   return startRoutes(recipe).flatMap((steps) =>
-    steps[0]?.path === start ? [shownTargets(steps[0])] : [],
+    steps[0]?.path === start && !refused.has(steps[0]) ? [shownTargets(steps[0])] : [],
   );
 }
 

@@ -1,5 +1,6 @@
 import {
   loginObservationSchema,
+  signsInWithPasskey,
   type LoginTarget,
   type ObservedCandidate,
 } from "@pateat/contracts";
@@ -180,7 +181,9 @@ function loginFormsOf(
  * form but near a login form with a password field, or with an account field and a submit
  * button of its own (`besideDepth`, `accountField`), such as a passkey button, are kept
  * for each such form when they can be located and never make the observation
- * incomplete. A field or button that cannot be located (other than a script button, an
+ * incomplete; so is a button that says it signs in with a passkey (`signsInWithPasskey`)
+ * wherever such a page shows it outside its header and navigation, the other forms with
+ * fields and another modal dialog. A field or button that cannot be located (other than a script button, an
  * icon button that never submits in a form with another button, a `type="button"` button
  * with text in a login form after a located native submit (`plainFormButton`), a textless
  * button away from the fields outside every form when another button outside every form
@@ -340,6 +343,16 @@ function readLogin(
   const checks: typeof required = [];
   // The buttons beside each login form's area, by area (`besideDepth`).
   const beside = new Map<Element, typeof required>();
+  // The buttons that say they sign in with a passkey, away from a login form and outside
+  // the forms with fields, as in a part of the page of their own above it.
+  const passkeys: typeof required = [];
+  const passkeyButton = ({ draft: { role, label = "", overlaid } }: (typeof required)[number]) =>
+    signsInWithPasskey({
+      role,
+      label,
+      target: { by: "text", value: label },
+      ...(overlaid ? { overlaid } : {}),
+    });
   // Only a form with a password field has such neighbours; a search form does not. So
   // does an identifier-first sign-in form with an account field and a submit button of
   // its own, whose passkey button may follow it (Luma, 2026-11-17: an email field,
@@ -352,15 +365,17 @@ function readLogin(
         : [],
     ),
   );
-  const neighbourForms = new Set(
-    found.flatMap((entry) => {
-      const input = entry.kind === "candidate" ? entry.draft.element : entry.field;
-      if (!(input instanceof HTMLInputElement)) return [];
-      return input.type === "password" || (accountField(input) && formButtons.has(entry.form))
-        ? [entry.form]
-        : [];
-    }),
-  );
+  const neighbourFields = found.flatMap((entry) => {
+    const input = entry.kind === "candidate" ? entry.draft.element : entry.field;
+    if (!(input instanceof HTMLInputElement)) return [];
+    return input.type === "password" || (accountField(input) && formButtons.has(entry.form))
+      ? [{ form: entry.form, input }]
+      : [];
+  });
+  const neighbourForms = new Set(neighbourFields.map(({ form }) => form));
+  // The modal dialog each such field sits in, or none: a passkey button elsewhere counts
+  // only where a person could press it beside that form.
+  const neighbourModals = new Set(neighbourFields.map(({ input }) => modalOf(input, open)));
   // Fields outside every form, and whether a button is near them: one of them within the
   // button's `besideDepth` nearest ancestors, or the button within one of theirs, so a
   // button wrapped deeper beside the fields still counts. Reaching the body or the root
@@ -416,6 +431,17 @@ function readLogin(
         const area = areaOf(field);
         return area !== undefined && containsAcross(area, element);
       }));
+  // Whether an entry is such a passkey button (`passkeys`), also away from the fields of a
+  // sign-in without a form.
+  const awayPasskey = (entry: (typeof required)[number]) =>
+    (loginForms.has(entry.form)
+      ? entry.form === null &&
+        formlessArea !== undefined &&
+        !containsAcross(formlessArea, entry.draft.element)
+      : entry.form === null || !fieldForms.has(entry.form)) &&
+    passkeyButton(entry) &&
+    !closestAcross(entry.draft.element, landmarks) &&
+    neighbourModals.has(modalOf(entry.draft.element, open));
   for (const entry of found) {
     const around =
       entry.kind === "candidate" &&
@@ -431,6 +457,10 @@ function readLogin(
     );
     if (area && entry.kind === "candidate") {
       beside.getOrInsertComputed(area, () => []).push(entry);
+      continue;
+    }
+    if (entry.kind === "candidate" && awayPasskey(entry)) {
+      passkeys.push(entry);
       continue;
     }
     if (!fieldForms.has(entry.form)) continue;
@@ -608,11 +638,17 @@ function readLogin(
     ...kept(checks, { optional: true }),
     ...keep(iconsFound),
     ...scriptedFound.filter((entry) => !named.includes(entry)),
-    // More than a few beside one form is page content around it, not its alternatives.
-    ...located([...beside.values()].filter((entries) => entries.length <= maxBeside).flat(), {
-      optional: true,
-      near: true,
-    }),
+    // More than a few beside one form is page content around it, not its alternatives, but
+    // for a button that signs in with a passkey.
+    ...located(
+      [
+        ...[...beside.values()].flatMap((entries) =>
+          entries.length <= maxBeside ? entries : entries.filter(passkeyButton),
+        ),
+        ...passkeys,
+      ],
+      { optional: true, near: true },
+    ),
   ].slice(0, maxCandidates);
   const chosen = [...buttons, ...kept(links, { optional: true }), ...nearestNamed].slice(
     0,

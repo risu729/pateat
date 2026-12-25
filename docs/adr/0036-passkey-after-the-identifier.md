@@ -715,6 +715,10 @@ Known limits:
   minutes: the stop after its handler holds whatever the page did. Only the
   recipe's start-page button goes on to the password then
   ([ADR 0034 amendment of 2026-12-25](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
+  Pressed at the step the login started at, on a form that asks for an
+  identifier the login does not type, it ends as that form does, sooner, and the
+  page goes for repair
+  ([ADR 0049 amendment of 2026-12-25](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)).
 - A site that answers a failed passkey with its password form or a code page,
   and no passkey button, is read as one that asks for the next step.
 - A chooser's branch presses only a handler it holds, as the service judges no

@@ -1,4 +1,5 @@
-import { attemptPlan, mayPressPasskey } from "@pateat/contracts";
+import { attemptPlan, mayPressPasskey, type LoginStep } from "@pateat/contracts";
+import { passkeyInstead, type LoginReadiness } from "../wire";
 import { type Execution } from "./types";
 import { current } from "./attempt";
 import { observe, waitFor } from "./reconcile";
@@ -31,24 +32,22 @@ const knownOn = (run: Execution, path: string) =>
   );
 
 /**
- * Before a step of the `password` route that types on or presses the page, once its elements
- * show: presses the page's passkey button instead (`instead`), so nothing at or after the
- * step runs, whatever becomes of the passkey. Only while the login has not typed its
- * password, or before a step that types a code. A passkey that is not discoverable is used
- * only once the account's identifier was sent, as the page cannot name its credential
- * before. A button that cannot be pressed yet, as one disabled until the account is typed,
- * is read again before the next step. Returns whether the login moved on.
+ * The step of the `password` route the login is at, where it presses the page's passkey button
+ * instead (`pressPasskeyFirst`): one that types on or presses the page, while the login has
+ * not typed its password, or before a step that types a code. A passkey that is not
+ * discoverable is used only once the account's identifier was sent, as the page cannot name
+ * its credential before.
  */
-export async function pressPasskeyFirst(rt: Runtime, run: Execution): Promise<boolean> {
+function passkeyStep(rt: Runtime, run: Execution): LoginStep | undefined {
   const { metadata } = run;
-  if (!mayPressPasskey(metadata) || !prefersPasskey(rt, run)) return false;
+  if (!mayPressPasskey(metadata) || !prefersPasskey(rt, run)) return undefined;
   const plan = attemptPlan(run.recipe, metadata) ?? [];
   const at = metadata.stepIndex;
   const entry = plan[at];
   // A handler's own steps finish first, and a click on a list of accounts picks the account.
-  if (!entry || entry.handler !== undefined || (metadata.chooser && at === 0)) return false;
+  if (!entry || entry.handler !== undefined || (metadata.chooser && at === 0)) return undefined;
   const { step } = entry;
-  if (step.kind !== "fill" && step.kind !== "click") return false;
+  if (step.kind !== "fill" && step.kind !== "click") return undefined;
   const fills = (slot: string, from: number, to: number) =>
     plan
       .slice(from, to)
@@ -56,17 +55,56 @@ export async function pressPasskeyFirst(rt: Runtime, run: Execution): Promise<bo
         ({ step: other }) =>
           other.kind === "fill" && other.fields.some((field) => field.slot === slot),
       );
-  if (fills("password", 0, at) && !fills("totp", at, at + 1)) return false;
+  if (fills("password", 0, at) && !fills("totp", at, at + 1)) return undefined;
   const sent = plan
     .slice(0, at)
     .some(
       ({ step: other }) =>
         other.kind === "click" || (other.kind === "fill" && other.effect !== "prepare"),
     );
-  if (!metadata.facts.discoverablePasskey && !sent) return false;
+  if (!metadata.facts.discoverablePasskey && !sent) return undefined;
   // The recipe's own `passkey` route already chose, or could not, by this page's button.
-  if (run.live.document.origin !== run.recipe.origin || run.recipe.passkey?.path === step.path)
-    return false;
+  return run.live.document.origin === run.recipe.origin && run.recipe.passkey?.path !== step.path
+    ? step
+    : undefined;
+}
+
+/** The document and step a login waits at. */
+const placeOf = (run: Execution) =>
+  `${documentKey(run.live.document)} ${run.metadata.stepIndex} ${run.metadata.handlers.length}`;
+
+/**
+ * `readiness` of the step the login is at, ready also while its form asks for an identifier
+ * the login does not type once the page shows a passkey button to press instead (`orPasskey`,
+ * ADR 0049 amendment of 2026-12-25), until the login looked for one there in vain.
+ */
+export function orPasskeyFirst(
+  rt: Runtime,
+  run: Execution,
+  readiness: LoginReadiness,
+): LoginReadiness {
+  if (!readiness.alone || run.passkeyDeclined === placeOf(run)) return readiness;
+  const step = passkeyStep(rt, run);
+  const orPasskey = step && passkeyInstead([run.recipe], step.path);
+  return orPasskey ? { ...readiness, orPasskey } : readiness;
+}
+
+/** From now on the login waits at this step for a form it may type in. */
+export function passkeyDeclined(run: Execution): void {
+  run.passkeyDeclined = placeOf(run);
+}
+
+/**
+ * Before a step of the `password` route that types on or presses the page, once its elements
+ * show: presses the page's passkey button instead (`instead`), so nothing at or after the
+ * step runs, whatever becomes of the passkey. Only at a step `passkeyStep` allows. A button
+ * that cannot be pressed yet, as one disabled until the account is typed, is read again
+ * before the next step. Returns whether the login moved on.
+ */
+export async function pressPasskeyFirst(rt: Runtime, run: Execution): Promise<boolean> {
+  const step = passkeyStep(rt, run);
+  if (!step) return false;
+  const at = run.metadata.stepIndex;
   const stopped = () =>
     current(rt, run) &&
     run.metadata.state === "ready" &&

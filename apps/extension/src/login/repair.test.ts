@@ -6,7 +6,7 @@ import {
   MAX_REPAIR_ENTRIES,
   type StartMissVerdict,
 } from "./repair";
-import type { StartMiss } from "./wire";
+import { firstReadiness, loginReadiness, type StartMiss } from "./wire";
 
 // Synthetic recipes and pages only (ADR 0041).
 
@@ -69,7 +69,34 @@ describe("which start page misses are sent for repair", () => {
     ],
   ];
   it.each(cases)("%s", (_, steps, reported, verdict) => {
-    expect(classifyStartMiss(steps, reported)).toBe(verdict);
+    expect(classifyStartMiss(steps.map(loginReadiness), reported)).toBe(verdict);
+  });
+
+  // JAL's form with the member number beside the password (#2342): the layouts learned on its
+  // password-only page and its code page find their one field there.
+  it("a password or code step on a form that asks for an identifier it does not type", () => {
+    const only = (slot: string): LoginStep => ({
+      kind: "fill",
+      path: "/login",
+      effect: "prepare",
+      fields: [{ slot, target: id("password") }],
+    });
+    const number: LoginStep = {
+      kind: "fill",
+      path: "/login",
+      effect: "prepare",
+      fields: [{ slot: "username", target: id("number") }],
+    };
+    const steps = [only("password"), only("totp"), number].map((step) => firstReadiness([step]));
+    expect(steps.map((step) => step.alone)).toEqual([true, true, undefined]);
+    const missing = [id("number")];
+    expect(classifyStartMiss(steps, { missing, identifier: true })).toBe("stale");
+    // Without the identifier's miss the found password field is one a slow page may not
+    // have made usable yet.
+    expect(classifyStartMiss(steps, { missing })).toBe("unusable");
+    // A step that types the identifier and is only not usable yet still counts.
+    expect(classifyStartMiss(steps, { missing: [], identifier: true })).toBe("unusable");
+    expect(classifyStartMiss(steps, { missing, identifier: true, status: 503 })).toBe("status");
   });
 });
 

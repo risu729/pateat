@@ -14,7 +14,7 @@ import {
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
-import { loginReadiness, type LoginReadiness } from "../wire";
+import { firstReadiness, loginReadiness, type LoginReadiness } from "../wire";
 import { probeStarts } from "../dummy";
 import { findLiveSiteCandidates } from "../../vault/site-candidates";
 import { customFieldOffers, type CustomFieldOffer } from "../generation-slots";
@@ -58,6 +58,12 @@ export async function startsFor(rt: Runtime, documentOrigin: string): Promise<Lo
           ]
         : []),
       ...start.steps.map(loginReadiness),
+      ...(start.alone ?? []).map((step) => ({
+        ...firstReadiness([step]),
+        // An item with a passkey may press the page's button there instead (ADR 0036), which
+        // the worker decides once the login's account is known (`planStart`).
+        ...(start.orPasskey ? { orPasskey: start.orPasskey } : {}),
+      })),
     ]);
   // Later steps come after every first step, so the bound for the wire drops them first
   // (ADR 0049); a path several recipes start on keeps them, as another recipe may own them.

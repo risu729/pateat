@@ -54,6 +54,9 @@ export function noteNotStarted(
       ...(detail === "first-step-missing" && recipe
         ? { recipeId: recipe.id, recipeRevision: recipe.revision }
         : {}),
+      ...(detail === "first-step-missing" && shown?.miss?.identifier
+        ? { startMiss: "identifier" as const }
+        : {}),
       ...(later
         ? { laterSteps: later.steps, laterPartial: later.partial, laterMiss: later.miss }
         : {}),

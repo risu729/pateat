@@ -5,7 +5,7 @@ import {
   type StartHandlerKind,
 } from "@pateat/contracts";
 import { acceptsSecret } from "./inputs";
-import { identifierInput } from "../page/identifier-field";
+import { identifierAsked, identifierInput } from "../page/identifier-field";
 import { pageShowsAmount } from "../page/amount";
 import { codeApprovesOther, codeFieldSource } from "../page/code-source";
 import { splitCodeOf } from "../page/code-submission";
@@ -36,7 +36,7 @@ import {
   entryLike,
   listControls,
 } from "../page/account-list";
-import { listsAccounts } from "./no-input-offer";
+import { listsAccounts, passkeyButtonHere } from "./no-input-offer";
 import { observedPath } from "../observation/path";
 import { askedQuestion, type AskedQuestion } from "../page/question";
 import type { LoginReadiness, AwaitMiss, LaterMiss, LoginSecretKind } from "./wire";
@@ -165,7 +165,7 @@ export function switchable(element: Element | undefined): element is HTMLElement
 /** Whether a step's elements are ready now: the path matches and each target is unique and usable. */
 export const ready = (readiness: LoginReadiness) => readingPage(() => readyNow(readiness));
 function readyNow(readiness: LoginReadiness): boolean {
-  if (pagePath() !== readiness.path) return false;
+  if (pagePath() !== readiness.path || readiness.barred) return false;
   // A chooser's list (ADR 0028): one of its buttons, or an account it lists by email.
   if (readiness.accounts)
     return (
@@ -177,8 +177,25 @@ function readyNow(readiness: LoginReadiness): boolean {
       ) ||
         listsAccounts(document))
     );
-  return stepMiss(readiness) === undefined;
+  const miss = stepMiss(readiness);
+  return (
+    miss === undefined ||
+    (miss === "identifier" &&
+      readiness.orPasskey !== undefined &&
+      showsPasskeyInstead(readiness.orPasskey))
+  );
 }
+/**
+ * Whether the page shows a passkey button a login may press instead of typing (`orPasskey`): a
+ * known one, read as the login reads it before the press, or one it may learn.
+ */
+const showsPasskeyInstead = ({ known, learn }: NonNullable<LoginReadiness["orPasskey"]>) =>
+  known.some(
+    (target) =>
+      targetState(document, target, "clickable") === "unique" &&
+      targetState(document, target, "passkey-button") === "unique",
+  ) ||
+  (learn === true && passkeyButtonHere(document));
 /**
  * Why a step is not ready now, for the log when its wait runs out (`AwaitMiss`): another
  * path, the first target's check that failed, or what else a later step's page shows. A
@@ -203,8 +220,9 @@ export function readinessMiss(readiness: LoginReadiness): AwaitMiss | undefined 
 }
 /**
  * Why a step on this path is not ready (`LaterMiss`): a target that matches no unique
- * usable element, a username or password target on a code input, or for a later step (ADR 0049) the page's other identifier input, or what
- * else the page asks for beside a password started alone.
+ * usable element, a username or password target on a code input, or for a later step (ADR 0049) the page's other identifier input, what
+ * else the page asks for beside a password started alone, or for a step of a login that types
+ * no identifier (`alone`) the identifier its form asks for.
  */
 export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   const usable = readiness.targets.every((target) => {
@@ -233,7 +251,12 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   // a code page beside its Verify button does (ADR 0049 amendment of 2026-12-19).
   if (readiness.handler === "passkey") return typesText() ? "text-input" : undefined;
   if (readiness.handler) return codeStartMiss(readiness, readiness.handler);
-  return readiness.absent ? passwordAloneMiss(readiness.targets, readiness.absent) : undefined;
+  const miss = readiness.absent && passwordAloneMiss(readiness.targets, readiness.absent);
+  if (miss || !readiness.alone) return miss;
+  // A login that types no identifier is no start while the password's form asks for one, as
+  // for a layout learned on a page that remembered the account (#2342).
+  const fields = readiness.targets.flatMap((target) => matches(target));
+  return identifierAsked(document, fields) ? "identifier" : undefined;
 }
 /**
  * Why no login starts at a code handler whose field is usable (ADR 0049 amendment of

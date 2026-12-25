@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginChooserRecipe } from "@pateat/contracts";
 import type { LiveUriMatcher } from "../../vault/site-candidates";
+import { createRecipeRepairs } from "../repair";
 import type { LoginGeneration } from "../runtime/deps";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -229,4 +230,118 @@ describe("a recipe that holds a sign-in form and a list of accounts (#1248)", ()
         });
     },
   );
+
+  // The branch's form types a password alone, and the page's form also asks for an
+  // identifier (ADR 0049 amendment of 2026-12-25): the branch does not show.
+  describe("beside a branch's form that also asks for an identifier", () => {
+    beforeEach(() => {
+      fake.state.awaitReply = (readiness) =>
+        "targets" in readiness &&
+        (readiness.targets as { value: string }[]).every(
+          ({ value }) => value === "other-password" || value === "other-login",
+        ) &&
+        !("alone" in readiness) &&
+        readiness.accounts !== true
+          ? { ok: true }
+          : { ok: false, reason: "timeout", miss: "identifier" };
+    });
+    const chosen = () => fake.state.messages.some((entry) => entry.type === "login.choose");
+
+    it("keeps the recipe's own form", async () => {
+      const whole = parseLoginRecipe({
+        ...recipe,
+        slots: ["username", "password"],
+        steps: [
+          {
+            kind: "fill",
+            path: "/signin",
+            fields: [
+              { slot: "username", target: target("number") },
+              { slot: "password", target: target("password") },
+            ],
+          },
+          recipe.steps[1]!,
+        ],
+      });
+      const report = vi.fn();
+      const h = harness(
+        { siteDefaults: [], bindings: [] },
+        { allowedOrigins: [], uris, username: true, custom: [], report },
+      );
+      h.recipes.recipe.mockResolvedValue(whole);
+      h.recipes.chooser.mockResolvedValue(withOther());
+      expect(await h.hello()).toEqual({ ok: true });
+      const start = report.mock.calls.map(([entry]) => entry).find(({ type }) => type === "start");
+      expect(start).toBeDefined();
+      expect(start).not.toHaveProperty("click");
+      expect(chosen()).toBe(false);
+    });
+
+    it("sends nothing for repair when the branch's form asks once its login started", async () => {
+      const asks = fake.state.awaitReply;
+      // The password alone at first, and the identifier too once the login started.
+      fake.state.awaitReply = (readiness) =>
+        readiness.accounts === true ? { ok: false, reason: "timeout" } : { ok: true };
+      const report = vi.fn(({ type }: { type: string }) => {
+        if (type === "start") fake.state.awaitReply = asks;
+      });
+      const id = `gen-${"b".repeat(32)}`;
+      const { afterOther, ...buttons } = withOther().chooser;
+      const generating = generation();
+      const h = harness(
+        { siteDefaults: [], bindings: [] },
+        {
+          allowedOrigins: [],
+          uris,
+          username: true,
+          custom: [],
+          report,
+          generation: generating,
+          repairs: createRecipeRepairs({
+            read: async () => fake.state.storage["repairs"],
+            write: async (value) => {
+              fake.state.storage["repairs"] = value;
+            },
+          }),
+        },
+      );
+      h.recipes.recipe.mockResolvedValue(undefined);
+      h.recipes.chooser.mockResolvedValue({
+        ...withOther(),
+        id,
+        chooser: { ...buttons, afterOther: { ...afterOther!, id } },
+      });
+      expect(await h.hello()).toEqual({ ok: true });
+      const entries = () => report.mock.calls.map(([entry]) => entry);
+      await vi.waitFor(() =>
+        expect(entries()).toContainEqual(expect.objectContaining({ type: "repair" })),
+      );
+      expect(entries()).toContainEqual(
+        expect.objectContaining({ type: "start", click: "other-shown" }),
+      );
+      expect(entries()).toContainEqual(
+        expect.objectContaining({ cause: "elements-timeout", reason: "identifier" }),
+      );
+      expect(entries().filter(({ type }) => type === "repair")).toEqual([
+        expect.objectContaining({ recipeId: id, outcome: "skipped", reason: "chooser" }),
+      ]);
+      expect(generating.generate).not.toHaveBeenCalled();
+      expect(executions()).toEqual([]);
+    });
+
+    it("reads the list of a recipe that holds no form", async () => {
+      const report = vi.fn();
+      const h = harness(
+        { siteDefaults: [], bindings: [] },
+        { allowedOrigins: [], uris, username: true, custom: [], report },
+      );
+      h.recipes.recipe.mockResolvedValue(undefined);
+      h.recipes.chooser.mockResolvedValue(withOther());
+      await h.hello();
+      expect(chosen()).toBe(true);
+      expect(report.mock.calls.map(([entry]) => entry)).not.toContainEqual(
+        expect.objectContaining({ type: "start", click: "other-shown" }),
+      );
+    });
+  });
 });

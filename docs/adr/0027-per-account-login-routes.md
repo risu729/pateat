@@ -3252,3 +3252,34 @@ would not have entered it either.
 The extension reads the page's words the same way when it enters a handler. So
 on a page whose other words name no source, a `totp` handler is refused beside
 such a sentence too.
+
+## Amendment 2026-12-25: a passkey button away from the login form
+
+LAPRAS shows each way to sign in as a part of the page of its own: a heading
+「パスキー認証」 with 「パスキーでログイン」, the providers, and the form with
+the email address and password. The button is four levels above the form's own
+area, so the description left it out, the recipe held no passkey button, and an
+item with a passkey signed in with its password
+([#2346](https://github.com/risu729/pateat/issues/2346), real Chrome,
+2026-12-25). The owner's rule is that a registered passkey comes first
+(2026-12-25, 03:34 UTC); how the button is found is an agent's choice:
+
+- On a page that asks for a password, or for an account with a submit button of
+  its own, a button that says it signs in with a passkey (`signsInWithPasskey`)
+  is described wherever the page shows it outside its header and navigation. A
+  form without fields may hold it, more than four other buttons may stand beside
+  it, and it may be a `role="button"` element. Its own words must name a passkey
+  and none of its registration, removal or help; words of a sign-up count as
+  registration unless the same text also signs in. A link is still none.
+- It is left out in another form with fields, and in or behind another modal
+  dialog than the sign-in's. It is also left out when nothing locates it alone,
+  which makes the description incomplete only among the fields of a sign-in
+  without a form, as any button there does.
+- Such a button between a form and the submit button just after that form
+  (`besideForm`) is no other button of that row, so the plan may still press
+  the submit button.
+- A recipe generated before this has no passkey button. A passkey that was
+  picked for the login then has the recipe made again, at most once in 3 days on
+  a device
+  ([ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-picked-passkey-starts-its-login)).
+  Until then the item signs in as before.

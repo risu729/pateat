@@ -1,6 +1,6 @@
-import { sameLoginTarget, syncRecipeIdSchema, type LoginStep } from "@pateat/contracts";
+import { sameLoginTarget, syncRecipeIdSchema } from "@pateat/contracts";
 import * as v from "valibot";
-import { loginReadiness, type StartMiss } from "./wire";
+import type { LoginReadiness, StartMiss } from "./wire";
 
 // Repairing a generated recipe whose start page no longer matches it (ADR 0041):
 // which misses count, and how a device holds a recipe whose repair the service already
@@ -17,13 +17,15 @@ export type StartMissVerdict = "stale" | "status" | "unusable" | "no-detail";
 
 /**
  * Whether a recipe's start page, which showed a sign-in input for the step wait without a
- * ready first step, counts as stale. `firstSteps` are the recipe's first steps on the page's
- * path, of every route and variant: one whose targets were all found, only not usable yet,
- * makes the miss `unusable`. A page in another language than the recipe's, or a reworded
+ * ready first step, counts as stale. `firstSteps` are what the recipe's first steps on the
+ * page's path wait for, of every route and variant: one whose targets were all found, only
+ * not usable yet, makes the miss `unusable`. One that types no identifier on a form that asks
+ * for one (`miss.identifier`, ADR 0049 amendment of 2026-12-25) is no such step: the page
+ * needs a layout that types it. A page in another language than the recipe's, or a reworded
  * button, counts: the repair adds a layout for it beside the one that still works.
  */
 export function classifyStartMiss(
-  firstSteps: readonly LoginStep[],
+  firstSteps: readonly Pick<LoginReadiness, "targets" | "alone">[],
   miss: StartMiss | undefined,
 ): StartMissVerdict {
   if (!miss) return "no-detail";
@@ -31,10 +33,12 @@ export function classifyStartMiss(
   // Past the list's limit, the content script's own answer stands.
   const found = miss.more
     ? miss.found === true
-    : firstSteps.some((step) =>
-        loginReadiness(step).targets.every(
-          (target) => !miss.missing.some((other) => sameLoginTarget(other, target)),
-        ),
+    : firstSteps.some(
+        (step) =>
+          !(step.alone && miss.identifier) &&
+          step.targets.every(
+            (target) => !miss.missing.some((other) => sameLoginTarget(other, target)),
+          ),
       );
   return found ? "unusable" : "stale";
 }

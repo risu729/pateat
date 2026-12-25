@@ -1,4 +1,6 @@
 import { passkeyAnswersRequest } from "@pateat/contracts";
+import { startReadiness, type LoginReadiness } from "../wire";
+import { startsFor } from "./generation-scope";
 import { quietly } from "./session-store";
 import { CHOICE_SAVED } from "./constants";
 import { pauseOf } from "./pause";
@@ -56,6 +58,59 @@ export async function repairStart(
   return { ok: false, reason: "generating" };
 }
 
+/**
+ * An account the page's value picked for a login that did not start is dropped, so a default
+ * saved or a logout later decides this document again.
+ */
+function dropSitePick(rt: Runtime, { document }: AdmitStartContext): void {
+  const site = rt.picked.get(document.tabId);
+  if (!site?.site || site.attemptId !== undefined || site.documentId !== document.documentId)
+    return;
+  rt.picked.delete(document.tabId);
+  void quietly(rt, () => saveSession(rt));
+}
+
+/**
+ * Keeps watching a page whose form asks for an identifier the account's login would not type,
+ * and that no other layout starts on (ADR 0049 amendment of 2026-12-25), as one that shows no
+ * first step. The layouts' first steps the account cannot take, as a passkey button's for an
+ * item without a passkey, are answered as `barred`, or the page would announce them again: it
+ * reports what it misses after the step wait, and goes for repair, or starts once the form
+ * asks no more or a first step of `starts`, those the account can take, shows. Nor is a
+ * passkey button beside that form a start for it (`orPasskey`).
+ */
+export async function watchRefused(
+  rt: Runtime,
+  ctx: AdmitStartContext,
+  starts: readonly LoginReadiness[],
+): Promise<Readiness> {
+  dropSitePick(rt, ctx);
+  const key = (start: LoginReadiness) => JSON.stringify(start);
+  const taken = new Set(starts.map(key));
+  const barred = new Set(
+    [
+      ctx.recipe,
+      ...[...ctx.layoutChoices, ...(ctx.layoutsLeft ?? [])].map((choice) => choice.recipe),
+    ]
+      .flatMap((layout) => startReadiness(layout).map(key))
+      .filter((start) => !taken.has(start)),
+  );
+  const watched = (await startsFor(rt, ctx.document.origin)).map(
+    ({ orPasskey: _button, ...start }) => start,
+  );
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  ctx.live.state = "watching";
+  delete ctx.live.reason;
+  await publish(rt, ctx.live);
+  return {
+    ok: false,
+    reason: "form-not-ready",
+    starts: watched.map((start) =>
+      barred.has(key(start)) ? { ...start, barred: true as const } : start,
+    ),
+  };
+}
+
 /** Refuses a login its account's plan does not allow, offering what the person can choose. */
 export async function refuseStart(
   rt: Runtime,
@@ -77,13 +132,7 @@ export async function refuseStart(
     await offerBindingReview(rt, snapshot, ctx.live, ctx.recipe, plan.repair);
   const candidates =
     "candidates" in plan && Array.isArray(plan.candidates) ? plan.candidates : undefined;
-  // An account the page's value picked for a login that did not start is dropped, so
-  // a default saved or a logout later decides this document again.
-  const site = rt.picked.get(ctx.document.tabId);
-  if (site?.site && site.attemptId === undefined && site.documentId === ctx.document.documentId) {
-    rt.picked.delete(ctx.document.tabId);
-    void quietly(rt, () => saveSession(rt));
-  }
+  dropSitePick(rt, ctx);
   // Only a fresh start can be restarted with a picked account (ADR 0021). The page
   // after an account switch belongs to that login, so it offers none.
   if (!ctx.previous && !ctx.switched && candidates) {
