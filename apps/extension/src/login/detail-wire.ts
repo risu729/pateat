@@ -204,6 +204,7 @@ export function detailName(detail: LoginDetail, t: TFunction, format?: string): 
     "member-id": () => t("your member or customer number"),
     "card-name": () => t("the name on your card"),
     "card-brand": () => t("your card's brand"),
+    "account-last-4": () => t("the last 4 digits of your bank account number"),
   }[detail]();
 }
 

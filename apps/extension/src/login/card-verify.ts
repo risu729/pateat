@@ -88,6 +88,8 @@ export type CardVerifyView = {
   login?: string;
   linked?: Card;
   filled?: true;
+  /** With `filled`: the item that gave the paying bank account's last four digits, if any. */
+  account?: Card;
   refused?: true;
   /** What chose `linked` when the person did not. */
   picked?: CardPickedBy;
@@ -106,6 +108,7 @@ export type CardVerifyHooks = {
     page: string;
     fillId: string;
     card: Card;
+    account?: Card | undefined;
     auto: boolean;
     /** What chose the card, when no person did. */
     by?: CardPickedBy | undefined;
@@ -138,6 +141,8 @@ const entrySchema = v.strictObject({
   page: pageSchema,
   fillId: v.pipe(v.string(), v.uuid()),
   card: v.strictObject({ connectionId: id, itemId: id }),
+  /** The item that gave the paying bank account's last four digits (`card-account-digits.ts`). */
+  account: v.optional(v.strictObject({ connectionId: id, itemId: id })),
   /** Whose links the fill's card is of, once known. */
   owner: v.optional(v.pick(detailLinkSchema, ["origin", "provider", "server", "userId", "itemId"])),
   /**
@@ -471,14 +476,18 @@ export function createCardVerify(options: {
         ...(account ? { login: account.label } : {}),
         ...(linked ? { linked } : {}),
         ...(linked && filled && entry.card.itemId === linked.itemId
-          ? { filled: true as const, ...(entry.picked ? { picked: entry.picked } : {}) }
+          ? {
+              filled: true as const,
+              ...(entry.picked ? { picked: entry.picked } : {}),
+              ...(entry.account ? { account: entry.account } : {}),
+            }
           : {}),
         ...(!linked && entry?.refused && siteOf(entry.page) === siteOf(page)
           ? { refused: true as const }
           : {}),
       };
     },
-    async begin({ tabId, documentId, page, fillId, card, auto, by }) {
+    async begin({ tabId, documentId, page, fillId, card, account: digits, auto, by }) {
       await loaded;
       const before = tabs.get(tabId);
       const key = triedKey(documentId, page);
@@ -498,6 +507,7 @@ export function createCardVerify(options: {
         page,
         fillId,
         card,
+        ...(digits ? { account: digits } : {}),
         ...(account ? { owner: account.owner } : {}),
         ...(picked ? { picked } : {}),
         ...(by ? { guess: true as const } : {}),

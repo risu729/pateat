@@ -525,6 +525,17 @@ under **Card details** and press **Fill**. From then on Pateat uses that one. It
 chooses no card by itself again for a login on a site where you chose or stopped
 one, where the site refused one, or after its two tries.
 
+Some of these pages also ask for the last four digits of the bank account the
+card is paid from. Pateat fills them together with the other two, without
+asking, when the text beside the input names the bank and exactly one item in
+the login's vault account has that name. The item needs one custom field with
+the whole number, named **Account number** or **口座番号** with nothing else in
+the name but words such as **Bank** or the item's own name. An item with a
+general name, such as **Main bank** or **Joint account**, is never used. **Card
+details** names the item once the digits are filled. When no single item fits,
+or the item asks for the master password, the input stays empty and you enter
+the digits yourself.
+
 Pateat keeps the card for one login and one site, so two logins can use a card
 each. It keeps none, and says so under **Card details**, when it does not know
 which login the page belongs to, when the card is in another vault account than

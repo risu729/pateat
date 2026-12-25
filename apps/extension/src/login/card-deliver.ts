@@ -67,6 +67,11 @@ export type CardFillLine = {
   /** The fill's line: how many documents it filled, frames among them. */
   documents?: number;
   frames?: number;
+  /**
+   * A card verification form that asks for the paying bank account's last four digits:
+   * `filled`, or why they were left to the person (`AccountDigitsMiss`).
+   */
+  bank?: string | undefined;
   /** The card item asked for the master password first. */
   reprompt?: boolean;
   ms?: number;
@@ -89,7 +94,12 @@ export const detailFields: Readonly<Record<CardDetail, readonly string[]>> = {
   "card-code": ["card.code"],
   "card-name": ["card.cardholderName"],
   "card-brand": ["card.brand"],
+  // Read from another item (`card-account-digits.ts`), as ACCOUNT_LAST_4 below.
+  "account-last-4": [],
 };
+
+/** Where {@link CardValues} holds the paying bank account's last four digits. */
+export const ACCOUNT_LAST_4 = "account.last4";
 
 /**
  * What a fill's documents hold: a payment form's card, or a card verification form's
@@ -172,10 +182,16 @@ type RunningFill = {
   granted?: (() => Promise<boolean>) | undefined;
 };
 
-/** A document's inputs as the fill names them, from its judgement. */
-function fillInputs(entry: CardDocumentState): CardFillInput[] {
+/**
+ * A document's inputs as the fill names them, from its judgement; the one for a bank
+ * account's last four digits only when `values` hold them, else it is left as it is.
+ */
+function fillInputs(entry: CardDocumentState, values: CardValues): CardFillInput[] {
   if (entry.judgement.outcome !== "judged") return [];
-  return entry.judgement.details.map((detail) => ({
+  const named = entry.judgement.details.filter(
+    (detail) => detail.field !== "account-last-4" || values[ACCOUNT_LAST_4] !== undefined,
+  );
+  return named.map((detail) => ({
     field: detail.field,
     ...(detail.format ? { format: detail.format } : {}),
     ...(detail.part === undefined ? {} : { part: detail.part }),
@@ -262,6 +278,7 @@ export function documentValues(
         : undefined;
     else if (input.field === "card-code" && card["card.code"] !== undefined)
       value = detailValue("card-code", undefined, card["card.code"]);
+    else if (input.field === "account-last-4") value = card[ACCOUNT_LAST_4];
     else if (input.field === "card-name" && card["card.cardholderName"] !== undefined) {
       const name = card["card.cardholderName"].trim();
       value = name.length >= 1 && name.length <= 128 ? name : undefined;
@@ -376,7 +393,7 @@ export function createCardDelivery(options: {
           entry.documentId,
           {
             state: entry,
-            inputs: fillInputs(entry),
+            inputs: fillInputs(entry, values),
             authorized: false,
             asked: Promise.withResolvers<void>(),
             turn: Promise.resolve(true),
@@ -591,7 +608,7 @@ export function createCardDelivery(options: {
     // Its values are made now: one whose inputs cannot take the card stops the fill before
     // any document gets a value.
     const values = documentValues(entry.inputs, parsed.output.lengths, running.values);
-    // A card verification form gets both of its details or none.
+    // A card verification form gets all of its details or none.
     if (!values || (running.form.form === "verification" && values.includes(null))) {
       running.settle(false);
       return { ok: false };

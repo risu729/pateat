@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   cardFormComplete,
+  accountDigitsAsked,
   cardVerificationForm,
   cardFormRequestSchema,
   cardFormResultFits,
@@ -360,7 +361,7 @@ describe("a card's holder name and brand outside a payment form", () => {
       target: { by: "id", value: "next" },
     });
     expect(v.is(loginHandlerSchema, handler("member-id"))).toBe(true);
-    for (const detail of ["card-name", "card-brand"]) {
+    for (const detail of ["card-name", "card-brand", "account-last-4"]) {
       expect(v.is(loginHandlerSchema, handler(detail))).toBe(false);
       expect(v.is(detailFieldSchema, { detail, target: { by: "id", value: "n" } })).toBe(false);
     }
@@ -382,7 +383,7 @@ describe("a card's holder name and brand outside a payment form", () => {
     });
     expect(v.is(detailLinkSchema, link)).toBe(true);
     expect(v.is(localSettingsSchema, settings("card-number"))).toBe(true);
-    for (const detail of ["card-name", "card-brand"]) {
+    for (const detail of ["card-name", "card-brand", "account-last-4"]) {
       expect(v.is(detailLinkSchema, { ...link, detail })).toBe(false);
       expect(v.is(localSettingsSchema, settings(detail))).toBe(false);
     }
@@ -642,6 +643,20 @@ describe("a card verification form (ADR 0035 amendment of 2026-12-25)", () => {
       expect(cardVerificationForm([top(whole, code, other)]), other.field).toBe(false);
   });
 
+  it("may ask once for the paying bank account's last four digits", () => {
+    const account: Named = { field: "account-last-4" };
+    expect(cardVerificationForm([top(whole, code, account)])).toBe(true);
+    expect(cardVerificationForm([top(account, month, year, code)])).toBe(true);
+    expect(cardVerificationForm([top(whole, code, account, account)])).toBe(false);
+    // They stand for neither the expiry date nor the code.
+    expect(cardVerificationForm([top(whole, account)])).toBe(false);
+    expect(cardVerificationForm([top(code, account)])).toBe(false);
+    expect(cardVerificationForm([top(account)])).toBe(false);
+    // Nor do they make a payment form whole, or keep one from being so.
+    expect(cardFormComplete([top(whole, code, account)])).toBe(false);
+    expect(cardFormComplete([top({ field: "card-number" }, account)])).toBe(false);
+  });
+
   it("is none beside a payment service's or an unclear frame, or a frame's own card input", () => {
     expect(cardVerificationForm([top(whole, code), inFrame("payment-provider")])).toBe(false);
     expect(cardVerificationForm([top(whole, code), inFrame("unclear")])).toBe(false);
@@ -651,6 +666,60 @@ describe("a card verification form (ADR 0035 amendment of 2026-12-25)", () => {
     expect(
       cardVerificationForm([top(whole, code), inFrame("unrelated"), inFrame("same-site")]),
     ).toBe(true);
+  });
+});
+
+describe("the paying bank account's last four digits (ADR 0035 amendment of 2026-12-25)", () => {
+  const purposes = ["verification", "payment", "unclear"] as const;
+  const cardDetails = [
+    "card-number",
+    "card-expiry",
+    "card-code",
+    "card-name",
+    "card-brand",
+  ] as const satisfies readonly CardDetail[];
+  /** Every set of a card's own details, the empty one first. */
+  const sets = Array.from({ length: 2 ** cardDetails.length }, (_entry, bits) =>
+    cardDetails.filter((_field, index) => bits & (2 ** index)),
+  );
+
+  it("are asked for only beside a checked card's expiry date or code, and nothing else", () => {
+    for (const purpose of purposes)
+      for (const fields of sets) {
+        const asked =
+          purpose === "verification" &&
+          ["card-expiry", "card-code", "card-expiry card-code"].includes(fields.join(" "));
+        const details = [...fields, "account-last-4" as const].map((field, index) => ({
+          candidate: `c${index + 1}`,
+          field,
+          ...(field === "card-expiry" ? { format: "mm/yy" } : {}),
+        }));
+        const name = `${purpose}: ${fields.join(" ")}`;
+        expect(accountDigitsAsked(purpose, details), name).toBe(asked);
+        const result = { version: 1, status: "judged", purpose, details };
+        expect(v.is(cardFormResultSchema, result), name).toBe(asked);
+        // Without them, the answer's shape is as it was.
+        const others = { ...result, details: details.slice(0, -1) };
+        expect(v.is(cardFormResultSchema, others), name).toBe(fields.length > 0);
+      }
+  });
+
+  it("go into one plain input that takes four characters", () => {
+    const refusal = (field: ObservedCandidate, extra: { part?: number } = {}) =>
+      detailFieldRefusal({ detail: "account-last-4", ...extra }, field);
+    for (const role of ["text", "tel", "number"] as const) {
+      expect(refusal(input("a", role)), role).toBeUndefined();
+      expect(refusal({ ...input("a", role), maxLength: 4 }), role).toBeUndefined();
+      for (const maxLength of [1, 3, 5, 8])
+        expect(refusal({ ...input("a", role), maxLength }), role).toBe("not-input");
+      expect(refusal({ ...input("a", role), maxLength: 4 }, { part: 1 }), role).toBeDefined();
+    }
+    for (const role of ["password", "email", "select", "button", "radio-group"] as const)
+      expect(refusal(input("a", role)), role).toBe("not-input");
+    // No sign-in page's detail handler takes them.
+    expect(
+      detailInputRefusal({ detail: "account-last-4" }, input("a", "text"), input("b", "button")),
+    ).toBe("not-input");
   });
 });
 

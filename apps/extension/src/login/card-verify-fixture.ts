@@ -49,6 +49,27 @@ export function asks({
   });
 }
 
+/** {@link asks}, asking for the paying bank account's last four digits too. */
+export function asksAccount(options: Parameters<typeof asks>[0] = {}): CardTabState {
+  const next = asks(options);
+  const judgement = next.documents[0]?.judgement;
+  if (judgement?.outcome === "judged") judgement.details.push(detail("bank", "account-last-4"));
+  return next;
+}
+
+/** The vault with a second card and a bank's item, whose account number is `custom.0`. */
+export function withBank(options?: Parameters<typeof catalog>[0]): VaultCatalog {
+  const vault = twoCards(options);
+  vault.connections[0]!.items.push({
+    id: "bank-1",
+    label: "みどり銀行",
+    allowedOrigins: ["https://bank.example"],
+    groupIds: [],
+    fields: [{ id: "custom.0", label: "口座番号", name: "口座番号", kind: "hidden" }],
+  });
+  return vault;
+}
+
 /** The vault with a second card. */
 export function twoCards(options?: Parameters<typeof catalog>[0]): VaultCatalog {
   const vault = catalog(options);
@@ -91,7 +112,7 @@ export function verifying(
     pick?: { itemId: string; by: CardPickedBy };
     /** What the device keeps of the guesses, over a worker restart or in another run. */
     device?: ReturnType<typeof device>;
-  } = {},
+  } & Pick<NonNullable<Parameters<typeof setup>[0]>, "texts" | "values"> = {},
 ) {
   const kept = new Map(Object.entries(options.links ?? {}));
   const tab = {
@@ -181,6 +202,9 @@ export function verifying(
     settings: options.settings ?? {},
     ...(options.answers ? { answers: options.answers } : {}),
     verify: verify.hooks,
+    login,
+    ...(options.texts ? { texts: options.texts } : {}),
+    ...(options.values ? { values: options.values } : {}),
   });
   const show = (next: CardTabState) => {
     tab.state = next;

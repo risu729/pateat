@@ -6,6 +6,7 @@ export const cardEn = {
   "Security code": "Security code",
   "Name on card": "Name on card",
   "Card brand": "Card brand",
+  "Bank account's last 4 digits": "Bank account's last 4 digits",
   cardDetailSeparator: ", ",
   "{{details}} → {{host}}": "{{details}} → {{host}}",
   "Punycode: {{host}}": "Punycode: {{host}}",
@@ -145,4 +146,11 @@ export const cardEn = {
     "Pateat keeps {{card}} for next time: your choice could not be saved now.",
   "This card item has no expiry date or no security code Pateat can use.":
     "This card item has no expiry date or no security code Pateat can use.",
+  "The page also asks for your bank account's last 4 digits. Pateat cannot take them from your vault, so enter them yourself.":
+    "The page also asks for your bank account's last 4 digits. Pateat cannot take them from your vault, so enter them yourself.",
+  "Bank account's last 4 digits from {{item}}": "Bank account's last 4 digits from {{item}}",
+  "Next time, Pateat fills the expiry date and security code by itself for {{login}}, and the bank account's digits if your vault holds them. It never fills the card number or presses the button.":
+    "Next time, Pateat fills the expiry date and security code by itself for {{login}}, and the bank account's digits if your vault holds them. It never fills the card number or presses the button.",
+  "Filled the expiry date, the security code and the bank account's last 4 digits from {{item}}. Check them, then press the page's button yourself.":
+    "Filled the expiry date, the security code and the bank account's last 4 digits from {{item}}. Check them, then press the page's button yourself.",
 };

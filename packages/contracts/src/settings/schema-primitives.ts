@@ -128,14 +128,16 @@ export const signInDetailSchema = v.picklist([
 export type SignInDetail = v.InferOutput<typeof signInDetailSchema>;
 /**
  * Every detail Pateat makes a value of: the sign-in details ({@link signInDetailSchema}),
- * and a card's holder name and brand (`card-name`, `card-brand`), which are only ever a
- * payment form's inputs (ADR 0035 amendment of 2026-12-11): no sign-in recipe, judge
- * answer or detail link names them.
+ * a card's holder name and brand (`card-name`, `card-brand`), which are only ever a
+ * payment form's inputs (ADR 0035 amendment of 2026-12-11), and the last four digits of the
+ * bank account a card is paid from (`account-last-4`), only ever a card verification form's
+ * (its amendment of 2026-12-25): no sign-in recipe, judge answer or detail link names them.
  */
 export const loginDetailSchema = v.picklist([
   ...signInDetailSchema.options,
   "card-name",
   "card-brand",
+  "account-last-4",
 ]);
 /** How a `birth-date` input wants the date written (ADR 0061). */
 export const birthDateFormatSchema = v.picklist([

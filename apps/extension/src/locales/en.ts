@@ -542,6 +542,7 @@ export const en = {
   "your member or customer number": "your member or customer number",
   "the name on your card": "the name on your card",
   "your card's brand": "your card's brand",
+  "the last 4 digits of your bank account number": "the last 4 digits of your bank account number",
   "This page asks \u201C{{question}}\u201D.": "This page asks \u201C{{question}}\u201D.",
   "Pateat\u2019s AI thinks this field holds the answer. Fill only if it does; Pateat then fills it whenever this question shows.":
     "Pateat\u2019s AI thinks this field holds the answer. Fill only if it does; Pateat then fills it whenever this question shows.",

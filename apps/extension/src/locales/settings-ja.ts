@@ -358,8 +358,8 @@ export const settingsJa = {
     "「自動」はログインページに入力し、送信します。「入力のみ」では、ボタンの操作、認証コードの入力、ソフトウェアキーボードの操作は自分で行います。入力だけでページが進んだり送信されたりする項目は空欄のままにします。ポップアップでアカウントを選ぶと、ボタンを押してログインします。",
   "Verification pages fill by themselves only after a confirmed Pateat login in the same tab, using that account; Fill in the popup fills one with the account you choose. Off leaves them alone and hides Fill. Buttons, codes and passkey verification stay with you or the browser.":
     "ログイン後の本人確認ページに自動で入力するのは、同じタブで Pateat がログインを確認したときだけで、そのアカウントを使います。ポップアップの「入力」では、選んだアカウントで入力します。「オフ」は何もせず、「入力」も表示しません。ボタンの操作と認証コードの入力は自分で行い、パスキーによる本人確認はブラウザーに任せます。",
-  "Outside a login, Pateat fills only card forms, when you press Fill in the popup. Once you chose the card there, the expiry date and security code a site asks for after a login go in by themselves. Off leaves them all alone. Personal details asked during a login follow the sign-in setting.":
-    "ログイン以外で入力するのはカードフォームだけで、ポップアップの「入力」を押したときに入力します。ログイン後に求められるカードの有効期限とセキュリティコードは、そこで一度カードを選ぶと、次から自動で入力します。「オフ」ならどれにも入力しません。ログインの途中で求められる個人情報には、ログインページの設定が適用されます。",
+  "Outside a login, Pateat fills only card forms, when you press Fill in the popup. Once you chose the card there, the expiry date and security code a site asks for after a login go in by themselves, with the last 4 digits of the bank account it is paid from when the page names the bank. Off leaves them all alone. Personal details asked during a login follow the sign-in setting.":
+    "ログイン以外で入力するのはカードフォームだけで、ポップアップの「入力」を押したときに入力します。ログイン後に求められるカードの有効期限とセキュリティコードは、そこで一度カードを選ぶと、次から自動で入力します。支払い口座の下 4 桁も、ページにその銀行名があれば一緒に入力します。「オフ」ならどれにも入力しません。ログインの途中で求められる個人情報には、ログインページの設定が適用されます。",
   "This site already has a rule. Edit it in the list.":
     "このサイトには既にルールがあります。一覧で編集してください。",
   "There are already 1,000 site rules. Remove one before adding another.":

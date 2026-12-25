@@ -18,3 +18,15 @@ export function cardDestinationText(
     host: unicodeHost(destination.host),
   });
 }
+
+/**
+ * What the popup says of the paying bank account's last four digits that a card verification
+ * form asks for (ADR 0035 amendment of 2026-12-25): the vault item that gave them, or that
+ * they are left to the person.
+ */
+export const accountDigitsText = ({ item }: { item?: string | undefined }, t: TFunction): string =>
+  item === undefined
+    ? t(
+        "The page also asks for your bank account's last 4 digits. Pateat cannot take them from your vault, so enter them yourself.",
+      )
+    : t("Bank account's last 4 digits from {{item}}", { item });

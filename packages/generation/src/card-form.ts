@@ -105,5 +105,7 @@ export async function judgeCardForm(
           ? outcome.reason
           : "insufficient-evidence",
     };
-  return { version: 1, status: "judged", ...outcome.value };
+  // Why a bank account's digits were left out is for the request log alone.
+  const { accountDropped: _dropped, ...judgement } = outcome.value;
+  return { version: 1, status: "judged", ...judgement };
 }

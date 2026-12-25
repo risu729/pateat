@@ -425,6 +425,91 @@ test("a card verification form says what it asks for, and what a choice does", a
     .toBeVisible();
 });
 
+// The same amendment: the last four digits of the bank account the card is paid from.
+const LEFT =
+  "The page also asks for your bank account's last 4 digits. Pateat cannot take them from your vault, so enter them yourself.";
+
+test("a form that also asks for the paying bank account's digits names their item once filled", async () => {
+  const destinations: CardSection["destinations"] = [
+    { host: "shop.example", details: ["card-expiry", "card-code", "account-last-4"] },
+  ];
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...asks, destinations, verify: { login: "Taro at Example" } },
+  });
+  cards.fill.mockResolvedValue({
+    ok: true,
+    remembered: "saved",
+    account: { item: "Midori Bank" },
+    filled: destinations,
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByText(/, Bank account's last 4 digits → /u)).toBeVisible();
+  await expect
+    .element(section.getByText(/^Next time, .* and the bank account's digits if your vault holds/u))
+    .toBeVisible();
+  // Whether the item holds a number is known only once its field was read.
+  expect(section.getByText(/Midori/u).query()).toBeNull();
+  expect(section.getByText(nextTime).query()).toBeNull();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  await userEvent.click(section.getByRole("button", { name: "Fill", exact: true }));
+  await expect
+    .element(
+      page.getByText(
+        "Filled the expiry date, the security code and the bank account's last 4 digits from Midori Bank. Check them, then press the page's button yourself.",
+      ),
+    )
+    .toBeVisible();
+});
+
+test("a filled form names the item its bank account's digits came from", async () => {
+  const [visa] = asks.cards;
+  await mount(
+    cardClient({
+      version: 1,
+      ok: true,
+      section: {
+        ...asks,
+        preselect: { connectionId: visa!.connectionId, itemId: visa!.itemId, by: "linked" },
+        verify: {
+          login: "Taro at Example",
+          linked: true,
+          filled: true,
+          account: { item: "Midori Bank" },
+        },
+      },
+    }),
+  );
+  await expect
+    .element(cardSection().getByText("Bank account's last 4 digits from Midori Bank"))
+    .toBeVisible();
+});
+
+test("a form whose bank account's digits no item gives says to enter them", async () => {
+  const cards = cardClient({
+    version: 1,
+    ok: true,
+    section: { ...asks, verify: { login: "Taro at Example", account: {} } },
+  });
+  cards.fill.mockResolvedValue({
+    ok: true,
+    remembered: "saved",
+    account: {},
+    filled: asks.destinations,
+  });
+  await mount(cards);
+  const section = cardSection();
+  await expect.element(section.getByText(LEFT)).toBeVisible();
+  await expect.element(section.getByText(nextTime)).toBeVisible();
+  await userEvent.click(section.getByRole("radio", { name: /^Visa/u }));
+  await userEvent.click(section.getByRole("button", { name: "Fill", exact: true }));
+  await expect
+    .element(page.getByText(/^Filled the expiry date and the security code\./u))
+    .toBeVisible();
+});
+
 test("a card that asks for the master password is not said to go in by itself", async () => {
   await mount(cardClient({ version: 1, ok: true, section: asks }));
   const section = cardSection();

@@ -171,6 +171,29 @@ describe("the values made for a card or a PIN", () => {
       expect(detailValue("card-number", undefined, value), value).toBeUndefined();
   });
 
+  it("fills the last four digits of a bank account number of at least five", () => {
+    const last4 = (value: string) => detailValue("account-last-4", undefined, value);
+    expect(last4("12345678")).toBe("5678");
+    expect(last4(" 1234 5678 ")).toBe("5678");
+    expect(last4("001-12345-6")).toBe("3456");
+    expect(last4("１２３４５")).toBe("2345");
+    expect(last4("90000")).toBe("0000");
+    for (const value of [
+      "",
+      "1234",
+      "12-34",
+      "-12345",
+      "12345-",
+      "No. 12345678",
+      "11960/12345671",
+      "12345678（普通）",
+      "1234567x",
+    ])
+      expect(last4(value), value).toBeUndefined();
+    // No link of a sign-in page reads it from any field.
+    expect(givesDetail("account-last-4", builtin("card.number"))).toBe(false);
+  });
+
   it("fills a PIN as its 4 to 12 digits", () => {
     expect(detailValue("pin", undefined, " 0123 ")).toBe("0123");
     expect(detailValue("pin", undefined, "０１２３")).toBe("0123");

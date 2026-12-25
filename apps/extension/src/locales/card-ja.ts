@@ -8,6 +8,7 @@ export const cardJa = {
   "Security code": "セキュリティコード",
   "Name on card": "カード名義",
   "Card brand": "カードブランド",
+  "Bank account's last 4 digits": "口座番号の下 4 桁",
   cardDetailSeparator: "・",
   "{{details}} → {{host}}": "{{details}} → {{host}}",
   "Punycode: {{host}}": "Punycode 表記：{{host}}",
@@ -149,4 +150,11 @@ export const cardJa = {
     "選んだカードを保存できなかったため、次回も {{card}} を使います。",
   "This card item has no expiry date or no security code Pateat can use.":
     "このカードには、Pateat が使える有効期限またはセキュリティコードがありません。",
+  "The page also asks for your bank account's last 4 digits. Pateat cannot take them from your vault, so enter them yourself.":
+    "口座番号の下 4 桁も求められています。保管庫からは入力できないため、自分で入力してください。",
+  "Bank account's last 4 digits from {{item}}": "口座番号の下 4 桁は「{{item}}」から",
+  "Next time, Pateat fills the expiry date and security code by itself for {{login}}, and the bank account's digits if your vault holds them. It never fills the card number or presses the button.":
+    "次からは、{{login}} で有効期限とセキュリティコードを Pateat が自動で入力します。口座番号の下 4 桁も、保管庫にあれば入力します。カード番号の入力やボタンの操作はしません。",
+  "Filled the expiry date, the security code and the bank account's last 4 digits from {{item}}. Check them, then press the page's button yourself.":
+    "有効期限、セキュリティコードと、「{{item}}」の口座番号の下 4 桁を入力しました。確認してから、ページのボタンを自分で押してください。",
 } satisfies Record<keyof typeof cardEn, string>;

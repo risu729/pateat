@@ -97,7 +97,7 @@ export const cardSectionSchema = v.strictObject({
     v.array(
       v.strictObject({
         host,
-        details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(5)),
+        details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(6)),
       }),
     ),
     v.maxLength(17),
@@ -135,7 +135,8 @@ export const cardSectionSchema = v.strictObject({
   ),
   /**
    * Only for a card verification form (ADR 0035 amendment of 2026-12-25), which asks for
-   * the expiry date and security code alone.
+   * the expiry date and security code alone, or beside them for the last four digits of the
+   * bank account the card is paid from.
    */
   verify: v.optional(
     v.strictObject({
@@ -149,6 +150,12 @@ export const cardSectionSchema = v.strictObject({
       picked: v.optional(cardPickedBySchema),
       /** The site asked again after the last ones were submitted, so no card is kept. */
       refused: v.optional(v.literal(true)),
+      /**
+       * The form asks for the paying bank account's last four digits: once `filled`, the
+       * vault item that gave them; no item when they are left to the person. Absent while an
+       * item may give them, as its field is read by the fill alone.
+       */
+      account: v.optional(v.strictObject({ item: v.optional(label) })),
     }),
   ),
   /**
@@ -233,7 +240,7 @@ export const cardFilledSchema = v.pipe(
   v.array(
     v.strictObject({
       host,
-      details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(5)),
+      details: v.pipe(v.array(cardDetailSchema), v.minLength(1), v.maxLength(6)),
     }),
   ),
   v.minLength(1),
@@ -264,6 +271,11 @@ export const cardFillResponseSchema = v.variant("ok", [
     filled: cardFilledSchema,
     /** Only for a card verification form. */
     remembered: v.optional(cardRememberedSchema),
+    /**
+     * Only for one that asks for the paying bank account's last four digits: the vault item
+     * they came from, none when they were left empty.
+     */
+    account: v.optional(v.strictObject({ item: v.optional(label) })),
   }),
   v.strictObject({ ok: v.literal(false), reason: cardFillFailureSchema }),
 ]);
@@ -303,7 +315,8 @@ const commandEntries = {
  * The worker's command to one document, by its `documentId`: check these inputs, ask for
  * the values (`card.fill.authorize`) and fill them. It carries no value. A card
  * verification form's (ADR 0035 amendment of 2026-12-25) names an expiry date and a
- * security code only, and who asks for the fill: the person's press (`person`), or the
+ * security code, the paying bank account's last four digits once a vault item gives them,
+ * and nothing else, and who asks for the fill: the person's press (`person`), or the
  * card kept for the tab's login (`auto`), which fills only empty inputs of a page that
  * shows no payment.
  */
@@ -311,7 +324,16 @@ export const cardFillCommandSchema = v.variant("form", [
   v.strictObject({
     ...commandEntries,
     form: v.literal("payment"),
-    inputs: v.pipe(v.array(cardFillInputSchema), v.minLength(1), v.maxLength(12)),
+    inputs: v.pipe(
+      v.array(
+        v.strictObject({
+          ...cardFillInputSchema.entries,
+          field: v.picklist(cardDetailSchema.options.filter((field) => field !== "account-last-4")),
+        }),
+      ),
+      v.minLength(1),
+      v.maxLength(12),
+    ),
   }),
   v.strictObject({
     ...commandEntries,
@@ -321,11 +343,11 @@ export const cardFillCommandSchema = v.variant("form", [
       v.array(
         v.strictObject({
           ...cardFillInputSchema.entries,
-          field: v.picklist(["card-expiry", "card-code"]),
+          field: v.picklist(["card-expiry", "card-code", "account-last-4"]),
         }),
       ),
       v.minLength(2),
-      v.maxLength(3),
+      v.maxLength(4),
     ),
   }),
 ]);
@@ -431,6 +453,12 @@ export type CardDocumentCheck = v.InferOutput<typeof cardDocumentCheckSchema>;
  */
 export const cardAroundSchema = v.pipe(v.string(), v.regex(/^(?:top|frame-[1-9]\d?)$/u));
 
+/** An input's name in a document's answer: its detail, and its part when it has one. */
+const inputNameSchema = v.pipe(
+  v.string(),
+  v.regex(/^(?:card-[a-z]+(?::[a-z0-9]+)?|account-last-4)$/u),
+);
+
 /**
  * Where a document's fill stopped and why, beside its `reason`: the `stage` (`find` while
  * its inputs are found, `frame` while its frame is read before any input or by the
@@ -441,7 +469,7 @@ export const cardAroundSchema = v.pipe(v.string(), v.regex(/^(?:top|frame-[1-9]\
  */
 export const cardDocumentCauseSchema = v.strictObject({
   stage: v.picklist(["find", "frame", "show", "enter", "after"]),
-  input: v.optional(v.pipe(v.string(), v.regex(/^card-[a-z]+(?::[a-z0-9]+)?$/u))),
+  input: v.optional(inputNameSchema),
   check: v.optional(cardDocumentCheckSchema),
   around: v.optional(cardAroundSchema),
   typed: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(12))),
@@ -499,7 +527,7 @@ export const cardDocumentResultSchema = v.variant("ok", [
         "status-shown",
       ] satisfies readonly FillRejectionDetail[]),
     ),
-    rejectedInput: v.optional(v.pipe(v.string(), v.regex(/^card-[a-z]+(?::[a-z0-9]+)?$/u))),
+    rejectedInput: v.optional(inputNameSchema),
     /**
      * A frame the browser could not confirm visible: where its filled inputs lie now, which
      * the documents around it read once more before the values stay.
@@ -680,6 +708,26 @@ export const cardHintsRequestSchema = v.strictObject({
 });
 
 /**
+ * The worker's request to the document whose card verification form asks for the paying bank
+ * account's last four digits (ADR 0035 amendment of 2026-12-25): the texts that belong to
+ * that input itself (`ownInputTexts`), which say what it asks for and name the bank.
+ */
+export const cardAccountRequestSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("card.account"),
+  target: loginMarkerTargetSchema,
+});
+/**
+ * The document's answer to `card.account`: the input's own texts, and what labels it among
+ * them; no text for an input not found once.
+ */
+export const cardAccountAnswerSchema = v.strictObject({
+  ok: v.literal(true),
+  labels: v.pipe(v.array(v.string()), v.maxLength(16)),
+  texts: v.pipe(v.array(v.string()), v.maxLength(16)),
+});
+
+/**
  * The worker's question to a document before a confirmation fill (ADR 0035 amendment of
  * 2026-12-25): is one of these fields, by its recipe's locators, an input its card
  * judgement names as a card's security code, by the judgement's own (`codes`, none before
@@ -778,6 +826,7 @@ export const CARD_DETAIL_ORDER: readonly CardDetail[] = [
   "card-code",
   "card-name",
   "card-brand",
+  "account-last-4",
 ];
 
 /** How the popup names one card detail in a destination line. */
@@ -788,6 +837,7 @@ export function cardDetailLabel(detail: CardDetail, t: TFunction): string {
     "card-code": () => t("Security code"),
     "card-name": () => t("Name on card"),
     "card-brand": () => t("Card brand"),
+    "account-last-4": () => t("Bank account's last 4 digits"),
   }[detail]();
 }
 
