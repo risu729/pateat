@@ -481,6 +481,37 @@ describe("a login that ended at a challenge starts again once (ADR 0027, 2026-12
     );
   });
 
+  it.each(["blocked", "watching"] as const)(
+    "starts again after a %s login whose account the page named",
+    async (state) => {
+      const h = harness(
+        challenge({
+          state,
+          ...(state === "watching"
+            ? { watch: { since: now - 60_000, documentId: "watch-page", pages: 0 } }
+            : {}),
+        }),
+      );
+      h.ctx.start = { path: "/signin" };
+      h.rt.picked.set(1, {
+        tabId: 1,
+        origin,
+        documentId: "earlier",
+        attemptId: "attempt",
+        connectionId: "connection",
+        itemId: "item",
+        makeDefault: false,
+        waitedMs: 0,
+        site: true,
+      });
+      expect(await h.run()).toEqual({ ok: true });
+      // The new page is asked for its account anew.
+      expect(h.rt.picked.size).toBe(0);
+      expect([...h.rt.restarts]).toEqual([key]);
+      expect(h.rt.stoppedAsks.size).toBe(0);
+    },
+  );
+
   it("keeps a picked account's pick when the ask could not be stored", async () => {
     const h = harness(challenge());
     h.ctx.start = { path: "/signin" };

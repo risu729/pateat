@@ -13,7 +13,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { itemId, otherItemId, target, recipe, uriMatch, harness, liveDefault } =
+const { itemId, otherItemId, target, recipe, uriMatch, harness, liveDefault, setPause, realTime } =
   createRuntimeTestHarness(fake);
 
 const fill = (path: string, ...slots: ("username" | "password")[]) => ({
@@ -154,6 +154,81 @@ describe("the account a password page shows (ADR 0028 amendment of 2026-12-25)",
     );
     expect(h.store.update).not.toHaveBeenCalled();
     expect(h.settings.settings.siteDefaults).toEqual([]);
+  });
+
+  it("goes on by itself on the site's later pages, within the relogin guard", async () => {
+    const h = password();
+    const relogins = () => fake.state.session["pateat.login-relogins.v1"];
+    for (const [index, documentId] of ["first", "second"].entries()) {
+      // eslint-disable-next-line no-await-in-loop
+      expect(await h.hello({ documentId })).toEqual({ ok: true });
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() =>
+        expect(relogins()).toMatchObject([
+          {
+            site: "login.example",
+            at: Array.from({ length: index + 1 }, () => expect.any(Number)),
+          },
+        ]),
+      );
+    }
+    // The person chose nothing, so the site does not ask every time (ADR 0063).
+    expect(fake.state.session["pateat.login-ask-every-time.v1"] ?? []).toEqual([]);
+    expect(await h.hello({ documentId: "third" })).toEqual({ ok: false, reason: "relogin-limit" });
+    expect(asked()).toHaveLength(2);
+  });
+
+  it("stops before its submit when the person pauses the site", async () => {
+    realTime();
+    const h = password();
+    fake.state.openTabs = [1];
+    let pausing: Promise<unknown> | undefined;
+    fake.state.onExecute = async (message) => {
+      if ((message["operation"] as { step: { kind: string } }).step.kind !== "fill") return;
+      pausing = setPause(h, true);
+      await pausing;
+    };
+    try {
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(pausing).toBeDefined());
+      await pausing;
+      await vi.waitFor(() => expect(attempts()).toEqual([]));
+      expect(fake.state.messages.filter((entry) => entry.type === "login.execute")).toHaveLength(1);
+      // Nor does it end the pause, as a login the person picked would.
+      expect(fake.state.session["pateat.login-pauses.v1"]).toHaveLength(1);
+    } finally {
+      fake.state.onExecute = undefined;
+      fake.state.openTabs = undefined;
+      vi.useRealTimers();
+    }
+  });
+
+  it("logs in after the pause is over", async () => {
+    realTime();
+    const h = password();
+    fake.state.openTabs = [1];
+    let pausing: Promise<unknown> | undefined;
+    fake.state.onExecute = async () => {
+      pausing ??= setPause(h, true);
+      await pausing;
+    };
+    try {
+      await h.hello();
+      await vi.waitFor(() => expect(pausing).toBeDefined());
+      await vi.waitFor(() => expect(attempts()).toEqual([]));
+      fake.state.onExecute = undefined;
+      await setPause(h, false);
+      expect(await h.hello({ documentId: "resumed" })).toEqual({ ok: true });
+      await vi.waitFor(() =>
+        expect(attempts()).toMatchObject([
+          { state: "authenticated", account: { itemId: otherItemId } },
+        ]),
+      );
+    } finally {
+      fake.state.onExecute = undefined;
+      fake.state.openTabs = undefined;
+      vi.useRealTimers();
+    }
   });
 
   it("asks the person where it names none, as before", async () => {

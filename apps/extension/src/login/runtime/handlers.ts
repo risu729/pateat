@@ -35,7 +35,12 @@ import { watchedCodeKinds } from "./judge";
 import { awaitSentLink } from "./sent-link";
 import { followsSentLink } from "./sent-route";
 import { passkeyPressed } from "./methods";
-import { learnSecondFactorPasskey, prefersPasskey } from "./passkey-first";
+import {
+  learnSecondFactorPasskey,
+  passkeyUnnamed,
+  prefersPasskey,
+  stillOnList,
+} from "./passkey-first";
 import { CONTINUATION_STABLE_MS } from "./constants";
 import type { Runtime } from "./state";
 
@@ -238,6 +243,21 @@ export async function enterHandler(
     )
       leftCodes.add(index);
   if (!current(rt, run)) return true;
+  // The page is still the list, or the form that asks which account it is.
+  const early = new Set<number>();
+  if (!stop?.instead)
+    for (const [index, handler] of (run.recipe.handlers ?? []).entries())
+      if (
+        handler.kind === "passkey" &&
+        handler.path === path &&
+        // One that ran and shows again ends the login, on the list too.
+        !run.metadata.handlers.some((entered) => entered.index === index) &&
+        (passkeyUnnamed(run) ||
+          // oxlint-disable-next-line no-await-in-loop -- a path has one `passkey` handler at most
+          (await stillOnList(rt, run, path, handler.target, routeFields)))
+      )
+        early.add(index);
+  if (!current(rt, run)) return true;
   const typedSent = run.metadata.handlers.some(({ index }) => {
     const handler = run.recipe.handlers?.[index];
     return handler?.kind === "sent-code" && handler.path === path;
@@ -246,6 +266,7 @@ export async function enterHandler(
     if (
       handler.path !== path ||
       leftCodes.has(index) ||
+      early.has(index) ||
       (watching &&
         (!watchedKinds.has(handler.kind) ||
           run.metadata.handlers.some((entered) => entered.index === index))) ||

@@ -8,6 +8,7 @@ import {
 import { terminal } from "./attempt-state";
 import { recordFor } from "./hold";
 import { secondFactorAfterCompletion } from "./passkey";
+import type { PickedAccount } from "./session-schemas";
 import type { Runtime } from "./state";
 
 /**
@@ -44,6 +45,17 @@ export function signInPermission(
 }
 
 /**
+ * The tab's account pick when the person made it, in the popup or by a switch. An account the
+ * page itself named (`site`) is Pateat's own choice, so its login is an automatic one: it
+ * counts for the relogin guard, stops with a pause and leaves the site as it was (ADR 0028
+ * amendments of 2026-10-23 and 2026-12-25).
+ */
+export function personPick(rt: Runtime, tabId: number): PickedAccount | undefined {
+  const pick = rt.picked.get(tabId);
+  return pick?.site ? undefined : pick;
+}
+
+/**
  * Whether the person picked an account in the popup for this document, or for a login
  * that pick started and that still runs as a normal login, or that just completed in this
  * document, whose second factor it asks for (ADR 0029, amended 2026-11-17): only then does
@@ -53,8 +65,8 @@ export function explicitlyPicked(
   rt: Runtime,
   document: { tabId: number; origin: string; documentId: string },
 ): boolean {
-  const pick = rt.picked.get(document.tabId);
-  if (!pick || pick.site || pick.origin !== document.origin) return false;
+  const pick = personPick(rt, document.tabId);
+  if (!pick || pick.origin !== document.origin) return false;
   if (pick.attemptId === undefined) return pick.documentId === document.documentId;
   const record = recordFor(rt, document.tabId, document.origin);
   return (

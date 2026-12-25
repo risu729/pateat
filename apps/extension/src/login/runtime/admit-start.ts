@@ -1,4 +1,5 @@
 import { ssoChildOn } from "./sso-scope";
+import { personPick } from "./page-permission";
 import { registerSsoChild } from "./sso-state";
 import { bindNativeChoice } from "./sso/passkey-refused";
 import {
@@ -315,7 +316,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // or go on with by itself: the document is admitted again and refused as paused. A
   // login a popup pick started goes on (ADR 0062).
   const picking = ctx.previous
-    ? rt.picked.get(ctx.document.tabId)?.attemptId === ctx.previous.id
+    ? personPick(rt, ctx.document.tabId)?.attemptId === ctx.previous.id
     : "chosen" in plan && pickedByPerson(plan.chosen?.source);
 
   if (!ctx.paused && !picking && (await pauseOf(rt, ctx.live)) !== undefined) {

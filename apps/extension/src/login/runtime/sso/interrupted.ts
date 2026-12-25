@@ -1,6 +1,7 @@
 import { SSO_INTERRUPTED_HOLD_MS, type SsoWork } from "../sso-state";
 import { admitAsksAgain, ssoAsksAgain } from "./asks-again";
 import type { AdmitContext } from "../admit-context";
+import { personPick } from "../page-permission";
 import type { Runtime } from "../state";
 
 /**
@@ -62,7 +63,7 @@ export function releaseInterrupted(rt: Runtime, tabId: number, topOrigin?: strin
 export async function interruptedAdmit(rt: Runtime, ctx: AdmitContext) {
   const { tabId, frameId, origin } = ctx.document;
   releaseInterrupted(rt, tabId, frameId === 0 ? origin : undefined);
-  const chosen = !!ctx.manual || rt.picked.get(tabId)?.documentId === ctx.document.documentId;
+  const chosen = !!ctx.manual || personPick(rt, tabId)?.documentId === ctx.document.documentId;
   if (chosen) rt.sso.noteTried(tabId);
   const held = rt.sso.interrupted.get(tabId);
   if (!held || ![held.account.origin, held.idp.origin].includes(origin)) return undefined;

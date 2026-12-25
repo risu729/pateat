@@ -1,7 +1,13 @@
-import { attemptPlan, mayPressPasskey, type LoginStep } from "@pateat/contracts";
+import {
+  attemptPlan,
+  mayPressPasskey,
+  sameLoginTarget,
+  type LoginMarkerTarget,
+  type LoginStep,
+} from "@pateat/contracts";
 import { passkeyInstead, type LoginReadiness } from "../wire";
 import { type Execution } from "./types";
-import { clicksList } from "./markers";
+import { clicksList, listOf, listReadiness, showsNow } from "./markers";
 import { current } from "./attempt";
 import { observe, waitFor } from "./reconcile";
 import { enterHandler } from "./handlers";
@@ -33,6 +39,31 @@ const knownOn = (run: Execution, path: string) =>
   );
 
 /**
+ * Whether a step of the login that ran, or is in flight, sent the page an account: a click on
+ * a list's button for another account names none (ADR 0028).
+ */
+const accountSent = (run: Execution): boolean => {
+  const { chooser, operationId, stepIndex } = run.metadata;
+  return (attemptPlan(run.recipe, run.metadata) ?? [])
+    .slice(
+      chooser?.click === "other" ? 1 : 0,
+      operationId === undefined ? stepIndex : stepIndex + 1,
+    )
+    .some(
+      ({ step }) => step.kind === "click" || (step.kind === "fill" && step.effect !== "prepare"),
+    );
+};
+
+/**
+ * Whether the login came to its page by a list's button for another account and has sent no
+ * account since, with a passkey the page cannot name without one: its button is not pressed.
+ */
+export const passkeyUnnamed = (run: Execution): boolean =>
+  run.metadata.chooser?.click === "other" &&
+  !run.metadata.facts.discoverablePasskey &&
+  !accountSent(run);
+
+/**
  * The step of the `password` route the login is at, where it presses the page's passkey button
  * instead (`pressPasskeyFirst`): one that types on or presses the page, while the login has
  * not typed its password, or before a step that types a code. A passkey that is not
@@ -57,17 +88,40 @@ function passkeyStep(rt: Runtime, run: Execution): LoginStep | undefined {
           other.kind === "fill" && other.fields.some((field) => field.slot === slot),
       );
   if (fills("password", 0, at) && !fills("totp", at, at + 1)) return undefined;
-  const sent = plan
-    .slice(0, at)
-    .some(
-      ({ step: other }) =>
-        other.kind === "click" || (other.kind === "fill" && other.effect !== "prepare"),
-    );
-  if (!metadata.facts.discoverablePasskey && !sent) return undefined;
+  if (!metadata.facts.discoverablePasskey && !accountSent(run)) return undefined;
   // The recipe's own `passkey` route already chose, or could not, by this page's button.
   return run.live.document.origin === run.recipe.origin && run.recipe.passkey?.path !== step.path
     ? step
     : undefined;
+}
+
+/**
+ * Whether the page at `path` is still the list of accounts the login clicked, whose own
+ * passkey button (ADR 0079) may have the locator of the one its branch learned beside a form
+ * on the same path: after a click for another account while the list shows, and after a click
+ * on an account also when `button` is the list's own. Never once a fill field of the route
+ * (`routeFields`) shows there.
+ */
+export async function stillOnList(
+  rt: Runtime,
+  run: Execution,
+  path: string,
+  button: LoginMarkerTarget,
+  routeFields: readonly LoginMarkerTarget[],
+): Promise<boolean> {
+  const list = listOf(rt, run);
+  // The step after the click runs only on the page behind the list.
+  if (!list || run.metadata.stepIndex > 1 || list.chooser.chooser.path !== path) return false;
+  const own = list.chooser.chooser.passkey?.passkey?.target;
+  if (list.click !== "other" && !(own && sameLoginTarget(own, button))) return false;
+  const form = await observe(
+    rt,
+    run,
+    [...routeFields],
+    routeFields.map(() => "shown" as const),
+  );
+  if (form?.targets.some((state) => state === "unique")) return false;
+  return showsNow(rt, run.live, listReadiness(rt, list.chooser));
 }
 
 /** The document and step a login waits at. */

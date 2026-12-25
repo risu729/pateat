@@ -243,12 +243,13 @@ export async function judgeCompletion(
   const loginPaths = judgedLoginPaths(head.recipe, recipe, route);
   if (!observation.complete) return unsent(failed("incomplete-observation"), loginPaths);
   // A list of accounts shown again is the sign-in's start, not its result (ADR 0028). A
-  // stop's page is judged only on a layout's own route, never a chooser branch's, and on
-  // its own origin: the extension never sends a chooser branch's stop (ADR 0036, account
-  // lists); nor a page beside the sign-in form (ADR 0061).
+  // stop's page is judged only on its own origin, on a chooser's branch too (ADR 0036
+  // amendment of 2026-12-25); a page beside the sign-in form only on a layout's own route
+  // there, never a chooser branch's (ADR 0061).
   if (
     observation.accounts ||
-    ((stop || beside) && (moved || parseRecipeBranch(branch)?.branch !== undefined))
+    ((stop || beside) && moved) ||
+    (beside && parseRecipeBranch(branch)?.branch !== undefined)
   )
     return unsent(unavailable("not-judgeable"), loginPaths);
   // The checks use the stored recipe, never the request: a page that still shows one of

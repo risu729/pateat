@@ -234,6 +234,41 @@ describe("recipe changes", () => {
       });
     });
 
+    // As the service sends an entry recipe a device reported (ADR 0031).
+    const blocked = {
+      recipeId: "art-entry",
+      revision: 2,
+      state: "active",
+      recipe: {
+        version: 1,
+        id: "art-entry",
+        revision: 2,
+        origin: "https://art.example",
+        entry: { path: "/account", target: { by: "text", value: "Sign in" } },
+      },
+      entryBlock: { reason: "no-sign-in", blockedAt: 1760000000000 },
+    };
+
+    it("reads a blocked entry recipe with its block and the page around it", async () => {
+      const changes = [blocked, readable, recipePage.changes[0]];
+      expect(await read({ ...recipePage, changes })).toEqual({
+        kind: "page",
+        page: { ...recipePage, changes },
+      });
+    });
+
+    it.each([
+      ["a block's reason is new", { ...blocked, entryBlock: { reason: "new", blockedAt: 1 } }],
+      ["a login recipe has a block", { ...readable, entryBlock: blocked.entryBlock }],
+      ["a change has another field", { ...readable, note: "x" }],
+    ])("leaves only that change out when %s", async (_, odd) => {
+      expect(await read({ ...recipePage, changes: [odd, recipePage.changes[0]] })).toEqual({
+        kind: "page",
+        page: recipePage,
+        unreadable: [odd.recipeId],
+      });
+    });
+
     it.each([
       ["a tombstone that does not read", [{ ...recipePage.changes[0], revision: 0 }]],
       ["a change without a recipe ID", [{ ...newer, recipeId: "" }]],
@@ -243,7 +278,6 @@ describe("recipe changes", () => {
       ["a recipe of another ID", [{ ...newer, recipe: { ...newer.recipe, id: "shop-signin" } }]],
       ["a recipe of another revision", [{ ...newer, recipe: { ...newer.recipe, revision: 3 } }]],
       ["an active change without a recipe", [{ ...newer, recipe: undefined }]],
-      ["another field on a change", [{ ...newer, note: "x" }]],
       [
         "a tombstone with a key a strict object refuses",
         [JSON.parse('{"recipeId":"bank-signin","revision":2,"state":"revoked","constructor":1}')],

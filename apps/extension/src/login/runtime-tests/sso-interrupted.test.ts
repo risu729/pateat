@@ -137,6 +137,27 @@ describe("an interrupted SSO flow's hold (ADR 0026)", () => {
     expect(h.rt.sso.interrupted.has(7)).toBe(false);
     expect(await h.admit(rp)).toBeUndefined();
   });
+  it.each([
+    ["the person picked", {}, undefined],
+    ["the page named", { site: true as const }, { ok: false, reason: "sso-interrupted" }],
+  ])("meets an account that %s for the page", async (_name, by, answer) => {
+    const h = harness();
+    await h.rt.sso.loaded;
+    h.rt.sso.flows.set(7, h.flow({ phase: "at-idp" }));
+    cancelSso(h.rt, 7, "sso-stopped");
+    h.rt.picked.set(7, {
+      tabId: 7,
+      origin: rp,
+      documentId: rp + "-next",
+      connectionId: "rp-vault",
+      itemId,
+      makeDefault: false,
+      waitedMs: 0,
+      ...by,
+    });
+    expect(await h.admit(rp)).toEqual(answer);
+    expect(h.rt.sso.interrupted.has(7)).toBe(answer !== undefined);
+  });
   it("ends a hold once its time has run", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const h = harness();
