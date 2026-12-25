@@ -10,6 +10,7 @@ const ssoTypes = new Set<string>([
   "login.sso.return",
   "login.sso.inspect",
   "login.sso.links",
+  "login.sso.controls",
   "login.sso.prepare",
   "login.sso.commit",
   "login.sso.idp",

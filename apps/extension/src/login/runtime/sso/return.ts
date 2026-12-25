@@ -130,6 +130,7 @@ async function completeSso(rt: Runtime, work: SsoWork, live: LiveDocument, insta
   clearTimeout(work.timer);
   work.parent = ended;
   rt.sso.interrupted.delete(live.document.tabId);
+  rt.sso.noteTried(live.document.tabId);
   await keep(rt, ended, true, fence);
   if (!fence()) {
     // The page or the flow's scope changed during the write, and the flow's timer no

@@ -453,7 +453,7 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
         });
       });
       describe("while the list may still show after the answer", () => {
-        it("holds the login while the list shows, then falls back to its click", async () => {
+        it("holds the login while the list shows, then leaves it to the person", async () => {
           const reports: LoginReport[] = [];
           let h!: ReturnType<typeof harness>;
           const service = branchSignsIn(() => h);
@@ -468,16 +468,11 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
           expect(status()![0]).toMatchObject({ route: "passkey", state: "awaiting-result" });
           expect(executed()).toEqual([]);
           expect(service.judge).not.toHaveBeenCalled();
-          await until(settled("authenticated"), 30_000);
-          expect(executed()).toEqual(["click:[account]", "fill:password", "click:login"]);
-          expect(status()![0]).toMatchObject({
-            route: "password",
-            variant: 0,
-            chooser: { click: "entry" },
-          });
-          expect(routeChanges(reports)).toEqual(["sign-in-shown"]);
-          // Only the page after the password's click was judged.
-          expect(service.judge).toHaveBeenCalledTimes(1);
+          await until(settled("reconciling", "unknown-submit"), 10_000);
+          await vi.advanceTimersByTimeAsync(20_000);
+          expect(executed()).toEqual([]);
+          expect(status()![0]).toMatchObject({ route: "passkey", chooser: { click: "entry" } });
+          expect(routeChanges(reports)).toEqual([]);
         });
         it("signs in on the passkey when the site leaves the list a few seconds after the answer", async () => {
           const reports: LoginReport[] = [];
@@ -498,7 +493,7 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
           expect(executed()).toEqual([]);
           expect(routeChanges(reports)).toEqual([]);
         });
-        it("holds a login on the other button's route while the list shows, then clicks it", async () => {
+        it("holds a login on the other button's route while the list shows, clicking nothing", async () => {
           fake.state.chosen = { ok: true, click: "other" };
           const reports: LoginReport[] = [];
           const service = generation();
@@ -512,10 +507,10 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
           expect(status()![0]).toMatchObject({ route: "passkey", state: "awaiting-result" });
           expect(executed()).toEqual([]);
           expect(service.judge).not.toHaveBeenCalled();
-          await until(() => executed().length > 0, 10_000);
-          expect(executed()[0]).toBe(`click:${other.value}`);
-          expect(clicks()[0]!.list).toMatchObject({ click: "other" });
-          expect(routeChanges(reports)).toEqual(["sign-in-shown"]);
+          await until(settled("reconciling", "unknown-submit"), 10_000);
+          await vi.advanceTimersByTimeAsync(20_000);
+          expect(executed()).toEqual([]);
+          expect(routeChanges(reports)).toEqual([]);
         });
       });
       it("ends account-not-listed without an answer when nothing on the list fits", async () => {

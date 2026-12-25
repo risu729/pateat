@@ -48,9 +48,8 @@ export type AccountSource = "default" | "match" | "pick" | "switch" | "site-valu
 /**
  * Why a login changed route (ADR 0034): to the `passkey` route because the page asked for
  * a passkey by itself (`page-request`); back to its password variant because that request
- * went away before the answer (`request-missing`), the item could not answer it
- * (`answer-failed`), the recipe's rejection showed after the answer (`sign-in-rejected`),
- * or the sign-in form still showed after the answer (`sign-in-shown`); or from the `passkey`
+ * went away before the answer (`request-missing`) or the item could not answer it
+ * (`answer-failed`); or from the `passkey`
  * route to the `password` route of the layout its button led to, which asks for the account
  * first (`passkey-button`, ADR 0060 amendment of 2026-11-18). `identifier-first` is no
  * change of route: the `passkey` login types the account identifier with its recipe's
@@ -62,9 +61,7 @@ export type RouteChange =
   | "passkey-button"
   | "page-request"
   | "request-missing"
-  | "answer-failed"
-  | "sign-in-rejected"
-  | "sign-in-shown";
+  | "answer-failed";
 
 /**
  * What withdrew a running login's authorization (`POLICY_CHANGED`): a settings sync or a

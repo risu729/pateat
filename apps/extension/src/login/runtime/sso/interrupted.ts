@@ -33,7 +33,8 @@ export function holdInterrupted(rt: Runtime, tabId: number, work: SsoWork): void
 
 /**
  * Ends a tab's interrupted hold once the tab's top document is on another origin than the
- * flow's RP and IdP, or once the hold has run its time. Returns whether one was ended.
+ * flow's RP and IdP, or once the hold has run its time. Returns whether one was ended. The
+ * tab still remembers the method, so no other one follows it by itself (`tried`).
  */
 export function releaseInterrupted(rt: Runtime, tabId: number, topOrigin?: string): boolean {
   const held = rt.sso.interrupted.get(tabId);
@@ -43,6 +44,12 @@ export function releaseInterrupted(rt: Runtime, tabId: number, topOrigin?: strin
       (topOrigin === undefined || [held.account.origin, held.idp.origin].includes(topOrigin)))
   )
     return false;
+  rt.sso.noteTried(tabId, {
+    tabId,
+    account: held.account,
+    method: held.method,
+    at: Date.now(),
+  });
   rt.sso.interrupted.delete(tabId);
   void rt.sso.write().catch(() => undefined);
   return true;
@@ -55,9 +62,11 @@ export function releaseInterrupted(rt: Runtime, tabId: number, topOrigin?: strin
 export async function interruptedAdmit(rt: Runtime, ctx: AdmitContext) {
   const { tabId, frameId, origin } = ctx.document;
   releaseInterrupted(rt, tabId, frameId === 0 ? origin : undefined);
+  const chosen = !!ctx.manual || rt.picked.get(tabId)?.documentId === ctx.document.documentId;
+  if (chosen) rt.sso.noteTried(tabId);
   const held = rt.sso.interrupted.get(tabId);
   if (!held || ![held.account.origin, held.idp.origin].includes(origin)) return undefined;
-  if (ctx.manual || rt.picked.get(tabId)?.documentId === ctx.document.documentId) {
+  if (chosen) {
     rt.sso.interrupted.delete(tabId);
     await rt.sso.write();
     return undefined;

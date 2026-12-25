@@ -44,10 +44,14 @@ agent's fix the same day
 ([below](#amendment-2026-12-25-no-account-choice-without-an-sso-method),
 [#2337](https://github.com/risu729/pateat/issues/2337)): the account choice made
 before the SSO methods is offered only in the tab's own page and only when one
-of the items has one. The owner asked for the format itself: keep the SSO-only
-format, keep a mixed account's own credentials, one readable value such as
-`[GitHub] github-user` per SSO method, and no separate provider and username
-fields or JSON. The selection and validation rules below were written in
+of the items has one. Amended again on 2026-12-25 by the owner (03:34 and 03:43
+UTC, [below](#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)):
+the automatic order takes `SSO`, `SSO 2` and so on, and passes over only a
+method that is not on the login page, never one whose sign-in failed. The owner
+asked for the format itself: keep the SSO-only format, keep a mixed account's
+own credentials, one readable value such as `[GitHub] github-user` per SSO
+method, and no separate provider and username fields or JSON. The selection and
+validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
@@ -1184,3 +1188,94 @@ starts later ([ADR 0093](0093-recludat-managed-vault.md)).
 another one on a page without a recipe, the pick still starts nothing. In a
 frame with a recipe, picking an item with an SSO method is still refused
 (`sso-top-document-only`), as before.
+
+## Amendment 2026-12-25: the next method when the page lacks one
+
+The owner decided on 2026-12-25 (03:34 UTC) that an item with several SSO
+methods tries `SSO`, then the numbered ones in order, and made it precise at
+03:43 UTC:
+「ログイン失敗したらじゃないからね？ログイン画面で見当たらなかったら。これパスキーとかの優先順も同じ」
+(the next one not when a sign-in failed, but when the method is not found on the
+login page, and the same for the order of passkeys and the rest). This replaces
+"`SSO 2` and later are explicit alternatives" of the item format, and "for an
+item without an enabled `SSO` method, the `password` route" of
+**Choosing a method**. The rules below carry it out; how a method is looked for
+is the agent's choice, not confirmed by the owner.
+
+- **The order.** Passkey, `SSO`, `SSO 2` and the further numbers in order, then
+  the password. Each follows only when the page does not offer the ones before
+  it. An item with only `SSO 2` uses it too.
+
+- **Never after a failure.** A sign-in that failed, was refused, was cancelled
+  or stopped at the provider leads to no other method: the tab waits for the
+  person, as before. So does a method the page shows whose mapping is missing,
+  unresolved or invalid. Once the hold of an interrupted sign-in has ended by
+  itself (ADR 0026), the tab may take the same method of that item again on any
+  origin of the site, but nothing else signs in there by itself (`tried`), until
+  a recorded sign-in, the person's own choice, the tab's end or an hour. A later
+  step, as a code's, is still filled.
+
+- **When an SSO method is not on the page.** Read on the device, from every
+  button and link the page shows, wherever it is (`login.sso.controls`): a login
+  page's description leaves out what lies away from its form, so it cannot say
+  that a button is missing. By their text, their accessible name or, without
+  either, the words of their attributes and picture (`signInOffer`), a
+  bracket-form method is
+  - *shown* when a button names its label's or its mapped account's provider, a
+    link says that it signs in with it, or an entry the site's SSO recipe holds
+    for the label shows;
+  - *named* when only a link names the provider without saying that it signs in,
+    as "Google" may lead to the provider's own pages, or says more, as about its
+    terms. It keeps its place in the order, and the service says
+    whether the page has a button for it;
+  - *absent* when nothing does. "Get it on Google Play" and a link to a
+    provider's privacy policy say nothing.
+
+  A page that lacks the first way of the order has one second to draw it, read
+  again at each change of the page. A page with more than 400 buttons and links,
+  one that shows none within that second, or one that cannot be read, leaves
+  nothing out.
+
+- **The service looks once.** Where every method is absent, the first one with a
+  mapping is still taken, so the service reads the page for it: a button may be
+  named in other words. For a method that is absent or only named, the order
+  goes on when the service finds none, or cannot be asked, as within its window
+  for the page, in the end to the password, unless the button came meanwhile.
+  For one the page shows, every such answer stops the login as before, and so
+  does an entry the service found that cannot be pressed. What the service is
+  sent about a page is unchanged, but the page of an item with only numbered
+  methods, which used the password at once before, is now read once as well.
+
+- **When a passkey is not on the page.** The item's passkey is taken when the
+  page shows a passkey button (by the rules of
+  [ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)),
+  a passkey button of the page's stored recipes shows, or the page asks for a
+  passkey by itself within that second. Otherwise the item's SSO methods follow.
+  An item without an SSO method keeps its rules (ADR 0027, 0034, 0036).
+
+- **A passkey that did not sign in.** **A refused passkey** above and the review
+  hardening of 2026-11-16 now hold only for a passkey Pateat could not answer
+  with, when nothing was sent to the site. One the site refused after the answer
+  is the person's
+  ([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-refused-answer-is-the-persons-2026-12-25)).
+
+- **Unchanged.** **Log in now** keeps its choice of methods
+  ([ADR 0088](0088-popup-manual-login.md#amendment-2026-11-18-a-sign-in-method-choice-for-log-in-now)).
+  The URL form
+  has one method and no password beside it, and still waits with
+  `entry-required` when the page shows no entry.
+
+**Known limits.** On a page that shows one method's button and writes another's
+provider in other words, as 「グーグル」 for `[Google]`, the second is passed
+over unless the site's recipe holds its entry. A button that names a provider
+for another reason, as "Google reviews", counts as shown, and its login stops
+once the service finds nothing to press. A provider's button in an
+embedded frame, as Google's own, counts as absent. A page that names no method
+on a site where the service already looked within its window goes on without a
+second look. A button the page shows away from its login form still stops the
+login when no recipe holds it, since the service's description leaves it out.
+The service is asked for a method the page does not show only after the method's
+own checks, so an account that needs its master password again asks for it
+first. Checked with local tests only (`sso-choice-routes.test.ts`,
+`sso-next-method.test.ts`, `extract-sso-controls.browser.test.ts` and the
+packaged `sso-next-method.spec.ts`), not on real sites yet.

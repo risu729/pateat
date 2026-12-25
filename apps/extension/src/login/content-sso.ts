@@ -14,6 +14,8 @@ import {
   extractPasskeyObservation,
 } from "../observation/extract";
 import { extractSignInLinks } from "../observation/extract-sign-in-links";
+import { extractSsoControls } from "../observation/extract-sso-controls";
+import { pageChange } from "../page/page-change";
 import { showsSignUp } from "../page/entry";
 import { CONFIRM_TEXT_LETTERS, confirmExtraLetters, oneLine } from "./content-sso-confirm";
 import type {
@@ -21,6 +23,7 @@ import type {
   SsoInspection,
   SsoIdpReading,
   SsoIdpExpectation,
+  SsoControls,
   SsoLinks,
 } from "./sso-operation-wire";
 
@@ -433,7 +436,12 @@ export function createSsoContent(
   return async (
     command: SsoContentCommand,
   ): Promise<
-    SsoInspection | SsoLinks | SsoIdpReading | { ok: boolean } | ReturnType<typeof readSsoReturn>
+    | SsoInspection
+    | SsoLinks
+    | SsoControls
+    | SsoIdpReading
+    | { ok: boolean }
+    | ReturnType<typeof readSsoReturn>
   > => {
     if (options.cancelled()) {
       clearPrepared();
@@ -448,6 +456,10 @@ export function createSsoContent(
           "reason" in inspected(document, link.target) ? { ...link, eased: true as const } : link,
         ),
       };
+    if (command.type === "login.sso.controls") {
+      if (command.changeWithinMs) await pageChange(document, Date.now() + command.changeWithinMs);
+      return extractSsoControls(document);
+    }
     if (command.type === "login.stay.prepare") {
       const idp = { username: command.username, kind: "stay-signed-in" as const };
       command.username = "";

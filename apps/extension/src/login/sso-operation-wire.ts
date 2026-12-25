@@ -30,6 +30,17 @@ export const ssoCommandSchemas = [
     type: v.literal("login.sso.links"),
     token: id,
   }),
+  /**
+   * Every button and link the page shows, to tell which ways to sign in it offers (ADR
+   * 0085, second amendment of 2026-12-25). With `changeWithinMs`, read at the page's next
+   * change, or when that time is over.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.sso.controls"),
+    token: id,
+    changeWithinMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(5000))),
+  }),
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.sso.prepare"),
@@ -106,6 +117,31 @@ export const ssoLinksResultSchema = v.strictObject({
   ),
 });
 export type SsoLinks = v.InferOutput<typeof ssoLinksResultSchema>;
+/** The most buttons and links a page's `login.sso.controls` answer names. */
+export const MAX_SSO_CONTROLS = 400;
+export const MAX_HINTS = 24;
+const controlText = v.pipe(v.string(), v.minLength(1), v.maxLength(256));
+export const ssoControlsResultSchema = v.strictObject({
+  ok: v.literal(true),
+  /** Whether these are all of the page's. */
+  complete: v.boolean(),
+  controls: v.pipe(
+    v.array(
+      v.strictObject({
+        role: v.picklist(["button", "link"]),
+        /** Its text, or without one its accessible name. */
+        label: v.optional(controlText),
+        /** Its accessible name, when it differs. */
+        name: v.optional(controlText),
+        /** Without either, its attributes' and pictures' words, as `btn-google`. */
+        hints: v.optional(v.pipe(v.array(controlText), v.minLength(1), v.maxLength(MAX_HINTS))),
+      }),
+    ),
+    v.maxLength(MAX_SSO_CONTROLS),
+  ),
+});
+export type SsoControls = v.InferOutput<typeof ssoControlsResultSchema>;
+export type SsoControl = SsoControls["controls"][number];
 export const ssoAuthorizeSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.sso.authorize"),
