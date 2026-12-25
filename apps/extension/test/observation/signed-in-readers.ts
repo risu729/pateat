@@ -178,7 +178,7 @@ export function registerSignedInReaders({
     }
     // A PIN is not the recipe's field, and nothing names it, as with no such recipe.
     const complete = { observation: { complete: true } };
-    form(field.replace(">", ` maxlength="4">`));
+    form(field.replace("<input", `<input maxlength="4"`));
     expect(extractSignedInObservation(document, [account, known])).not.toMatchObject(complete);
     form(field);
     expect(extractSignedInObservation(document)).not.toMatchObject(complete);
