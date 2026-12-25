@@ -653,4 +653,6 @@ type Shown = {
   accounts?: true | undefined;
   /** The short texts that may name one, beside a control for another account. */
   names?: string[] | undefined;
+  /** Only a passkey sign-in shows, with no field to fill (ADR 0049 amendment of 2026-12-25). */
+  passkey?: true | undefined;
 };

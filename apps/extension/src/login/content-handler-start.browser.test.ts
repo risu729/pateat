@@ -110,8 +110,13 @@ describe("a page that shows a passkey handler alone (ADR 0049 amendment of 2026-
   });
 
   describe("the press of a login that started there", () => {
-    async function press(account: string, username: string, extra = "") {
-      await show(passkeyPage(account, extra));
+    async function press(
+      account: string,
+      username: string,
+      extra = "",
+      html = passkeyPage(account, extra),
+    ) {
+      await show(html);
       const button = document.querySelector("button")!;
       const pressed = vi.fn();
       button.addEventListener("click", pressed);
@@ -174,6 +179,28 @@ describe("a page that shows a passkey handler alone (ADR 0049 amendment of 2026-
       // Such a login is sent no switch to click (ADR 0049 amendment of 2026-12-19).
       expect(answer).not.toHaveProperty("switchable");
       expect(pressed).not.toHaveBeenCalled();
+    });
+
+    it("compares the account a read-only field beside the button shows", async () => {
+      const page = (value: string, form = "form") => `<main><h1>Sign in with your passkey</h1>
+        <${form}><input type="text" autocomplete="username" value="${value}" readonly>
+        <button type="button">Verify</button></${form}></main>`;
+      const cases: [username: string, html: string, presses: boolean][] = [
+        ["012345678", page("012 345 678"), true],
+        ["012345678", page("876543210"), false],
+        ["me@example.com", page("m***@example.com"), true],
+        ["me@example.com", page("o***@other.example"), false],
+        ["me@example.com", page("other@example.com", "div"), false],
+      ];
+      for (const [username, html, presses] of cases) {
+        // oxlint-disable-next-line no-await-in-loop -- one page at a time
+        const { answer, pressed } = await press("", username, "", html);
+        expect(answer).toMatchObject(presses ? { ok: true } : { reason: "wrong-account" });
+        expect(pressed).toHaveBeenCalledTimes(presses ? 1 : 0);
+        uninstall?.();
+        listeners.length = 0;
+        sent.length = 0;
+      }
     });
 
     it("presses nothing while the page's header shows another account", async () => {

@@ -1,3 +1,4 @@
+import { namesPasskey } from "@pateat/contracts";
 import { extractPasskeyObservation } from "../observation/extract";
 import { observedPath } from "../observation/path";
 import {
@@ -5,6 +6,7 @@ import {
   accountEntryMiss,
   accountNames,
   besideEmails,
+  holdsText,
   mayNameOtherAccount,
   otherAccountControl,
   otherAccountMiss,
@@ -12,7 +14,7 @@ import {
   type OtherMiss,
 } from "../page/account-list";
 import { answerInput, identifierInput } from "../page/identifier-field";
-import { readingPage } from "../page/shadow";
+import { queryAll, readingPage } from "../page/shadow";
 
 /** Whether the page lists an account by its email, masked or not (ADR 0028). */
 export const listsAccounts = (document: Document): boolean =>
@@ -84,6 +86,29 @@ export const namedAccountsHere = (document: Document): string[] | undefined =>
       ? names
       : undefined;
   });
+
+const sayPasskey = (value: string) => namesPasskey({ target: { by: "text", value } });
+
+/**
+ * On a path where a recipe's first step is watched, whether the page shows only a passkey
+ * sign-in: its passkey button, or a step button under a heading that names a passkey, and no
+ * field to fill, a read-only one that only shows the account aside (ADR 0049 amendment of
+ * 2026-12-25). Read on every change of such a page, so its words, its labels and its input
+ * buttons' values are looked at first.
+ */
+export const passkeyPageHere = (document: Document): boolean =>
+  readingPage(
+    () =>
+      (holdsText(document, sayPasskey) ||
+        queryAll(document, "input, [aria-label]").some(
+          (element) =>
+            sayPasskey(element.getAttribute("aria-label") ?? "") ||
+            (element instanceof HTMLInputElement &&
+              ["submit", "button"].includes(element.type) &&
+              sayPasskey(element.value)),
+        )) &&
+      extractPasskeyObservation(document, { heading: true }).ok,
+  );
 
 /**
  * What a page that shows no sign-in input is offered as once the offer wait (ADR 0057) decides:

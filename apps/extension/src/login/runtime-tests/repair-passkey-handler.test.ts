@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import * as v from "valibot";
 import { parseLoginRecipe } from "@pateat/contracts";
+import { manualOfferResponseSchema } from "../manual-wire";
 import { createRecipeRepairs } from "../repair";
 import type { LoginReport } from "../runtime/report";
 import type { LoginGeneration } from "../runtime/deps";
@@ -8,8 +10,22 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, connectionId, itemId, sender, target, startsOf, uriMatch, harness } =
-  createRuntimeTestHarness(fake);
+const {
+  origin,
+  connectionId,
+  itemId,
+  sender,
+  target,
+  startsOf,
+  uriMatch,
+  harness,
+  realTime,
+  setPause,
+} = createRuntimeTestHarness(fake);
+const popup = {
+  id: "synthetic-extension",
+  url: "chrome-extension://synthetic-extension/popup.html",
+};
 
 /**
  * A generated recipe's stale start page that shows only a passkey button, sent so the
@@ -118,9 +134,24 @@ describe("a start page's passkey button learned as a handler (ADR 0049 amendment
         },
         sender({ documentId }),
       );
+    /** A page that shows only a passkey sign-in, its read-only account field missed. */
+    const passkeyHello = (documentId: string, from: object = {}) =>
+      h.login.handle(
+        {
+          version: 1,
+          type: "login.document.ready",
+          token: "synthetic-token",
+          shown: {
+            path: "/signin",
+            miss: { missing: [target("user"), target("password")], status: 200 },
+            passkey: true,
+          },
+        },
+        sender({ documentId, ...from }),
+      );
     const repairLog = () =>
       report.mock.calls.map(([entry]) => entry).filter((entry) => entry.type === "repair");
-    return { generate, listHello, repairLog };
+    return { h, generate, listHello, passkeyHello, repairLog };
   }
   const passkeyItems = () => vi.fn(async () => [{ connectionId, itemId }]);
 
@@ -170,5 +201,105 @@ describe("a start page's passkey button learned as a handler (ADR 0049 amendment
     await listHello("beside");
     await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
     expect(generate.mock.calls[0]![0]).not.toHaveProperty("passkeyOnly");
+  });
+
+  it("sends a page that shows only a passkey sign-in for its button (ADR 0049 amendment of 2026-12-25)", async () => {
+    const { generate, passkeyHello } = setup({ passkeyItems: passkeyItems() });
+    fake.state.extracted = { "passkey-heading": passkeyPage };
+    await passkeyHello("alone");
+    await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+    expect(generate.mock.calls[0]![0]).toMatchObject({
+      observation: passkeyPage.observation,
+      passkeyOnly: true,
+      repair: { recipeId: generated.id, revision: 1 },
+    });
+  });
+
+  it("never sends such a page as a form, as when no matching item holds a passkey", async () => {
+    const { generate, passkeyHello, repairLog } = setup();
+    fake.state.extracted = { "passkey-heading": passkeyPage };
+    await passkeyHello("no-passkey-item");
+    await vi.waitFor(() =>
+      expect(repairLog()).toEqual([
+        expect.objectContaining({ outcome: "skipped", reason: "no-passkey" }),
+      ]),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("holds such a page back on a paused site", async () => {
+    const { h, generate, passkeyHello, repairLog } = setup({ passkeyItems: passkeyItems() });
+    fake.state.extracted = { "passkey-heading": passkeyPage };
+    expect(await setPause(h, true)).toMatchObject({ ok: true });
+    await passkeyHello("paused");
+    await vi.waitFor(() =>
+      expect(repairLog()).toMatchObject([{ outcome: "skipped", reason: "paused" }]),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("sends no page in a frame, where no login starts at a handler", async () => {
+    const { generate, passkeyHello, repairLog } = setup({ passkeyItems: passkeyItems() });
+    fake.state.extracted = { "passkey-heading": passkeyPage };
+    const top = "https://portal.example/account";
+    fake.state.tabUrls = { 1: top };
+    onTestFinished(() => void (fake.state.tabUrls = {}));
+    await passkeyHello("framed", { frameId: 3, tab: { id: 1, url: top } });
+    await vi.waitFor(() =>
+      expect(repairLog()).toMatchObject([{ outcome: "skipped", reason: "frame" }]),
+    );
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  describe("on Log in now", () => {
+    async function pressed(live: Parameters<typeof setup>[0]) {
+      realTime();
+      const run = setup(live);
+      fake.state.extracted = { "passkey-heading": passkeyPage };
+      expect(await setPause(run.h, true)).toMatchObject({ ok: true });
+      await run.passkeyHello("page");
+      expect(run.generate).not.toHaveBeenCalled();
+      const offer = async () =>
+        v.parse(
+          manualOfferResponseSchema,
+          await run.h.login.handle({ version: 1, type: "login.manual.get", tabId: 1 }, popup),
+        );
+      const offered = await offer();
+      if (!offered.ok || !offered.targets[0]) throw new Error("No offered page");
+      const { document, scope } = offered.targets[0];
+      fake.state.onReconnect = () => run.passkeyHello("page");
+      await run.h.login.handle(
+        {
+          version: 1,
+          type: "login.manual.start",
+          requestId: "manual-request",
+          document,
+          scope,
+          connectionId,
+          itemId,
+        },
+        popup,
+      );
+      return { ...run, offer };
+    }
+
+    it("sends the page for its button and ends the request with the answer", async () => {
+      const { generate, offer } = await pressed({ passkeyItems: passkeyItems() });
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+      expect(generate.mock.calls[0]![0]).toMatchObject({ passkeyOnly: true });
+      await vi.waitFor(async () =>
+        expect(await offer()).toMatchObject({ status: { state: "blocked", reason: "ambiguous" } }),
+      );
+    });
+
+    it("ends the request at once when no matching item holds a passkey", async () => {
+      const { generate, offer } = await pressed({});
+      await vi.waitFor(async () =>
+        expect(await offer()).toMatchObject({
+          status: { state: "blocked", reason: "not-a-login-page" },
+        }),
+      );
+      expect(generate).not.toHaveBeenCalled();
+    });
   });
 });
