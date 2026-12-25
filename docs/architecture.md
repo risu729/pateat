@@ -2392,8 +2392,10 @@ After that click the switch to a layout that asks for the account applies as
 above. Otherwise the click needs no binding, and a login on the route that
 reaches no signed-in page is watched as a `password` login is, settling as
 unknown or `challenge` (a rejection is a `challenge` on this route): it never
-falls back to typing the password, and after `authenticated` it saves only the
-site default. On a recipe without that button, a start page that asks for a
+falls back to typing the password once the page asked for a passkey, and after
+`authenticated` it saves only the site default. When the page never asks, the
+login goes on to its recorded `password` variant from the same form, as below.
+On a recipe without that button, a start page that asks for a
 passkey by itself with a `conditional` request gets the same route, whose one
 step answers that request with the login's item; a `password` login switches to
 it before anything is submitted, and a login on a chooser's list
@@ -2893,7 +2895,17 @@ alone, such as a digit counter, are not signs, and a status message never
 refuses the code. While a handler's or the `passkey` route's clicked button, or
 the button of a code the page submitted itself, still shows in that document,
 the page is neither judged nor settled for up to two minutes; then it ends
-`challenge`. A new document of the tab that shows the `passkey` route's button
+`challenge`. The `passkey` route's button whose press led to no passkey request
+ends no login: once an answer of the site to the page's scripts came back with
+an HTTP error after the press and three seconds passed since the last of them,
+or the two minutes ran out, the login goes on to the password variant it
+recorded, or to the SSO method chooser that picked the passkey, if the page
+still shows the same sign-in form without a failure, an unsolved CAPTCHA or a
+new modal dialog, the person did nothing in it and no embedded page, new tab or
+popup window may ask for a passkey
+(`apps/extension/src/login/runtime/passkey-unasked.ts`,
+[ADR 0034 amendment of 2026-12-25](adr/0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
+A new document of the tab that shows the `passkey` route's button
 again ends `challenge` at once, and so does one that shows a handler that
 already ran and no other that qualifies; a handler shown there that still
 qualifies is entered, but none of those beside a `passkey` handler that already

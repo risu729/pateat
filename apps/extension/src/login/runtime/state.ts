@@ -187,6 +187,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const passkeyRequests = new Map<string, number>();
 
   /**
+   * By tab and origin: the last passkey request of the top document in whatever way (`at`),
+   * and the last that may show a prompt, so not a conditional one but also one the bridge
+   * left to the browser unread (`promptAt`); ADR 0034 amendment of 2026-12-25.
+   */
+  const passkeyAsks = new Map<string, { at: number; promptAt?: number }>();
+
+  /**
    * By tab and origin: the last assertion the passkey bridge returned, its RP ID, the
    * document it went to, the vault item it was signed with and, when no login of the tab's
    * origin ran, the top document it signed in.
@@ -595,6 +602,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     signInUrls,
     stayPresses,
     passkeyRequests,
+    passkeyAsks,
     passkeyAnswers,
     personSteps,
     passkeyPages,

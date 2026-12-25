@@ -167,17 +167,28 @@ describe("isolated passkey relay", () => {
   it("drops the reason of delegations the relay decides itself", async () => {
     const { scope, posted } = fakeWindow();
     vi.stubGlobal("document", { featurePolicy: { allowsFeature: () => false } });
-    const send = vi.fn();
+    const send = vi.fn(async () => ({ ok: true }));
     installPasskeyRelay(send);
     scope.postMessage({ channel: PAGE_CHANNEL, type: "get", id, request: {} });
     await vi.waitFor(() => expect(posted).toHaveLength(3));
-    expect(send).not.toHaveBeenCalled();
+    // The background learns only that the page asked (ADR 0034 amendment of 2026-12-25).
+    expect(send.mock.calls).toEqual([[{ version: 1, type: "passkey.asked" }]]);
     expect(posted[2]).toEqual({
       channel: PAGE_CHANNEL,
       type: "result",
       id,
       result: { kind: "delegate" },
     });
+  });
+
+  it("tells the background of a request the page left to the browser, and answers nothing", () => {
+    const { scope, posted } = fakeWindow();
+    const send = vi.fn(async () => ({ ok: true }));
+    installPasskeyRelay(send);
+    scope.postMessage({ channel: PAGE_CHANNEL, type: "asked" });
+    scope.postMessage({ channel: PAGE_CHANNEL, type: "asked", request: {} });
+    expect(send.mock.calls).toEqual([[{ version: 1, type: "passkey.asked" }]]);
+    expect(posted).toHaveLength(2);
   });
 
   it("repeats its acknowledgement while the background works, until it answers", async () => {

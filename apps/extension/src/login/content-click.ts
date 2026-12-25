@@ -16,6 +16,7 @@ import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
 import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
+import { watchResponses } from "./content-responses";
 import { codePageMiss, pagePath, matches } from "./content-dom";
 import type { LoginStep, LoginTarget } from "@pateat/contracts";
 import type { NativeStep } from "./content-native-step";
@@ -151,6 +152,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   if (!command.list && (leftForCaptcha || (showsCaptcha(document) && !passedCaptcha(document))))
     return fail("captcha");
   effects.mutated = true;
+  if (command.responses) watchResponses(context, command.responses);
   // The page may change between the press's events, as the fill's checks allow for:
   // a press the page stopped after `pointerdown` may have acted as the click, so it is
   // answered as made; one the moving events already stopped clicked nothing.

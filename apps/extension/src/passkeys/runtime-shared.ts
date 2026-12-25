@@ -389,6 +389,13 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
    */
   requested?: (tabId: number, origin: string) => void;
   /**
+   * Told of every passkey request of a top document, a conditional one and one handed to the
+   * browser unread among them, so a login whose click on the page's passkey button led to
+   * none can tell (ADR 0034 amendment of 2026-12-25). `prompts` is false for a conditional
+   * request alone; one left unread may be either. Never changes the answer.
+   */
+  asked?: (tabId: number, origin: string, prompts: boolean) => void;
+  /**
    * Told of each assertion returned to a page, with the RP ID it was made for and the
    * passkey that signed it, so a login that then moves to that site's other origin can
    * complete (ADR 0022). Never changes the answer.
