@@ -312,9 +312,9 @@ Otherwise:
   new match. Results (`handled` or `not_applicable` only) are kept for seven
   days. `retryable_error` never means "later".
 
-`FumiOffer` answers only while the optional private secret `FUMI_OWNER_ID` names
-the owner whose `CodeWaits` it uses. `CodeWaits` and `/v1/code-waits` do not
-depend on fumi.
+`FumiOffer` answers only fumi's Worker, and gives its offers to `CodeWaits` only
+while the optional private secret `FUMI_OWNER_ID` names the owner of one.
+`CodeWaits` and `/v1/code-waits` do not depend on fumi.
 
 ### Learned senders and keywords
 
@@ -527,6 +527,12 @@ fumi's docs are silent; not confirmed by the owner:
   budget left no model is asked. An SMS with a WebOTP line is never asked about.
   A wait whose check gave no answer does not match; the others are matched as
   usual.
+- **Only fumi's Worker is answered** (2026-12-25, asked for by the owner, the
+  details chosen by an agent). `offer()` and `receipt()` take the OIDC token
+  that Cloudflare signs for the calling Worker as their second argument, and
+  throw unless it names the Worker `FUMI_WORKER_ID`. No receipt is given,
+  because `rejected` speaks of the request and `retryable_error` stays for an
+  expired attempt. `manifest()` holds nothing of the owner's and needs no token.
 - **The manifest** reads only `channel` and matches every mail and SMS, since
   fumi offers Pateat only sources whose `signIn` holds a code or a link; it
   requests `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject`
