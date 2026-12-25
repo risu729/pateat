@@ -1,12 +1,16 @@
 import {
   cardFormAbstentionSchema,
   cardFormDetailSchema,
+  cardPurposeSchema,
+  cardVerificationForm,
   loginOriginSchema,
   MAX_CARD_FRAMES,
   type CardFormAbstention,
   type CardFormDetail,
   type CardFormRequest,
   type CardFrameRole,
+  type CardPurpose,
+  type JudgedCardDocument,
   type LoginMarkerTarget,
   type ObservedCandidate,
 } from "@pateat/contracts";
@@ -17,8 +21,12 @@ import type { TrustedRecord } from "../storage";
 // path and kind of document, on the device only, never synced or sent. A judgement covers
 // only the inputs and frames it described: a page that shows another one is judged again.
 
-/** The device's card judgements, in `storage.local` for trusted contexts only. */
-export const CARD_FORM_CACHE_KEY = "pateat.card-forms.v1";
+/**
+ * The device's card judgements, in `storage.local` for trusted contexts only. `v2` since a
+ * judgement also says what the form asks for the card for (ADR 0035 amendment of
+ * 2026-12-25): the abstentions kept before would hide a card verification form.
+ */
+export const CARD_FORM_CACHE_KEY = "pateat.card-forms.v2";
 /** Judgements kept at most; the oldest stored goes first. */
 export const CARD_FORM_CACHE_LIMIT = 200;
 /**
@@ -26,6 +34,9 @@ export const CARD_FORM_CACHE_LIMIT = 200;
  * their signal (ADR 0082), so a write that never lands does not hold up a tab's look.
  */
 export const CARD_FORM_WRITE_WAIT_MS = 1_000;
+
+/** The digest {@link pageMeaning} gives of what a page says it is. */
+export const cardMeaningSchema = v.pipe(v.string(), v.regex(/^[0-9a-f]{8}$/u));
 
 /** How a description names one input or frame, the same in every description of a page. */
 const keySchema = v.pipe(v.string(), v.minLength(1), v.maxLength(4096));
@@ -58,6 +69,8 @@ const entrySchema = v.strictObject({
   result: v.variant("outcome", [
     v.strictObject({
       outcome: v.literal("judged"),
+      purpose: cardPurposeSchema,
+      meaning: cardMeaningSchema,
       details: v.pipe(
         v.array(v.strictObject({ ...detailEntries, candidate: keySchema })),
         v.maxLength(12),
@@ -126,6 +139,27 @@ export function descriptionSignature(request: Pick<CardFormRequest, "observation
   ].toSorted();
   return `${keys.length}:${digest(keys.join("\n"))}`;
 }
+
+/**
+ * A digest of what a page says it is, by the title and headings its description carries: the
+ * inputs alone do not tell a card issuer's check from a shop's step that asks for the same
+ * two values, so a judgement's `purpose` holds only for the same digest ({@link purposeStands}).
+ */
+export const pageMeaning = ({ observation }: Pick<CardFormRequest, "observation">): string =>
+  digest(JSON.stringify([observation.title ?? null, observation.headings ?? []]));
+
+/**
+ * Whether a judgement's `purpose` still holds for `request`. It is read only of a card
+ * verification form ({@link cardVerificationForm}), so a payment page whose title or headings
+ * change is not judged again for that.
+ */
+export const purposeStands = (
+  judged: { meaning: string; details: JudgedCardDocument["details"] },
+  request: Pick<CardFormRequest, "document" | "observation">,
+): boolean =>
+  request.document === "frame" ||
+  judged.meaning === pageMeaning(request) ||
+  !cardVerificationForm([{ document: "top", details: judged.details }]);
 
 /** One frame's role by its key ({@link frameKeys}), as the tab's state keeps a judgement's. */
 export type CardFrameRoleByKey = {
@@ -214,6 +248,9 @@ export type CardDocumentDetail = Omit<CardFormDetail, "candidate"> & {
 export type CoveredJudgement =
   | {
       outcome: "judged";
+      purpose: CardPurpose;
+      /** The digest of the title and headings `purpose` was read with ({@link pageMeaning}). */
+      meaning: string;
       details: CardDocumentDetail[];
       /** The role the judgement named for each listed frame, by its current ID. */
       frames: { frame: string; role: CardFrameRole }[];
@@ -234,7 +271,7 @@ function unique<T>(entries: readonly T[], key: (entry: T) => string): Map<string
 /**
  * The judgement `entry` holds of the description `request`, when it covers it: every input
  * the request lists is one the judgement described, named by a key no other input of either
- * shares, and every frame key the request shows one it described as many times and kept (an
+ * shares, its `purpose` still holds ({@link purposeStands}), and every frame key the request shows one it described as many times and kept (an
  * `unclear` frame is not), its frames all judged alike ({@link rolesByKey}). Its details and
  * frame roles are given in the request's own IDs; an input the judgement named that the page
  * no longer shows names nothing.
@@ -259,8 +296,11 @@ export function coveredJudgement(
     if (judgedKey?.count !== count || judgedKey.role === undefined) return undefined;
   }
   if (entry.result.outcome === "abstained") return entry.result;
+  if (!purposeStands(entry.result, request)) return undefined;
   return {
     outcome: "judged",
+    purpose: entry.result.purpose,
+    meaning: entry.result.meaning,
     details: entry.result.details.flatMap(({ candidate: key, ...detail }) => {
       const candidate = candidates.get(key);
       return candidate ? [{ ...detail, candidate: candidate.id, target: candidate.target }] : [];
@@ -282,6 +322,7 @@ export function cacheEntry(
   result:
     | {
         outcome: "judged";
+        purpose: CardPurpose;
         details: readonly CardFormDetail[];
         frames?: readonly { frame: string; role: CardFrameRole }[] | undefined;
       }
@@ -321,6 +362,8 @@ export function cacheEntry(
         ? result
         : {
             outcome: "judged",
+            purpose: result.purpose,
+            meaning: pageMeaning(request),
             details: result.details.flatMap(({ candidate, ...detail }) => {
               const named = byId.get(candidate);
               return named ? [{ ...detail, candidate: candidateKey(named) }] : [];
@@ -330,7 +373,7 @@ export function cacheEntry(
 }
 
 /**
- * The device's card judgements (`pateat.card-forms.v1`): read once, then kept in memory;
+ * The device's card judgements (`pateat.card-forms.v2`): read once, then kept in memory;
  * writes land in order. Damaged contents hold no judgement and are replaced by the next
  * write. A failed read is tried again at the next use; a failed write keeps the memory as it
  * was, so the page is judged again later.

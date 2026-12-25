@@ -631,6 +631,7 @@ describe("the popup's card Fill in a document", () => {
         origin: TOP,
         path: "/checkout",
         expiresAt: Date.now() + 15_000,
+        form: "payment",
         inputs: [{ field: "card-number", target: byId("number") }],
       },
       { id: "synthetic-extension" },

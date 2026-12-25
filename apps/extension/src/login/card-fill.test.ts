@@ -3,7 +3,7 @@ import type { CardFillInput } from "./card-fill-wire";
 
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
-const { destinationAllowed, documentValues } = await import("./card-fill");
+const { destinationAllowed, documentValues } = await import("./card-deliver");
 const { createCardFillWatches, createCardShortcut } = await import("./card-shortcut");
 const { createCardNotices } = await import("./card-notice");
 const { CARD, catalog, detail, PAY, setup, SHOP, state, TAB } = await import("./card-fill-fixture");
@@ -528,6 +528,8 @@ describe("the popup's card Fill", () => {
       judgement: {
         outcome: "judged",
         source: "call",
+        purpose: "payment",
+        meaning: "00000000",
         details: [1, 2, 3].map((part) => detail(`n${part}`, "card-number", { part })),
       },
     };

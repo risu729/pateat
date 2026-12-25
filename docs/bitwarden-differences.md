@@ -282,8 +282,8 @@ extension keeps the local rules.
 A card item with re-prompt is the exception: the popup's card **Fill** asks for
 the master password at every fill, on any site, before the card is read
 ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)),
-since a card number is no site's login and nothing fills a card without the
-person.
+since a card number is no site's login. Such a card is never filled without the
+person, not even into a card verification form (below).
 
 ## Card details on payment forms
 
@@ -298,6 +298,14 @@ owner's decisions of 2026-12-11).
   card shortcut. It has no inline menu and no context menu entry, and opening a
   page never fills a card: a card item has no URIs, so anything automatic would
   give the number to any page that looks like a payment form.
+- One exception, which the official extension does not have: a page that asks a
+  signed-in person for a card's expiry date and security code alone. The person
+  chooses the card once in the popup, and from then on Pateat fills those two by
+  itself for that login. It never fills the number or presses the button, leaves
+  a page that shows an amount or names an order or payment to the person, and
+  forgets the card once the site asks again
+  ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form);
+  owner, 2026-12-25 12:08 UTC).
 - Pateat's AI judges which inputs take the card details, reading a page's
   description with its Japanese and English words (as カード番号, 有効期限 or
   セキュリティコード), and the device's local rules only check what it names.

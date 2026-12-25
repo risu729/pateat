@@ -311,7 +311,13 @@ test("a payment frame inside a frame of the page's site is judged, vouched for a
           frame: pay.id,
           signature: "s",
           sends: 1,
-          judgement: { outcome: "judged" as const, source: "call" as const, details: [] },
+          judgement: {
+            outcome: "judged" as const,
+            source: "call" as const,
+            purpose: "payment" as const,
+            meaning: "00000000",
+            details: [],
+          },
         };
         // The frame of the site vouches for the card frame's element, and the top page
         // for the frame of the site's.
@@ -342,6 +348,7 @@ test("a payment frame inside a frame of the page's site is judged, vouched for a
             origin: PAY,
             path: entry.path,
             expiresAt: Date.now() + 15_000,
+            form: "payment",
             inputs: [
               { field: "card-number", target: byId("number") },
               { field: "card-expiry", part: "month", format: "mm", target: byId("month") },
@@ -468,7 +475,13 @@ async function paymentPage(page: Page, worker: Worker) {
     frame: pay.id,
     signature: "s",
     sends: 1,
-    judgement: { outcome: "judged" as const, source: "call" as const, details: [] },
+    judgement: {
+      outcome: "judged" as const,
+      source: "call" as const,
+      purpose: "payment" as const,
+      meaning: "00000000",
+      details: [],
+    },
   };
   const target = { tabId, frameId: pay.frameId, documentId: pay.documentId };
   /** The word of the documents around the card frame for its inputs at `area`. */
@@ -490,6 +503,7 @@ async function paymentPage(page: Page, worker: Worker) {
       origin: PAY,
       path: entry.path,
       expiresAt: Date.now() + 15_000,
+      form: "payment",
       inputs: [
         { field: "card-number", target: byId("number") },
         { field: "card-expiry", part: "month", format: "mm", target: byId("month") },

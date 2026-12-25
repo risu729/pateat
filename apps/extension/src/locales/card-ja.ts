@@ -109,4 +109,38 @@ export const cardJa = {
   "Remove the default card of {{site}}": "{{site}} の既定のカードを削除",
   'No site has a default card. Choose one with "Use as default for this site" in the popup on a payment page.':
     "既定のカードがあるサイトはありません。支払いページでポップアップの「このサイトの既定にする」から選んでください。",
+  "This page asks for your card's expiry date and security code.":
+    "このページは、カードの有効期限とセキュリティコードを求めています。",
+  "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.":
+    "次からは、{{login}} でこの 2 つを Pateat が自動で入力します。カード番号の入力やボタンの操作はしません。",
+  "Filled from {{card}}": "{{card}} から入力しました",
+  "Stop filling automatically": "自動入力をやめる",
+  "Stop choosing this card": "このカードを選んでおくのをやめる",
+  "The site asked again. Check the card in your vault, then fill.":
+    "サイトがもう一度入力を求めました。保管庫のカードを確認してから入力してください。",
+  "Filled the expiry date and the security code. Check them, then press the page's button yourself.":
+    "有効期限とセキュリティコードを入力しました。確認してから、ページのボタンを自分で押してください。",
+  "{{filled}} {{why}}": "{{filled}}{{why}}",
+  "Pateat will ask you to choose the card here again.":
+    "次からは、ここで使うカードをもう一度選びます。",
+  "The page changed, so nothing was changed. Reopen this popup and try again.":
+    "ページが変わったため、何も変更しませんでした。このポップアップを開き直して、もう一度お試しください。",
+  "Pateat could not save this. It may still fill the card here. Try again.":
+    "保存できませんでした。ここで引き続き自動入力することがあります。もう一度お試しください。",
+  "Pateat will ask again next time: it does not know which login this page belongs to.":
+    "このページがどのログインのものか分からないため、次回もカードを選びます。",
+  "Pateat will ask again next time: this card is in another vault account than the login.":
+    "カードとログインの保管庫アカウントが違うため、次回もカードを選びます。",
+  "Pateat will ask again next time: this page may take a payment.":
+    "支払いのページかもしれないため、次回もカードを選びます。",
+  "Pateat will ask again next time: your choice could not be saved now.":
+    "選んだカードを保存できなかったため、次回もカードを選びます。",
+  "Pateat keeps {{card}} for next time: this card is in another vault account than the login.":
+    "選んだカードはログインと保管庫アカウントが違うため、次回も {{card}} を使います。",
+  "Pateat keeps {{card}} for next time: this page may take a payment.":
+    "支払いのページかもしれないため、次回も {{card}} を使います。",
+  "Pateat keeps {{card}} for next time: your choice could not be saved now.":
+    "選んだカードを保存できなかったため、次回も {{card}} を使います。",
+  "This card item has no expiry date or no security code Pateat can use.":
+    "このカードには、Pateat が使える有効期限またはセキュリティコードがありません。",
 } satisfies Record<keyof typeof cardEn, string>;

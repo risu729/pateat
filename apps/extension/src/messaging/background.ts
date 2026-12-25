@@ -30,8 +30,10 @@ export interface BackgroundAreas {
    * frame a described frame element shows; `card.page`, from a tab's content script, a
    * card hint shown; `card.ensure` and `card.state`, from the popup, a tab's card section;
    * `card.fill`, the popup's **Fill**; `card.default`, the popup's default card of the
-   * tab's site or of all sites; and during a fill `card.fill.authorize` and
-   * `card.fill.changed`, from a tab's content script.
+   * tab's site or of all sites; `card.unlink`, the popup's **Stop filling automatically**;
+   * and during and after a fill `card.fill.authorize`, `card.fill.changed`,
+   * `card.fill.submitted`, `card.fill.left`, `card.fill.edited` and `card.fill.refused`,
+   * from a tab's content script.
    */
   card(request: unknown, sender: Sender): unknown;
   passkeyCreate(request: unknown, sender: Sender): Promise<unknown>;
@@ -118,7 +120,11 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
       type === "card.frame" ||
       type === "card.page" ||
       type === "card.fill.authorize" ||
-      type === "card.fill.changed"
+      type === "card.fill.changed" ||
+      type === "card.fill.submitted" ||
+      type === "card.fill.left" ||
+      type === "card.fill.edited" ||
+      type === "card.fill.refused"
     )
       return sender.id === browser.runtime.id && sender.tab?.id !== undefined
         ? areas.card(request, sender)
@@ -126,6 +132,7 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
     return (type === "card.ensure" ||
       type === "card.state" ||
       type === "card.fill" ||
+      type === "card.unlink" ||
       type === "card.default") &&
       fromPage(sender, "/popup.html")
       ? areas.card(request, sender)

@@ -129,6 +129,11 @@ const cvcWords = {
   japanese: ["セキュリティコード"],
 } as const;
 
+/** Whether `text` holds a card's security code word ({@link cvcWords}). */
+const cvcWordsIn = (text: string): boolean =>
+  cvcEnglishPattern.test(words(text)) ||
+  cvcWords.japanese.some((word) => text.normalize("NFKC").includes(word));
+
 const englishPattern = new RegExp(` (?:${englishWords.join("|")}) `, "u");
 const otherEnglishPattern = new RegExp(` (?:${otherCards.english.join("|")}) `, "u");
 const signInEnglishPattern = new RegExp(` (?:${signInCodes.english.join("|")}) `, "u");
@@ -178,11 +183,7 @@ export function otherCardIn(text: string): boolean {
   const signInCode =
     signInEnglishPattern.test(read) ||
     signInCodes.japanese.some((word) => normalized.includes(word));
-  return (
-    signInCode &&
-    !cvcEnglishPattern.test(read) &&
-    !cvcWords.japanese.some((word) => normalized.includes(word))
-  );
+  return signInCode && !cvcWordsIn(text);
 }
 
 /**
@@ -216,11 +217,30 @@ export function cardHintInput(input: HTMLInputElement | HTMLSelectElement): bool
   const tokens = autocompleteTokens(input);
   if (tokens.some((token) => token.startsWith("cc-"))) return true;
   if (tokens.some((token) => signInTokens.has(token))) return false;
+  return cardHintIn(inputTexts(input));
+}
+
+/** The texts of one input a hint is read from ({@link cardHintInput}). */
+function inputTexts(input: HTMLInputElement | HTMLSelectElement) {
   const attributes = ["name", "id", "data-testid", "data-test"].map((name) =>
     input.getAttribute(name),
   );
   const placeholder = input instanceof HTMLInputElement ? input.placeholder : undefined;
-  return cardHintIn([...attributes, placeholder, fieldLabel(input)]);
+  return [...attributes, placeholder, fieldLabel(input)];
+}
+
+/**
+ * Whether `input`, one that hints at a card ({@link cardHintInput}), hints at a card's
+ * security code: by its `cc-csc` token, or without a card token by a security code word
+ * ({@link cvcWords}) in one of its texts.
+ */
+export function cardCodeHintInput(input: HTMLInputElement): boolean {
+  const tokens = autocompleteTokens(input);
+  if (tokens.some((token) => token.startsWith("cc-"))) return tokens.includes("cc-csc");
+  return (
+    cardHintInput(input) &&
+    inputTexts(input).some((text) => typeof text === "string" && cvcWordsIn(text))
+  );
 }
 
 /**

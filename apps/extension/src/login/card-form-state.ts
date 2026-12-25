@@ -3,11 +3,13 @@ import {
   cardFormDetailSchema,
   cardFrameIdSchema,
   cardFrameRoleSchema,
+  cardPurposeSchema,
   loginMarkerTargetSchema,
   loginOriginSchema,
   MAX_CARD_FRAMES,
 } from "@pateat/contracts";
 import * as v from "valibot";
+import { cardMeaningSchema } from "./card-form-cache";
 
 // What the worker knows of each tab's payment page (ADR 0035 amendment of 2026-12-11): the
 // documents it judged, the frames the top page shows and the role each is filled by, and
@@ -37,7 +39,8 @@ export const cardDocumentDetailSchema = v.strictObject({
 });
 
 /**
- * Where one document's judgement stands: `judged` with its card inputs, from a call or the
+ * Where one document's judgement stands: `judged` with its card inputs and what the form
+ * asks for the card for (`purpose`), from a call or the
  * device's cache; `abstained` (the model named no card form); `pending` while a call runs;
  * or a reason it has none: the call `failed` (`interrupted` when the worker that made it
  * stopped), the model was `unavailable` (as past the daily count, `card-form-limit`), it
@@ -50,6 +53,9 @@ export const cardJudgementStateSchema = v.variant("outcome", [
   v.strictObject({
     outcome: v.literal("judged"),
     source: v.picklist(["call", "cache"]),
+    purpose: cardPurposeSchema,
+    /** What the page said it was then (`pageMeaning`): `purpose` holds only for that. */
+    meaning: cardMeaningSchema,
     details: v.pipe(v.array(cardDocumentDetailSchema), v.maxLength(12)),
   }),
   v.strictObject({
@@ -155,7 +161,9 @@ export const CARD_PAGE_MAX = 8192;
  * `settings-unavailable`, or the top document's description that failed, as `nothing` or
  * `no-answer`), its documents and frames (a blocked state of the same top document keeps
  * those it had), and whether the documents that may be filled make one card form
- * (`complete`, `cardFormComplete`; never while blocked).
+ * (`complete`, `cardFormComplete`; never while blocked) or the top page shows a card
+ * verification form (`verifies`, `cardVerificationForm`; never while blocked or pending,
+ * ADR 0035 amendment of 2026-12-25).
  */
 export const cardTabStateSchema = v.strictObject({
   version: v.literal(1),
@@ -172,8 +180,17 @@ export const cardTabStateSchema = v.strictObject({
   documents: v.pipe(v.array(cardDocumentStateSchema), v.maxLength(MAX_CARD_FRAMES + 1)),
   frames: v.pipe(v.array(cardFrameStateSchema), v.maxLength(MAX_CARD_FRAMES)),
   complete: v.boolean(),
+  verifies: v.boolean(),
 });
 export type CardTabState = v.InferOutput<typeof cardTabStateSchema>;
+
+/** The judged top document of a tab's state, and what its form asks for the card for. */
+export function judgedTop(state: CardTabState) {
+  const top = state.documents.find((entry) => entry.document === "top");
+  return top?.judgement.outcome === "judged"
+    ? { document: top, purpose: top.judgement.purpose, details: top.judgement.details }
+    : undefined;
+}
 
 /** The popup's answer to `card.state` and `card.ensure`: the tab's state, if it has one. */
 export const cardStateResponseSchema = v.strictObject({

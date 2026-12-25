@@ -1,13 +1,17 @@
 // A document's side of the popup's card fill (ADR 0035 amendment of 2026-12-11): it checks
 // the inputs the worker names, asks the worker for their values only once every check
 // passed, fills them as a person would, and takes them back when the form changes
-// afterwards. Card values never leave this handler; none is kept once filled.
+// afterwards. Card values never leave this handler; none is kept once filled. A card
+// verification form's automatic fill (amendment of 2026-12-25) also needs empty inputs and
+// a page that names no payment. Nothing is ever pressed.
 import * as v from "valibot";
 import type { LoginMarkerTarget } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { sendMessage } from "../messaging/protocol";
+import { cardCodeHintInput, cardHintInputs } from "../observation/card-words";
 import { observedPath } from "../observation/path";
 import { cardHints } from "../page/card-hints";
+import { namesPayment } from "../page/card-payment";
 import { cardControlHidden, MIN_CARD_INPUT_PX } from "../page/card-shown";
 import {
   formDestinations,
@@ -21,6 +25,7 @@ import { formOf, readingPage } from "../page/shadow";
 import { writable } from "../page/target-state";
 import { findTargets } from "../page/targets";
 import {
+  cardCodeRequestSchema,
   cardFillClearSchema,
   cardFillCommandSchema,
   cardFillGrantSchema,
@@ -43,6 +48,7 @@ import {
   hiddenBy,
   inFrameArea,
   areaOf,
+  untouched,
   valueFits,
 } from "./content-card-controls";
 import { type Miss, causeOf } from "./content-card-cause";
@@ -89,6 +95,21 @@ export function installCardFillContent(
           ? { ok: true, ...cardHints(input, view.document.title) }
           : { ok: true, last4: [], brands: [] },
       );
+      return false;
+    }
+    const codes = v.safeParse(cardCodeRequestSchema, message);
+    if (codes.success) {
+      const named = (targets: readonly LoginMarkerTarget[]) =>
+        targets.flatMap((target) => findTargets(view.document, target));
+      const inputs = named(codes.output.codes);
+      const fields = named(codes.output.fields);
+      respond({
+        ok: true,
+        same: fields.some((field) => inputs.includes(field)),
+        hinted: fields.some(
+          (field) => field instanceof HTMLInputElement && cardCodeHintInput(field),
+        ),
+      });
       return false;
     }
     const clear = v.safeParse(cardFillClearSchema, message);
@@ -180,6 +201,13 @@ export async function fillDocument(
  * destination takes the values back (`form-changed`); later ones too, while the form is
  * watched (`CARD_FILL_WATCH_MS`). Once `withdrawn` is aborted, the document is no
  * longer current: the fill stops at its next check.
+ *
+ * An automatic fill of a card verification form (ADR 0035 amendment of 2026-12-25) goes on
+ * only while every input is empty or shows its first choice, the page shows no other card
+ * input and names no payment (`namesPayment`), read before anything is scrolled and again
+ * right before the values are asked for; the inputs once more before each is filled. The
+ * person's own fill of such a form replaces what stands there, and only tells the worker
+ * that the page may take a payment.
  */
 async function checkAndFill(
   view: Window,
@@ -229,6 +257,21 @@ async function checkAndFill(
   const form = formOf(elements[0]!);
   const apart = elements.findIndex((element) => formOf(element) !== form);
   if (apart >= 0) return fail("several-forms", "find", { at: apart });
+  const formControls = elements as (HTMLInputElement | HTMLSelectElement)[];
+  const verification = command.form === "verification";
+  const auto = verification && command.mode === "auto";
+  /** Another card input of the page than those judged, such as a number added since. */
+  const otherInput = () => cardHintInputs(document).some((input) => !formControls.includes(input));
+  /** Why an automatic fill leaves the page to the person, read before its values are asked for. */
+  const yields = (): CardDocumentResult | undefined => {
+    if (!auto) return undefined;
+    const taken = controls.findIndex((control) => !untouched(control));
+    if (taken >= 0) return fail("not-empty", "find", { at: taken });
+    if (otherInput()) return fail("field-changed", "find", { check: "other-input" });
+    return namesPayment(formControls) ? fail("payment-page") : undefined;
+  };
+  const yielded = yields();
+  if (yielded) return yielded;
   // A frame's inputs show whole in its viewport, which shows in the tab's page.
   const whole = top !== view;
   const frame: FrameShown | undefined = whole
@@ -306,7 +349,6 @@ async function checkAndFill(
       const check = await shows(control);
       if (check) return fail("input-hidden", "show", { check, at });
     }
-    const formControls = elements as (HTMLInputElement | HTMLSelectElement)[];
     const destinations = (): FormDestination[] => [
       ...formControls.flatMap((element) => formDestinations(element, "fill")),
       ...submitterDestinations(formControls),
@@ -328,12 +370,16 @@ async function checkAndFill(
           } else if (!rendered(now)) return { check: "not-rendered", at };
         }
         if (frame && !frameShown(frame)) return { check: "frame-hidden" };
+        if (auto && unseen && otherInput()) return { check: "other-input" };
         return JSON.stringify(destinations()) === JSON.stringify(before)
           ? undefined
           : { check: "destination" };
       });
     // No value is asked for once the document changed or the worker gave it up.
     if (!pageCurrent()) return fail("page-changed");
+    const late = yields();
+    if (late) return late;
+    const payment = verification && !auto && namesPayment(formControls);
     asked = true;
     const area = frame && !confirmed ? areaOf(view, controls, false) : undefined;
     if (frame && !confirmed && !area) return fail("input-hidden", "frame", { check: "too-many" });
@@ -360,13 +406,14 @@ async function checkAndFill(
         (value, at) => value !== null && !valueFits(controls[at]!, value),
       );
       if (unfitting >= 0) return fail("value-unfit", "enter", { check: "value", at: unfitting });
-      return await enterValues(view, command, controls, values, fills, find, {
+      const result = await enterValues(view, command, controls, values, fills, find, {
         differs,
         shows: (at, radio) => shows(controls[at]!, radio),
         destinations: () => passiveDestinations(formControls),
         withdrawn,
         area: frame && !confirmed ? () => areaOf(view, controls, true) : undefined,
       });
+      return result.ok && payment ? { ...result, payment: true } : result;
     } finally {
       for (const value of values) if (value?.kind === "text") value.value = "";
     }

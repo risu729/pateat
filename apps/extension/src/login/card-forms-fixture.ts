@@ -83,11 +83,15 @@ export const allFrames = (frames: readonly FrameDoc[]): FrameDoc[] =>
   frames.flatMap((frame) => [frame, ...allFrames(frame.frames ?? [])]);
 
 /** A synthetic tab: its top document's inputs and frames, each with its own inputs. */
-export function page(options: { url?: string; inputs?: string[]; frames?: FrameDoc[] } = {}) {
+export function page(
+  options: { url?: string; inputs?: string[]; frames?: FrameDoc[]; heading?: string } = {},
+) {
   return {
     url: options.url ?? `${SHOP}/checkout?order=1`,
     documentId: "top-1",
     inputs: options.inputs ?? ["holder"],
+    /** The top document's only heading, if it has one. */
+    heading: options.heading,
     frames: options.frames ?? [
       { frameId: 3, documentId: "pay-1", origin: PAY, name: "card", inputs: ["cardnumber", "exp"] },
       { frameId: 4, documentId: "ad-1", origin: ADS, name: "ad", inputs: ["email"] },
@@ -102,6 +106,7 @@ export const judgedTop = (
 ) =>
   ((request: { observation: LoginObservation; frames?: { id: string; name?: string }[] }) => ({
     outcome: "judged",
+    purpose: "payment",
     details: request.observation.candidates
       .filter((candidate) => candidate.target.value === "holder")
       .map((candidate) => ({ candidate: candidate.id, field: "card-name" })),
@@ -112,6 +117,7 @@ export const judgedTop = (
   })) as (request: unknown) => CardFormOutcome;
 export const judgedFrame = (request: { observation: LoginObservation }): CardFormOutcome => ({
   outcome: "judged",
+  purpose: "payment",
   details: request.observation.candidates.flatMap(
     (candidate): Extract<CardFormOutcome, { outcome: "judged" }>["details"] =>
       candidate.target.value === "cardnumber"
@@ -134,6 +140,7 @@ export function setup(
     store?: { value: unknown };
     cache?: { value: unknown };
     now?: () => number;
+    judged?: (tabId: number) => void;
   } = {},
 ) {
   let tab: Page = page();
@@ -198,7 +205,10 @@ export function setup(
       return {
         ok: true,
         document: "top",
-        observation: observation(new URL(tab.url).origin, tab.inputs),
+        observation: {
+          ...observation(new URL(tab.url).origin, tab.inputs),
+          ...(tab.heading ? { headings: [tab.heading] } : {}),
+        },
         ...(shown.length ? { frames: shown } : {}),
       };
     }
@@ -248,6 +258,7 @@ export function setup(
     tab: async () => ({ url: tab.url, incognito: false }),
     boundMs: 200,
     ...(options.now ? { now: options.now } : {}),
+    ...(options.judged ? { judged: options.judged } : {}),
   });
   /** The top document's hint, and the runs it started. */
   const hint = async (from: "top" | FrameDoc = "top") => {

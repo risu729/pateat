@@ -17,6 +17,7 @@ const state = (updatedAt: number): CardTabState => ({
   trigger: "page",
   updatedAt,
   pending: false,
+  verifies: false,
   documents: [],
   frames: [],
   complete: false,
@@ -115,6 +116,7 @@ describe("each tab's card state (ADR 0035 amendment of 2026-12-11)", () => {
             judgement: {
               outcome: "judged",
               source: "call",
+              purpose: "payment",
               details: [
                 {
                   candidate: "c1",

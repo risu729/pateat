@@ -8,6 +8,7 @@ import {
 import * as v from "valibot";
 import { acceptsSecret } from "../login/inputs";
 import { codeBoxesTarget, locate, locatorIndex } from "../observation/extract-locators";
+import { cardCodeHintInput, cardHintInputs } from "../observation/card-words";
 import { pageShowsAmount } from "./amount";
 import { characterMember } from "./chosen-characters";
 import { controlTexts } from "./code-destination";
@@ -16,7 +17,7 @@ import { noDescribedLimit, splitCodeOf } from "./code-submission";
 import { closestAcross, composedParent, formOf, queryAll, readingPage } from "./shadow";
 import { shownCodeInputs } from "./sign-in-state";
 import { codeMarked, writable } from "./target-state";
-import { findTargets, visible } from "./targets";
+import { autocompleteTokens, findTargets, visible } from "./targets";
 import { isButton, isScriptButton } from "./text";
 
 // The code field of a page after the login, whose mailed or texted code Pateat types and
@@ -40,16 +41,31 @@ export interface ConfirmCodeField {
 /** The fewest characters a declared length may leave: a card's security code has three. */
 const minLength = 4;
 
+/**
+ * Whether an input of the page is a card's: its token names a card's detail (`cc-*`), or its
+ * texts name a card's security code while the page asks for another of the card's details.
+ * Without one, a site's own mailed code may have that name (「セキュリティコード」).
+ */
+function cardInputs(document: Document): (input: HTMLInputElement) => boolean {
+  const hinted = cardHintInputs(document);
+  const code = (input: Element) => input instanceof HTMLInputElement && cardCodeHintInput(input);
+  const asksCard = hinted.some((input) => !code(input));
+  return (input) =>
+    autocompleteTokens(input).some((token) => token.startsWith("cc-")) || (asksCard && code(input));
+}
+
 /** The shown inputs a one-time code may go in, each split code as one entry of its inputs. */
 function shownFields(document: Document): HTMLInputElement[][] {
+  const ofCard = cardInputs(document);
   const numeric = new Set(shownCodeInputs(document));
   const inputs = queryAll<HTMLInputElement>(document, "input").filter(
     (input) =>
-      numeric.has(input) ||
-      (codeMarked(input) &&
-        writable(input) &&
-        !characterMember(input) &&
-        acceptsSecret(input, "otp")),
+      !ofCard(input) &&
+      (numeric.has(input) ||
+        (codeMarked(input) &&
+          writable(input) &&
+          !characterMember(input) &&
+          acceptsSecret(input, "otp"))),
   );
   const seen = new Set<HTMLInputElement>();
   return inputs.flatMap((input) => {

@@ -271,7 +271,8 @@ off. A restarted extension worker does not replay an uncertain fill; a reloaded
 page is a new page. After a browser restart, Pateat needs a newly confirmed
 login in the tab before it fills a verification page with that login's account.
 Outside a login, Pateat fills only card forms, and only when you press **Fill**
-in the popup's **Card details** or the card shortcut below; with
+in the popup's **Card details** or the card shortcut below, apart from the
+[card checks after a login](#card-checks-after-a-login); with
 **Other personal-detail forms** set to **Off** for a site, it fills no card
 there. Personal details asked during a login follow the **Sign-in pages**
 setting.
@@ -403,10 +404,11 @@ checks catch the usual ways of hiding an input, not every one: a page set on
 hiding an input can still do so, as with a text shadow drawn over it, and a
 page's own scripts can read the card details once they are filled in any case,
 so fill a card only on a site you trust with it. Check the details, then submit
-the form yourself. Pateat never fills a card without **Fill** or the card
-shortcut, and nothing under the inputs or in the page's menu offers one. When
-nothing can be filled, the popup says why, such as a locked vault or a page that
-is still being checked.
+the form yourself. Apart from the
+[card checks after a login](#card-checks-after-a-login), Pateat never fills a
+card without **Fill** or the card shortcut, and nothing under the inputs or in
+the page's menu offers one. When nothing can be filled, the popup says why, such
+as a locked vault or a page that is still being checked.
 
 A keyboard shortcut can fill a card without the popup. It has no key until you
 set one: open `chrome://extensions/shortcuts` and give Pateat's
@@ -503,6 +505,34 @@ With **Auto**, when you log out of a site yourself, Pateat logs in again on the
 next login page, with the account it would use for an automatic login. To stay
 logged out, pause the site first. If Pateat logged in to a site twice in the
 last 10 minutes, it asks for an account instead of logging in a third time.
+
+### Card checks after a login
+
+Some card companies ask, once you are logged in, for the expiry date and the
+security code of the card they already know. The first time, open the popup,
+choose the card under **Card details** and press **Fill**. From then on Pateat
+fills those two by itself for that login. It never fills the card number, and
+you press the page's button yourself.
+
+Pateat keeps the card for one login and one site, so two logins can use a card
+each. It keeps none, and says so under **Card details**, when it does not know
+which login the page belongs to, when the card is in another vault account than
+the login, or when the page may take a payment. It fills nothing by itself when:
+
+- **Verification while signed in** or **Other personal-detail forms** is **Off**
+  for the site, or the site is paused;
+- an input already holds something;
+- the page shows an amount, or names an order, a cart, a booking, a payment or a
+  transfer;
+- the card asks for the master password. Press **Fill** in the popup then;
+- Pateat already filled the two for that login in this tab, also when you only
+  reloaded the page. Press **Fill** in the popup, or use a new tab.
+
+If the site's next page asks for the two again after you sent them, Pateat
+forgets the card. Check it in your vault, then choose it again. If you fill
+another card that Pateat cannot keep, the one it kept before stays. To stop at
+any time, press **Stop filling automatically** in the popup on that page. For a
+card that asks for the master password it is **Stop choosing this card**.
 
 ## SSO sign-in
 

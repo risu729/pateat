@@ -35,6 +35,7 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
       top: { documentId: "top-1", page: `${SHOP}/checkout` },
       trigger: "page",
       pending: false,
+      verifies: false,
       complete: true,
       frames: [
         {
@@ -64,6 +65,8 @@ describe("sending a payment page for the card judgement (ADR 0035 amendment of 2
         judgement: {
           outcome: "judged",
           source: "call",
+          purpose: "payment",
+          meaning: expect.stringMatching(/^[0-9a-f]{8}$/u),
           details: [{ candidate: "c1", field: "card-name", target: { by: "id", value: "holder" } }],
         },
       }),

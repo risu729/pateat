@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { i18n } from "../i18n";
 import { cardKey, shortcutCard, type CardChoice } from "./card-choice";
-import type { CardFillLine, CardFillMarker } from "./card-fill";
+import type { CardFillLine } from "./card-deliver";
+import type { CardFillMarker } from "./card-fill";
 import { CARD_FILL_WATCH_MS, type CardFillResponse, type CardSection } from "./card-fill-wire";
 import { createCardNotices } from "./card-notice";
 import {
@@ -86,6 +87,14 @@ describe("the card the shortcut fills", () => {
     expect(shortcutCard(section({ pending: true }), uses([[A, 1]]))).toEqual({
       hold: "not-ready",
     });
+    // A card verification form's card is chosen for a login, in the popup (ADR 0035
+    // amendment of 2026-12-25).
+    expect(
+      shortcutCard(
+        section({ verify: {}, preselect: { connectionId: "personal", itemId: "a", by: "only" } }),
+        uses([[A, 1]]),
+      ),
+    ).toEqual({ hold: "verification" });
     // A conflict is never resolved by the last used card.
     expect(shortcutCard(section({ conflict: true }), uses([[A, 1]]))).toEqual({
       hold: "conflict",

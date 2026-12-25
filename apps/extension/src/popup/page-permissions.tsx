@@ -95,7 +95,7 @@ export function PopupPagePermissions({
       )}
       <p className="popup-muted">
         {t(
-          "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill only when you press Fill in this popup.",
+          "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill when you press Fill in this popup; an expiry date and security code asked for after a login go in by themselves once you chose the card.",
         )}
       </p>
       <Button

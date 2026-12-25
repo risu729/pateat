@@ -13,7 +13,7 @@ import type { ServiceTransport, TransportFailure } from "./transport";
 export type CardFormOutcome =
   | ({ outcome: "judged" } & Pick<
       Extract<CardFormResult, { status: "judged" }>,
-      "details" | "frames"
+      "purpose" | "details" | "frames"
     >)
   | { outcome: "abstained"; reason: CardFormAbstention }
   /** The model was not called: the owner's daily count, a spend stop, no credential… */
@@ -75,6 +75,7 @@ export function createCardFormService(options: {
           return { outcome: "failed", reason: "unexpected-response" };
         return {
           outcome: "judged",
+          purpose: result.purpose,
           details: result.details,
           ...(result.frames ? { frames: result.frames } : {}),
         };

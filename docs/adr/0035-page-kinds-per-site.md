@@ -24,13 +24,17 @@ a frame of `shop.oracle.com`; it is built. The
 has the documents around a card frame read it with Pateat's own checks when the
 browser cannot confirm the frame visible, as in the owner's Chrome; it is built.
 Their check in a real Chrome on the page of
-[#1300](https://github.com/risu729/pateat/issues/1300) is pending. Deliveries 2
-and 3 conservatively leave code inputs and software keyboards to the person; the
-[amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
-has Pateat type a mailed or texted code after the login.
-Delivery 3's session scope and conservative input limits are recorded below.
-Amends [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows)
-and [ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on
+[#1300](https://github.com/risu729/pateat/issues/1300) is pending. The
+[amendment of 2026-12-25](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
+has the card chosen once for a login fill the expiry date and security code a
+card issuer asks for after the login, by itself; it is built, with synthetic
+tests only. Deliveries 2 and 3 conservatively leave code inputs and software
+keyboards to the person;
+[another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+has Pateat type a mailed or texted code after the login. Delivery 3's session
+scope and conservative input limits are recorded below. Amends
+[ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
+[ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on
 2026-10-18 by
 [ADR 0012](0012-inference-request-log.md#amendment-2026-10-18-rows-for-a-real-page-corpus)
 ([below](#amendment-2026-10-18-request-log-rows)): the request log's recipe ID
@@ -689,12 +693,13 @@ decisions:
   before that logs its rows at its end, marked `unshown` and without the page's
   fields, and again with them once the page reports its step.
   `confirm-fill-stopped` names where the fill stopped (`stoppedAt`: `no-step`,
-  `account`, `reprompt`, `plan`, `unreachable`, `not-ready`, `claim`, `value`,
-  `changed` or `delivery`, or `error`), and a fill that waits for its master
-  password window or found its step claimed logs `confirm-fill` with `asked` or
-  `claimed`; both are kept on the device like `accountSource`. A page with a
-  `confirm` recipe on a paused site logs `confirm-fill-paused`, once per
-  document and path. None claims an action succeeded. The two ends that went
+  `account`, `reprompt`, `plan`, `unreachable`, `not-ready`, `card-code` (an
+  input the page's card judgement names a security code, from 2026-12-25),
+  `claim`, `value`, `changed` or `delivery`, or `error`), and a fill that waits
+  for its master password window or found its step claimed logs `confirm-fill`
+  with `asked` or `claimed`; both are kept on the device like `accountSource`. A
+  page with a `confirm` recipe on a paused site logs `confirm-fill-paused`, once
+  per document and path. None claims an action succeeded. The two ends that went
   into the page were logged only from 2026-11-21 (an agent's fix after
   [#1761](https://github.com/risu729/pateat/issues/1761), where the service's
   log could not tell a fill the page then lost from one that never ran).
@@ -1405,7 +1410,10 @@ proposal; the keyboard shortcut below widens the first one):
   `confirm` pages are; filling on page load on sites where the card was filled
   before; a suggestion under the focused input (the official inline menu). A
   card item has no URIs, so automatic filling would give the number to any page
-  that looks like a payment form.
+  that looks like a payment form. One exception since 2026-12-25: a
+  [card verification form](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
+  gets its expiry date and security code, never the number, from the one card
+  the person chose for the login.
 - Which inputs (02:57 UTC, "judge with AI every time"): a payment page's card
   inputs are judged by the AI, as a login page's are, rather than by local rules
   alone or by rules with an AI fallback the person asks for. The local rules of
@@ -1937,7 +1945,7 @@ the page is. The popup's section and its **Fill** read that state
   memory by tab and document ID while the tab shows the same page (at most 32
   documents a tab), and a blocked state of the same top document keeps the
   documents and frames the tab's state had, but is never `complete`.
-- The device keeps judgements in `pateat.card-forms.v1` (`storage.local`,
+- The device keeps judgements in `pateat.card-forms.v2` (`storage.local`,
   trusted contexts only; `apps/extension/src/login/card-form-cache.ts`), one per
   origin, path (as the description carries it, token segments as `[id]`) and
   kind of document (`top` or `frame`), at most 200, the oldest stored going
@@ -3113,6 +3121,189 @@ refuses.
   document shows the code's field with neither a signed-in marker nor a
   `confirm` recipe on its path, as the account is found anew there: that code is
   the person's.
+
+## Amendment 2026-12-25: the card chosen once fills a card verification form
+
+Some card issuers ask a signed-in person for the expiry date and the security
+code of the card they already know, before showing an account's page. Pateat
+treated that as any card form: the popup's **Fill** needed a card number's
+input, so it offered nothing there.
+
+The owner decided this on 2026-12-25 at 12:08 UTC, on a decision card, choosing
+"Automatic after choosing once": "Only the first time you choose the card in the
+popup. From then on the two values go in automatically; the card number and the
+button are never touched." The card also said that this is an exception to the
+rule of 2026-12-11 that opening a page never fills a card, for the one card
+chosen per site. Everything below is an agent's choice within that decision,
+tested on synthetic pages only.
+
+### Which page
+
+- A _card verification form_ is a page whose top document holds exactly one
+  expiry date (whole, or a month with a year) and one security code in one form,
+  and no card number, name or brand, beside no frame judged `payment-provider`
+  or `unclear` (`cardVerificationForm` in
+  `packages/contracts/src/card-form.ts`). A page that asks for the code alone
+  never is one: shops ask for it beside a saved card.
+- The card judgement answers a third thing, `purpose`: `verification` when an
+  issuer or an account the person signed in to asks for the card to check who
+  they are, `payment` when the card is charged or saved to be charged, else
+  `unclear`. Only `verification` is ever filled by itself. This adds no call: it
+  is one more field of the same answer. The device's kept judgements move to
+  `pateat.card-forms.v2`, so pages are judged once more.
+- A `purpose` holds only for a page that says the same of itself: it is kept
+  with a digest of the title and headings the description carried
+  (`pageMeaning` in `apps/extension/src/login/card-form-cache.ts`). When the
+  form asks for these two values alone and that digest differs, the page is
+  judged again, also in the same document, and where no call may be made its
+  purpose is `unclear`. A page that asks for a number is not judged again for
+  its title.
+- The answer is a strict schema on both sides, so the service and the extension
+  are released together. Until an installed extension updates it refuses the new
+  service's answers, and pages without a kept judgement get no card **Fill**;
+  nothing wrong is filled.
+- The page is checked on the device too, right before the values are asked for
+  (`namesPayment` in `apps/extension/src/page/card-payment.ts`). It refuses when
+  an amount shows anywhere, or when the title, a shown heading, the form's text
+  or a button that may send it names an order, a payment, a purchase, a cart, a
+  booking, a gift, a subscription, a cash advance or loan applied for, a
+  transfer or a charge. Where the form has a shown submit button, its own
+  buttons are read; a form without one, or inputs without a form, may be sent by
+  any script button of the page, so every shown one outside its navigation, and
+  outside the page's own header when that does not hold the inputs, is. The
+  header of a dialog, a section or the main part is no such header.
+  変更 (a change) does not count, as an issuer may ask for the two values before
+  one. Only that flag leaves the page. A shop's step that asks again for the
+  expiry date and code must pass this check, the judgement and the login below.
+
+### Whose card
+
+- The page belongs to the tab's confirmed login (`hasConfirmAuthentication`,
+  [delivery 3](#implementation-of-delivery-3)) of its origin. Where the tab has
+  no login of that origin, it is the only confirmed login of the registrable
+  domain, when its item matches the page's URL. With none, or with two accounts,
+  nothing is automatic. A login of the page's own origin that is not confirmed
+  gives none.
+- The choice is kept as the two links of
+  [ADR 0061](0061-personal-details-during-a-login.md#the-link-to-the-value),
+  `card-expiry` to `card.expMonth` and `card-code` to `card.code`, for that
+  login item and the page's origin. So two logins of one issuer keep a card
+  each, links confirmed during a login count here, and links kept here serve
+  later logins. The card must be in the login item's vault account. The two
+  links must name one card this device may use.
+
+### The popup
+
+The card section shows for such a form, unless `confirm` or `personal-details`
+is off there. The first time it says what the page asks for, lists the cards,
+and says under **Fill**: "Next time, Pateat fills these two by itself for
+{login}. It never fills the card number or presses the button." That line is
+left out while the chosen card asks for the master password. **Fill** fills,
+replacing what is there, and keeps the card when the page was judged
+`verification` and names no payment, the login is known and the card is in its
+account. Otherwise it fills once and one line says why the card was not kept.
+Later the section says "Filled from {card}" with that card chosen. Another card
+and **Fill** replace both links, unless that card cannot be kept: then the card
+kept before stays, and the line says so ("Pateat keeps {card} for next time:
+..."). **Stop filling automatically**, or for a card with a re-prompt
+**Stop choosing this card**, removes them. Default cards have no part in this,
+and the card shortcut opens the popup (`verification`).
+
+### The automatic fill
+
+It runs once per document and path, and once a page of the site was given the
+values for a login it runs no more for that login in the tab
+(`pateat.card-verifies.v1` in `storage.session`, kept before the page is told
+anything, and before it is given a value), when a look at the
+page ends, when a login of the tab is confirmed, and when a confirmation fill
+ends (`apps/extension/src/login/card-verify.ts`).
+
+- It makes every check the person's **Fill** makes, and needs `confirm` to be
+  `fill`, `personal-details` not `off`, a site that is allowed and neither
+  excluded nor paused, and no private window that automatic login is off in.
+- The command names an expiry date and a security code only: its schema admits
+  no other field, and the worker never reads `card.number` for this form.
+- All or nothing: a value in any input, or a select whose first choice was
+  changed, stops it (`not-empty`), and so does a card input that the judgement
+  did not name (`other-input`).
+- A card with Bitwarden's re-prompt is never filled by itself, and no window
+  opens for it. The popup's **Fill** asks for the master password every time.
+- It yields to a running login, a confirmation fill, an account switch and a
+  press in the popup: it does not start, or gets no value, while one holds the
+  tab. Only a press of the popup's card **Fill** while it runs has it take back
+  what it typed; another press then leaves the two values in the page.
+- Pateat presses nothing.
+- The values count as sent from the moment the page is given them, by itself or
+  for the person's **Fill**, whether or not a submission is seen: a page may
+  send its form by script once the code is complete, or from an element that
+  looks like no button. So a refused code is never typed again by itself in that
+  tab, and any later form of that login there, also after a plain reload, needs
+  the popup's **Fill**, also after Chrome gave the tab a new ID. A fill that
+  stopped before that moment, as with `payment-page`, sent nothing and does not
+  count.
+
+A confirmation fill never puts the account's password into an input that the
+page's card judgement names a security code, since a masked one looks like a
+password input. It asks the page itself (`card.code`) whether an input it fills
+is the judged one, and stops with `card-code`. An input whose own texts name a
+card's security code (`cardCodeHintInput`) waits for the judgement of its page,
+15 seconds at most, and counts as one when none comes. Any other input waits for
+nothing.
+
+### When the site refuses the values
+
+After a fill, the page tells the worker that the filled values were submitted:
+by the form's `submit`, a press of a button that sends them, or Enter. A
+`submit` event that a script made up counts only once the person pressed
+something in the page. Values the person edited are not reported, and an edit
+after the submission ends the watch: what the site answers then is about the
+person's own values. The card
+counts as refused when the tab's next document asks for the two values again on
+a page of the site, when the same document does on its next path, or when it
+empties, marks or replaces the filled inputs (`content-card-submit.ts`). Emptied
+or replaced ones count only while the page still shows every input of the form:
+one it reuses for a mailed code, once it accepted the card, asks for no card.
+Documents are counted as their content scripts announce themselves, never by
+Chrome's `loading` events, and a changed query or fragment is no other page.
+Inputs already empty at the first frame after the submission do not count, as a
+page may empty them while it sends them, and neither does an alert alone. When
+no submission was seen, a form that asks again may be a reload: the links stay,
+and the form is left to the person's **Fill**.
+
+A refusal removes both links at once (`detail-refused`, as ADR 0061's
+[refused values](0061-personal-details-during-a-login.md#refused-values)), also
+where the write fails, and the popup says "The site asked again. Check the card
+in your vault, then fill." When no login was known while the person filled the
+form, the links are those of the login the page belongs to at the refusal, or
+once one is confirmed in the tab. A card chosen again after the removal, as in
+another tab once the vault's card was corrected, stays.
+
+A form that comes back only after another page, as one that says the request is
+being processed or an error page with a link back, may or may not be a refusal.
+So may one in a new document after a single-page site moved on to another path
+without the form, which the filled document tells (`card.fill.left`). The card
+stays, and the popup shows it for the person's **Fill**.
+
+Known limits: a site that asks for the same two values twice in a row although
+it accepted them counts as a refusal, and the person chooses the card again. So
+does a single-page site that takes the values and shows its next page on the
+same path, or only hides the form, when its next document asks for them. A tab
+whose page was given the values once needs the popup's **Fill** at its next
+check, also after a reload or a later login there; a new tab does not. A site
+that never tells of a wrong code in one of these ways, or whose submission was
+not seen, would get it again at the next visit in another tab. A card refused
+while no login was known loses its links for the login confirmed next in the
+tab, even where that is another one than the person had signed in to by hand:
+the popup then asks for the card once more.
+
+### Logs
+
+`card.fill` lines of an automatic fill have `via: auto`, and a refusal has a
+line with the outcome `refused` and the reason `asked-again` or `in-place`. They
+stay on the device and never hold a value, a card's name or an account.
+
+Left out: a bank account's last four digits, which some of these pages ask for
+too.
 
 ## Amendment 2026-12-25: an input that a gradient mask fades at its end
 
