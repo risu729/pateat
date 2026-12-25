@@ -83,6 +83,46 @@ describe("the field the popup's Fill puts into a verification page", () => {
     });
   });
 
+  it.each([
+    ["a hidden field with its name", "hidden", undefined, { question: { whole: "First pet" } }],
+    [
+      "a hidden field with the question its link stores",
+      "hidden",
+      "name of your first pet",
+      { question: { question: "name of your first pet" } },
+    ],
+    ["a text field with neither", "text", undefined, {}],
+  ] as const)("sends %s", async (_name, kind, question, extra) => {
+    const detailLinks: LocalSettings["detailLinks"] = question && [
+      {
+        origin: "https://login.example",
+        provider: "bitwarden",
+        server: "cloud-us",
+        userId: "70000000-0000-4000-8000-000000000001",
+        itemId: otherItemId,
+        detail: "secret-answer",
+        source: { itemId: otherItemId, field: { custom: "First pet" } },
+        question,
+      },
+    ];
+    const { h } = start(detailLinks ? { detailLinks } : {}, {
+      otherCustom: [{ name: "First pet", kind }],
+      otherUsername: true,
+    });
+    configure(h, cached());
+    await announce(h);
+    fake.state.onReconnect = () => shownHello(h, { documentId: "confirmation-document" });
+    let values: unknown;
+    fake.state.onExecute = async (message) => {
+      values = structuredClone(message["values"]);
+    };
+    expect(await pressWith(h, { custom: "First pet" })).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    const secret = kind === "hidden" ? { secret: "hidden" } : {};
+    expect(values).toEqual([{ slot: "password", value: expect.any(String), ...secret, ...extra }]);
+  });
+
   it("saves the chosen field as the account's binding and fills it", async () => {
     const h = await page();
     expect(await pressWith(h, { custom: "PIN" })).toMatchObject({ ok: true });

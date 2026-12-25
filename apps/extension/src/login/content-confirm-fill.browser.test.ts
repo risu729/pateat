@@ -109,6 +109,7 @@ async function fill(
       slot: string;
       value: string;
       secret?: string;
+      question?: Asked;
     }[],
     account = undefined as { username: string } | undefined,
   } = {},
@@ -752,4 +753,91 @@ test("a fill for the page's only matching account without a username compares no
     }),
   ).toMatchObject({ ok: true });
   expect(input("password").value).toBe("Synthetic-only!");
+});
+
+/** What a value's answer is filled under, as the background names it. */
+type Asked = { name: string } | { question: string } | { whole: string };
+const secretQuestion = ({
+  type = "text",
+  asks = "はじめて飼ったペットの名前は？",
+  more = "",
+} = {}) =>
+  `<form><dl><dt>秘密の質問</dt><dd id="question">${asks}</dd></dl>
+    <label>秘密のこたえ<input id="codeword" type="${type}"></label>${more}<button id="verify">本人確認</button></form>`;
+/** A Hidden field's value with the question the background names for it. */
+const hiddenFill = (question?: Asked) =>
+  fill("codeword", {
+    slot: "custom-1",
+    values: [
+      {
+        slot: "custom-1",
+        value: " synthetic pet ",
+        secret: "hidden",
+        ...(question ? { question } : {}),
+      },
+    ],
+  });
+const pet = { whole: "はじめて飼ったペットの名前" };
+
+test.each([
+  ["は？", pet, "はじめて飼ったペットの名前は？"],
+  ["は何ですか", pet, "はじめて飼ったペットの名前は何ですか？"],
+  ["a label and a note", pet, "秘密の質問：はじめて飼ったペットの名前（全角）"],
+  ["English", { whole: "Name of your first pet" }, "Name of your first pet?"],
+  ["a confirmed question", { question: "はじめて飼ったペットの名前は" }, undefined],
+] as const)(
+  "a hidden field answers the secret question the page asks: %s",
+  async (_name, question, asks) => {
+    await install(secretQuestion(asks ? { asks } : {}));
+    const submitted = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector("form")!.addEventListener("submit", submitted);
+    expect(await hiddenFill(question)).toMatchObject({ ok: true });
+    expect(input("codeword").value).toBe("synthetic pet");
+    expect(submitted).not.toHaveBeenCalled();
+  },
+);
+
+const hint = "<p>※暗証番号とは異なります</p><a href='#'>ログインパスワード</a>";
+test.each([
+  undefined,
+  { whole: "母親の旧姓" },
+  { question: "はじめて飼ったペット" },
+  // Another field's name inside the question, a hint, a link or a button is no question.
+  { whole: "ペットの名前" },
+  { whole: "暗証番号" },
+  { whole: "ログインパスワード" },
+  { whole: "本人確認" },
+])("a hidden field never goes into a text input that asks something else: %j", async (question) => {
+  await install(secretQuestion({ more: hint }));
+  expect(await hiddenFill(question)).toMatchObject({ ok: false, detail: "secret-refused" });
+  expect(input("codeword").value).toBe("");
+});
+
+// The focus and the first character are one task, as a person's click and key are not.
+test.each([
+  ["just before the typing", "authorize", ""],
+  ["as the input gets focus", "focus", "s"],
+] as const)("a question that changes %s gets no answer", async (_name, when, left) => {
+  await install(secretQuestion());
+  const change = () => {
+    document.getElementById("question")!.textContent = "母親の旧姓は？";
+  };
+  if (when === "focus") input("codeword").addEventListener("focus", change);
+  else {
+    // The first answer lets the fill begin; the second is asked just before the typing.
+    let asked = 0;
+    authorization.before = () => {
+      asked += 1;
+      if (asked === 2) change();
+    };
+  }
+  expect(await hiddenFill(pet)).toMatchObject({ ok: false, detail: "field-changed" });
+  expect(document.getElementById("question")!.textContent).toBe("母親の旧姓は？");
+  expect(input("codeword").value).toBe(left);
+});
+
+test("a hidden field goes into a password input as it is, whatever the page asks", async () => {
+  await install(secretQuestion({ type: "password" }));
+  expect(await hiddenFill({ whole: "母親の旧姓" })).toMatchObject({ ok: true });
+  expect(input("codeword").value).toBe(" synthetic pet ");
 });

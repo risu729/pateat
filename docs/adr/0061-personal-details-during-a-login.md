@@ -50,6 +50,10 @@ Clarified on 2026-11-17 by an agent: an identity's or a card's own field that
 holds no value is no candidate
 ([Guess, propose, confirm](#guess-propose-confirm)).
 
+Amended on 2026-12-25 by an agent: a verification page takes a Hidden field as
+the answer to the question it is named after, without a link
+([amendment](#amendment-2026-12-25-a-hidden-field-as-the-answer-on-a-verification-page)).
+
 Amended on 2026-11-21 by the owner (10:12 UTC, choosing all three changes an
 agent proposed after My Digital Connect listed another site's phone number
 field; 10:12 UTC, secure notes; 10:23 UTC, the login item first): a birth date
@@ -917,3 +921,57 @@ The card stays in the login item's vault account, as
 [The link to the value](#the-link-to-the-value) says. Whether a card from
 another account may be linked is decided after this line shows which reason left
 out the cards on EPOS Net.
+
+## Amendment 2026-12-25: a Hidden field as the answer on a verification page
+
+Context: moppy asks a secret question before it shows the member's details, on
+`/auth/` after the sign-in
+([#2371](https://github.com/risu729/pateat/issues/2371)). The item holds the
+answer in a Hidden field named after the question. The model called the page
+`confirm` and gave the field to its text input, and the plan was refused as
+`incompatible-role`: [ADR 0013](0013-service-held-recipes-and-settings.md) keeps
+a Hidden value out of a plain text input, and this ADR's exception was only for
+a login's `detail` handler. A Text field with the same name would have been
+filled.
+
+Decision (agent, 2026-12-25): a verification page
+([ADR 0035](0035-page-kinds-per-site.md)) takes the Hidden field too, under this
+ADR's check of the question.
+
+- The service accepts a `hidden` slot in a text input of a `confirm` or
+  `unclear` plan when the input's label, placeholder, name or ID says that it
+  takes a secret answer (`namesSecretAnswer`, the words by which the device
+  already recognizes such a page). It stays refused on a `sign-in` plan and on a
+  later page of a recipe, whose ordinary logins would run the step.
+- The worker sends the value as a Hidden one together with the question the
+  person confirmed for the field, where a link holds one, else the field's name.
+  The content script types it into a text input only while the input asks that
+  question. An input that asks something else ends the fill `secret-refused`,
+  before any field changes. The question is read again just before the typing
+  and between characters, now for a login's `detail` handler too; one that
+  changed ends the fill `field-changed`, with at most the characters typed so
+  far left in the input.
+- Nobody confirmed that such a name is a question, so containing it is not
+  enough: a hint, a link or a longer question may hold another field's name. The
+  name must be one whole question
+  ([Secret-question answers](#secret-question-answers-and-member-ids)), apart
+  from a note in brackets at its end and the ending 「は」, 「は何ですか」 or
+  「は何でしょうか」. The text of a link or button is no question, and a field
+  named only 「秘密の質問」 or "Security question" is never sent with its name.
+- A Hidden value in a password input or a short numeric input is filled as
+  before, whatever the page asks.
+- No link has to be confirmed first. The account is the one that signed in, the
+  one the page shows, the site's only one or the person's choice, as ADR 0035
+  has it; the field is filled only under its own question; and Pateat presses
+  nothing, so the person sees the answer before it is sent.
+
+Not chosen:
+
+- Filling without the question, as a Text field is, because a wrong pairing by
+  the model would then show a hidden value on the page.
+- Asking for a confirmed link here, because the popup has no such offer on a
+  verification page, and its **Fill** was refused by the same rule.
+
+Known limit: a field named otherwise than the page words its question, as "First
+pet" for "What was your first pet called?", is not filled unless a link stores
+that question.

@@ -13,6 +13,7 @@ export {
   loginSecretKinds,
   type AskedQuestion,
   type LoginSecretKind,
+  askedText,
   characterSecret,
   targetStateSchema,
   type TargetState,

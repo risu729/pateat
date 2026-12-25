@@ -156,7 +156,8 @@ export function createVaultUriMatcher(
 /**
  * Which inputs a value may fill (`acceptsSecret`). A Bitwarden Linked custom field follows
  * the field it reads, and a Hidden custom field fills only password or short numeric
- * inputs; other values fill any writable input.
+ * inputs, or answers a verification page's secret question (`answerValue`); other values
+ * fill any writable input.
  */
 export function loginSecretKind(
   connection: Pick<VaultConnectionMetadata, "provider" | "items">,

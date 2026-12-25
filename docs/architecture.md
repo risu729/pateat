@@ -2154,7 +2154,13 @@ included (`page/code-boxes.ts`, ADR 0027 amendment
 [of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sent-code-with-letters-one-box-per-character)).
 A Hidden custom field goes
 only into a password or short numeric input, and a Linked custom field follows
-the field it reads. On a page that starts its layout, or a later page when no
+the field it reads. On a `confirm` or `unclear` page a Hidden field also answers
+a secret question in a text input, only while the input asks, as one whole
+question, what the field is named after or its link stores (`hiddenAnswers` in
+`packages/inference/src/plan/fit.ts`, `answerValue` in
+`apps/extension/src/login/content-fill-form.ts`,
+[ADR 0061, amended 2026-12-25](adr/0061-personal-details-during-a-login.md#amendment-2026-12-25-a-hidden-field-as-the-answer-on-a-verification-page)).
+On a page that starts its layout, or a later page when no
 earlier page of its route fills the password, a plan, generated or Clef's, fills
 a custom field into a password input (for a sign-in, one that reads as the
 account's plain password) only where one of the input's own texts names it or
@@ -5098,7 +5104,8 @@ also name the start page's passkey sign-in button, never one that registers a
 passkey; the service stores it as the recipe's `passkey` route only when its
 label or locator names a passkey or security key, and drops a button that fails
 its checks without failing the answer. A `hidden` slot is filled only into an
-input the Hidden rule of ADR 0013 accepts; the decision role and the heuristic
+input the Hidden rule of ADR 0013 accepts, or on a verification page into one
+that asks a secret answer; the decision role and the heuristic
 name custom slots the same way. Signing in to a site through Google or Microsoft
 follows the policy in [ADR 0026](adr/0026-sign-in-through-identity-providers.md)
 (scoped execution implemented; real-account verification remains). Local

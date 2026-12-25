@@ -17,13 +17,18 @@ export const loginSecretKinds = [
 /**
  * What a secret question's answer is filled under (ADR 0061): its custom field's `name`,
  * which the page's text beside the input must contain, or, for a field named otherwise,
- * the `question` the owner confirmed, which must be one whole question shown there.
+ * the `question` the owner confirmed, which must be one whole question shown there. `whole`
+ * is a name that no owner confirmed for a question: it must be one whole question too.
  */
 export const questionSchema = v.union([
   v.strictObject({ name: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) }),
   v.strictObject({ question: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) }),
+  v.strictObject({ whole: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) }),
 ]);
 export type AskedQuestion = v.InferOutput<typeof questionSchema>;
+/** The name or question an answer is filled under. */
+export const askedText = (asked: AskedQuestion) =>
+  "name" in asked ? asked.name : "question" in asked ? asked.question : asked.whole;
 export type LoginSecretKind = (typeof loginSecretKinds)[number];
 /**
  * Whether a secret of this kind may give chosen characters (ADR 0091): a password or a

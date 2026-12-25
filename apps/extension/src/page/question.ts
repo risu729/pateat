@@ -19,9 +19,13 @@ const PREFIX_LIMIT = 40;
 
 /**
  * What an answer is filled under: a field's `name`, which the region's text must contain,
- * or a `question` the owner confirmed, which must be one whole question shown there.
+ * a `question` the owner confirmed, which must be one whole question shown there, or
+ * `whole`, a field's name that nobody confirmed (`wholeName`).
  */
-export type AskedQuestion = { readonly name: string } | { readonly question: string };
+export type AskedQuestion =
+  | { readonly name: string }
+  | { readonly question: string }
+  | { readonly whole: string };
 
 /**
  * The part of the page that asks for `input`: its nearest ancestor that holds no other
@@ -74,9 +78,29 @@ function wholeQuestions(region: Element): Set<string> {
 }
 
 /**
+ * A question as a field is named after it, in its compared form: without a note in brackets
+ * at its end, as 「（全角）」, and without the Japanese ending 「は」, 「は何ですか」 or
+ * 「は何でしょうか」, which a name leaves out.
+ */
+const wholeName = (question: string) =>
+  questionText(question.normalize("NFKC").replace(/\([^()]*\)\s*$/u, "")).replace(
+    /は(?:(?:何|なに|なん)?(?:ですか|でしょうか)?)?$/u,
+    "",
+  );
+
+/** The region's whole questions as names (`wholeName`), without its links' and buttons' texts. */
+function wholeNames(region: Element): Set<string> {
+  const names = new Set([...wholeQuestions(region)].map(wholeName));
+  for (const control of queryAll(region, "a, button, [role=button], [role=link]"))
+    names.delete(wholeName(control.textContent ?? ""));
+  return names;
+}
+
+/**
  * Which of `asked` is the question shown for `input`. A `name` counts when the rendered
  * text of the input's region contains it; a `question` only when it is one of the
- * region's whole questions. Either needs at least 4 characters. The longest one that
+ * region's whole questions, and a `whole` only when it is one of them as a name
+ * (`wholeName`). Each needs at least 4 characters. The longest one that
  * counts wins; undefined when none does or two of that length do.
  */
 export function askedQuestion(
@@ -88,16 +112,22 @@ export function askedQuestion(
   if (text === undefined) return undefined;
   const shown = questionText(text);
   let questions: Set<string> | undefined;
+  let names: Set<string> | undefined;
   let best: number | undefined;
   let bestLength = -1;
   let tie = false;
   asked.forEach((entry, index) => {
-    const wanted = questionText("name" in entry ? entry.name : entry.question);
+    const wanted =
+      "whole" in entry
+        ? wholeName(entry.whole)
+        : questionText("name" in entry ? entry.name : entry.question);
     if (wanted.length < QUESTION_MIN_LENGTH) return;
     if (
       "name" in entry
         ? !shown.includes(wanted)
-        : !(questions ??= wholeQuestions(region)).has(wanted)
+        : "whole" in entry
+          ? !(names ??= wholeNames(region)).has(wanted)
+          : !(questions ??= wholeQuestions(region)).has(wanted)
     )
       return;
     if (wanted.length > bestLength) {
