@@ -360,7 +360,6 @@ describe("a bracket-form method's account", () => {
         "items-1",
       ],
       ["no item has it", [], [], "items-0"],
-      ["the label begins only shared hosts", both, ["https://microsoft.github.io"], "items-2"],
     ])("is none when %s, and the password follows", async (_, accounts, origins, ssoMiss) => {
       const { h, found } = bracket("Microsoft");
       found(...accounts.map((account) => ({ account, origins })));
@@ -369,6 +368,19 @@ describe("a bracket-form method's account", () => {
       expect(await h.controller.consume(answer.choiceId)).toMatchObject({
         selection: { kind: "native", route: "password" },
         ssoMiss,
+      });
+    });
+    it("is none when the label begins only the shared host of one item", async () => {
+      const { h, found } = bracket("GitHub");
+      found(
+        { account: other.account, origins: ["https://someone.github.io"] },
+        { account: selected.account, origins: ["https://moodle.example.test"] },
+      );
+      const answer = await (await h.request(page)).result;
+      if (!answer.ok) throw new Error(answer.reason);
+      expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+        selection: { kind: "native", route: "password" },
+        ssoMiss: "items-2",
       });
     });
     it("says why the search or the check of the account refused", async () => {

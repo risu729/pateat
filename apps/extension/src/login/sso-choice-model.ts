@@ -308,7 +308,8 @@ const itemsOf = (saved: Saved, all: readonly Candidate[]) =>
 /**
  * Why a method whose button may name no provider has no account to look for the button with:
  * the reason its search or its saved mapping gave, `invalid` for the one account found, or
- * how many items hold its username when they did not leave one (`items-2`).
+ * how many items with its username and a usable origin were found when they did not leave
+ * one (`items-2`).
  */
 export function accountMiss(offer: Offer, method: Method): string {
   if (method.reason && method.reason !== "mapping-required") return method.reason;

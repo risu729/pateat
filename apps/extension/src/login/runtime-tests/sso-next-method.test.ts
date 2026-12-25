@@ -681,7 +681,7 @@ describe("the item's next way to sign in, by what the page shows (ADR 0085, amen
         });
       },
     );
-    it("is not looked for when two items could be the account, which the log says", async () => {
+    it("is not looked for when two items could be the account, and the choice says so", async () => {
       const h = await portal();
       h.page.accounts = [ids.first, ids.second].map((itemId) => ({
         account: { connectionId: "first", itemId },

@@ -5,6 +5,26 @@ import type { LoginReport } from "../login/runtime/report";
 import { problemLine } from "./log-format";
 import { createLoginReporter } from "./login-report";
 
+describe("a login's login.start line", () => {
+  it("says why an SSO method had no account", () => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({
+      type: "start",
+      tabId: 7,
+      origin: "https://member.example",
+      recipeId: "gen-0123",
+      recipeRevision: 2,
+      route: "password",
+      ssoMiss: "items-2",
+    } satisfies LoginReport);
+    expect(log).toHaveBeenCalledWith(
+      "login.start",
+      expect.objectContaining({ route: "password", ssoMiss: "items-2" }),
+      expect.anything(),
+    );
+  });
+});
+
 describe("a login's login.attempt line", () => {
   // As Qantas's login on 2026-11-18 at 11:17 UTC: its end said neither how it stopped nor
   // that the item's passkey signed it in.

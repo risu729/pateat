@@ -562,11 +562,16 @@ describe("a password the site refused, of an item that also signs in with SSO", 
       route: "password",
       methods: true,
       handoff: true,
+      ssoMiss: "items-2",
     });
     shows("/signin", ["email", "next"]);
     await opened.h.hello({ tab: { id: 1 }, documentId: "document-1" });
     await vi.waitFor(() => expect(pressed()).toEqual(["fill", "click:next"]));
     expect(kept()).toEqual([refusedOne]);
+    // The login's start says why the chooser found no account for the SSO method.
+    expect(opened.report).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "start", ssoMiss: "items-2" }),
+    );
   });
 
   it("is not sent from an identifier page either", async () => {
