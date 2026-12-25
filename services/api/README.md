@@ -468,7 +468,7 @@ with the plan check's code (such as `incompatible-role`).
   where that layout's `step` did not show, which must follow an `advance` of a
   layout without alternatives and lists no accounts. No `base` or `branch` (400
   otherwise). An entry request takes `repair: { recipeId, revision }` for an
-  entry recipe whose link no longer shows. A revoked recipe answers
+  entry recipe whose link or button no longer shows. A revoked recipe answers
   `recipe-revoked`; one that is not this origin's active generated recipe, or a
   layout or step the recipe does not have, `recipe-conflict`; a newer revision
   than `revision` is returned as is. A later step's page is generated as a

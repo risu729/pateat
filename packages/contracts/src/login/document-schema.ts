@@ -37,8 +37,8 @@ import type { ChooserBranch, ChooserClick } from "./branch-schema";
  * login form, and the control there that opens the site's login page, such as "Login" on
  * a top page the site sent the visitor to before signing in. It has no slots, steps,
  * submission budget or login route members, reads no vault field and never gains steps.
- * Only an `<a href>` link is to be pressed, which a `text` target names by its rendered
- * text as an `accountSwitch` does; its target is an `id`, `name`, `test-id` or `text`
+ * Only an `<a href>` link or a button that submits no form is to be pressed, which a `text`
+ * target names by its rendered text as an `accountSwitch` does; its target is an `id`, `name`, `test-id` or `text`
  * locator, never `autocomplete` or `label`, which name only inputs, nor `accessible-name`,
  * which names only a `password` handler's button or a route step's click.
  *

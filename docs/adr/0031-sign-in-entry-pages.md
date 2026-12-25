@@ -606,7 +606,9 @@ the same happened on two other sites.
 - **A button that submits or resets a form never is one.** It is neither
   described nor pressed (`submits`), since the press would send the form's data.
   A disabled button (`disabled`) and one inside a link (`not-link`), whose
-  destination nobody checked, are left out too.
+  destination nobody checked, are left out too. A control only scripts make
+  clickable is left out inside any form, since it mostly submits it, and so is a
+  script link that a `<base href>` leads to another page.
 - **Where a button leads cannot be checked before the press**, unlike a link's
   `href`. A press may reach an excluded site or open a window once; the check of
   the next page then blocks the entry. No vault value is used until the page it
@@ -616,8 +618,9 @@ the same happened on two other sites.
   matched the pressed page matches it too, as Bitwarden's equivalent domains let
   one item match `microsoft.com` and `live.com`. The press record keeps those
   items' IDs. A page only another item matches is still `left-site`. When the
-  vault cannot tell, as after it was locked, the press is settled without a
-  block: nothing can be filled there, and a block would hold for every device.
+  vault of one of those items cannot tell, as after it was locked or signed out,
+  the press is settled without a block, which would hold for every device; the
+  page goes on under its own checks.
 - **The prompt line** says "the one button or link" instead of "the one link".
   `no-entry-link`, a page that lists no link, is gone: any listed control may be
   the entry, and a page whose every control names a username is
@@ -626,6 +629,9 @@ the same happened on two other sites.
 This replaces "Only an `<a href>` link is pressed" and "Buttons and script links
 are never pressed" above, and the sign-in control that is a button or a script
 link under [Not covered](#not-covered). A form's submit button stays uncovered,
+an element with `role="button"` other than an `<a>` is described only when an ID
+or a test attribute names it, since a text locator that may name a link never
+names one,
 and so does a button that shows the sign-in form in the same document, which a
 later change brings.
 

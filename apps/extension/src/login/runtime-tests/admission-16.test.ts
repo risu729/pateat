@@ -384,6 +384,49 @@ describe("production login document admission", () => {
             expect(blocks()).toBeUndefined();
             expect(presses()).toEqual([expect.objectContaining({ checked: true })]);
           });
+          it.each([
+            // The vault that matched the pressed page answered, so the other one says nothing.
+            ["blocks where only another vault cannot tell", undefined, "left-site"],
+            ["blocks nothing where the matching vault signed out", { signedOut: true }, undefined],
+          ])("%s", async (_name, mine, reason) => {
+            const { h, reports } = await pressed();
+            const answer = h.store.handle.getMockImplementation()!;
+            h.store.handle.mockImplementation(async () => {
+              const read = await answer();
+              if (!read.ok) return read;
+              const [first] = read.catalog.connections;
+              read.catalog.connections = [
+                { ...first!, ...mine } as typeof first & object,
+                {
+                  ...first!,
+                  id: "locked-vault",
+                  state: "vault-locked",
+                  items: [],
+                } as typeof first & object,
+              ];
+              return read;
+            });
+            fake.state.pageUrl = elsewhere;
+            await h.hello({ ...next, url: elsewhere }, false);
+            expect(reports("entry").map((entry) => "reason" in entry && entry.reason)).toEqual(
+              reason ? [false, reason] : [false],
+            );
+          });
+          it("judges the page the tab went on to while the vault was asked", async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const { reports } = await pressed({
+              uris: async (...args) => {
+                if (args[1].startsWith("https://other.example/")) fake.state.tabUrls[1] = loginUrl;
+                return uris(...args);
+              },
+            });
+            fake.state.tabUrls[1] = "https://other.example/hop";
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(reports("entry")).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(10_000);
+            await vi.waitFor(() => expect(reports("entry")).toHaveLength(2));
+            expect(reports("entry")[1]).toMatchObject({ outcome: "blocked", reason: "no-sign-in" });
+          });
           it("waits once more for such a page that has not announced, then blocks", async () => {
             vi.useFakeTimers({ shouldAdvanceTime: true });
             const { reports } = await pressed({ uris: same });

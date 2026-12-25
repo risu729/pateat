@@ -117,6 +117,16 @@ export const entryHref = (element: Element): string | undefined =>
 /** Why a link or button may not be pressed as a site's sign-in entry. */
 export type EntryRefusal = EntryElementRefusal | "submits" | "disabled";
 
+/** Whether a script link's `href` resolves to a web page other than the document's. */
+function leavesPage(link: HTMLAnchorElement): boolean {
+  const url = linkUrl(link);
+  if (!link.hasAttribute("href") || !url || !/^https?:$/u.test(url.protocol)) return false;
+  const page = new URL(link.ownerDocument.location.href);
+  url.hash = "";
+  page.hash = "";
+  return url.href !== page.href;
+}
+
 /**
  * Whether a link ({@link entryElementRefusal}) or a button may be pressed as an entry (ADR
  * 0031, amended 2026-12-25): a button must be outside every link, enabled and shown with a
@@ -128,7 +138,13 @@ export function entryRefusal(element: Element): EntryRefusal | undefined {
   if (isButton(element)) {
     // The click would follow the link around it, whose `href` nobody checked.
     if (closestAcross(element, "a[href]")) return "not-link";
-    if (element.form && element.type !== "button") return "submits";
+    // In a shadow tree, the form around its host: a component submits it by script.
+    if (formOf(element) && element.type !== "button") return "submits";
+  } else {
+    // A script control in a form mostly submits it, as `javascript:document.f.submit()`.
+    if (closestAcross(element, "form")) return "submits";
+    // An `href="#"` that a `<base href>` resolves to another page leads there.
+    if (element instanceof HTMLAnchorElement && leavesPage(element)) return "script-link";
   }
   if (element.matches(":disabled") || closestAcross(element, "[aria-disabled='true' i]"))
     return "disabled";

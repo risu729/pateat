@@ -270,7 +270,8 @@ export const ja = {
   "Pateat could not save the login's state": "ログインの状態を保存できませんでした",
   "the recipe has no way to log in with this vault item":
     "この保管庫のアイテムでログインする方法がレシピにありません",
-  "the site's sign-in link was not pressed": "サイトのログインリンクを押しませんでした",
+  "the site's sign-in link or button was not pressed":
+    "サイトのログイン用のリンクやボタンを押しませんでした",
   "the chosen account changed": "選択されたアカウントが変更されました",
   "the vault item's username could not be read, so its account cannot be found on the list":
     "保管庫のアイテムのユーザー名を読み取れないため、一覧からアカウントを見つけられません",
@@ -314,7 +315,7 @@ export const ja = {
   "the vault item has only a username, and Pateat did not have the site send a sign-in email: {{because}}":
     "保管庫のアイテムにはユーザー名しかなく、サイトにログイン用のメールを送らせませんでした: {{because}}",
   "the vault item has no password": "保管庫のアイテムにパスワードがありません",
-  "the site's sign-in link": "サイトのログインリンク",
+  "the site's sign-in link or button": "サイトのログイン用のリンクやボタン",
   "the site's list of accounts": "サイトのアカウント一覧",
   "the rest of the site's sign-in": "サイトのログインの続き",
   "the site's changed sign-in page": "サイトの変更されたログインページ",

@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import {
+  connectionUse,
   isSiteAllowed,
   isSiteExcluded,
   isEntryObservation,
@@ -166,7 +167,8 @@ export const entryChecked = (rt: Runtime, tabId: number) =>
  * Whether a page belongs to an entry press (ADR 0031, amended 2026-12-25): it is on the
  * pressed page's site, or one of the vault items that matched the pressed page matches it as
  * well, as Bitwarden's equivalent domains let one item match `microsoft.com` and
- * `live.com`. `unknown` when the vault could not tell, as when it was locked meanwhile.
+ * `live.com`. `unknown` when the vault of one of those items could not tell, as when it was
+ * locked or signed out meanwhile; another vault that does not answer changes nothing.
  */
 async function entrySite(
   rt: Runtime,
@@ -174,12 +176,24 @@ async function entrySite(
   url: string,
 ): Promise<"same" | "other" | "unknown"> {
   if (siteOf(url) === siteOf(press.origin)) return "same";
-  const matched = await vaultMatches(rt, { url }).catch(() => undefined);
-  const same = matched?.items.some(({ connection, item }) =>
-    press.items.some((entry) => entry.connectionId === connection.id && entry.itemId === item.id),
+  const read = await siteCandidates(rt, url).catch(() => undefined);
+  if (!read) return "unknown";
+  const { scope, settings, catalog } = read;
+  if (!scope.ok) return "other";
+  const holds = (items: readonly { connectionId: string; itemId: string }[]) =>
+    press.items.some((pressed) =>
+      items.some(
+        (item) => item.connectionId === pressed.connectionId && item.itemId === pressed.itemId,
+      ),
+    );
+  if (holds(scope.candidates)) return "same";
+  const unread = press.items.some(
+    ({ connectionId }) =>
+      scope.unavailableConnections.some((entry) => entry.connectionId === connectionId) ||
+      connectionUse(settings, catalog, connectionId) !== "enabled" ||
+      catalog.connections.some((entry) => entry.id === connectionId && entry.signedOut),
   );
-  if (same) return "same";
-  return !matched || matched.unavailable ? "unknown" : "other";
+  return unread || holds(scope.incompleteItems) ? "unknown" : "other";
 }
 
 /**
@@ -193,13 +207,11 @@ export async function lateEntry(rt: Runtime, press: EntryPress, extended: boolea
   const latest = rt.entryPresses.get(press.tabId);
   if (latest?.pressedAt !== press.pressedAt || latest.checked || entryChecked(rt, press.tabId))
     return;
-  let url: string | undefined;
-  try {
-    url = (await browser.tabs.get(press.tabId)).url;
-  } catch {
-    // The tab closed; its press goes with it.
-    return;
-  }
+  const shownUrl = async () => ({ url: (await browser.tabs.get(press.tabId)).url });
+  const tab = await shownUrl().catch(() => undefined);
+  // The tab closed; its press goes with it.
+  if (!tab) return;
+  const { url } = tab;
   // A tab with no URL yet, or one that does not parse, shows nothing to judge.
   const parsed = url ? (URL.parse(url) ?? undefined) : undefined;
   const web = parsed !== undefined && /^https?:$/u.test(parsed.protocol);
@@ -207,7 +219,13 @@ export async function lateEntry(rt: Runtime, press: EntryPress, extended: boolea
     const belongs = await entrySite(rt, press, parsed!.href);
     // A page that announced meanwhile settles the press, or armed this again.
     if (rt.entryTimers.has(press.tabId) || entryChecked(rt, press.tabId)) return;
-    if (belongs === "other") return settleEntry(rt, press, "left-site");
+    if (belongs === "other") {
+      // Judged only while the tab still shows that page: a page it went on to may belong.
+      const now = await shownUrl().catch(() => undefined);
+      if (!now) return;
+      if (now.url !== url) return lateEntry(rt, press, extended);
+      return settleEntry(rt, press, "left-site");
+    }
     if (belongs === "unknown") return settleEntry(rt, press, "passed");
   }
   // A page of the site that has not announced yet, as one still loading, and a tab
@@ -256,7 +274,7 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
       return settleEntry(rt, press, "no-sign-in");
     const belongs = await entrySite(rt, press, live.url);
     if (belongs === "other") return settleEntry(rt, press, "left-site", live.document);
-    // Neither blocked nor held back: without a vault that answers, nothing is filled there.
+    // Neither blocked nor held back: the page goes on under its own checks.
     if (belongs === "unknown") return settleEntry(rt, press, "passed");
     const starts = await startsFor(rt, pageOrigin);
     let answer: unknown;
@@ -311,6 +329,17 @@ export async function hostsOnSite(rt: Runtime, live: LiveDocument): Promise<stri
   });
 }
 
+/** What the vaults answer for a URL, with the settings and catalog they were asked under. */
+async function siteCandidates(rt: Runtime, url: string) {
+  if (!rt.uris) return undefined;
+  const read = await rt.settings.handle({ version: 1, type: "settings.get" });
+  if (!read.ok) return undefined;
+  const { catalog } = read;
+  const { settings } = read.snapshot;
+  const scope = await findLiveSiteCandidates({ settings, catalog, url, match: rt.uris });
+  return { scope, settings, catalog };
+}
+
 /**
  * The vault items whose URI matches the page, which needs an unlocked vault, with the
  * settings they were matched under; no field is read. `undefined` without a vault, or
@@ -318,21 +347,15 @@ export async function hostsOnSite(rt: Runtime, live: LiveDocument): Promise<stri
  */
 export async function vaultMatches(
   rt: Runtime,
-  live: Pick<LiveDocument, "url">,
+  live: LiveDocument,
 ): Promise<VaultMatch | undefined> {
-  if (!rt.uris) return undefined;
-  const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
-  if (!snapshot.ok) return undefined;
-  const scope = await findLiveSiteCandidates({
-    settings: snapshot.snapshot.settings,
-    catalog: snapshot.catalog,
-    url: live.url,
-    match: rt.uris,
-  });
+  const read = await siteCandidates(rt, live.url);
+  if (!read) return undefined;
+  const { scope, settings, catalog } = read;
   return {
-    items: scope.ok ? catalogItems(snapshot.catalog, scope.candidates) : [],
-    settings: snapshot.snapshot.settings,
-    catalog: snapshot.catalog,
+    items: scope.ok ? catalogItems(catalog, scope.candidates) : [],
+    settings,
+    catalog,
     ...(scope.ok && scope.unavailableConnections.length ? { unavailable: true as const } : {}),
   };
 }

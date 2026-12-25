@@ -147,6 +147,8 @@ describe("entryRefusal of a button (ADR 0031 amendment of 2026-12-25)", () => {
     [`<form id="f"></form><button id="t" form="f">Sign in</button>`, "submits"],
     [`<form><input id="t" type="submit" value="Sign in"></form>`, "submits"],
     [`<form><button id="t" type="reset">Sign in</button></form>`, "submits"],
+    [`<form><div id="t" role="button" tabindex="0">Sign in</div></form>`, "submits"],
+    [`<form><a id="t" href="javascript:void 0">Sign in</a></form>`, "submits"],
     [`<a href="https://other.example/"><button id="t">Sign in</button></a>`, "not-link"],
     [`<button id="t" disabled>Sign in</button>`, "disabled"],
     [`<fieldset disabled><button id="t">Sign in</button></fieldset>`, "disabled"],
@@ -163,6 +165,22 @@ describe("entryRefusal of a button (ADR 0031 amendment of 2026-12-25)", () => {
   ])("%s", (html, refusal) => {
     document.body.innerHTML = html;
     expect(entryRefusal(first("#t"))).toBe(refusal);
+  });
+
+  it("refuses a submit button of a component inside a form", () => {
+    document.body.innerHTML = `<form><div id="host"></div></form>`;
+    const root = first("#host").attachShadow({ mode: "open" });
+    root.innerHTML = `<button>Sign in</button><button type="button">Sign in</button>`;
+    expect([...root.querySelectorAll("button")].map(entryRefusal)).toEqual(["submits", undefined]);
+  });
+
+  it("refuses a script link that the document's base leads elsewhere", () => {
+    document.body.innerHTML = `<a id="t" href="#" role="button">Sign in</a>`;
+    expect(entryRefusal(first("#t"))).toBeUndefined();
+    const base = document.createElement("base");
+    base.href = "https://other.example/";
+    document.head.append(base);
+    expect(entryRefusal(first("#t"))).toBe("script-link");
   });
 
   it("names a destination for a link only", () => {
