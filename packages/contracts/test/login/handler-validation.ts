@@ -488,7 +488,11 @@ export function registerTotpHandler({
       expect(parses([], fill("sent-code")).issues?.map((issue) => issue.message)).toContain(
         "The code field or a detail handler's element is a route step target, or a route slot is named as a detail handler's",
       );
-      expect(parses([sent({ path: "/password" })], fill("totp")).success).toBe(false);
+      expect(parses([sent({ path: "/password" })], fill("totp")).success).toBe(true);
+      // Without a button of its own the sign-in form would show as the code's page (ADR 0029
+      // amendment of 2026-12-25).
+      for (const target of [undefined, { by: "id", value: "login" }])
+        expect(parses([sent({ path: "/password", target })], fill("totp")).success).toBe(false);
     });
 
     it("fills the code into its field under its own slot, then clicks its button", () => {

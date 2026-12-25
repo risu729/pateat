@@ -157,6 +157,8 @@ export function createBrowserFake() {
      * amendment of 2026-11-17, ADR 0092).
      */
     codeSent: new Set<string>(),
+    /** Inputs that name themselves a one-time code's, so no sign-in field (`shown-input`). */
+    codeNamed: new Set<string>(),
     /** Code inputs that hold a value, which `unusable` keeps from a code. */
     typedCode: new Set<string>(),
     /**
@@ -341,6 +343,7 @@ export function createBrowserFake() {
                       state.closedDialog) &&
                     state.hiddenInputs.has(value)) ||
                   (require?.startsWith("described-") === true && state.faint.has(value)) ||
+                  (require === "shown-input" && state.codeNamed.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||
                   (require === "sent-code" && !state.codeSent.has(value)) ||
                   (require === "chosen-code" && state.appCode.has(value)) ||

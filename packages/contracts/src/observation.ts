@@ -35,6 +35,7 @@ export {
   isTotpCode,
   totpCodeRefusal,
   showsCodeField,
+  codeInputByName,
 } from "./observation/code-fields";
 export {
   detailInputRefusal,

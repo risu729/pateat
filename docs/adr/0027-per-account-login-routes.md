@@ -799,7 +799,8 @@ without a new owner decision:
   keeps one handler per kind and path, and both elements count wherever a
   handler target counts: the account switch, the completion and the `passkey`
   route may not reuse either. Its field is never an element a route step uses on
-  its path.
+  its path, but for a code's input that has a sign-in field's locator
+  ([ADR 0029 amendment of 2026-12-25](0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator)).
 - **Learning a `totp` handler.** The judge answers a code page with an optional
   `code` (`field`, `submit`, `source`: `authenticator-app`, `sms`, `email`,
   `other` or `unknown`); it says `sms` or `email` when the page says the code
@@ -816,17 +817,19 @@ without a new owner decision:
   any other code answer is dropped silently, so the page ends `challenge` and
   stores nothing. The service checks the field and button again with the same
   rule (`not-code-field`), then against the stored recipe: the field may be no
-  field a route fills, no route step target on the path and no other handler's
-  element there, and the button no route fill field, the `passkey` route's
-  button, the switch, rejection, completion or another handler's element. The
-  button may be the `password` route's submit button on that path, as on a page
-  that asks for the code in the sign-in form after the password. A page that
-  offers both a security key and an authenticator code gets both handlers in the
-  same next revision. The service logs which handler kinds it kept or dropped
-  and why, without elements or values. A judged completion is refused on a page
-  of a `totp` handler's path that shows its code field, as on the sign-in page,
-  and generation maps a one-time-code slot only to an input the TOTP fill rule
-  accepts.
+  field a route fills, no route step target on the path (but for a code's input
+  that has a sign-in field's locator,
+  [ADR 0029 amendment of 2026-12-25](0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator))
+  and no other handler's element there, and the button no route fill field, the
+  `passkey` route's button, the switch, rejection, completion or another
+  handler's element. The button may be the `password` route's submit button on
+  that path, as on a page that asks for the code in the sign-in form after the
+  password. A page that offers both a security key and an authenticator code
+  gets both handlers in the same next revision. The service logs which handler
+  kinds it kept or dropped and why, without elements or values. A judged
+  completion is refused on a page of a `totp` handler's path that shows its code
+  field, as on the sign-in page, and generation maps a one-time-code slot only
+  to an input the TOTP fill rule accepts.
 - **Text near the code field** (owner decision, 2026-10-12 22:04 UTC). On
   Resend's code page the sentence that asks for the authenticator app's code is
   a plain `span` outside the form, tied to no input, so the judge saw no source
@@ -1001,23 +1004,23 @@ without a new owner decision:
   The handler's field is the first of them in page order, whichever one the
   judge names; the prompt asks for the first. The service checks the same rule,
   and refuses the handler when any of the inputs is an element a route step uses
-  on its path (`step-target`). When the code's length equals the number of the
-  form's shown, writable inputs with `maxlength` 1 that the TOTP fill rule
-  accepts, that field first, the code goes in one digit per input, in order,
-  each with its own `input` and `change` event, and the code counts as typed
-  with its last digit. Each input is checked again just before its digit, since
-  the page may change it after an earlier one; an input that no longer takes a
-  digit under the fill rule stops the fill without a click (`field-changed`).
-  What the page does to the button or the form's busy indicators before the last
-  digit, such as disabling Verify while the code is partial, is not a sign of a
-  submission. The submission watch and the single click then work as for one
-  input, and the alert and invalid-mark check covers every digit's input. When
-  the number does not match, the fill is refused as before (`value-mismatch`).
-  Not covered: inputs disabled until the previous digit is in, which are refused
-  (`value-mismatch`), inputs without `maxlength` 1 or without a numeric, `tel`
-  or `one-time-code` hint and a code split across forms, which end `challenge`
-  as before, and a page that reads the digits only from key events or a paste,
-  which does not see the code.
+  on its path (`step-target`, with the exception above). When the code's length
+  equals the number of the form's shown, writable inputs with `maxlength` 1 that
+  the TOTP fill rule accepts, that field first, the code goes in one digit per
+  input, in order, each with its own `input` and `change` event, and the code
+  counts as typed with its last digit. Each input is checked again just before
+  its digit, since the page may change it after an earlier one; an input that no
+  longer takes a digit under the fill rule stops the fill without a click
+  (`field-changed`). What the page does to the button or the form's busy
+  indicators before the last digit, such as disabling Verify while the code is
+  partial, is not a sign of a submission. The submission watch and the single
+  click then work as for one input, and the alert and invalid-mark check covers
+  every digit's input. When the number does not match, the fill is refused as
+  before (`value-mismatch`). Not covered: inputs disabled until the previous
+  digit is in, which are refused (`value-mismatch`), inputs without `maxlength`
+  1 or without a numeric, `tel` or `one-time-code` hint and a code split across
+  forms, which end `challenge` as before, and a page that reads the digits only
+  from key events or a paste, which does not see the code.
 - **Known limitation: a wrong code on the same document.** A code page that
   shows the form again in the same document after a wrong code keeps the clicked
   button, so the login holds for two minutes before it ends `challenge`, as the

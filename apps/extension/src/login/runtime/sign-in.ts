@@ -368,7 +368,7 @@ export async function readSignInState(
       type: "login.state",
       ...(username ? { account: { username } } : {}),
       ...(reshown ? { fields: fills } : {}),
-      ...(s1 ? { own: fills } : {}),
+      ...(s1 ? { own: fills } : { swapped: fills }),
       ...(loadWithinMs === undefined ? {} : { loadWithinMs }),
     });
   } catch {

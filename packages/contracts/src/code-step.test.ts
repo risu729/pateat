@@ -9,10 +9,61 @@ import {
   declinesToSend,
   goesOnToCode,
   mayHoldCode,
+  namesCodeInput,
   observationAsksForCode,
 } from "./code-step";
 import type { LoginRecipe } from "./login/route-schema";
 import type { LoginObservation } from "./observation";
+
+describe("an input that names a one-time code as what it takes (ADR 0029 amendment of 2026-12-25)", () => {
+  it.each([
+    ["認証コード"],
+    ["", "認証コード"],
+    ["確認コード 必須", "6桁の数字"],
+    ["ワンタイムパスワード"],
+    ["Enter your verification code"],
+    ["One-time password"],
+    ["One-time PIN"],
+    ["One-time verification password"],
+    ["ワンタイムパスコード"],
+    ["OTP"],
+  ])("takes %j %j", (...texts) => {
+    expect(namesCodeInput(texts.filter((text) => text !== undefined))).toBe(true);
+  });
+
+  it.each([
+    ["メールアドレス"],
+    ["認証コードを受け取るメールアドレス"],
+    ["パスワードまたはワンタイムパスワード"],
+    ["Email", "We'll send a verification code"],
+    ["Email", "Verification code"],
+    ["Login", "Code client"],
+    ["Login code"],
+    ["お客さま認証番号"],
+    ["お客様番号", "認証番号"],
+    ["契約者番号または認証コード"],
+    ["暗証番号またはワンタイムパスワード"],
+    ["Member number or verification code"],
+    ["PIN or one-time code"],
+    ["Password or one-time code"],
+    ["User ID or OTP"],
+    ["Security code"],
+    ["お客様コード"],
+    ["お客様認証コード"],
+    ["お客さま確認コード"],
+    ["契約者確認コード"],
+    ["企業認証コード"],
+    ["Customer authentication code"],
+    ["UserID or OTP"],
+    ["Login", "Verification code"],
+    ["Passcode or one-time code"],
+    ["パスコードまたは認証コード"],
+    ["ログイン名または確認コード"],
+    ["Telephone / OTP"],
+  ])("does not take %j %j", (...texts) => {
+    expect(namesCodeInput(texts.filter((text) => text !== undefined))).toBe(false);
+  });
+});
 
 describe("a heading that asks for a one-time code (ADR 0029 amendment of 2026-12-24)", () => {
   it.each([

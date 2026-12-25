@@ -209,6 +209,27 @@ describe("a totp handler's code (ADR 0027 amendment of 2026-11-07)", () => {
   });
 });
 
+describe("the sign-in state of a page whose code input has a sign-in field's locator", () => {
+  // Visit Japan Web (ADR 0029 amendment of 2026-12-25).
+  const state = () => ask({ type: "login.state", swapped: [id("textbox01")] });
+  it.each(["", "disabled", "readonly"])(
+    "asks for a code where it names itself one's %s",
+    async (busy) => {
+      await install(
+        `<form><input type="text" id="textbox01" inputmode="numeric" placeholder="認証コード" ${busy}>${button}</form>`,
+      );
+      expect(await state()).toMatchObject({ ok: true, signs: { code: true } });
+    },
+  );
+
+  it("does not where it takes the account", async () => {
+    await install(
+      `<form><label>メールアドレス<input type="text" id="textbox01"></label>${button}</form>`,
+    );
+    expect(await state()).toMatchObject({ ok: true, signs: { code: false } });
+  });
+});
+
 describe("a username fill on a code input (issue #1413)", () => {
   it("never types the account into an input marked one-time-code", async () => {
     // JetBrains Account's code view: the email's locator now finds the code input alone.

@@ -2147,7 +2147,10 @@ the input is shaped for a PIN, and the account's password there otherwise
 (`namedSecretSlots`,
 [ADR 0035, amended 2026-11-23](adr/0035-page-kinds-per-site.md#amendment-2026-11-23-a-custom-field-in-a-sign-ins-password-input)).
 A username or password never goes into an input marked
-`autocomplete="one-time-code"`: a fill step's wait never counts such a field's
+`autocomplete="one-time-code"` or one whose own label or placeholder names a
+one-time code
+([ADR 0029](adr/0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator)):
+a fill step's wait never counts such a field's
 target on one as ready, and its fill refuses it, so a new login on a page that
 swapped its sign-in form for a code form in place never types the account there
 ([ADR 0027](adr/0027-per-account-login-routes.md#amendment-2026-11-08-no-account-in-a-code-input)).
@@ -3010,22 +3013,24 @@ that differ only there share one judgement, its locators never use an attribute
 value that may be a token, and a field no locator names is left out unless it
 may be a sign-in field (ADR 0029); an input of a split code whose first input is
 located is left out too, and the first says how many there are (`digits`, ADR
-0027 amendments of 2026-12-24 and, for boxes that may hold letters,
-2026-12-25). Since ADR 0039 a handler is learned on a path
-with `[id]` too, and matches that page of every tenant. A disabled field that
-may not be a sign-in field is left out too: the request says so (`partial`), the
-page then completes only on `signed-in`, and the service keeps the model's
-abstention on it as `partial`, so the path is judged again when a page of it is
-described in full (ADR 0029). A path kept `challenge` is judged again once its
-page is described with other inputs, as a code field that was not yet drawn when
-it was first judged (ADR 0029 amendment of 2026-11-06), and so is one kept
-`unclear`, as another page of the path that asks for a step (amendment of
-2026-11-11). A page where a route's sign-in field shows (S1), on any path, is
-not sent; only an input of a kind Pateat fills counts as that field, never
-another element its locator names on another page nor an input marked
-`one-time-code`, as the code input JetBrains Account swaps in with the email
-input's test attribute
-([issue #1413](https://github.com/risu729/pateat/issues/1413)), while the
+0027 amendments of 2026-12-24 and, for boxes that may hold letters, 2026-12-25).
+Since ADR 0039 a handler is learned on a path with `[id]` too, and matches that
+page of every tenant. A disabled field that may not be a sign-in field is left
+out too: the request says so (`partial`), the page then completes only on
+`signed-in`, and the service keeps the model's abstention on it as `partial`, so
+the path is judged again when a page of it is described in full (ADR 0029). A
+path kept `challenge` is judged again once its page is described with other
+inputs, as a code field that was not yet drawn when it was first judged (ADR
+0029 amendment of 2026-11-06), and so is one kept `unclear`, as another page of
+the path that asks for a step (amendment of 2026-11-11). A page where a route's
+sign-in field shows (S1), on any path, is not sent; only an input of a kind
+Pateat fills counts as that field, never another element its locator names on
+another page nor a one-time code's input, marked `one-time-code` as the one
+JetBrains Account swaps in with the email input's test attribute
+([issue #1413](https://github.com/risu729/pateat/issues/1413)) or named so by
+its own label or placeholder, as Visit Japan Web's with the email input's ID
+([amendment of 2026-12-25](adr/0029-local-sign-in-state.md#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator)),
+while the
 passkey route's button counts as shown. A handler's click is a new effect step.
 A `challenge` verdict that added a handler hands back the newer revision: the
 attempt takes it over (`REVISED`) when it only adds handlers or signed-in

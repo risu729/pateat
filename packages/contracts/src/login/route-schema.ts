@@ -580,7 +580,9 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
   ],
   // A `totp` or `sent-code` handler types a code into a field of its own: never one a route
   // step uses on its path, such as the password input of a form that asks for the code
-  // after it. A `detail` handler's inputs and button are all its own (ADR 0061): the
+  // after it. A field a step fills there may share its locator with the code's when the
+  // handler has a button no step there presses, as Visit Japan Web's two pages on one path do
+  // (ADR 0029 amendment of 2026-12-25). A `detail` handler's inputs and button are all its own (ADR 0061): the
   // route's sign-in form may still show beside them.
   // The `detail` and `sent-code` slots are the handlers' own, so no route step fills one by
   // that name.
@@ -601,14 +603,21 @@ const routeRules: readonly (readonly [(recipe: RouteBody) => boolean, string])[]
         const own = (handler.kind === "detail" ? handlerTargets(handler) : [handler.field]).map(
           targetKey,
         );
-        return variantsOf(recipe).some((variant) =>
-          variant.steps.some(
-            (step) =>
-              step.path === handler.path &&
-              (step.kind === "fill" ? step.fields.map((field) => field.target) : [step.target])
-                .map(targetKey)
-                .some((key) => own.includes(key)),
-          ),
+        const button =
+          handler.kind !== "detail" && handler.target ? targetKey(handler.target) : undefined;
+        const used = variantsOf(recipe)
+          .flatMap((variant) => variant.steps)
+          .filter((step) => step.path === handler.path)
+          .map((step) => ({
+            fill: step.kind === "fill",
+            keys: (step.kind === "fill"
+              ? step.fields.map((field) => field.target)
+              : [step.target]
+            ).map(targetKey),
+          }));
+        const ownButton = button !== undefined && !used.some((step) => step.keys.includes(button));
+        return used.some(
+          (step) => !(step.fill && ownButton) && step.keys.some((key) => own.includes(key)),
         );
       }),
     "The code field or a detail handler's element is a route step target, or a route slot is named as a detail handler's",
