@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   allowsCode,
   asksForPicture,
-  asksToTypePicture,
   labelsPicture,
   namedAsPicture,
   agreesToSend,
@@ -19,6 +18,7 @@ import {
   namesCodeInput,
   namesOtherCode,
   namesOtherValue,
+  pageAsksForPicture,
   observationAsksForCode,
   asksForCodeLabel,
   sendsCodeLabel,
@@ -470,6 +470,8 @@ describe("a picture's characters, as a CAPTCHA asks for them", () => {
     "SMSに表示されている認証コード",
     "SMSに表示された数字",
     "認証アプリに表示されている数字",
+    "SMSでお送りしたメッセージに表示されている数字",
+    "スマートフォンの画面に表示されている数字",
     "Protected by reCAPTCHA. Enter your verification code.",
     "Your profile picture. Enter your verification code.",
     "プロフィール画像を変更しました。認証コードを入力してください。",
@@ -479,14 +481,18 @@ describe("a picture's characters, as a CAPTCHA asks for them", () => {
     "画像に表示されている認証コードを入力してください。",
     "本人確認\n表示されている文字をご記入ください",
     "Sign in. Type the characters you see in the picture.",
-  ])("are to be typed by %j", (text) => expect(asksToTypePicture(text)).toBe(true));
+    "画像に表示されている認証コードを\n入力してください。",
+    "Verification code shown in the image:",
+    "Copy the verification code from the image.",
+    "画像認証\n認証コードを入力してください。",
+    "SMS送信のため、表示されている文字を入力してください。",
+  ])("are a page's by %j", (text) => expect(pageAsksForPicture(text)).toBe(true));
 
   it.each([
     "認証コードを入力してください。\n画像・文字等の無断転載を禁じます",
     "Enter your verification code. All text and images are ours.",
     "登録番号を入力してください\n画像はイメージです",
-    "画像に表示されている認証コード",
-  ])("are not to be typed by %j", (text) => expect(asksToTypePicture(text)).toBe(false));
+  ])("are not a page's by %j", (text) => expect(pageAsksForPicture(text)).toBe(false));
 
   it("tie an input to them by its label or its name", () => {
     expect(labelsPicture("画像")).toBe(true);

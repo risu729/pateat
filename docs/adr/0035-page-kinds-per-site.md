@@ -3167,7 +3167,7 @@ confirmed by the owner):
 - An input for the characters of a picture, as a CAPTCHA's
   「画像に表示されている認証コード」, takes no code, whatever its label or name:
   where a text that labels it, its description or its name says so, or where a
-  sentence of the page asks to type them and the page does not say that a code
+  sentence of the page asks for them and the page does not say that a code
   was sent. One marked
   `one-time-code` counts as before.
 - A short numeric input whose name says something else, as `quantity`, is a

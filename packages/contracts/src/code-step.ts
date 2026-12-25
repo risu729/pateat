@@ -68,13 +68,13 @@ export const namedAsOther = (names: readonly string[]): boolean =>
  * account, an order or a phone has. A language is added here, never a site.
  */
 const otherCodeWords =
-  /郵便|〒|クーポン|優待|キャンペーン|プロモ|ギフト|招待|紹介|予約|銘柄|証券\s*コード|検索|暗証|生年月日|合言葉|乱数|マイナンバー|フリガナ|ふりがな|金額|数量|個数|(?:会員|客様|客さま|顧客|契約者?|利用者|口座|支店|店舗?|注文|受付|商品|電話|携帯)\s*(?:認証|確認)?\s*(?:番号|コード|ID)|\b(?:zip|postal|post\s*codes?|coupons?|promo(?:tion(?:al)?)?|vouchers?|gift|invit(?:e|ation)|referral|booking|reservation|search|amounts?|quantity|birth(?:day|date)?|(?:member(?:ship)?|customer|client|account|order|reference|branch|product|item|stock|(?:tele)?phone|mobile)\s+(?:numbers?|no|ids?|codes?))\b/iu;
+  /郵便|〒|クーポン|優待|キャンペーン|プロモ|ギフト|招待|紹介|予約|銘柄|証券\s*コード|検索|暗証|生年月日|合言葉|乱数|マイナンバー|フリガナ|ふりがな|金額|数量|個数|(?:会員|客様|客さま|顧客|契約者?|利用者|口座|支店|店舗?|注文|受付|商品)\s*(?:認証|確認)?\s*(?:番号|コード|ID)|(?:電話|携帯)\s*番号|\b(?:zip|postal|post\s*codes?|coupons?|promo(?:tion(?:al)?)?|vouchers?|gift|invit(?:e|ation)|referral|booking|reservation|search|amounts?|quantity|birth(?:day|date)?|(?:member(?:ship)?|customer|client|account|order|reference|branch|product|item|stock)\s+(?:numbers?|no|ids?|codes?)|(?:(?:tele)?phone|mobile)\s+(?:numbers?|no))\b/iu;
 /** A code of a booking, an order or a member, though its words may be a one-time code's too. */
 const heldCode =
   /(?:予約|注文|クーポン|招待|会員|客様|客さま|顧客|契約者?|利用者)\s*(?:認証|確認|検証)\s*コード|\b(?:booking|reservation|order|coupon|invitation|member(?:ship)?|customer)\s+(?:confirmation|verification|authentication)\s+codes?\b/iu;
 /** Words of how a code came, which name no value to type: 「Eメールの認証コード」, "to your email". */
 const cameBy =
-  /(?:E\s*)?(?:メール|SMS|電話|携帯)\s*(?:アドレス|電話)?\s*(?:番号)?\s*(?:で|に|へ|宛|から|の(?=\s*(?:ワンタイム|認証|確認|検証)))|\b(?:by|via|in|from|to|on)\s+(?:(?:your|the|an?|my)\s+)?(?:e\s*mails?(?:\s+address)?|inbox|texts?|sms|(?:mobile\s+)?phone(?:\s+number)?|mobile(?:\s+number)?)\b|\b(?:e\s*mail|sms|text)\s+(?=(?:verification|authentication|confirmation|one\s*time|codes?)\b)/giu;
+  /(?:E\s*)?(?:メール|SMS|電話|携帯)\s*(?:アドレス|電話)?\s*(?:番号)?\s*(?:で|に|へ|宛|から|の(?=\s*(?:ワンタイム|認証|確認|検証)))|(?:電話|携帯)\s*(?=(?:認証|確認|検証)\s*(?:番号|コード))|\b(?:by|via|in|from|to|on)\s+(?:(?:your|the|an?|my)\s+)?(?:e\s*mails?(?:\s+address)?|inbox|texts?|sms|(?:mobile\s+)?phone(?:\s+number)?|mobile(?:\s+number)?)\b|\b(?:e\s*mail|sms|text|phone|mobile)\s+(?=(?:verification|authentication|confirmation|one\s*time|codes?)\b)/giu;
 /** 番号 or "number" alone, or with its digits: any code is one. */
 const plainNumber =
   /(?<=桁)番号|(?<![\p{Script=Han}\p{Script=Katakana}]\s?)番号|\b(?:digit|the)\s+numbers?\b/giu;
@@ -138,7 +138,7 @@ const pictureCode = new RegExp(
   [
     String.raw`画像[^。\n]{0,20}?(?:コード|番号|認証|文字|数字)|(?:コード|番号|文字|数字)[^。\n]{0,20}?画像`,
     // What a phone or an app shows is a sent code's: 「SMSに表示された数字」.
-    String.raw`(?<!(?:SMS|メール|アプリ|電話|携帯|スマートフォン|スマホ|端末|トークン)[^。\n]{0,8})(?:表示され(?:た|ている)|見え(?:る|ている))\s*(?:文字|英字|英数字|数字|ひらがな)`,
+    String.raw`(?<!(?:SMS|メール|メッセージ|アプリ|電話|携帯|スマートフォン|スマホ|端末|トークン)(?:の?画面)?[にで上]\s*)(?:表示され(?:た|ている)|見え(?:る|ている))\s*(?:文字|英字|英数字|数字|ひらがな)`,
     String.raw`\b(?:codes?|characters?|letters?|digits?|numbers?|text)\b[^.\n]{0,40}?\b(?:images?|pictures?)\b`,
     String.raw`\b(?:images?|pictures?)\b[^.\n]{0,40}?\b(?:codes?|characters?|letters?|digits?|numbers?|text)\b`,
     String.raw`\b(?:characters|letters)\s+(?:(?:that|as)\s+)?(?:you\s+see|(?:are\s+)?(?:shown|displayed))\b`,
@@ -148,15 +148,17 @@ const pictureCode = new RegExp(
 );
 /** Whether a text of a page asks for the code or the characters that a picture shows. */
 export const asksForPicture = (text: string): boolean => pictureCode.test(text.normalize("NFKC"));
+/** A site's notice on using its texts and pictures, as 「画像・文字等の無断転載を禁じます」. */
+const usageNotice =
+  /無断|転載|複製|著作権|禁[じ止]|©|\b(?:copyright|rights|copying|reproduc\w*|images\s+(?:and|or)\s+text|text\s+(?:and|or)\s+images)\b/iu;
 /**
- * Whether a page's text, its blocks on lines of their own, asks in one sentence to type a
- * picture's characters: a footer's 「画像・文字等の無断転載を禁じます」 asks for nothing, and what
- * two sentences say is not one's.
+ * Whether a page's text, its blocks on lines of their own, asks for a picture's characters in
+ * one sentence. What two blocks say together is not one's, nor is a footer's notice.
  */
-export const asksToTypePicture = (text: string): boolean =>
+export const pageAsksForPicture = (text: string): boolean =>
   text
     .split(/[\n。.!?！？]/u)
-    .some((sentence) => asksToFill.test(sentence) && asksForPicture(sentence));
+    .some((sentence) => asksForPicture(sentence) && !usageNotice.test(sentence.normalize("NFKC")));
 /** Whether a text that labels an input, or its `name` or `id`, ties it to a picture. */
 export const labelsPicture = (text: string): boolean =>
   asksForPicture(text) || pictureWords.test(text.normalize("NFKC"));

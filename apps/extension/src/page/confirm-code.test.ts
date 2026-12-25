@@ -159,6 +159,14 @@ describe("the code field of a page after the login", () => {
       "the page's words, beside a label",
       `${picture}<hr><div><label>認証コード ${verify}</label></div>`,
     ],
+    [
+      "the page's words, broken over lines",
+      `<p>画像に表示されている認証コードを<br>入力してください。</p><div>${verify}</div>`,
+    ],
+    [
+      "the page's heading",
+      `<h2>画像認証</h2><p>認証コードを入力してください。</p><div>${verify}</div>`,
+    ],
     ["its own label, on a page that sent one", `${said}<label>画像の認証コード ${verify}</label>`],
     [
       "the text beside it, on a page that sent one",
@@ -194,15 +202,22 @@ describe("the code field of a page after the login", () => {
     );
   });
 
-  it.each(["Access code", "2FA code", "ログインコード", "確認用コード", "トークン", "G-"])(
-    "is a numeric one named a code's that its label calls %s",
-    (label) => {
-      const otp = `<label>${label} <input name="otp" inputmode="numeric" maxlength="6"></label>`;
-      expect(page(`<p>Enter the verification code we emailed you.</p>${otp}`)?.input.name).toBe(
-        "otp",
-      );
-    },
-  );
+  it.each([
+    "Access code",
+    "2FA code",
+    "Phone code",
+    "ログインコード",
+    "確認用コード",
+    "電話認証番号",
+    "携帯認証コード",
+    "トークン",
+    "G-",
+  ])("is a numeric one named a code's that its label calls %s", (label) => {
+    const otp = `<label>${label} <input name="otp" inputmode="numeric" maxlength="6"></label>`;
+    expect(page(`<p>Enter the verification code we emailed you.</p>${otp}`)?.input.name).toBe(
+      "otp",
+    );
+  });
 
   it.each(["quantity", "stockCode"])("is not shown by an unrelated number named %s", (name) => {
     const other = `<input type="tel" name="${name}" maxlength="5">`;

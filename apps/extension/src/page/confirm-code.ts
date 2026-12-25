@@ -1,7 +1,6 @@
 import {
   allowsCode,
   asksForCodeLabel,
-  asksToTypePicture,
   goesBackLabel,
   labelsPicture,
   loginFieldTargetSchema,
@@ -11,6 +10,7 @@ import {
   namesCodeInput,
   namesOtherCode,
   namesOtherValue,
+  pageAsksForPicture,
   sendsCode,
   sendsCodeLabel,
   type LoginFieldTarget,
@@ -94,14 +94,14 @@ const pictureTextLimit = 20_000;
  * Whether an input takes the characters of a picture, as a CAPTCHA's
  * 「画像に表示されている認証コード」 does, though its label or name is a code's: a text that
  * labels it, its description or its name says so, or a sentence of the page does
- * (`asksToTypePicture`) and the page never says that a code was sent. Never one the page marks `one-time-code`.
+ * (`pageAsksForPicture`) and the page never says that a code was sent. Never one the page marks `one-time-code`.
  */
 function pictureInputs(document: Document): (input: HTMLInputElement) => boolean {
   let page: boolean | undefined;
   const asks = () =>
     (page ??=
-      asksToTypePicture(document.title) ||
-      asksToTypePicture(renderedText(document.body, pictureTextLimit, { separator: "\n" }) ?? ""));
+      pageAsksForPicture(document.title) ||
+      pageAsksForPicture(renderedText(document.body, pictureTextLimit, { separator: "\n" }) ?? ""));
   return (input) =>
     !autocompleteTokens(input).includes("one-time-code") &&
     (namedAsPicture(namesOf(input)) ||
