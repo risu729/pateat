@@ -46,6 +46,9 @@ const entryTextLimit = 300;
 const textNodeLimit = 200;
 
 function disabled(element: HTMLElement): boolean {
+  // A label does what its control does, so it is disabled with it.
+  if (element instanceof HTMLLabelElement && element.control && disabled(element.control))
+    return true;
   // `:disabled` also covers a button inside a disabled `<fieldset>`.
   return (
     element.matches(":disabled") ||
@@ -91,6 +94,24 @@ export function entryLike(element: Element): element is HTMLElement {
 }
 
 const isEntry = (element: Element): boolean => entryLike(element) && !holdsControls(element);
+
+/**
+ * Whether `element` is a button without words or an ARIA name whose clickable `<label>`
+ * around it shows its words, as the arrow of Wise's row "Log in to another account" (ADR
+ * 0028 amendment of 2026-12-25). A click on the label clicks the button, so the label is
+ * the control; counted, the button would hide it, as the innermost one.
+ */
+export function namedByLabel(element: HTMLElement): boolean {
+  if (!isButton(element) || namedByText(element)) return false;
+  if (element.matches("[aria-label], [aria-labelledby], [title]")) return false;
+  const label = closestAcross(element, "label");
+  return (
+    label instanceof HTMLLabelElement &&
+    label.control === element &&
+    entryLike(label) &&
+    namedByText(label)
+  );
+}
 
 /**
  * Whether an element that only `tabindex` or its cursor makes clickable is a part of the
@@ -346,6 +367,7 @@ function readControls(root: Document | Element, chrome: boolean): HTMLElement[] 
       (element): element is HTMLElement =>
         entryLike(element) &&
         entryAround(element) === element &&
+        !namedByLabel(element) &&
         (chrome || !inPageChrome(element)),
     );
   return innermost(controls);

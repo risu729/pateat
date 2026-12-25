@@ -171,17 +171,20 @@ describe("the page after a list's account shown without the list (ADR 0028)", ()
     );
   });
 
-  it("presses the passkey button instead for an item with a passkey", async () => {
+  it.each([
+    ["at once for an item with a passkey", false, "key"],
+    ["not before the click on a list that shows", true, "[account]"],
+  ])("presses the passkey button %s", async (_name, list, first) => {
     const button: LoginHandler = { kind: "passkey", path: "/signin", target: target("key") };
     const passkeys = async () => ({ passkey: true, discoverable: true });
-    shows(["password", "login", "key"]);
+    shows(["password", "login", "key"], list);
     const { h } = page({}, [itemId], { passkeys });
     h.recipes.chooser.mockResolvedValue({
       ...listed,
       chooser: { ...listed.chooser, afterAccount: { ...afterAccount, handlers: [button] } },
     });
     await h.hello();
-    await vi.waitFor(() => expect(executed()).toEqual(["key"]));
+    await vi.waitFor(() => expect(executed()[0]).toBe(first));
   });
 
   it.each([

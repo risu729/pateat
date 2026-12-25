@@ -14,6 +14,7 @@ import {
   foldName,
   namedAccounts,
   namePattern,
+  namedByLabel,
 } from "../page/account-list";
 import type { ObservationGap, ObservationResult, Chosen } from "./extract-types";
 import { withGap, observe } from "./extract-observe";
@@ -116,12 +117,17 @@ function readAccountList(document: Document, names: readonly string[]): Observat
     );
   const scanned = queryAll(document.body, "*");
   if (scanned.length > listScanLimit) gap ??= "too-many-elements";
+  const passkeyControls = passkeyButtons(document, describeAll(document));
   const listControls = scanned.slice(0, listScanLimit).filter(
     (element): element is HTMLElement =>
       entryLike(element) &&
       // The page's footer links, as Instagram's 16 on 2026-10-13, are chrome too.
       !inPageChrome(element) &&
-      !inEntry(element),
+      !inEntry(element) &&
+      // Its label is the control, as in Wise's row "Log in to another account"; a passkey
+      // button keeps its own locator, which the passkey branch presses it by (ADR 0079).
+      (!namedByLabel(element) ||
+        passkeyControls.some((button) => button.draft.element === element)),
   );
   // A control holding another one is not innermost; marking ancestors keeps this linear.
   const outer = new Set<Element>();
@@ -146,7 +152,7 @@ function readAccountList(document: Document, names: readonly string[]): Observat
   });
   // A passkey button beside the list that no text names, as one showing an icon only, is
   // sent by its own locator, so the answer may name it for the chooser (ADR 0079).
-  const passkeys = passkeyButtons(document, describeAll(document)).filter(
+  const passkeys = passkeyControls.filter(
     (button) =>
       !inEntry(button.draft.element) &&
       !chosen.some(

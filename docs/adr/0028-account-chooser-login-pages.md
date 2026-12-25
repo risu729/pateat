@@ -70,6 +70,10 @@ picks the item whose username equals it. For the same page, where its path holds
 a list, a login also starts at
 [the password page after an account's entry](#amendment-2026-12-25-the-password-page-after-an-accounts-entry-shown-alone).
 
+Amended on 2026-12-25 (an agent's choice):
+[a label with words stands for its button without words](#amendment-2026-12-25-a-row-whose-button-has-no-words),
+as in a row with an arrow button.
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -1100,9 +1104,10 @@ markers. The details are the agent's:
 Since the page is a start, it also does what any first step does, as listed for
 `other-shown` above. The person's own click on the list leads to the same page:
 
-- In the same document nothing starts by itself after a login ended there or was
-  refused, as `account-not-listed` or `account-ambiguous`, until a reload or a
-  pick in the popup.
+- In the same document nothing starts by itself after a login ended
+  `account-not-listed` or the page was refused `account-ambiguous`, until a
+  reload or a pick in the popup. After a login that finished there, as
+  `wrong-account`, the page counts as shown after a logout.
 - In a new document a login starts as on any password page. Where several
   accounts matched, the address of the account they clicked picks the item. With
   a saved default the list did not show, that default is used, unless the
@@ -1111,6 +1116,50 @@ Since the page is a start, it also does what any first step does, as listed for
 **Known limits.** With a saved default or a single match, a page that names its
 account by a name or a masked address gets that item's password, as every
 password page does, also right after the person clicked another account on the
-list; the site then refuses it. Several list layouts are ranked by their buttons
+list; the site then refuses it. As for any first step, a signed-in marker the
+page shows does not keep the login from starting, nor does another recipe's
+later step on the same path. Several list layouts are ranked by their buttons
 and the page's language, and only the first one's branch is started, as for
 `other-shown`. Checked with local tests, not in the owner's Chrome yet.
+
+## Amendment 2026-12-25: a row whose button has no words
+
+An agent's choice, for [#2365](https://github.com/risu729/pateat/issues/2365).
+Wise's "Welcome back" page is now a list of rows: the remembered account (the
+name, the masked address with one visible character, "Personal"), "Log in to
+another account", and a separate button "Create a new account". Each row is a
+`<label>` with `cursor: pointer` that holds the row's words and its one control,
+a `<button>` that shows only an arrow; the button's accessible name is the
+label's text.
+
+The address does not identify the item (at least 3 characters must show), so
+Pateat had to press "Log in to another account"
+([execution](#execution)). But a list's controls are the innermost clickable
+elements, here the arrow button, and an element without words is not described.
+The page was sent with "Create a new account" as its only control, the recipe
+got no `other` button, and every login there ended `account-not-listed`.
+
+A `<button>` without words is therefore not counted as a control of its own when
+the `<label>` around it is its label, is clickable by the
+[list entry](#list-entries) rule and shows words. The label is the control: it
+is described, named by its text and clicked, and the browser passes the click on
+to the button. Every rule for a control for another account still applies, also
+the one about a button that submits a form with a shown field, which looks at
+the label's button. A label whose button is disabled is not clicked. Still a
+control of its own:
+
+- a button with an `aria-label`, `aria-labelledby` or `title`, since it may do
+  something else than the row says, such as removing the account;
+- a passkey button, which the `passkey` branch
+  ([ADR 0079](0079-passkey-button-beside-an-account-list.md)) presses by the
+  button's own locator.
+
+The number of characters a masked address must show is the owner's and stays.
+
+A recipe stored while the row was not seen is not repaired by itself:
+[ADR 0041](0041-repair-stale-recipes.md) (section 6) sends a list only when a
+button that the recipe names is missing, and this one names none. It has to be
+revoked once.
+
+Tested locally with the structure read in the owner's Chrome and made-up texts.
+Not yet checked on Wise, nor where "Log in to another account" leads.
