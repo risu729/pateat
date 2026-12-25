@@ -52,7 +52,7 @@ function harness() {
   };
 }
 const candidates = () => {
-  const observation = extractEntryObservation(document);
+  const observation = extractEntryObservation(document, undefined, { pressable: false });
   if (!observation.ok) throw new Error("no observation: " + JSON.stringify(observation));
   return observation.observation.candidates.filter(({ role }) => ["button", "link"].includes(role));
 };

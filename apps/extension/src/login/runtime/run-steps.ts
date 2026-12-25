@@ -333,7 +333,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (await pressPasskeyFirst(rt, run)) continue;
       if (!current(rt, run) || run.metadata.state !== "ready") return;
     }
-    const operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
+    let operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
     if (!operation) {
       await change(
         rt,
@@ -344,15 +344,16 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       );
       return;
     }
+    const { operationId, stepIndex } = operation;
     // An advance whose next step is on its path is confirmed by that step's elements
     // only if they were not usable just before it (ADR 0013).
-    const inPlace = inPlaceNext(run.recipe, run.metadata, operation.stepIndex);
+    const inPlace = inPlaceNext(run.recipe, run.metadata, stepIndex);
     // So is a switch to another layout whose next step is on its path (ADR 0060).
     const siblings =
       loginStepEffect(operation.step) === "advance"
-        ? (await siblingsAt(rt, run, operation.stepIndex + 1))
+        ? (await siblingsAt(rt, run, stepIndex + 1))
             .flatMap((sibling) => {
-              const next = inPlaceNext(sibling, run.metadata, operation.stepIndex);
+              const next = inPlaceNext(sibling, run.metadata, stepIndex);
               return next ? [{ layout: sibling.layout!, next }] : [];
             })
             .slice(0, 2)
@@ -360,10 +361,16 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     if (!current(rt, run) || run.metadata.state !== "ready") return;
     // A code sent to the person is offered once: the wait exists before the click that
     // leads to its page (ADR 0092). Without one the code is the person's.
-    if (leadsToSentCode(run, operation.stepIndex)) {
+    if (leadsToSentCode(run, stepIndex)) {
       await readOperator(rt, run, await registerSentCode(rt, run));
       if (!current(rt, run) || run.metadata.state !== "ready") return;
-    } else if (mayLeadToFirstCode(run, operation.stepIndex)) awaitFirstCode(rt, run);
+      // Its time starts now: a service that does not answer would use all of it up, and the
+      // click would never go to the page. A typed code's click stays without more time, as a
+      // late one could submit an expired code (ADR 0027).
+      if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
+        operation =
+          nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
+    } else if (mayLeadToFirstCode(run, stepIndex)) awaitFirstCode(rt, run);
     const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
     delete run.siblingsInPlace;

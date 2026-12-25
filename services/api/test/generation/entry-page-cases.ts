@@ -266,8 +266,16 @@ export function registerEntryPageCases({
     });
   });
 
+  it("stores an entry that names a button (ADR 0031 amendment of 2026-12-25)", async () => {
+    const device = await owner();
+    state.replies.push({ text: entryAnswer("c3") });
+    expect(await generateEntry(device, topPage)).toMatchObject({
+      status: "recipe",
+      change: { recipe: { entry: { path: "/en/", target: { by: "text", value: "Search" } } } },
+    });
+  });
+
   it.each([
-    ["a button", "c3", topPage, "incompatible-role"],
     ["an unknown candidate", "Login", topPage, "unknown-candidate"],
     [
       "a link whose text may name an account",

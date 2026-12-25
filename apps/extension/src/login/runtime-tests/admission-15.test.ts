@@ -12,6 +12,7 @@ vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
 const {
   origin,
+  connectionId,
   itemId,
   sender,
   target,
@@ -386,6 +387,7 @@ describe("production login document admission", () => {
               pressedAt: expect.any(String),
               documentId: "synthetic-document",
               url: entryUrl,
+              items: [{ connectionId, itemId }],
               // The login on the next page takes the entry page's time over (ADR 0019).
               timing: { since: expect.any(Number), serviceMs: 0, networkMs: 0, personMs: 0 },
             },
@@ -394,11 +396,28 @@ describe("production login document admission", () => {
           expect(fake.state.storage["pateat.login-attempts.v5"] ?? []).toEqual([]);
           expect(h.fields).not.toHaveBeenCalled();
         });
+        it("presses a button, which has no destination to check (amendment of 2026-12-25)", async () => {
+          fake.state.entry.inspect = inspected({ href: undefined });
+          const { h, reports } = setup({ entries: [entryRecipe] });
+          await h.hello({}, false);
+          await vi.waitFor(() => expect(reports("entry")).toHaveLength(1));
+          expect(reports("entry")).toEqual([expect.objectContaining({ outcome: "pressed" })]);
+          expect(sent("login.entry.press")).toEqual([
+            expect.not.objectContaining({ href: expect.anything() }),
+          ]);
+          expect(presses()).toEqual([expect.objectContaining({ url: entryUrl })]);
+        });
         it.each([
           ["a page that names no return target", { url: `${origin}/` }, "no-return-target"],
           ["a missing link", { inspect: { state: "missing" } }, "target-missing"],
           ["a link named twice", { inspect: { state: "ambiguous" } }, "target-ambiguous"],
-          ["a button", { inspect: { refusal: "not-link", href: undefined } }, "not-link"],
+          [
+            "a control that is no link or button",
+            { inspect: { refusal: "not-link", href: undefined } },
+            "not-link",
+          ],
+          ["a button that submits a form", { inspect: { refusal: "submits" } }, "submits"],
+          ["a disabled button", { inspect: { refusal: "disabled" } }, "disabled"],
           ["a script link", { inspect: { refusal: "script-link" } }, "script-link"],
           ["a link that opens a new tab", { inspect: { refusal: "new-window" } }, "new-window"],
           ["a link with only an image", { inspect: { refusal: "no-text" } }, "no-text"],
@@ -644,6 +663,7 @@ describe("production login document admission", () => {
               pressedAt,
               documentId: "earlier-document",
               url: entryUrl,
+              items: [{ connectionId, itemId }],
               checked: true,
             },
           ];

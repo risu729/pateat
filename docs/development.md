@@ -581,8 +581,9 @@ existing Cloudflare Vite plugin as the assets-only `pateat-docs` Worker, so
 every asset path starts with `/docs/`. The Worker sets no asset base path,
 because the account refuses a non-root one (API error 100343 at the first
 bootstrap, 2026-11-07); it uses ordinary HTML handling and the real
-`/docs/404.html` page. Only the exact `/docs` and `/docs/*` routes are declared;
-no Worker code, service bindings or data bindings are included. Deployment and
+`/docs/404.html` page. No Worker code, service bindings or data bindings are
+included. The infra repository manages the exact `/docs` and `/docs/*`
+[routes](delivery.md#hostnames-and-routes). Deployment and
 its credential bootstrap are separate from the build.
 
 VitePress fails the build on a dead link between pages. `//apps/docs:test`

@@ -136,8 +136,8 @@ describe("instructions sent to the model", () => {
     );
     // ADR 0031's entry line, by meaning only, goes only into requests without slots.
     expect(entryInstruction).toBe(
-      "If the page has no sign-in fields, name in `entry` the one link that opens sign-in " +
-        "to an existing account for a visitor who is not signed in; never one that creates an " +
+      "If the page has no sign-in fields, name in `entry` the one button or link that opens " +
+        "sign-in to an existing account for a visitor who is not signed in; never one that creates an " +
         "account or signs in through another service; otherwise abstain.",
     );
     expect(generationInstructions).not.toContain(entryInstruction);

@@ -32,7 +32,7 @@ describe("a wait for the first code page", () => {
     },
     click("login", "submit"),
   ];
-  const recipe = (handlers?: object[]) =>
+  const recipe = (handlers?: object[], parts: object = {}) =>
     parseLoginRecipe({
       version: 1,
       id: "synthetic-signin",
@@ -43,7 +43,9 @@ describe("a wait for the first code page", () => {
       steps,
       maxSubmissions: 2,
       ...(handlers ? { handlers } : {}),
+      ...parts,
     });
+  const smsPage = { kind: "sent-code", path: "/verify", field: id("code"), channel: "sms" };
   const run = (metadata: object = {}, handlers?: object[]) =>
     ({
       recipe: recipe(handlers),
@@ -71,6 +73,31 @@ describe("a wait for the first code page", () => {
     const login = run({}, [handler]);
     expect(indexes(login)).toEqual([]);
     expect(leadsToSentCode(login, 3)).toBe(true);
+  });
+
+  // Vercel's "Continue with Email" below the address alone (issue #2292).
+  describe("on a route that submits nothing", () => {
+    const address = { slots: ["username"], steps: steps.slice(0, 2), maxSubmissions: 1 };
+    const send = { path: "/signin", target: id("next") };
+    const login = (parts: object, handlers?: object[]) => {
+      const { metadata } = run() as { metadata: object };
+      return { recipe: recipe(handlers, { ...address, ...parts }), metadata } as never;
+    };
+
+    it("is asked for beside its last click only where the recipe says that one sends", () => {
+      expect(indexes(login({ sent: send }))).toEqual([1]);
+      expect(indexes(login({}))).toEqual([]);
+      expect(indexes(login({ sent: { ...send, target: id("other") } }))).toEqual([]);
+    });
+
+    it("comes before its last click where the recipe knows a code page", () => {
+      const known = login({}, [smsPage]);
+      expect([0, 1].map((at) => leadsToSentCode(known, at))).toEqual([false, true]);
+      // An earlier click of a route that submits is not the last one.
+      expect(leadsToSentCode(run({}, [smsPage]), 1)).toBe(false);
+      // It is when the login stops before the password, which its item lacks.
+      expect(leadsToSentCode(run({ stopAt: 2 }, [smsPage]), 1)).toBe(true);
+    });
   });
 
   const setup = () => {
@@ -110,7 +137,6 @@ describe("a wait for the first code page", () => {
     const removed = () => removeCodeWait.mock.calls.map(([handle]) => handle.id);
     return { rt: rt as never, first: rt.firstCodes, login, waiting, removed, registerCodeWait };
   };
-  const smsPage = { kind: "sent-code", path: "/verify", field: id("code"), channel: "sms" };
 
   it("is not asked for beside another wait of the site", async () => {
     const { rt, first, login, waiting, removed } = setup();

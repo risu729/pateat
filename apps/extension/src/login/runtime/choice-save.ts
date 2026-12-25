@@ -219,7 +219,10 @@ export async function choose(
   const native = rt.sso.native.get(live.document.tabId);
   // The agent of a managed browser may have named another account since.
   const decided = resuming || !rt.options.agentAccounts;
-  if (native && sameLoginDocument(native.document, live.document) && decided) return native.chosen;
+  // On a site paused since, only the person's own pick of a method still counts (ADR 0062).
+  const pausedSince = paused && native?.automatic === true;
+  if (native && sameLoginDocument(native.document, live.document) && decided && !pausedSince)
+    return native.chosen;
   // An account switch's pick (ADR 0063) wins for the tab's next login page of its site,
   // over an older pick, a logout's asking and the saved default: it becomes the pick of
   // this document, and of the login it starts, which ends the switch's pick.

@@ -5,8 +5,16 @@
 import { namedHosts } from "../login/entry";
 import { visible } from "./code-submission";
 import { autocompleteTokens } from "./targets";
-import { formOf, queryAll } from "./shadow";
-import { collapseText, isScriptLink, opensHere, renderedText, shown } from "./text";
+import { closestAcross, formOf, queryAll } from "./shadow";
+import {
+  collapseText,
+  isButton,
+  isScriptButton,
+  isScriptLink,
+  opensHere,
+  renderedText,
+  shown,
+} from "./text";
 
 /** Hosts the worker is asked about at most; a link to any other counts as off-site. */
 export const MAX_ENTRY_HOSTS = 256;
@@ -93,6 +101,59 @@ export function entryElementRefusal(element: Element): EntryElementRefusal | und
   if (!renderedControlText(element)) return "no-text";
   if (!here) return "new-window";
   if (download) return "download";
+  return undefined;
+}
+
+/**
+ * Whether an element is a button for a sign-in entry: a native one, or a control only
+ * scripts make clickable, as the observation describes both. It names no destination.
+ */
+const isEntryButton = (element: Element): boolean => isButton(element) || isScriptButton(element);
+
+/** Where a link leads, as the browser resolved it; nothing for a button. */
+export const entryHref = (element: Element): string | undefined =>
+  element instanceof HTMLAnchorElement && !isScriptButton(element) ? element.href : undefined;
+
+/** Why a link or button may not be pressed as a site's sign-in entry. */
+export type EntryRefusal = EntryElementRefusal | "submits" | "disabled";
+
+/** Whether a script link's `href` resolves to a web page other than the document's. */
+function leavesPage(link: HTMLAnchorElement): boolean {
+  const url = linkUrl(link);
+  if (!link.hasAttribute("href") || !url || !/^https?:$/u.test(url.protocol)) return false;
+  const page = new URL(link.ownerDocument.location.href);
+  url.hash = "";
+  page.hash = "";
+  return url.href !== page.href;
+}
+
+/**
+ * Whether a link ({@link entryElementRefusal}) or a button may be pressed as an entry (ADR
+ * 0031, amended 2026-12-25): a button must be outside every link, enabled and shown with a
+ * box and rendered text, and must not submit or reset a form, whose data the press would
+ * send. Where a button leads cannot be read, so only the page after the press tells.
+ */
+export function entryRefusal(element: Element): EntryRefusal | undefined {
+  if (!isEntryButton(element)) return entryElementRefusal(element);
+  if (isButton(element)) {
+    // The click would follow the link around it, whose `href` nobody checked.
+    if (closestAcross(element, "a[href]")) return "not-link";
+    // In a shadow tree, the form around its host: a component submits it by script.
+    if (formOf(element) && element.type !== "button") return "submits";
+  } else {
+    // A script control in a form mostly submits it, as `javascript:document.f.submit()`.
+    if (closestAcross(element, "form")) return "submits";
+    // An `href="#"` that a `<base href>` resolves to another page leads there.
+    if (element instanceof HTMLAnchorElement && leavesPage(element)) return "script-link";
+  }
+  if (element.matches(":disabled") || closestAcross(element, "[aria-disabled='true' i]"))
+    return "disabled";
+  if (!shown(element) || !visible(element) || !hasBox(element)) return "hidden";
+  if (!renderedControlText(element)) return "no-text";
+  if (element instanceof HTMLAnchorElement) {
+    if (!opensHere(element)) return "new-window";
+    if (element.hasAttribute("download")) return "download";
+  }
   return undefined;
 }
 
