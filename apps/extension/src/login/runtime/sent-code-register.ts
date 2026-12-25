@@ -2,6 +2,7 @@ import {
   attemptPlan,
   loginStepEffect,
   type LocalSettings,
+  sameLoginTarget,
   type LoginRecipe,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
@@ -61,21 +62,29 @@ export function sentWaitOf(
 }
 
 /**
- * Whether the plan step at `index` is the login's last click that may make the site send a
- * code: the route's last step that submits, or, where no step of a `password` route submits,
- * the click that ends it by going on (`advance`), as a recipe whose site asks for the address
- * first and has shown no more pages yet: AirAsia's Continue mails the code (ADR 0092 amendment
- * of 2026-12-25).
+ * What the plan step at `index` is when it is the last step of the login's route that goes to
+ * the site: its last `submit`, or, on a route that submits nothing, its last `advance`, as
+ * Vercel's "Continue with Email" below the address alone (ADR 0092 amendment of 2026-12-25).
  */
-function lastPress(run: Execution, index: number): boolean {
-  const plan = attemptPlan(run.recipe, run.metadata) ?? [];
-  const own = plan.flatMap((entry, at) =>
-    entry.handler === undefined ? [{ at, effect: loginStepEffect(entry.step) }] : [],
+function lastPress(run: Execution, index: number): "submit" | "advance" | undefined {
+  // The steps from the login's stop on never run, as the password's of an item without one.
+  const effects = (attemptPlan(run.recipe, run.metadata) ?? [])
+    .slice(0, run.metadata.stopAt)
+    .map((entry) => (entry.handler === undefined ? loginStepEffect(entry.step) : undefined));
+  const effect = effects.includes("submit") ? "submit" : "advance";
+  return index >= 0 && effects.lastIndexOf(effect) === index ? effect : undefined;
+}
+
+/** Whether the plan step at `index` presses the button that the recipe says sends a code. */
+function pressesSend(run: Execution, index: number): boolean {
+  const { sent } = run.recipe;
+  const step = attemptPlan(run.recipe, run.metadata)?.[index]?.step;
+  return (
+    sent !== undefined &&
+    step?.kind === "click" &&
+    step.path === sent.path &&
+    sameLoginTarget(step.target, sent.target)
   );
-  const submit = own.findLast(({ effect }) => effect === "submit");
-  if (submit) return submit.at === index;
-  const last = own.at(-1);
-  return run.metadata.route === "password" && last?.effect === "advance" && last.at === index;
 }
 
 /** A login that only fills, or whose page another login's hop fills, never reaches a code page. */
@@ -85,11 +94,11 @@ const fillsOnly = ({ metadata }: Execution): boolean =>
 /**
  * Whether the plan step at `index` is the click that leads to a `sent-code` handler's page
  * (ADR 0092, "When it is registered"): the route's last step that submits, as a password
- * page's submit, or that only goes on where none submits ({@link lastPress}), in a login that
- * may enter the handler after it, or the `sent` route's press, which makes the site send its
- * mail (delivery 8). A login that starts at the handler itself (ADR 0049 amendment of
- * 2026-12-24) registers before its first step, the code's fill. A fill-only login, a sign-in
- * fill and a hand-off never reach it.
+ * page's submit, in a login that may enter the handler after it, or its last that advances
+ * when none submits ({@link lastPress}), or the `sent` route's press, which makes the site
+ * send its mail (delivery 8). A login that starts at the
+ * handler itself (ADR 0049 amendment of 2026-12-24) registers before its first step, the
+ * code's fill. A fill-only login, a sign-in fill and a hand-off never reach it.
  */
 export function leadsToSentCode(run: Execution, index: number): boolean {
   if (sentWaitOf(run) === undefined || fillsOnly(run)) return false;
@@ -100,21 +109,22 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
     run.recipe.handlers?.[startHandler]?.kind === "sent-code"
   )
     return true;
-  return lastPress(run, index);
+  return lastPress(run, index) !== undefined;
 }
 
 /**
  * Whether the plan step at `index` may lead to a code page the recipe does not know yet (ADR
- * 0092 amendment of 2026-12-25): the password route's last step that submits, or that only goes
- * on where none submits ({@link lastPress}), in a login whose recipe has no `sent-code` or
- * `code-destination` handler.
+ * 0092 amendment of 2026-12-25): the password route's last step that submits, in a login whose
+ * recipe has no `sent-code` or `code-destination` handler. One that only advances counts when
+ * the recipe says it sends a code, as most lead to the password's page.
  */
 export function mayLeadToFirstCode(run: Execution, index: number): boolean {
+  const press = lastPress(run, index);
   return (
     run.metadata.route === "password" &&
     sentWaitOf(run) === undefined &&
     !fillsOnly(run) &&
-    lastPress(run, index)
+    (press === "submit" || (press === "advance" && pressesSend(run, index)))
   );
 }
 

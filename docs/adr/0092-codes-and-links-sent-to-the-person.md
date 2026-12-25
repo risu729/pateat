@@ -95,18 +95,15 @@ recipe without a code page registers its wait beside its last click that
 submits, so the first code of a site is typed too. This replaces "a code that
 arrived earlier is the person's that time"; see
 [the amendment below](#amendment-2026-12-25-the-first-code-page-of-a-site).
+On a route that submits nothing, its last step that advances takes that click's
+place, as
+[another amendment](#amendment-2026-12-25-a-route-that-submits-nothing) says.
 
 Amended on 2026-12-25 (asked for by the owner, 06:23 UTC, conditions chosen by
 an agent, [#2049](https://github.com/risu729/pateat/issues/2049)): a sign-in
 link in mail of another domain opens without a press when the sign-in page's own
 terms links name that domain as the site's operator; see
 [the amendment below](#amendment-2026-12-25-a-link-from-the-sites-operator).
-
-Amended on 2026-12-25 (chosen by an agent,
-[#2337](https://github.com/risu729/pateat/issues/2337)): a password route
-without a step that submits registers its wait beside the click that ends it;
-see
-[the amendment below](#amendment-2026-12-25-a-code-mailed-by-a-click-that-only-goes-on).
 
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
@@ -223,8 +220,11 @@ The object adds `id`, `since` (its own clock at registration) and `expires`
 
 When it is registered: fumi offers a source once, so a code that arrives before
 its wait exists is lost to Pateat. On a path whose recipe holds a `sent-code`
-handler, the wait is registered just before the click that leads to it (such as
-the password's submit). Before a recipe knows such a page, it is registered
+handler, the wait is registered just before the click that leads to it: the
+route's last click that submits, such as the password's, or its last one that
+goes on when it submits nothing
+([amendment of 2026-12-25](#amendment-2026-12-25-a-route-that-submits-nothing)).
+Before a recipe knows such a page, it is registered
 beside the last click that submits, without holding the click
 ([amendment of 2026-12-25](#amendment-2026-12-25-the-first-code-page-of-a-site)).
 
@@ -537,13 +537,14 @@ confirmed by the owner:
   words when it shows. The judge's prompt is unchanged, so a code page judged
   `challenge` before this delivery keeps that judgement until its recipe
   changes.
-- **When the wait is registered**: just before the route's last submitting step,
-  in a login whose recipe has a `sent-code` handler; never in a fill-only login,
-  a sign-in fill or an SSO hand-off. A login that reaches the handler without a
-  wait (none could be registered then) registers it when the handler is chosen.
-  The wait's `channel` is the handlers' one channel, else `any`; no `codeLength`
-  is sent. Without a paired service or a registrable site the handler is not
-  entered (`no-code-wait`) and the page is the person's.
+- **When the wait is registered**: just before the route's last submitting step
+  (or, since 2026-12-25, the last that advances on a route that submits
+  nothing), in a login whose recipe has a `sent-code` handler; never in a
+  fill-only login, a sign-in fill or an SSO hand-off. A login that reaches the
+  handler without a wait (none could be registered then) registers it when the
+  handler is chosen. The wait's `channel` is the handlers' one channel, else
+  `any`; no `codeLength` is sent. Without a paired service or a registrable site
+  the handler is not entered (`no-code-wait`) and the page is the person's.
 - **The wait is held inside the handler's fill**, after the login records its
   intent to fill, so every way it ends without a code (expired, ambiguous,
   spoiled, lost, failed, stopped, another recipient, the person typing, the
@@ -1652,6 +1653,35 @@ slow every password login.
 Tested with synthetic pages, unit tests only; not yet checked on a real site's
 first login.
 
+## Amendment 2026-12-25: a route that submits nothing
+
+**Problem.** Vercel's stored route types the address and presses "Continue with
+Email" ([#2292](https://github.com/risu729/pateat/issues/2292)). The recipe
+holds that press as an `advance`, since a password page could have followed, and
+it knew the page that asks for the mailed code. The wait was registered only
+before a route's last `submit`, which this route does not have, so the login
+registered it on the code page. The service's records of 2026-12-25 fit that:
+fumi offered the code mails of 04:53:39 and 05:30:35 UTC and no wait took them,
+while the logins waited until 04:54:10 and 05:32:14. A mail of 04:50:14 was
+taken, so the wait sometimes came first.
+
+**Decision** (by an agent). On a route without a step that submits, its last
+step that advances counts as the click that leads to the code page. With a known
+code page the wait is registered before it, as before a submit. With none, a
+wait is registered beside it only when it is the button that the recipe says
+sends a code (`sent`), since most such buttons lead to a password page. Steps
+that a login never runs do not count, as the password's for an item without one.
+
+**Limits.** On a route that does submit, a code mailed after an earlier step
+that only advances still finds no wait. Before a known code page the click now
+waits for the registration on such a route too, for at most the service's
+15-second bound, and the popup shows the wait even when a password page follows.
+A registration that took all of that bound also used up the click's own time, on
+any route, so the click never went to the page; that time now starts after it,
+except for the click that submits a typed TOTP code.
+
+Tested with synthetic pages, unit tests only; not yet checked on Vercel.
+
 ## Amendment 2026-12-25: a link from the site's operator
 
 **Problem.** On 2026-12-25 at 06:22 UTC the owner's login on
@@ -1738,32 +1768,3 @@ already.
 Tested with synthetic pages, unit tests and a fake service. The hosts were read
 once from the real `platform.claude.com/login`, without signing in. Not yet
 checked in a real login.
-
-## Amendment 2026-12-25: a code mailed by a click that only goes on
-
-On AirAsia MOVE ([#2337](https://github.com/risu729/pateat/issues/2337)) the
-page asks for the address alone, and its Continue button mails a one-time code
-at once. The recipe ended there: it types the address and presses Continue, a
-click that goes on (`advance`), since the password was never asked for. On
-2026-12-25 at 06:54 UTC, in the owner's Chrome, no wait stood when fumi offered
-the mail, because the wait was registered only beside a click that submits. The
-person had to type the code.
-
-**Decision** (by an agent). A login of the `password` route none of whose steps
-submits registers its wait beside the click that ends the route, when that click
-goes on:
-
-- on a recipe without a code page, the wait of
-  [the amendment above](#amendment-2026-12-25-the-first-code-page-of-a-site),
-  beside the click and without holding it;
-- on a recipe with a `sent-code` or `code-destination` handler, the wait of that
-  page, before the click, as before a click that submits.
-
-A route with a step that submits still registers beside that step alone, so an
-email-first page followed by a password page is unchanged. The wait sends what
-the owner chose for each password login at 05:07 UTC that day, the site and the
-page's title, and nothing else.
-
-**Cost, accepted.** A recipe that ends with such a click and whose site then
-asks for the password registers a wait that no code comes for, until the recipe
-learns the next page. The wait ends with the login.

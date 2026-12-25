@@ -12,6 +12,8 @@ import {
   verifyProvenance,
 } from "./server-artifact.mjs";
 
+/* oxlint-disable no-await-in-loop -- The cases change the same build directory in turn. */
+
 test("release provenance refuses a PR, a different revision or run", () => {
   const expected = {
     repository: "owner/repo",
@@ -27,7 +29,6 @@ test("release provenance refuses a PR, a different revision or run", () => {
     worker: "pateat-api",
     files: [{}],
     database: "00000000-0000-4000-8000-000000000001",
-    domains: [],
     migrations: [{ path: "0000_init.sql" }],
   };
   verifyProvenance(manifest, expected);
@@ -37,7 +38,6 @@ test("release provenance refuses a PR, a different revision or run", () => {
     runId: "124",
     mode: "preview",
     database: "pateat",
-    domains: undefined,
     migrations: [],
   })) {
     assert.throws(() => verifyProvenance({ ...manifest, [key]: value }, expected));
@@ -105,10 +105,22 @@ test("release output refuses preview mode, another Worker and unguarded assets",
     );
     const database = "00000000-0000-4000-8000-000000000001";
     const assets = { runWorkerFirst: true };
-    const worker = (env, workerAssets = assets) =>
-      JSON.stringify({ name: "pateat-api", env, assets: workerAssets });
-    await writeFile(workerPath, worker({ DB: { type: "d1", name: "pateat", id: database } }));
-    assert.deepEqual(await verifyBuild(directory), { database, domains: [] });
+    const closed = { workersDev: false, previewUrls: false };
+    const worker = (env, workerAssets = assets, hosts = closed) =>
+      JSON.stringify({ name: "pateat-api", env, assets: workerAssets, ...hosts });
+    const bound = { DB: { type: "d1", name: "pateat", id: database } };
+    await writeFile(workerPath, worker(bound));
+    assert.equal(await verifyBuild(directory), database);
+    for (const [hosts, reason] of [
+      [{ domains: ["pateat.takuk.me"] }, /no Custom Domain/u],
+      [{ triggers: [{ type: "fetch", pattern: "pateat.takuk.me/*" }] }, /no route/u],
+      [{ workersDev: undefined }, /workers\.dev/u],
+      [{ workersDev: true }, /workers\.dev/u],
+      [{ previewUrls: undefined }, /preview addresses/u],
+    ]) {
+      await writeFile(workerPath, worker(bound, assets, { ...closed, ...hosts }));
+      await assert.rejects(verifyBuild(directory), reason);
+    }
     // Without an ID, cf deploy would provision a new database.
     await writeFile(workerPath, worker({ DB: { type: "d1", name: "pateat" } }));
     await assert.rejects(verifyBuild(directory), /bootstrapped D1/u);
@@ -134,10 +146,9 @@ test("release output refuses preview mode, another Worker and unguarded assets",
   }
 });
 
-test("the health URL must be the Worker's Custom Domain", () => {
-  const domains = ["pateat.takuk.me"];
-  verifyHealthUrl("https://pateat.takuk.me/health", domains);
-  verifyHealthUrl("https://PATEAT.takuk.me:443/health", domains);
+test("the health URL must be on the public host", () => {
+  verifyHealthUrl("https://pateat.takuk.me/health");
+  verifyHealthUrl("https://PATEAT.takuk.me:443/health");
   for (const url of [
     "https://pateat-api.example.workers.dev/health",
     "https://pateat.takuk.me:8443/health",
@@ -146,10 +157,5 @@ test("the health URL must be the Worker's Custom Domain", () => {
     "https://pateat.takuk.me/health?x=1",
     "",
   ])
-    assert.throws(() => verifyHealthUrl(url, domains), url);
-  assert.throws(() => verifyHealthUrl("https://pateat.takuk.me/health", []));
-  // Object-form domains are not supported and fail closed.
-  assert.throws(() =>
-    verifyHealthUrl("https://pateat.takuk.me/health", [{ hostname: "pateat.takuk.me" }]),
-  );
+    assert.throws(() => verifyHealthUrl(url), url);
 });

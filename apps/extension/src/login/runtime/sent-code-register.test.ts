@@ -32,21 +32,23 @@ describe("a wait for the first code page", () => {
     },
     click("login", "submit"),
   ];
-  const recipe = (handlers?: object[], shown = steps) =>
+  const recipe = (handlers?: object[], parts: object = {}) =>
     parseLoginRecipe({
       version: 1,
       id: "synthetic-signin",
       revision: 1,
       origin: "https://login.example",
       pageKind: "sign-in",
-      slots: shown === steps ? ["username", "password"] : ["username"],
-      steps: shown,
+      slots: ["username", "password"],
+      steps,
       maxSubmissions: 2,
       ...(handlers ? { handlers } : {}),
+      ...parts,
     });
-  const run = (metadata: object = {}, handlers?: object[], shown = steps) =>
+  const smsPage = { kind: "sent-code", path: "/verify", field: id("code"), channel: "sms" };
+  const run = (metadata: object = {}, handlers?: object[]) =>
     ({
-      recipe: recipe(handlers, shown),
+      recipe: recipe(handlers),
       metadata: { id: "attempt", route: "password", variant: 0, handlers: [], ...metadata },
       live: { document: { tabId: 1 } },
     }) as never;
@@ -73,35 +75,29 @@ describe("a wait for the first code page", () => {
     expect(leadsToSentCode(login, 3)).toBe(true);
   });
 
-  // AirAsia's recipe (issue 2337): the address and Continue, which mails the code.
-  describe("on a recipe whose route ends with a click that only goes on", () => {
-    const addressFirst = steps.slice(0, 2);
-    const sentCode = { kind: "sent-code", path: "/signin", field: id("code"), channel: "email" };
+  // Vercel's "Continue with Email" below the address alone (issue #2292).
+  describe("on a route that submits nothing", () => {
+    const address = { slots: ["username"], steps: steps.slice(0, 2), maxSubmissions: 1 };
+    const send = { path: "/signin", target: id("next") };
+    const login = (parts: object, handlers?: object[]) => {
+      const { metadata } = run() as { metadata: object };
+      return { recipe: recipe(handlers, { ...address, ...parts }), metadata } as never;
+    };
 
-    it("is asked for beside that click", () => {
-      expect(indexes(run({}, undefined, addressFirst))).toEqual([1]);
+    it("is asked for beside its last click only where the recipe says that one sends", () => {
+      expect(indexes(login({ sent: send }))).toEqual([1]);
+      expect(indexes(login({}))).toEqual([]);
+      expect(indexes(login({ sent: { ...send, target: id("other") } }))).toEqual([]);
     });
 
-    it("comes before that click once the recipe knows the code page", () => {
-      const login = run({}, [sentCode], addressFirst);
-      expect(indexes(login)).toEqual([]);
-      expect(leadsToSentCode(login, 0)).toBe(false);
-      expect(leadsToSentCode(login, 1)).toBe(true);
+    it("comes before its last click where the recipe knows a code page", () => {
+      const known = login({}, [smsPage]);
+      expect([0, 1].map((at) => leadsToSentCode(known, at))).toEqual([false, true]);
+      // An earlier click of a route that submits is not the last one.
+      expect(leadsToSentCode(run({}, [smsPage]), 1)).toBe(false);
+      // It is when the login stops before the password, which its item lacks.
+      expect(leadsToSentCode(run({ stopAt: 2 }, [smsPage]), 1)).toBe(true);
     });
-
-    it("stands before the click of a login that is on the code page already", () => {
-      const login = run({ handlers: [{ index: 0, start: 2 }] }, [sentCode], addressFirst);
-      expect(leadsToSentCode(login, 1)).toBe(true);
-      expect(leadsToSentCode(login, 2)).toBe(false);
-    });
-
-    it.each([{ fillOnly: true }, { signInFill: true }, { ssoHandoff: true }])(
-      "is not asked for by a login that never reaches one (%o)",
-      (metadata) => {
-        expect(indexes(run(metadata, undefined, addressFirst))).toEqual([]);
-        expect(leadsToSentCode(run(metadata, [sentCode], addressFirst), 1)).toBe(false);
-      },
-    );
   });
 
   const setup = () => {
@@ -141,7 +137,6 @@ describe("a wait for the first code page", () => {
     const removed = () => removeCodeWait.mock.calls.map(([handle]) => handle.id);
     return { rt: rt as never, first: rt.firstCodes, login, waiting, removed, registerCodeWait };
   };
-  const smsPage = { kind: "sent-code", path: "/verify", field: id("code"), channel: "sms" };
 
   it("is not asked for beside another wait of the site", async () => {
     const { rt, first, login, waiting, removed } = setup();

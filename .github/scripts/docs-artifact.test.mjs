@@ -30,7 +30,7 @@ test("docs provenance accepts only the same trusted main run", () => {
     assert.throws(() => verifyDocsProvenance({ ...manifest, ...changed }, expected));
 });
 
-test("docs output refuses executable Workers, bundled modules, bindings, wrong routes, root assets and preview output", async () => {
+test("docs output refuses executable Workers, bundled modules, bindings, hostnames, root assets and preview output", async () => {
   const directory = await mkdtemp(resolve(tmpdir(), "pateat-docs-output-"));
   try {
     const assets = resolve(directory, "workers/default/assets");
@@ -45,11 +45,8 @@ test("docs output refuses executable Workers, bundled modules, bindings, wrong r
     const worker = {
       name: "pateat-docs",
       assets: { notFoundHandling: "404-page" },
+      workersDev: false,
       previewUrls: false,
-      triggers: [
-        { pattern: "pateat.takuk.me/docs", zone: "e5f785a1c55a37a4b7c65ee832002237" },
-        { pattern: "pateat.takuk.me/docs/*", zone: "e5f785a1c55a37a4b7c65ee832002237" },
-      ],
     };
     const put = (value) =>
       writeFile(resolve(directory, "workers/default/worker.config.json"), JSON.stringify(value));
@@ -61,24 +58,13 @@ test("docs output refuses executable Workers, bundled modules, bindings, wrong r
       [{ main: "index.js" }, /only assets/u],
       [{ mainModule: "index.js" }, /only assets/u],
       [{ env: { API: { type: "service" } } }, /no bindings/u],
-      [
-        {
-          triggers: [{ pattern: "pateat.takuk.me/*", zone: "e5f785a1c55a37a4b7c65ee832002237" }],
-        },
-        /docs routes/u,
-      ],
-      [
-        { triggers: worker.triggers.map((trigger) => ({ ...trigger, zone: "takuk.me" })) },
-        /docs routes/u,
-      ],
-      [
-        { triggers: worker.triggers.map((trigger) => ({ ...trigger, zone: "a".repeat(32) })) },
-        /docs routes/u,
-      ],
+      [{ triggers: [{ type: "fetch", pattern: "pateat.takuk.me/docs" }] }, /no route/u],
+      [{ domains: ["pateat.takuk.me"] }, /no Custom Domain/u],
       [{ assets: { basePath: "/docs", notFoundHandling: "404-page" } }, /base path/u],
       [{ assets: { notFoundHandling: "single-page-application" } }, /404 page/u],
       [{ assets: { notFoundHandling: "404-page", runWorkerFirst: true } }, /runs first/u],
       [{ workersDev: true }, /workers\.dev/u],
+      [{ workersDev: undefined }, /workers\.dev/u],
       [{ previewUrls: true }, /preview addresses/u],
     ]) {
       await put({ ...worker, ...changed });

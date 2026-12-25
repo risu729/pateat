@@ -1338,3 +1338,47 @@ nothing, and needs the person's mapping. A managed browser finds no accounts for
 a bracket form. Checked with local tests only
 (`sso-entry-label.test.ts`, `sso-choice-inferred.test.ts`,
 `sso-next-method.test.ts`), not on a real site yet.
+
+## Amendment 2026-12-25: a picked passkey starts its login
+
+Since the coordinator was added
+([#1639](https://github.com/risu729/pateat/pull/1639), 2026-11-15), a login that
+starts with the passkey the method chooser or the person picked was refused
+`no-route` on every page: its plan did not carry the item's facts, without which
+no login starts. An item without an SSO method never came this way, so only
+items with one were affected, as on LAPRAS
+([#2346](https://github.com/risu729/pateat/issues/2346)). The tests of a refused
+passkey began with a login that already ran. This is a fix; the rules for a
+recipe without the button are an agent's choice, not confirmed by the owner:
+
+- **With a passkey button in the page's recipe**, or a passkey request of the
+  page, the picked passkey takes the `passkey` route as for an item without an
+  SSO method. It records no password to go on to, unlike there
+  ([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)):
+  the item's SSO methods come first, and the chooser picks them.
+- **Without one**, nothing is pressed or typed, also not the password. The
+  refusal is `no-route` with the detail `passkey-button-missing`, and a
+  generated recipe is made again under the rules of
+  [ADR 0058 A](0058-automatic-recipe-removal.md), at most once in 3 days on a
+  device; the new one's button is then pressed. LAPRAS's recipe is such a one:
+  it has the username and the password only, while the page shows
+  「パスキーでログイン」.
+- **When that gives no button**, or the recipe may not be made again now, a
+  passkey the chooser picked by itself is left out, and the chooser picks again
+  on the same page: the item's SSO methods, then the password. Nothing was sent
+  to the site, as with a passkey that could not answer its page (**A refused
+  passkey** above). The page does show a passkey button then, which Pateat has
+  no way to press; an item without an SSO method goes on in the same way (rule 4
+  of
+  [ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)).
+  A passkey request of the page that came meanwhile is answered instead.
+- **The person's own pick** without a button is refused and ends their
+  **Log in now** at once, also on a paused site; the next one offers the other
+  methods. When a passkey request of the page came meanwhile, the **Log in now**
+  stays and answers it. A new **Log in now** always offers the methods again: a
+  method chosen before it, by the chooser or for a request that ended, counts no
+  more.
+- **A site paused meanwhile** starts nothing: the chooser's own pick no longer
+  counts there ([ADR 0062](0062-log-in-again-after-a-logout.md)).
+- **On a page of a handler**, such as a code page, the handler's own rules
+  decide.

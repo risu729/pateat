@@ -62,10 +62,10 @@ const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "mar
  * `notNear`, those inside one and those the field's `aria-errormessage` names are left
  * out, and a field marked `aria-invalid="true"` gets none, as its description does.
  *
- * Where neither those texts nor the page's title and headings or the field's own label, placeholder and description say where the code comes from,
- * a text held directly by an element that holds other elements too counts when it states
- * that the code was sent ({@link ownStatement}), in place of the last of three; not with
- * `statement` false.
+ * Where neither those texts nor the page's title and headings or the field's own label,
+ * placeholder and description say where the code comes from, a text held directly by an
+ * element that holds other elements too counts when it states that the code was sent
+ * ({@link ownStatement}), in place of the last of three; not with `statement` false.
  */
 export function nearCodeTexts(
   field: HTMLElement,

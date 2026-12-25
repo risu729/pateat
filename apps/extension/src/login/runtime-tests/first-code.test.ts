@@ -57,7 +57,6 @@ describe("the first code page of a site (ADR 0092)", () => {
     target: target("confirm"),
     channel: "sms" as const,
   };
-  const learned = parseLoginRecipe({ ...bare, completion, handlers: [sentCode], revision: 2 });
   type Step = { kind: string; target?: { value: string } };
   const executed = () =>
     fake.state.messages.flatMap((entry) =>
@@ -169,13 +168,15 @@ describe("the first code page of a site (ADR 0092)", () => {
     url: "chrome-extension://synthetic-extension/popup.html",
   };
 
-  /** A login of the site, whose password leads to `next`; the judge learns the code page. */
-  function login(waits: CodeWaits | undefined, next: () => void, known = before, base = learned) {
+  /** A login of the site, whose last click leads to `next`; the judge learns the code page. */
+  function login(waits: CodeWaits | undefined, next: () => void, known = before) {
     const report = vi.fn<(report: LoginReport) => void>();
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
       args[4]?.();
-      const { handlers, revision } = learned;
-      return { verdict: "challenge", recipe: parseLoginRecipe({ ...base, handlers, revision }) };
+      return {
+        verdict: "challenge",
+        recipe: parseLoginRecipe({ ...known, handlers: [sentCode], revision: 2 }),
+      };
     });
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as { step: Step };
@@ -186,6 +187,7 @@ describe("the first code page of a site (ADR 0092)", () => {
     const h = harness(
       {},
       {
+        username: known.slots.includes("username"),
         passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
         report,
         ...(waits ? { codeWaits: waits } : {}),
@@ -249,28 +251,31 @@ describe("the first code page of a site (ADR 0092)", () => {
     ]);
   });
 
-  it.each([
-    ["does not know the code page", before],
-    ["knows it", learned],
-  ])(
-    "types a code that a click which only goes on sends, on a recipe that %s",
-    async (_, { steps, ...known }) => {
-      // AirAsia's Continue mails the code (issue 2337); no step of the recipe submits.
-      const advancing = parseLoginRecipe({
-        ...known,
-        steps: steps.map((step) =>
-          step.kind === "click" ? { ...step, purpose: "advance" as const } : step,
-        ),
-      });
-      const waits = codeWaits();
-      const run = login(waits, verify, advancing, advancing);
-      expect(await run.h.hello()).toEqual({ ok: true });
-      await run.reach("authenticated");
-      expect(waits.clicksAtRegister).toEqual([[]]);
-      expect(typedCodes()).toEqual(["482913"]);
-      expect(clicks()).toEqual(["login", "confirm"]);
-    },
-  );
+  it("does so after a click that only goes on and that the recipe says sends a code (#2292)", async () => {
+    fake.state.present = new Set(["username", "login"]);
+    const press = { path: "/signin", target: target("login") };
+    const address = parseLoginRecipe({
+      ...before,
+      slots: ["username"],
+      steps: [
+        {
+          kind: "fill",
+          path: "/signin",
+          fields: [{ slot: "username", target: target("username") }],
+          effect: "prepare",
+        },
+        { kind: "click", ...press, purpose: "advance" },
+      ],
+      sent: press,
+    });
+    const waits = codeWaits();
+    const run = login(waits, verify, address);
+    expect(await run.h.hello()).toEqual({ ok: true });
+    await run.reach("authenticated");
+    expect(waits.clicksAtRegister).toEqual([[]]);
+    expect(typedCodes()).toEqual(["482913"]);
+    expect(run.waitReports()[0]).toEqual(["registered", "first"]);
+  });
 
   it("does so when the code page is a new document", async () => {
     const waits = codeWaits();
