@@ -2,6 +2,7 @@ import {
   loginAttemptStateSchema,
   loginOutcomeSchema,
   parseAttemptMetadata,
+  renewWatch,
   transitionLoginAttempt,
   type LoginAttemptMetadata,
 } from "@pateat/contracts";
@@ -13,6 +14,7 @@ import {
   type RecordPhase,
   type RecordSeen,
 } from "./admit-record-policy";
+import { followedBy } from "./lapsed-watch";
 import { HOLD_MS, RESULT_CORRECTION_MS, WATCH_MS } from "./constants";
 
 vi.mock("wxt/browser", () => ({ browser: {} }));
@@ -217,7 +219,8 @@ const framed = pages.filter(
 
 /**
  * What the page does with the record: `resume` it, keep watching for the first step after a
- * finished (`logged-in`) or stopped (`login-stopped`) login, or release it: to log in again as
+ * finished (`logged-in`) or stopped (`login-stopped`) login, watch it once more
+ * (`watch-again`), or release it: to log in again as
  * on any visit (`log-in`), once more after a challenge (`restart`), to ask for an account after
  * a completion its own page corrected, after a stop or during a
  * watch (`ask-…`), or because it ended there (`end-…`).
@@ -226,6 +229,7 @@ type Fate =
   | "resume"
   | "logged-in"
   | "login-stopped"
+  | "watch-again"
   | "log-in"
   | "restart"
   | "ask-corrected"
@@ -255,18 +259,21 @@ function fateOf(record: LoginAttemptMetadata, o: Page): Fate {
       recordedAt: o.storedNow ? now : recorded.changedAt,
       switching: o.tab === "switching",
     };
-    // Only these three are given the time.
-    const time = ["watch", "finished", "submitted"].includes(phase) ? now : 0;
+    // Only these four are given the time.
+    const time = ["watch", "finished", "lapsed", "submitted"].includes(phase) ? now : 0;
     const step = nextRecordStep(recorded, page, { phase, ...seen }, time);
     switch (step.kind) {
       case "advance":
         break;
       case "end-watch":
         watchEnded = recorded.watch?.documentId;
-        recorded = transitionLoginAttempt(
-          recorded,
-          { type: "WATCH_ENDED" },
-          recorded.watch!.since + WATCH_MS,
+        recorded = followedBy(
+          transitionLoginAttempt(
+            recorded,
+            { type: "WATCH_ENDED" },
+            recorded.watch!.since + WATCH_MS,
+          ),
+          page.documentId,
         );
         break;
       case "read-confirm":
@@ -291,6 +298,11 @@ function fateOf(record: LoginAttemptMetadata, o: Page): Fate {
         return step.corrected ? "ask-corrected" : "log-in";
       case "release-stopped":
         return "log-in";
+      case "renew-watch":
+        // The recipe's withdrawal, read only then, leaves the record as it is.
+        if (o.recipes.startsWith("withdrawn")) break;
+        expect(renewWatch(recorded, now).watch).toMatchObject({ since: now });
+        return "watch-again";
       case "ask-after-stop":
         return startsAgain(recorded, o.tab === "picked-this") ? "restart" : "ask-stopped";
       case "done":
@@ -359,6 +371,7 @@ describe("a tab's recorded login when a page announces itself", () => {
       "login-stopped",
       "restart",
       "resume",
+      "watch-again",
     ]);
   });
 
@@ -434,6 +447,20 @@ describe("a tab's recorded login when a page announces itself", () => {
           // followed it there. Going back from there to the page the watch began in opens
           // another document than the record's, so it counts as any later page.
           if (!later && record.watch?.page !== "earlier") return "resume";
+          // Its watch ran out while the page it began in still showed, and this page follows
+          // it: it is watched once more, also while it holds the site (ADR 0027 amendment of
+          // 2026-12-25).
+          if (
+            record.watch?.time === "ran-out" &&
+            record.watch.page === record.document &&
+            later &&
+            !record.failed &&
+            page.shows !== "first-step" &&
+            !page.paused &&
+            !["picked-other", "switching"].includes(page.tab) &&
+            !page.recipes.startsWith("withdrawn")
+          )
+            return "watch-again";
           // While it holds the site it is resumed; a clock set back ends the hold. One that
           // saw a failure holds nothing.
           if (!byPateat(entry) && !record.failed && record.age >= 0 && record.age < HOLD_MS)

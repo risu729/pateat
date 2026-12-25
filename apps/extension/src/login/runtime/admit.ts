@@ -38,6 +38,7 @@ import { passkeySignInLeft, personStepNext } from "./passkey-named";
 import { answerConfirming } from "./admit-confirming";
 import { linkOfferMoved } from "./link-offer";
 import { confirmCodeMoved } from "./confirm-code";
+import { noteNextDocument } from "./lapsed-watch";
 import { settleFrames } from "./admit-frames";
 import { nextLive } from "./admit-live";
 import { endLeftLogin, endMovedLogin } from "./admit-move";
@@ -96,6 +97,7 @@ export async function admit(
       if (visit && visit.document.documentId !== sender.documentId) leaveConfirm(rt, visit);
       const top = rt.documents.get(frameKey({ tabId: sender.tab.id, frameId: 0 }));
       if (top && top.document.documentId !== sender.documentId) top.leftUnread = true;
+      if (sender.documentId) noteNextDocument(rt, sender.tab.id, sender.documentId);
     }
     await noteUnadmitted(rt, sender);
     return { ok: false, reason: "unauthorized-document" };
@@ -277,7 +279,10 @@ export async function admit(
 
   // The tab's documents of a page it left need no confirmation claim any more, and this
   // announcement takes its document's master password grant, if any (ADR 0035).
-  if (document.frameId === 0) leaveConfirmDocuments(rt, document.tabId, document.documentId);
+  if (document.frameId === 0) {
+    leaveConfirmDocuments(rt, document.tabId, document.documentId);
+    noteNextDocument(rt, document.tabId, document.documentId);
+  }
   enterConfirmPath(rt, live);
 
   // The tab's next page after a page Pateat does not fill (ADR 0035).

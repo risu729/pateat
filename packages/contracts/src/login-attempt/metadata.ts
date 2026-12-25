@@ -151,6 +151,22 @@ export const attemptMetadataSchema = v.pipe(
         pages: integer(MAX_JUDGED_PAGES),
         path: v.optional(v.pipe(v.string(), v.startsWith("/"), v.maxLength(WATCH_PATH_MAX))),
         code: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{16}$/u))),
+        /** It never starts again: it already did, or its document went on in place. */
+        last: v.optional(v.literal(true)),
+      }),
+    ),
+    /**
+     * The watch of an ended login ran out while its tab still showed the document it began
+     * in, as a robot check the person takes longer over: when that watch began and the pages
+     * it sent to be judged, so the document after it may be watched once (`renewWatch`, ADR
+     * 0027 amendment of 2026-12-25). `next` is that document, the tab's first other top
+     * document since, of any origin; a later one starts no watch.
+     */
+    lapsedWatch: v.optional(
+      v.strictObject({
+        since: v.pipe(v.number(), v.integer(), v.minValue(0)),
+        pages: integer(MAX_JUDGED_PAGES),
+        next: v.optional(identifier),
       }),
     ),
     /**
@@ -390,8 +406,10 @@ export const attemptMetadataSchema = v.pipe(
     "A password route needs its variant; a sent route has none and runs in the top page",
   ),
   v.check(
-    (metadata) => (metadata.watch !== undefined) === watched(metadata),
-    "Only a watched login has a watch, and it always has one",
+    (metadata) =>
+      (metadata.watch !== undefined) === watched(metadata) &&
+      (metadata.lapsedWatch === undefined || metadata.state === "blocked"),
+    "Only a watched login has a watch, and it always has one; only an ended one has a lapsed one",
   ),
   v.check(
     (metadata) => metadata.state !== "watching" || watched(metadata),

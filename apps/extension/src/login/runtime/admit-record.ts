@@ -1,5 +1,6 @@
 import {
   recoverLoginAttempt,
+  renewWatch,
   transitionLoginAttempt,
   type LoginAttemptMetadata,
   type LoginRecipe,
@@ -10,7 +11,8 @@ import { probeMode, WATCH_MS } from "./constants";
 import { saveSession, reportAttempt } from "./attempt";
 import { type Readiness } from "./types";
 import { confirmPage } from "./markers";
-import { recordFor } from "./hold";
+import { heldElsewhere, recordFor } from "./hold";
+import { followedByShown } from "./lapsed-watch";
 import { nextRecordStep, type RecordPhase, type RecordSeen } from "./admit-record-policy";
 import { addAskFill } from "./relogin";
 import { confirmRecipeOn, startsFor } from "./generation-scope";
@@ -371,10 +373,9 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // It ended when the watch ran out, which may be long before this page showed; the
     // time between counts for nothing (ADR 0019).
     const endedAt = Math.min(Date.now(), (ctx.recorded.watch?.since ?? 0) + WATCH_MS);
-    const ended = transitionLoginAttempt(
-      own?.metadata ?? ctx.recorded,
-      { type: "WATCH_ENDED" },
-      endedAt,
+    const ended = followedByShown(
+      rt,
+      transitionLoginAttempt(own?.metadata ?? ctx.recorded, { type: "WATCH_ENDED" }, endedAt),
     );
     if (own) own.metadata = ended;
     reportAttempt(rt, ended, own?.recipe, undefined, { endedAt });
@@ -492,6 +493,34 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     ctx.recorded = undefined;
+  }
+
+  if (ctx.recorded && recordStep("lapsed", {}, Date.now()).kind === "renew-watch") {
+    // Nothing goes on for a recipe withdrawn since, or beside another tab's login of the
+    // site; the page is then handled as after any stopped login (below).
+    const withdrawn = await rt.recipes
+      .withdrawn?.(ctx.document.origin, ctx.recorded.recipeId)
+      .catch(() => false);
+    if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+    if (
+      withdrawn !== true &&
+      !heldElsewhere(rt, ctx.document.tabId, ctx.document.origin) &&
+      // The page may have shown the first step meanwhile.
+      recordStep("lapsed", {}, Date.now()).kind === "renew-watch"
+    ) {
+      const run = rt.attempts.get(ctx.document.tabId);
+      const own = run?.metadata.id === ctx.recorded.id ? run : undefined;
+      const renewed = renewWatch(own?.metadata ?? ctx.recorded);
+      if (own) own.metadata = renewed;
+      reportAttempt(rt, renewed, own?.recipe, undefined, { reason: "watch-renewed" });
+      try {
+        await keep(rt, renewed);
+      } catch {
+        return ctx.refuse("storage-unavailable");
+      }
+      if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+      ctx.recorded = renewed;
+    }
   }
 
   const submitted = recordStep("submitted", { watchEnded }, Date.now());

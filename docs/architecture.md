@@ -3281,7 +3281,12 @@ it stopped (`WATCH_ENDED`: `blocked` with `challenge` or `unknown-submit`)
 without changing the record's last change time, so it holds the site only until
 5 minutes after that time; a login stopped after a submission is then handled as
 before, also on a page the watch already followed, other than the one it began
-in. A restart keeps the watch, and the document the watch began in is not read
+in. If the tab still showed that page when the watch ran out, as a robot check
+the person solves late, its next page within an hour of the watch's start is
+watched for 10 more minutes, once, unless it shows the recipe's first step
+(`lapsedWatch`, `renewWatch`;
+[ADR 0027 amendment of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-page-left-only-after-the-watch-ran-out)).
+A restart keeps the watch, and the document the watch began in is not read
 again: a restarted worker that resumes a login whose result settled as unknown
 in that document runs no check there, and the tab's next page or one after the
 watch's 10 minutes is handled as before (agent fix applying ADR 0027,

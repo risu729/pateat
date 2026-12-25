@@ -13,6 +13,7 @@ const phases: RecordPhase[] = [
   "finished",
   "finished-confirmed",
   "stopped",
+  "lapsed",
   "submitted",
   "submitted-confirmed",
   "submitted-withdrawn",
@@ -72,7 +73,8 @@ describe("ordered record phases", () => {
       ["abandon-watch", { kind: "advance", next: "pause" }],
       ["pause", { kind: "advance", next: "finished" }],
       ["finished", { kind: "advance", next: "stopped" }],
-      ["stopped", { kind: "advance", next: "submitted" }],
+      ["stopped", { kind: "advance", next: "lapsed" }],
+      ["lapsed", { kind: "advance", next: "submitted" }],
       ["submitted", { kind: "advance", next: "done" }],
       ["done", { kind: "done" }],
     ] as const;
@@ -284,7 +286,7 @@ describe("finished records precede stopped records", () => {
     });
     expect(nextRecordStep(entry, page(), { phase: "stopped" }, now)).toEqual({
       kind: "advance",
-      next: "submitted",
+      next: "lapsed",
     });
   });
 
@@ -368,7 +370,7 @@ describe("finished records precede stopped records", () => {
       });
       expect(nextRecordStep(entry, page(), { phase: "stopped" }, now)).toEqual({
         kind,
-        next: "submitted",
+        next: "lapsed",
       });
     },
   );
@@ -492,6 +494,46 @@ describe("submitted records and asynchronous inputs", () => {
       );
     },
   );
+
+  // The page that stopped the login was still open when its watch ran out (ADR 0027
+  // amendment of 2026-12-25).
+  const lapsed = (since: number, overrides: Partial<LoginAttemptMetadata> = {}) =>
+    record({
+      state: "blocked",
+      outcome: "challenge",
+      lapsedWatch: { since, pages: 1, next: "current" },
+      ...overrides,
+    });
+  const later = page({ showsFirstStep: false });
+  const hour = 60 * 60_000;
+  it.each([
+    ["just after it ran out", lapsed(now - 600_000), later, true],
+    [
+      "a result settled as unknown",
+      lapsed(now - 600_000, { outcome: "unknown-submit" }),
+      later,
+      true,
+    ],
+    ["just within an hour", lapsed(now - hour + 1), later, true],
+    ["an hour after it began", lapsed(now - hour), later, false],
+    ["a clock set back", lapsed(now + 1), later, false],
+    ["no watch that ran out so", lapsed(now, { lapsedWatch: undefined }), later, false],
+    ["nothing submitted", lapsed(now, { submissions: 0 }), later, false],
+    ["a failure shown", lapsed(now, { failureShown: true }), later, false],
+    ["the page it stopped on", lapsed(now), { ...later, documentId: "earlier" }, false],
+    ["a page after the tab's next one", lapsed(now), { ...later, documentId: "later" }, false],
+    ["a frame of the tab", lapsed(now), { ...later, frameId: 1 }, false],
+    ["the first step showing", lapsed(now), page(), false],
+    ["a paused site", lapsed(now), { ...later, paused: true }, false],
+    ["an account switch", lapsed(now), { ...later, switching: true }, false],
+    ["another account picked", lapsed(now), { ...later, picked: true }, false],
+    ["its own pick", lapsed(now), { ...later, picked: true, pickedAttemptId: "attempt" }, true],
+  ] as const)("watches a login again or not: %s", (_name, entry, input, renews) => {
+    expect(nextRecordStep(entry, input, { phase: "lapsed" }, now)).toEqual({
+      kind: renews ? "renew-watch" : "advance",
+      next: "submitted",
+    });
+  });
 
   it("does not mutate record, page or latched inputs in any phase", () => {
     const entry = record({ state: "blocked", outcome: "timeout" });

@@ -673,6 +673,11 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       const { h, service } = await watched(["signed-in"]);
       const { changedAt } = status()![0]!;
       await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await h.login.siteWaitDue();
+      expect(status()).toMatchObject([{ state: "blocked", outcome: "challenge", changedAt }]);
+      // The tab's next page within an hour is watched once more (`watched-late.test.ts`); a
+      // later one is not read (ADR 0027 amendment of 2026-12-25).
+      await vi.advanceTimersByTimeAsync(50 * 60_000);
       await open(h, "/home");
       expect(service.judge).toHaveBeenCalledTimes(1);
       expect(status()).toMatchObject([{ state: "blocked", outcome: "challenge", changedAt }]);

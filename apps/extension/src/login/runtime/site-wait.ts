@@ -7,6 +7,7 @@ import { browser } from "wxt/browser";
 import { idle, openStop, siteWaitOver, terminal, watchEndedAt } from "./attempt-state";
 import { reportAttempt } from "./attempt";
 import { armSiteWait, keep } from "./session-store";
+import { followedByShown } from "./lapsed-watch";
 import { frameKey } from "./steps";
 import { answeredOutside } from "./moves";
 import type { Runtime } from "./state";
@@ -139,7 +140,10 @@ export async function endSiteWaits(rt: Runtime): Promise<void> {
     const watchEnd = watchEndedAt(record, Date.now());
     if (watchEnd !== undefined && !reading(stored)) {
       const run = latest(stored);
-      const after = transitionLoginAttempt(record, { type: "WATCH_ENDED" }, watchEnd);
+      const after = followedByShown(
+        rt,
+        transitionLoginAttempt(record, { type: "WATCH_ENDED" }, watchEnd),
+      );
       if (run) run.metadata = after;
       rt.continuations.delete(after.id);
       reportLapse(rt, record, after, run?.recipe, watchEnd);
@@ -165,7 +169,10 @@ export async function endSiteWaits(rt: Runtime): Promise<void> {
     // A delayed alarm can discover both deadlines at once, as after a long suspension.
     const newWatchEnd = watchEndedAt(after, Date.now());
     if (newWatchEnd !== undefined)
-      after = transitionLoginAttempt(after, { type: "WATCH_ENDED" }, newWatchEnd);
+      after = followedByShown(
+        rt,
+        transitionLoginAttempt(after, { type: "WATCH_ENDED" }, newWatchEnd),
+      );
     if (run) run.metadata = after;
     if (terminal(after) || idle(after)) rt.continuations.delete(after.id);
     reportLapse(rt, before, after, run?.recipe, newWatchEnd ?? at);

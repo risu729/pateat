@@ -1,6 +1,11 @@
-import { finishedLogin, stoppedByPateat, type LoginAttemptMetadata } from "@pateat/contracts";
+import {
+  finishedLogin,
+  stoppedByPateat,
+  watchRenewable,
+  type LoginAttemptMetadata,
+} from "@pateat/contracts";
 import { holdsSite, terminal, watchOver } from "./attempt-state";
-import { RESULT_CORRECTION_MS } from "./constants";
+import { RESULT_CORRECTION_MS, WATCH_RENEW_MS } from "./constants";
 
 /** Each phase is visited once, preserving the order of the asynchronous record effects. */
 export type RecordPhase =
@@ -11,6 +16,7 @@ export type RecordPhase =
   | "finished"
   | "finished-confirmed"
   | "stopped"
+  | "lapsed"
   | "submitted"
   | "submitted-confirmed"
   | "submitted-withdrawn"
@@ -58,7 +64,8 @@ export type RecordStep =
       next: "finished-confirmed" | "submitted-confirmed";
     }
   | { kind: "release-finished"; corrected: boolean; next: "stopped" }
-  | { kind: "release-stopped"; next: "submitted" }
+  | { kind: "release-stopped"; next: "lapsed" }
+  | { kind: "renew-watch"; next: "submitted" }
   | { kind: "read-withdrawn"; read: boolean; next: "submitted-withdrawn" }
   | { kind: "ask-after-stop"; next: "done" }
   | { kind: "keep-watching"; reason: "logged-in" | "login-stopped" }
@@ -138,8 +145,28 @@ export function nextRecordStep(
         recorded.outcome !== "account-switched" &&
         recorded.submissions === 0 &&
         recorded.document.documentId !== page.documentId
-        ? { kind: "release-stopped", next: "submitted" }
+        ? { kind: "release-stopped", next: "lapsed" }
+        : { kind: "advance", next: "lapsed" };
+    case "lapsed": {
+      // The page that stopped the login, as a robot check, was still open when its watch
+      // ran out, and the tab went on from it: the login goes on being watched, once (ADR
+      // 0027 amendment of 2026-12-25). Its first step showing asks or starts again below.
+      const age = now - (recorded.lapsedWatch?.since ?? Number.NEGATIVE_INFINITY);
+      return watchRenewable(recorded) &&
+        recorded.submissions > 0 &&
+        page.frameId === 0 &&
+        // No later page than the tab's first one since, of any site.
+        recorded.lapsedWatch?.next === page.documentId &&
+        !page.showsFirstStep &&
+        !page.paused &&
+        !page.switching &&
+        (!page.picked || page.pickedAttemptId === recorded.id) &&
+        // A clock set back renews nothing.
+        age >= 0 &&
+        age < WATCH_RENEW_MS
+        ? { kind: "renew-watch", next: "submitted" }
         : { kind: "advance", next: "submitted" };
+    }
     case "submitted":
       return recorded.state === "blocked" &&
         !finishedLogin(recorded) &&

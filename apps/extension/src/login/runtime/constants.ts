@@ -119,6 +119,13 @@ export const SITE_MOVE_READINGS = 5;
 export const WATCH_MS = DESCRIBED_WATCH_MAX_MS;
 
 /**
+ * How long after a login's watch began the page after the one that stopped it, as a robot
+ * check the person solved late, may still start one more watch (ADR 0027 amendment of
+ * 2026-12-25).
+ */
+export const WATCH_RENEW_MS = 60 * 60_000;
+
+/**
  * How many times one document of a watched login is asked to say it shows something after
  * a judged page there described nothing (ADR 0027 amendment of 2026-11-04), or that a
  * modal dialog in front of the route's closed sign-in dialog closed (ADR 0029 amendment
