@@ -72,9 +72,12 @@ const otherCodeWords =
 /** A code of a booking, an order or a member, though its words may be a one-time code's too. */
 const heldCode =
   /(?:予約|注文|クーポン|招待|会員|客様|客さま|顧客|契約者?|利用者)\s*(?:認証|確認|検証)\s*コード|\b(?:booking|reservation|order|coupon|invitation|member(?:ship)?|customer)\s+(?:confirmation|verification|authentication)\s+codes?\b/iu;
-/** Words of how a code came, which name no value to type: 「Eメールの認証コード」, "to your email". */
+/**
+ * Words of how a code came, which name no value to type: 「Eメールの認証コード」, "to your
+ * email". It reads a text whose words stand one space apart, as {@link valueWords} makes it.
+ */
 const cameBy =
-  /(?:E\s*)?(?:メール|SMS|電話|携帯)\s*(?:アドレス|電話)?\s*(?:番号)?\s*(?:で|に|へ|宛|から|の(?=\s*(?:ワンタイム|認証|確認|検証)))|(?:電話|携帯)\s*(?=(?:認証|確認|検証)\s*(?:番号|コード))|\b(?:by|via|in|from|to|on)\s+(?:(?:your|the|an?|my)\s+)?(?:e\s*mails?(?:\s+address)?|inbox|texts?|sms|(?:mobile\s+)?phone(?:\s+number)?|mobile(?:\s+number)?)\b|\b(?:e\s*mail|sms|text|phone|mobile)\s+(?=(?:verification|authentication|confirmation|one\s*time|codes?)\b)/giu;
+  /(?:E ?)?(?:メール|SMS|電話|携帯) ?(?:アドレス|電話)? ?(?:番号)? ?(?:で|に|へ|宛|から|の(?= ?(?:ワンタイム|認証|確認|検証)))|(?:電話|携帯) ?(?=(?:認証|確認|検証) ?(?:番号|コード))|\b(?:by|via|in|from|to|on) (?:(?:your|the|an?|my) )?(?:e ?mails?(?: address)?|inbox|texts?|sms|(?:mobile )?phone(?: number)?|mobile(?: number)?)\b|\b(?:e ?mail|sms|text|phone|mobile) (?=(?:verification|authentication|confirmation|one ?time|codes?)\b)/giu;
 /** 番号 or "number" alone, or with its digits: any code is one. */
 const plainNumber =
   /(?<=桁)番号|(?<![\p{Script=Han}\p{Script=Katakana}]\s?)番号|\b(?:digit|the)\s+numbers?\b/giu;

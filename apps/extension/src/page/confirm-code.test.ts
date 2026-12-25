@@ -174,7 +174,7 @@ describe("the code field of a page after the login", () => {
     ],
     [
       "its description, on a page that sent one",
-      `${said}<div>${verify.replace(">", ' aria-describedby="d">')}</div><p id="d">Characters shown in the picture</p>`,
+      `${said}<div><input name="verifyCode" maxlength="6" aria-describedby="d"></div><p id="d">Characters shown in the picture</p>`,
     ],
     ["its name, on a page that sent one", `${said}<input name="captchaVerifyCode">`],
   ])("is none for a picture's characters by %s", (_, inner) => {
