@@ -613,7 +613,6 @@ export async function planFor(
       : undefined;
   // A hand-off types the SSO item's identifier and presses Continue (#1847).
   const handoff = explicitMethod === "password" && selectedMethod?.handoff === true;
-  if (explicitMethod === "passkey") return resolveRoute({ route: "passkey" });
   let facts: LoginItemFacts | undefined;
   // Only a page the passkey scripts run on can answer a passkey request (ADR 0050), and
   // none on a site whose passkey requests go to the browser (ADR 0007): there the item
@@ -667,18 +666,41 @@ export async function planFor(
       if (chooseLoginRoute(routeRecipe, facts, [], pageRequest)?.route === "passkey") {
         // Answering the page's request falls back to the variant that fits (ADR 0034), and so
         // does a press of its button that led to no request (amendment of 2026-12-25), never
-        // to one that stops before the password the item lacks (ADR 0036).
+        // to one that stops before the password the item lacks (ADR 0036). After a passkey
+        // picked for an item with SSO methods, those come first (`ssoAfterPasskey`, ADR 0085).
+        const chooserNext =
+          explicitMethod === "passkey" &&
+          (selectedMethod?.automatic === true || selectedMethod?.methods === true);
         const password = await passwordPlan(buttonless);
         return {
           ...resolved,
           facts,
-          ...(password.ok && password.route.route === "password" && !("stopAt" in password)
+          ...(!chooserNext &&
+          password.ok &&
+          password.route.route === "password" &&
+          !("stopAt" in password)
             ? { fallback: password.route.variant }
             : {}),
         };
       }
     }
     // Otherwise the password route decides, with its own refusals.
+  }
+  // A passkey the method chooser or the person picked goes for its button alone, never on to
+  // the password: a recipe without that button may be made again with it (ADR 0058 A). A page
+  // of a handler has no route's first page, so its own checks decide.
+  if (explicitMethod === "passkey" && !request.handlerStart) {
+    const resolved = await resolveRoute({ route: "passkey" });
+    if (!resolved.ok) return resolved;
+    // With the button, the item lost its passkey since the choice, which no repair changes.
+    return recipeHasRoute(routeRecipe, "passkey")
+      ? { ok: false as const, reason: "no-route" as const, detail: "passkey-unresolved" }
+      : {
+          ok: false as const,
+          reason: "no-route" as const,
+          detail: "passkey-button-missing",
+          unfit: "passkey" as const,
+        };
   }
   const password = await passwordPlan();
   // Last, the `sent` route, for an item with a username and neither a password nor any

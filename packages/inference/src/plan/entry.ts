@@ -30,7 +30,7 @@ export type EntryRejection = Extract<
 
 /**
  * Checks the candidate an entry answer names (ADR 0031): a candidate of the page, a
- * `link` (only an `<a href>` link is pressed), located by `id`, `name`, `test-id` or
+ * `link` or a `button`, located by `id`, `name`, `test-id` or
  * `text`, and with no label or locator value that may name an account, by ADR 0028's
  * rule for the `other` button (`accountText`).
  */
@@ -42,7 +42,7 @@ export function validateEntry(
   if (candidate === undefined) return { ok: false, reason: "unknown-candidate" };
   const { target } = candidate;
   if (
-    candidate.role !== "link" ||
+    (candidate.role !== "link" && candidate.role !== "button") ||
     !isStepTarget(target) ||
     target.by === "autocomplete" ||
     target.by === "label" ||

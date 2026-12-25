@@ -212,6 +212,53 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
     expect(totpCodeRefusal(observation, first!, undefined)).toBe("code-too-short");
   });
 
+  it("carries AirAsia's sentence on the mailed code, a text node beside other elements", () => {
+    const { observation } =
+      describeHtml(`<div><div><div><button type="button" aria-label="Back"></button>
+        <p>Verify your email address</p></div>To continue, please enter the OTP we've sent you at t***@example.com</div>
+      <form><div aria-live="assertive">${'<div><input type="tel" maxlength="1" inputmode="numeric"></div>'.repeat(6)}</div></form>
+      <div><p>Didn't get your OTP?</p><p>Request a new OTP in 58 seconds</p></div>
+      or <a href="#">another way</a></div>`);
+    expect(observation.nearCode).toEqual([
+      expect.stringMatching(
+        /^To continue, please enter the OTP we've sent you at \[(?:email|masked)\]/u,
+      ),
+      "Verify your email address",
+      "Didn't get your OTP?",
+    ]);
+    expect(judgedCodeSource(observation)).toBe("sent");
+  });
+
+  it.each([
+    ["a line-break opportunity", "We sent a code to taro.yamada<wbr>@example.com."],
+    ["bold text", "We sent a code to taro.<b>yamada</b>@example.com."],
+    ["a link", "We sent a code to taro.yamada<a href='#'>@example.com</a>."],
+    [
+      "a link with a full-width sign",
+      "We sent a code to taro.yamada<a href='#'>＠example.com</a>.",
+    ],
+    ["a block", "We sent a code to taro.yamada<div>@example.com</div>"],
+    [
+      "a block written as a span",
+      "<span style='display:block'>taro_yamada</span>We sent a code to your phone.",
+    ],
+    ["long indentation", `${" ".repeat(450)}We sent a code to taro.yamada@example.com.`],
+  ])("never carries a part of an address split by %s", (_, sentence) => {
+    const { observation } = describeHtml(`<div>${sentence} <a href="#">Change</a>
+      <input autocomplete="one-time-code"></div>`);
+    // A username alone is a text of its own, which the worker hides.
+    expect(
+      (observation.nearCode ?? []).filter((text) => text !== "taro_yamada").join(),
+    ).not.toMatch(/taro/u);
+  });
+
+  it("reads a form whose controls take the names of its own members", () => {
+    const { observation } = describeHtml(`<form>Hi<div role="alert">Code ABCDEF is wrong</div>
+      <input type="hidden" name="childElementCount"><input type="hidden" name="querySelectorAll">
+      <input type="hidden" name="firstChild"><input autocomplete="one-time-code"></form>`);
+    expect(observation.nearCode).toBeUndefined();
+  });
+
   it("names the first box by its own locator when it has one, the others left out", () => {
     const named = Array.from({ length: 6 }, (_, at) =>
       letterCodeBox.replace("<input", `<input id="box-${at + 1}"`),

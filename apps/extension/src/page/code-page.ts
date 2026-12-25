@@ -41,6 +41,6 @@ export function saysCodeSent(document: Document): boolean {
   const marked = inputs.filter((input) => autocompleteTokens(input).includes("one-time-code"));
   const short = inputs.filter((input) => input.maxLength <= codeLength);
   const read = marked.length ? marked : short.length ? short : inputs;
-  const sources = new Set(read.map(codeFieldSource));
+  const sources = new Set(read.map((input) => codeFieldSource(input)));
   return sources.has("sent") && !sources.has("authenticator");
 }

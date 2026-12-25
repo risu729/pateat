@@ -3144,6 +3144,11 @@ did not read, so it took no page of theirs as one of a sent code.
   bounds of the near texts hold: no parent with another field to type in, no
   live region, link or key, and the same 2,000 elements. Headers and navigation
   give none.
+- It is read after the sentence beside other elements in the same parent (the
+  amendment below), so only where that gives none either. As with that one, a
+  login that starts at a code page
+  ([ADR 0049](0049-start-at-a-later-step.md)) does not read it: the words that
+  say what the code approves may stand between, in a text left out.
 - The sentence must name the code and say that the site sent it, as done, or ask
   to enter the code that was sent. An offer, a condition, a question, a denial
   ("We can send you a code", 「コードが届かない場合」) or one that names an app
@@ -3178,3 +3183,68 @@ the person's.
 Tested with synthetic pages shaped like the two sites; not yet checked on them.
 The service deploys before the extension, since the earlier contract refuses
 `nearCode` beside such a plain input.
+
+## Amendment 2026-12-25: a sentence beside other elements in the same parent
+
+**Problem.** AirAsia MOVE's page for the code it mails
+([#2337](https://github.com/risu729/pateat/issues/2337)) writes the sentence
+that says so as a text node beside the title's element. As read in the owner's
+Chrome, without its values:
+
+```html
+<div>
+  <div>
+    <button type="button" aria-label="Back"></button>
+    <p>Verify your email address</p>
+  </div>
+  To continue, please enter the OTP we've sent you at t***@example.com
+</div>
+<form>
+  <!-- six inputs with maxlength 1, which nothing names -->
+</form>
+<div>
+  <p>Didn't get your OTP?</p>
+  <p>Request a new OTP in 58 seconds</p>
+</div>
+```
+
+The texts near a code field are those of elements that hold no other element, or
+only inline ones, so this sentence was not among them. The judge answered
+`challenge` with an emailed code, which it read in the header text, but the
+service dropped the `sent-code` handler (`words-unsent`), and the extension
+would not have entered it either.
+
+**Decision** (by an agent):
+
+- An element that also holds other elements gives a text it holds directly, when
+  that text states that the code was sent (`statesCodeSent`): "we've sent",
+  "enter the code sent to", 「送信しました」. The first such text met from the
+  field outwards counts, and it takes the place of the last of three.
+- Only on a page that otherwise says nothing of the code's source: not the texts
+  read before, the title, the headings, or the field's label, placeholder and
+  description, and no text around the field, outside links and controls, names
+  an authenticator app. So a page that names an app, or already says that the
+  code was sent, reads as before.
+- A login that starts at a code page
+  ([ADR 0049](0049-start-at-a-later-step.md)) does not read such a text. The
+  words that say its code approves a transfer may stand in a text left out, so
+  such a page starts nothing, as before.
+- An offer or a condition states nothing, as "We can send a code to your email
+  instead" or "Get a code sent by SMS", which often stand beside a link. Nor
+  does such a text name an authenticator app: a tip to set one up looks the
+  same.
+- A text is one run of text nodes with no element between them. It gives nothing
+  when it touches an inline element without a space between, since its last word
+  may go on there and the redaction would miss a part of an address or a
+  username.
+- Nothing is read where the text does not show, as in a closed `<details>`, or
+  from an element that shows a key or more than 2,000 characters.
+- The elements around the field count too, for a sentence that stands beside the
+  input.
+- The rest is unchanged: at most three texts, from the same area, with the same
+  elements left out and the same redaction. The texts near a page's buttons and
+  its frames are read as before.
+
+The extension reads the page's words the same way when it enters a handler. So
+on a page whose other words name no source, a `totp` handler is refused beside
+such a sentence too.

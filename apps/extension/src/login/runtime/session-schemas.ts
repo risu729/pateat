@@ -136,6 +136,8 @@ export const entryPressSchema = v.strictObject({
   pressedAt: isoTimeSchema,
   documentId: v.string(),
   url: v.string(),
+  /** The vault items that matched the pressed page, which a next page on another site must match too. */
+  items: v.array(v.strictObject({ connectionId: v.string(), itemId: v.string() })),
   checked: v.optional(v.literal(true)),
   /**
    * The time the login after the press took on the pressed page (ADR 0019): since when

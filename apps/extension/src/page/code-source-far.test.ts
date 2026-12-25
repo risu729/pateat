@@ -66,6 +66,25 @@ describe("a sentence away from the code's field that states that the code was se
     expect(observe().nearCode).toEqual(["ご登録のメールアドレスに認証コードを送信しました。"]);
   });
 
+  it("keeps a login from starting at a page known only by such a sentence", () => {
+    // What the code approves may stand between, in a text that is left out.
+    for (const page of [kuroneko(paragraph), library(libraryText)]) {
+      document.body.innerHTML = page;
+      expect(codeFieldSource(field())).toBe("sent");
+      expect(codeFieldSource(field(), { statement: false })).toBeUndefined();
+    }
+  });
+
+  it("is not read where a nearer text beside other elements says so", () => {
+    document.body.innerHTML = kuroneko(paragraph).replace(
+      "【２段階認証メールが受信できない場合】",
+      "</p><div>確認コードを送信しました。 <a href='#'>再送する</a></div><p>",
+    );
+    expect(sources()).toEqual(["sent", "sent"]);
+    expect(observe().nearCode).toContain("確認コードを送信しました。");
+    expect(observe().nearCode).not.toContain(sentence);
+  });
+
   it("sends no other text beside a plain input that only the judge may name", () => {
     document.body.innerHTML = library("<p>認証アプリの表示をご確認ください。</p>");
     expect(observe().nearCode).toBeUndefined();

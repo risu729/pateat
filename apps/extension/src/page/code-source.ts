@@ -17,14 +17,19 @@ import { buttonText, controlText, renderedText } from "./text";
  * (`fieldLabel`, whose addresses read `[email]`) and placeholder, as the service reads a
  * judged page's (`judgedCodeSource`): Zenn's sentence 「…に確認コードが送信されました。」 is
  * its input's label only (ADR 0092 amendment of 2026-12-18). Only the class leaves this
- * function: the texts are never sent or logged.
+ * function: the texts are never sent or logged. A login that starts at a code page reads no
+ * sentence that stands beside other elements (`statement` false): what such a page says its
+ * code approves may stand in the texts left out ({@link codeApprovesOther}).
  */
-export function codeFieldSource(field: HTMLElement): CodeSource | undefined {
-  return codeSourceOf(codeFieldTexts(field));
+export function codeFieldSource(
+  field: HTMLElement,
+  options: { statement?: boolean } = {},
+): CodeSource | undefined {
+  return codeSourceOf(codeFieldTexts(field, options));
 }
 
 /** The texts {@link codeFieldSource} reads. */
-function codeFieldTexts(field: HTMLElement): string[] {
+function codeFieldTexts(field: HTMLElement, options: { statement?: boolean }): string[] {
   const description = nearCodeDescription(field);
   const input =
     field instanceof HTMLInputElement || field instanceof HTMLSelectElement ? field : undefined;
@@ -36,7 +41,7 @@ function codeFieldTexts(field: HTMLElement): string[] {
     ...(label ? [label] : []),
     ...(placeholder ? [placeholder] : []),
   ];
-  return [...nearCodeTexts(field, (text) => text, { said }), ...said];
+  return [...nearCodeTexts(field, (text) => text, { ...options, said }), ...said];
 }
 
 /**
@@ -82,7 +87,7 @@ export function codeApprovesOther(field: HTMLElement, button?: Element): boolean
   ].map(folded);
   return (
     purpose.some((text) => purposeActions.test(text) || otherActions.test(text)) ||
-    codeFieldTexts(field).some((text) =>
+    codeFieldTexts(field, { statement: false }).some((text) =>
       otherActions.test(folded(text).replace(notYou, "$1").replace(mailSettings, " ")),
     )
   );

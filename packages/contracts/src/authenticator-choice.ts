@@ -304,6 +304,43 @@ export function codeSourcesIn(texts: readonly string[]): { authenticator: boolea
 }
 
 /**
+ * A sentence that states that the site sent the code: "we sent", "we've sent", "has been
+ * emailed", "enter the code sent to", 「送信しました」, 「お送りしました」. "Get a code sent by
+ * SMS" and 「届いたコードを使う」 name another way, so a bare "sent" or 届いた states nothing.
+ */
+const statesSent =
+  /\b(?:we|ve|have|has|was|were|been)\s+(?:just\s+|already\s+|now\s+)?(?:sent|resent|e\s*mailed|mailed|texted)\b|\b(?:enter|type|input)\s+(?!an?\s)(?:[\p{L}\p{N}]+\s+){1,5}(?:sent|e\s*mailed|mailed|texted)\b|(?:送信|送付|お送り)(?:いた)?(?:しました|されました)|送られました/iu;
+/** What such a sentence says was sent: a code, not a notification or a link. */
+const statedCode =
+  /\b(?:codes?|otps?|pins?|passcodes?|one\s*time\s+passwords?)\b|コード|番号|パスワード/iu;
+/** Words of an offer or a condition, which speak of another code than the one asked for. */
+const offersCode =
+  /\b(?:if|once|when|after|until|can|could|may|might|want|would|prefer|instead|alternatively|(?:an)?other\s+(?:ways?|methods?|options?))\b|^\s*or\b|でき|代わり|かわり|別の|他の|ほかの|場合|方は/iu;
+
+/**
+ * Whether one sentence of `text` states that the code was sent to the person, as AirAsia's
+ * "To continue, please enter the OTP we've sent you at …" does (ADR 0027 amendment of
+ * 2026-12-25). Narrower than {@link codeSourceOf}, for a text that stands beside links and
+ * other elements, where a page also offers other ways: an offer or a condition states
+ * nothing, as "We can send a code to your email instead", and so does a text that names an
+ * app anywhere.
+ */
+export function statesCodeSent(text: string): boolean {
+  const folded = text.normalize("NFKC");
+  if (/\bapps?\b|アプリ/iu.test(words(folded)) || codeSourceOf([text]) !== "sent") return false;
+  return folded
+    .split(/[.!?](?:\s|$)|。/u)
+    .map((sentence) => words(sentence))
+    .some(
+      (sentence) =>
+        statesSent.test(sentence) &&
+        statedCode.test(sentence) &&
+        !offersCode.test(sentence) &&
+        !warnsOfCode.test(sentence),
+    );
+}
+
+/**
  * Where the code of a described page's first code field comes from (`codeSourceOf`, ADR
  * 0029 amendment of 2026-11-17), as the page's title and headings, the texts near the field
  * and the field's own label, placeholder and description say: Luma's "Enter Code" page says

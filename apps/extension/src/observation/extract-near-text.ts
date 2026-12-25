@@ -1,11 +1,14 @@
 import {
   codeSentStatement,
+  codeSourceOf,
   codeSourcesIn,
   namesCodeApp,
   saysThisCodeSent,
+  statesCodeSent,
 } from "@pateat/contracts";
 import { splitCodeOf } from "../page/code-submission";
-import { isHtmlElement } from "../page/node-kind";
+import { elementProperty, nodeProperty } from "../page/form-native";
+import { isElement, isHtmlElement, isText } from "../page/node-kind";
 import {
   closestAcross,
   composedOrder,
@@ -18,7 +21,7 @@ import {
 import { openModals, renderedText, shown } from "../page/text";
 import { landmarks, typedFields, visible } from "./extract-controls";
 import { rawLimit, observedText, uncutText, visibleText } from "./extract-text";
-import { idList, liveRegions } from "./extract-labels";
+import { fieldLabel, idList, liveRegions } from "./extract-labels";
 
 const nearDepth = 6;
 
@@ -69,14 +72,21 @@ const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "mar
  * `notNear`, those inside one and those the field's `aria-errormessage` names are left
  * out, and a field marked `aria-invalid="true"` gets none, as its description does.
  *
- * When neither they nor `said`, the page's other words on the code such as the field's
+ * Where neither those texts nor the page's title and headings or the field's own label,
+ * placeholder and description say where the code comes from, a text held directly by an
+ * element that holds other elements too counts when it states that the code was sent
+ * ({@link ownStatement}), in place of the last of three.
+ *
+ * When neither all of them nor `said`, the page's other words on the code such as the field's
  * label, name a source at all, the nearest sentence before the field that states that a code
  * was sent (`codeSentStatement`), at most `sentDepth` parents up, comes first (ADR 0027
  * amendment of 2026-12-25), as クロネコメンバーズ' paragraph over its form is seven up. The
  * page's header and navigation give none, and nothing does on a page that names an app a
  * code may come from (`pageNamesApp`). With `cap` it takes the place of the farthest of
- * three; without, it is a fourth. With `sentOnly` the only
- * text given is that sentence, or a nearer text that says so in other words.
+ * three; without, it is a fourth. With `sentOnly` the only text given is that sentence, or a
+ * nearer text that says so in other words.
+ *
+ * With `statement` false neither of the two is read, only the texts of the first paragraph.
  */
 export function nearCodeTexts(
   field: HTMLElement,
@@ -85,14 +95,28 @@ export function nearCodeTexts(
     said = [],
     cap = false,
     sentOnly = false,
-  }: { said?: readonly string[]; cap?: boolean; sentOnly?: boolean } = {},
+    statement = true,
+  }: { said?: readonly string[]; cap?: boolean; sentOnly?: boolean; statement?: boolean } = {},
 ): string[] {
   if (field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true") return [];
   const errors = idList(field, "aria-errormessage").flatMap((id) => {
     const element = treeOf(field).getElementById(id);
     return element ? [element] : [];
   });
-  const around = nearTexts([field], keep, errors);
+  const input = isHtmlElement(field, "input") || isHtmlElement(field, "select") ? field : undefined;
+  const says = () =>
+    [
+      field.ownerDocument.title,
+      ...nearCodeHeadings(field),
+      ...queryAll(field.ownerDocument, headingElements).map(
+        (heading) => visibleText(heading) ?? "",
+      ),
+      (input && fieldLabel(input)) ?? "",
+      isHtmlElement(field, "input") ? field.placeholder : "",
+      nearCodeDescription(field) ?? "",
+    ].some(saysSource);
+  const around = nearTexts([field], keep, errors, { statement: statement && !says() });
+  if (!statement) return sentOnly ? [] : around;
   const named = codeSourcesIn([...around, ...said]);
   const near = sentOnly ? [] : around;
   if (named.authenticator || (named.sent && !sentOnly)) return near;
@@ -117,10 +141,11 @@ export function nearCodeTexts(
 const pageScanLimit = 20_000;
 
 /**
- * Whether the page's title, its shown text up to {@link pageScanLimit} characters or the name of
- * a button that shows no text of its own names an app that a code may come from (`namesCodeApp`): a sentence read from
- * farther away than the near texts then tells nothing, as the app's may be farther still, or
- * after the field ("Or enter the code from your authenticator app").
+ * Whether the page's title, its shown text up to {@link pageScanLimit} characters or the
+ * name of a button that shows no text of its own names an app that a code may come from
+ * (`namesCodeApp`): a sentence read from farther away than the near texts then tells
+ * nothing, as the app's may be farther still, or after the field ("Or enter the code from
+ * your authenticator app").
  */
 const pageNamesApp = (document: Document): boolean =>
   namesCodeApp(document.title) ||
@@ -133,6 +158,9 @@ const pageNamesApp = (document: Document): boolean =>
       namesCodeApp(button instanceof HTMLInputElement ? button.value : (button.ariaLabel ?? "")) &&
       shown(button),
   );
+
+/** Whether `text` says by itself where a code comes from. */
+const saysSource = (text: string) => codeSourceOf([text]) !== undefined;
 
 /**
  * Up to three short texts the top page shows around one of its frame elements, for the
@@ -246,10 +274,7 @@ export function nearButtonTexts(
   for (const anchor of anchors)
     for (let region = regionAbove(anchor); region && inBound(region); region = regionAbove(region))
       if (region.matches(politeStep) && !region.matches(notNearElements)) steps.add(region);
-  return nearTexts(anchors, keep, queryAll(document, landmarks), {
-    ...(bound ? { within: bound } : {}),
-    read: steps,
-  });
+  return nearTexts(anchors, keep, queryAll(document, landmarks), { within: bound, read: steps });
 }
 
 /**
@@ -315,13 +340,70 @@ function textBlock(element: Element, excluded: readonly Element[]): boolean {
   return !excluded.some((other) => other !== element && containsAcross(element, other));
 }
 
+/** Elements a page lays out as blocks of their own, so no word runs on into one. */
+const blocks = new Set(
+  "address article aside blockquote br div dl fieldset figure footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split(
+    " ",
+  ),
+);
+
+/**
+ * The first text `element` holds directly, beside other elements, that states that the code
+ * was sent (`statesCodeSent`), as AirAsia's sentence between a title and the end of their
+ * `div` (ADR 0027 amendment of 2026-12-25): `<div><div><p>Verify your email address</p>
+ * </div>To continue, please enter the OTP we've sent you at …</div>`. One run of text nodes
+ * with no element between them. A run gives nothing when it touches an element that is no
+ * block (`blocks`) without a space or a Japanese full stop between, as its word may go on
+ * there: a part of an address or a username would pass the redaction. Undefined where the
+ * element's own text does not show (a shadow host, a closed `<details>`), where the element
+ * shows a key, and where it holds too much text to tell.
+ */
+function ownStatement(element: Element): string | undefined {
+  let run = "";
+  let before: Element | null = null;
+  // Through the prototypes, as a form's named controls hide its own members.
+  let node = nodeProperty(element, "firstChild");
+  for (; ; node = nodeProperty(node, "nextSibling")) {
+    if (isText(node)) run += node.data;
+    else if (!node || isElement(node)) {
+      const goesOn = node !== null && /^\s*[@＠]/u.test(nodeProperty(node, "textContent") ?? "");
+      const parted = (beside: Element | null, edge: RegExp) =>
+        !beside || blocks.has(elementProperty(beside, "localName")) || edge.test(run);
+      if (
+        run.trim() &&
+        run.length <= keyScanLimit &&
+        !goesOn &&
+        parted(before, /^\s/u) &&
+        parted(node, /[\s。！？]$/u) &&
+        statesCodeSent(run)
+      )
+        break;
+      if (!node) return undefined;
+      run = "";
+      before = node;
+    }
+  }
+  const view = elementProperty(element, "ownerDocument").defaultView;
+  if (
+    shadowRootOf(element) ||
+    (isHtmlElement(element, "details") && !Element.prototype.hasAttribute.call(element, "open")) ||
+    view?.getComputedStyle(element).contentVisibility === "hidden"
+  )
+    return undefined;
+  // An element that is not shown gives no text.
+  const whole = renderedText(element, keyScanLimit);
+  return whole === undefined || whole.length > keyScanLimit || keyLike(whole) ? undefined : run;
+}
+
 /**
  * The texts near `anchors` that `nearCodeTexts` describes, read around each anchor in page
  * order, one parent further out at a time, until three are kept; `excluded` elements and
  * those inside them are left out, with `within`, no parent outside it is read, and
  * `read` live regions leave out none of their text. `most` keeps fewer than three; with
  * `before`, only elements before the anchor count, up to `sentDepth` parents and none that
- * holds more elements than one walk reads.
+ * holds more elements than one walk reads. With `statement`, the first
+ * {@link ownStatement} met on the way counts too when no text kept says where a code comes
+ * from.
  */
 function nearTexts(
   anchors: readonly HTMLElement[],
@@ -332,7 +414,14 @@ function nearTexts(
     read = new Set(),
     most = maxNear,
     before = false,
-  }: { within?: Element; read?: ReadonlySet<Element>; most?: number; before?: boolean } = {},
+    statement = false,
+  }: {
+    within?: Element | undefined;
+    read?: ReadonlySet<Element>;
+    most?: number;
+    before?: boolean;
+    statement?: boolean;
+  } = {},
 ): string[] {
   const notNearAbove = (element: Element) => {
     let at = closestAcross(element, notNear);
@@ -343,6 +432,9 @@ function nearTexts(
     return at !== null;
   };
   const found: { element: Element; text: string }[] = [];
+  let stated: (typeof found)[number] | undefined;
+  /** The outermost parent read. */
+  let around: Element | undefined;
   const keyParents = new Map<Element, boolean>();
   // The inline elements of a text block read whole, which give no text of their own.
   const inBlock = new Set<Element>();
@@ -366,12 +458,26 @@ function nearTexts(
         continue;
       const inside = queryAll(area, "*");
       if (before && inside.length > nearScanLimit) continue;
+      around = area;
+      const state = (element: Element) => {
+        if (!statement || stated || notNearAbove(element)) return;
+        if (excluded.some((error) => containsAcross(error, element))) return;
+        const own = ownStatement(element);
+        if (own === undefined || inKey(element, area, keyParents)) return;
+        const raw = observedText(own, Number.POSITIVE_INFINITY);
+        const text = raw && keep(raw);
+        if (text) stated = { element, text };
+      };
+      state(area);
       for (const element of inside) {
         if (found.length >= most || (scanned += 1) > nearScanLimit) break;
         if (before && composedOrder(element, anchor) > 0) break;
         const block = textBlock(element, excluded);
+        if (element.childElementCount > 0 && !block) {
+          if (!containsAcross(inner, element)) state(element);
+          continue;
+        }
         if (
-          (element.childElementCount > 0 && !block) ||
           inBlock.has(element) ||
           (shadowRootOf(element)?.childElementCount ?? 0) > 0 ||
           containsAcross(inner, element) ||
@@ -404,10 +510,23 @@ function nearTexts(
     }
     reached = next;
   }
+  // An app named elsewhere around the field, as in another text beside a link, leaves the
+  // source open.
+  const said =
+    stated && around && renderedText(around, statementScanLimit, { skip: notNearElements });
+  if (
+    stated &&
+    codeSourceOf([said ?? ""]) === "sent" &&
+    !found.some(({ text }) => saysSource(text))
+  )
+    found.splice(Math.min(found.length, maxNear - 1), 1, stated);
   return found
     .sort((left, right) => composedOrder(left.element, right.element))
     .map(({ text }) => text);
 }
+
+/** How much text around a code field is read to tell whether it names an app. */
+const statementScanLimit = 10_000;
 
 /** How much of a parent's text is read to tell whether it shows a key. */
 const keyScanLimit = 2000;

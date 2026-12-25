@@ -316,6 +316,9 @@ async function startManual(rt: Runtime, request: ManualStartRequest): Promise<Ma
     }
     rt.picked.set(tabId, pick);
     clearChoice(rt, tabId);
+    // No login of the tab is left by now, so a method chosen before, by the chooser or for a
+    // request that ended, counts no more: the person is offered the methods again (ADR 0085).
+    rt.sso.native.delete(tabId);
     // The page's admission answers the announcement once it ends; one that waits for the
     // person's sign-in method choice in the popup answers the popup now (ADR 0085).
     const choosing = new Promise<void>((resolve) => {
