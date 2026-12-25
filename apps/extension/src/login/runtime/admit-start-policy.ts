@@ -40,8 +40,8 @@ export type UnfitRoute = "passkey" | "password" | "sent";
 export interface RepairFacts extends StartFacts {
   /** The start page is a chooser's list. */
   readonly chooser: boolean;
-  /** The list's page shows the form of its "another account" branch instead (ADR 0028). */
-  readonly shownOther: boolean;
+  /** The list's page shows the form after one of its clicks instead (ADR 0028). */
+  readonly shownBranch: boolean;
   /** The list is still read for its "another account" button (ADR 0036). */
   readonly deferred: boolean;
   /** The page shows a later step of the recipe alone (ADR 0049). */
@@ -70,7 +70,7 @@ export function repairKept(unfit: UnfitRoute, facts: RepairFacts): string | unde
     ["switched", facts.switched],
     ["tab-asks", facts.ask !== undefined],
     ["chooser", facts.chooser],
-    ["shown-other", facts.shownOther],
+    ["shown-branch", facts.shownBranch],
     ["deferred", facts.deferred],
     ["later-start", facts.later],
     ["paused", facts.paused],

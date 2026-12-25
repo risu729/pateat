@@ -249,6 +249,32 @@ describe("a recipe that starts on another path (ADR 0060 amendment of 2026-11-18
       },
     });
 
+    it("may start at the password after an account's entry, but not at a code", async () => {
+      const after = (slot: string) => {
+        const [first, submit] = layout("4000").steps as { path: string }[];
+        const fields = [{ slot, target: id(slot) }];
+        const { layouts } = (listed as { chooser: { layouts: object[] } }).chooser;
+        const afterAccount = {
+          pageKind: "sign-in",
+          slots: [slot],
+          steps: [{ ...first, kind: "fill", fields }, submit],
+          maxSubmissions: 1,
+        };
+        return v.parse(storedLoginRecipeSchema, {
+          ...listed,
+          chooser: { path: LEARNED, layouts: [{ ...layouts[0], afterAccount }] },
+        });
+      };
+      const alone = async (slot: string) =>
+        (await setup([after(slot)]).starts(SITE)).map((start) =>
+          (start.alone ?? []).flatMap((step) =>
+            step.kind === "fill" ? step.fields.map((field) => field.target.value) : [],
+          ),
+        );
+      expect(await alone("password")).toEqual([["password"], ["password"]]);
+      expect(await alone("totp")).toEqual([[], []]);
+    });
+
     it("shows its list on that path, by path and by a login's recorded path", async () => {
       const recipes = setup([listed]);
       const chooser = await recipes.chooser!(SITE, "/student");

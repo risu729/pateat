@@ -291,8 +291,8 @@ export type LoginReport = (
       startHandler?: number;
       /**
        * For a login on a chooser's list (ADR 0028): what it clicks there, or `none` when
-       * it ends `account-not-listed`; `other-shown` when its path showed the `other`
-       * branch's form instead, so it clicked nothing there.
+       * it ends `account-not-listed`; `other-shown` or `account-shown` when its path
+       * showed that branch's form instead, so it clicked nothing there.
        */
       click?: ChooserClick | "none";
       /** With `none`: what the list showed, without any name or address. */

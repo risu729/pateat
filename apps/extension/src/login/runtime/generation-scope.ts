@@ -43,7 +43,7 @@ export async function startsFor(rt: Runtime, documentOrigin: string): Promise<Lo
       ? probeStarts(rt.vars.origin, rt.vars.probeNoPassword)
       : await rt.recipes.starts(documentOrigin).catch(() => []);
   // A chooser's list is ready once one of its buttons or a listed account shows, and so
-  // is its path once it shows the `other` branch's first step instead (ADR 0028).
+  // is its path once it shows a branch's first step instead (ADR 0028).
   const readiness = all
     .filter((start) => all.filter((other) => other.path === start.path).length === 1)
     .flatMap((start): LoginReadiness[] => [

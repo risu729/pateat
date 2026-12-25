@@ -16,6 +16,7 @@ import {
   type LayoutChoice,
   type LaterStart,
 } from "./types";
+import type { ShownBranch } from "./admit-layouts";
 import type { AskReason } from "../choice-wire";
 import type { ManualAuthorization } from "./manual-scope";
 
@@ -66,7 +67,8 @@ export type AdmitContext = {
   layoutsLeft?: LayoutChoice[];
   layoutCount: number;
   chooser: LoginChooserRecipe | undefined;
-  shownOther: boolean;
+  /** The branch of the list the page shows in the list's place, without a click (ADR 0028). */
+  shownBranch: ShownBranch | undefined;
   later: LaterStart | undefined;
   revised: boolean;
   start: { path: string } | undefined;

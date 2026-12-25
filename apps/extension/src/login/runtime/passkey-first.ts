@@ -1,6 +1,7 @@
 import { attemptPlan, mayPressPasskey, type LoginStep } from "@pateat/contracts";
 import { passkeyInstead, type LoginReadiness } from "../wire";
 import { type Execution } from "./types";
+import { clicksList } from "./markers";
 import { current } from "./attempt";
 import { observe, waitFor } from "./reconcile";
 import { enterHandler } from "./handlers";
@@ -45,7 +46,7 @@ function passkeyStep(rt: Runtime, run: Execution): LoginStep | undefined {
   const at = metadata.stepIndex;
   const entry = plan[at];
   // A handler's own steps finish first, and a click on a list of accounts picks the account.
-  if (!entry || entry.handler !== undefined || (metadata.chooser && at === 0)) return undefined;
+  if (!entry || entry.handler !== undefined || (at === 0 && clicksList(metadata))) return undefined;
   const { step } = entry;
   if (step.kind !== "fill" && step.kind !== "click") return undefined;
   const fills = (slot: string, from: number, to: number) =>
