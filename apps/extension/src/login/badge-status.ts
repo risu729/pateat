@@ -5,7 +5,8 @@ import type { LoginReport, UsernameTooLong } from "./runtime/report";
 
 /**
  * Refusals that stop a page's login before it starts: the vault item cannot be used with
- * the recipe (`no-route`, `field-unavailable`), or Pateat cannot keep the login's state
+ * the recipe (`no-route`, `field-unavailable`), the saved account's item is not in this
+ * device's vault (`item-missing`, #2345), or Pateat cannot keep the login's state
  * (`storage-unavailable`, `attempt-limit`). The owner asked
  * on 2026-10-13 at 20:42 UTC for a failure badge when a login fails after the AI was
  * asked, as on a site whose only item has neither a password nor a passkey.
@@ -14,6 +15,7 @@ export const FAILED_REFUSALS = new Set([
   "field-missing",
   "field-ambiguous",
   "field-count-changed",
+  "item-missing",
   "no-route",
   "field-unavailable",
   "storage-unavailable",

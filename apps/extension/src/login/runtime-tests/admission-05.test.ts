@@ -18,6 +18,7 @@ const {
   savedBinding,
   otherItemId,
   uriMatch,
+  liveDefault,
   harness,
 } = createRuntimeTestHarness(fake);
 
@@ -880,6 +881,28 @@ describe("production login document admission", () => {
       expect(await h.hello()).toEqual({ ok: false, reason: "vault-unavailable" });
       expect(h.fields).not.toHaveBeenCalled();
     });
+    it("report a default whose item is not in the vault as missing (#2345)", async () => {
+      const h = harness({
+        siteDefaults: [liveDefault({ itemId: "80000000-0000-4000-8000-00000000dead" })],
+      });
+      expect(await h.hello()).toEqual({ ok: false, reason: "item-missing" });
+      expect(h.fields).not.toHaveBeenCalled();
+      expect(executes()).toEqual([]);
+    });
+    it.each([itemId, "80000000-0000-4000-8000-00000000dead"])(
+      "report the vault as unavailable until the first settings sync, for item %s",
+      async (id) => {
+        const reports: LoginReport[] = [];
+        const h = harness(
+          { siteDefaults: [liveDefault({ itemId: id })] },
+          { settingsSyncPending: true, report: (entry) => reports.push(entry) },
+        );
+        expect(await h.hello()).toEqual({ ok: false, reason: "vault-unavailable" });
+        expect(reports).toContainEqual(
+          expect.objectContaining({ type: "refused", detail: "settings-sync-pending" }),
+        );
+      },
+    );
     it("report a default awaiting field review as unavailable without matching", async () => {
       const uris = vi.fn<LiveUriMatcher>(async () => ({ ok: true, data: uriMatch() }));
       const h = harness({}, { allowedOrigins: [], uris, quarantined: true });
