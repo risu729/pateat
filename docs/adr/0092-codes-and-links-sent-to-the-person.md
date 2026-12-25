@@ -1671,6 +1671,7 @@ that only advances still finds no wait. Before a known code page the click now
 waits for the registration on such a route too, for at most the service's
 15-second bound, and the popup shows the wait even when a password page follows.
 A registration that took all of that bound also used up the click's own time, on
-any route, so the click never went to the page; that time now starts after it.
+any route, so the click never went to the page; that time now starts after it,
+except for the click that submits a typed TOTP code.
 
 Tested with synthetic pages, unit tests only; not yet checked on Vercel.

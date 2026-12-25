@@ -361,9 +361,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await registerSentCode(rt, run);
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       // Its time starts now: a service that does not answer would use all of it up, and the
-      // click would never go to the page.
-      operation =
-        nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
+      // click would never go to the page. A typed code's click stays without more time, as a
+      // late one could submit an expired code (ADR 0027).
+      if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
+        operation =
+          nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
     } else if (mayLeadToFirstCode(run, stepIndex)) awaitFirstCode(rt, run);
     const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
