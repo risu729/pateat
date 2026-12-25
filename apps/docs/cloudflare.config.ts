@@ -1,4 +1,4 @@
-import { defineConfig, triggers } from "cf/config";
+import { defineConfig } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -8,14 +8,10 @@ export default defineConfig({
     // the assets' `docs/` directory, so they serve at `/docs/` without an asset base path,
     // which this account does not offer (API error 100343).
     assets: { notFoundHandling: "404-page" },
-    // Pin takuk.me by ID so route reconciliation does not need zone-name lookup.
-    triggers: [
-      triggers.fetch({ pattern: "pateat.takuk.me/docs", zone: "e5f785a1c55a37a4b7c65ee832002237" }),
-      triggers.fetch({
-        pattern: "pateat.takuk.me/docs/*",
-        zone: "e5f785a1c55a37a4b7c65ee832002237",
-      }),
-    ],
+    // The infra repository manages the routes to /docs and /docs/*, and a release leaves
+    // them alone (docs/delivery.md). Without this line, cf opens workers.dev for a build
+    // that names no route.
+    workersDev: false,
     // Set explicitly: for an unset value cf sends no preview setting at deploy
     // (getSubdomainValues) and leaves it to the API.
     previewUrls: false,
