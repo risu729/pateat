@@ -906,8 +906,27 @@ export function registerJudgementQuotaHandlerCases({
         path: "/login/method-sent",
         target: { by: "id", value: "go" },
       });
+      // The choice may itself send the code: the page after it is that code's, though its words
+      // name no source.
+      state.replies.push(
+        judgeReply({ decision: "challenge", code: { field: "code", submit: "verify" } }),
+      );
+      const typed = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
+        version: 1,
+        slots: [],
+        revision: 4,
+        route: "sent",
+        observation: observation("/login/code", [
+          element("code", "text", "Verification code"),
+          element("verify", "button", "Verify"),
+        ]),
+      });
+      const mailed = (await typed.json()) as { change: { recipe: never } };
+      expect(route(mailed.change.recipe).handlers).toContainEqual(
+        expect.objectContaining({ kind: "sent-code", path: "/login/code", channel: "email" }),
+      );
       const destination = { codeDestination: { button: "go", channel: "email" } };
-      expect(await asked("sent", 4, destination)).toMatchObject({
+      expect(await asked("sent", 5, destination)).toMatchObject({
         kind: "code-destination",
         path: "/login/send",
         channel: "email",
