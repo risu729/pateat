@@ -5,7 +5,7 @@ import { formAccounts, showsOtherAccount } from "../page/accounts";
 import { findLogoutTargets, safeLogoutControl, shownLayers } from "../page/logout-controls";
 import { pressElement } from "../page/script-url-click";
 import { formOf, readingPage } from "../page/shadow";
-import { keyable, targetCheck, targetState, writable } from "../page/target-state";
+import { codeMarked, keyable, targetCheck, targetState, writable } from "../page/target-state";
 import { identifierInput } from "../page/identifier-field";
 import { findKeypad, keypadField } from "../page/keypad";
 import { visible } from "../page/code-submission";
@@ -790,16 +790,27 @@ export function createContentListener(context: ContentSession) {
           keyed.add(found[0]);
           return [found[0]];
         });
+        const signs = pageSigns(document, {
+          ...(reshown
+            ? { reshown, keyed }
+            : context.submitted
+              ? { submitted: context.submitted }
+              : {}),
+          ...(username === undefined ? {} : { username, masked }),
+        });
+        const swapped = command.swapped?.some((target) => {
+          const [input, ...others] = matches(target);
+          // Also one the page disables while it checks the code.
+          return (
+            input instanceof HTMLInputElement &&
+            !others.length &&
+            codeMarked(input) &&
+            visible(input)
+          );
+        });
         return {
           ok: true,
-          signs: pageSigns(document, {
-            ...(reshown
-              ? { reshown, keyed }
-              : context.submitted
-                ? { submitted: context.submitted }
-                : {}),
-            ...(username === undefined ? {} : { username, masked }),
-          }),
+          signs: swapped ? { ...signs, code: true } : signs,
           ...(command.own &&
           showsOnlyOwnCode(
             document,

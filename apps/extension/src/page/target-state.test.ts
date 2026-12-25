@@ -120,6 +120,28 @@ describe("targetState", () => {
     expect(targetState(document, field, "shown-input")).toBe("unique");
   });
 
+  it("takes no input that names itself a code's for a sign-in field, as on Visit Japan Web", () => {
+    // ADR 0029 amendment of 2026-12-25: the code's input has the ID of the email input.
+    const field = { by: "id", value: "textbox01" } as const;
+    page(`<form><input type="text" id="textbox01" inputmode="numeric" placeholder="認証コード">
+      <input type="submit" value="認証"></form>`);
+    expect(targetState(document, field, "input")).toBe("unusable");
+    expect(targetState(document, field, "shown-input")).toBe("unusable");
+    expect(targetState(document, field, "writable")).toBe("unique");
+    for (const input of [
+      `<label for="textbox01">メールアドレス</label><input type="email" id="textbox01">`,
+      `<label>認証コードを受け取るメールアドレス<input type="text" id="textbox01"></label>`,
+      `<label>Email for your verification code<input type="text" id="textbox01"></label>`,
+      `<label>Password or one-time code<input type="password" id="textbox01"></label>`,
+      `<label>One-time code<input type="text" autocomplete="username" id="textbox01"></label>`,
+      // A text that only stands near it says nothing.
+      `<p>認証コード</p><input type="text" id="textbox01">`,
+    ]) {
+      page(`<form>${input}<button>Log in</button></form>`);
+      expect(targetState(document, field, "shown-input"), input).toBe("unique");
+    }
+  });
+
   describe("a sign-in input hidden while another modal dialog shows (#1674)", () => {
     // ANA (2026-12-09): the page closes its sign-in dialog, whose inputs stay in it, and
     // opens a modal dialog that asks to confirm the sign-in (ADR 0029 amendment of

@@ -1,6 +1,7 @@
 import {
   isLoginTarget,
   isStepTarget,
+  namesCodeInput,
   namesPasskey,
   namesPasswordChoice,
   namesPasswordControl,
@@ -13,6 +14,7 @@ import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
 import { codeFieldSource } from "./code-source";
 import { isClickLayer, showsStep } from "./overlaid-control";
+import { ownLabel } from "../observation/extract-labels";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
 import { closestAcross, flatContains, queryAll } from "./shadow";
@@ -36,21 +38,28 @@ export function textInput(element: Element | undefined): element is HTMLInputEle
   );
 }
 /**
- * An input of a kind Pateat fills that is not marked `one-time-code`: a code input is a
- * handler's field (ADR 0027), never a route's sign-in field, even when the locator that
- * named the identifier input finds it alone after the page swapped its view in place, as
+ * An input of a kind Pateat fills that is no one-time code's ({@link codeMarked}): a code
+ * input is a handler's field (ADR 0027), never a route's sign-in field, even when the locator
+ * that named the identifier input finds it alone after the page swapped its view in place, as
  * JetBrains Account's code input shares the email input's `data-test` (issue #1413).
  */
 function signInInput(element: Element | undefined): element is HTMLInputElement {
   return textInput(element) && !codeMarked(element);
 }
 /**
- * An input marked `autocomplete="one-time-code"`, which never takes the account's username
- * or password (issue #1413).
+ * An input marked `autocomplete="one-time-code"` (issue #1413), or, without `autocomplete`,
+ * one whose own label or placeholder names a one-time code (`namesCodeInput`), as Visit Japan
+ * Web's 「認証コード」 input, which has the ID of its email input (ADR 0029 amendment of
+ * 2026-12-25). It never takes the account's username or password.
  */
 export function codeMarked(element: Element | undefined): boolean {
+  if (!(element instanceof HTMLInputElement)) return false;
+  const tokens = autocompleteTokens(element);
+  if (tokens.includes("one-time-code")) return true;
   return (
-    element instanceof HTMLInputElement && autocompleteTokens(element).includes("one-time-code")
+    ["text", "tel", "number"].includes(element.type) &&
+    tokens.every((token) => token === "off") &&
+    namesCodeInput([ownLabel(element), element.placeholder])
   );
 }
 /**

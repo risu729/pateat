@@ -332,5 +332,58 @@ describe("a button that goes on to an authenticator app's code (ADR 0081)", () =
       expect(clicks("Use code from authenticator")).toBe(0);
       expect(codeFills()).toEqual([]);
     }, 10_000);
+
+    it("asks whether a route's own code input that names itself one still shows", async () => {
+      // The site refuses the code and shows its page again. The input is no sign-in field, so
+      // the page is asked for it as a sign of a code (ADR 0029 amendment of 2026-12-25).
+      const routeCoded = parseLoginRecipe({
+        ...unlearned,
+        completion: home,
+        slots: [...unlearned.slots, "totp"],
+        steps: [
+          ...unlearned.steps,
+          {
+            kind: "fill",
+            path: "/two-factor/code",
+            fields: [{ slot: "totp", target: target("route-code") }],
+          },
+          {
+            kind: "click",
+            path: "/two-factor/code",
+            target: target("route-verify"),
+            purpose: "submit",
+          },
+        ],
+        maxSubmissions: 2,
+      });
+      const codePage = { path: "/two-factor/code", present: ["route-code", "route-verify"] };
+      onClick({ login: codePage, "route-verify": codePage });
+      fake.state.codeNamed = new Set(["route-code"]);
+      const bindings = [
+        {
+          ...savedBinding,
+          slots: [
+            { slot: "password", field: "password" as const },
+            { slot: "totp", field: "totp" as const },
+          ],
+        },
+      ];
+      const h = harness({ bindings }, { passkeys: noPasskey, username: true });
+      withTotp(h);
+      codes(h);
+      h.recipes.recipe.mockResolvedValue(routeCoded);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () => {
+          const asked = fake.state.messages.filter((entry) => entry.type === "login.state");
+          expect(asked.at(-1)).toMatchObject({
+            swapped: [target("password"), target("route-code")],
+          });
+        },
+        { timeout: 6_000 },
+      );
+      expect(clicks("route-verify")).toBe(1);
+      fake.state.codeNamed = new Set();
+    }, 10_000);
   });
 });

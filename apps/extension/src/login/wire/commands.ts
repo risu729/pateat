@@ -563,6 +563,11 @@ export const commandSchema = v.variant("type", [
     /** The login's sign-in inputs, which are not a code step's though one may look like it. */
     own: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
     /**
+     * The same inputs, on a page that shows none of them as a sign-in's. An input one finds
+     * there that names itself a code's asks for the code (ADR 0029 amendment of 2026-12-25).
+     */
+    swapped: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
+    /**
      * Reads the page once its document has loaded, waiting for its `load` event at most
      * this many milliseconds (ADR 0029, amended 2026-11-03; ADR 0082).
      */

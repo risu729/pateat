@@ -184,6 +184,51 @@ export function registerCompletionCases({
     expect(state.sent).toHaveLength(calls);
   });
 
+  it("learns a code page whose input has a sign-in field's locator, as on Visit Japan Web", async () => {
+    // ADR 0029 amendment of 2026-12-25: the code's input has the ID of the email input, on
+    // the same path, with a button of its own.
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const page = (label: string, button = element("verify", "button", "認証")) =>
+      observation("/login", [
+        { ...element("email", "text", label), inputMode: "numeric" as const },
+        button,
+      ]);
+    const calls = state.sent.length;
+    // Named as anything else, it is the sign-in form.
+    expect((await complete(device, change.recipeId, 2, page("認証用メールアドレス"))).body).toEqual(
+      {
+        version: 1,
+        status: "unavailable",
+        reason: "not-judgeable",
+      },
+    );
+    expect(state.sent).toHaveLength(calls);
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "challenge",
+          code: { field: "email", submit: "verify", source: "authenticator-app" },
+        },
+      }),
+    });
+    expect((await complete(device, change.recipeId, 2, page("認証コード"))).body).toMatchObject({
+      status: "challenge",
+      change: {
+        recipe: {
+          handlers: [
+            {
+              kind: "totp",
+              path: "/login",
+              field: { by: "id", value: "email" },
+              target: { by: "id", value: "verify" },
+            },
+          ],
+        },
+      },
+    });
+  });
+
   it("checks the recipe, revision, origin and owner before any call", async () => {
     const device = await owner();
     const change = await twoPageRecipe(device);

@@ -1,4 +1,4 @@
-import { codeWords } from "../code-step";
+import { codeWords, namesCodeInput } from "../code-step";
 import { fillRoles, SPLIT_CODE_LENGTH, type ObservedCandidate, isCodeField } from "./candidate";
 
 /**
@@ -215,6 +215,23 @@ export function totpCodeRefusal(
   if (button.role !== "button") return "submit-not-button";
   if (button.group !== field.group) return "submit-other-form";
   return undefined;
+}
+
+/**
+ * Whether an input is a one-time code's by its own words or `autocomplete`, so never the
+ * account's username or password, even where a sign-in field's locator names it, as Visit
+ * Japan Web gives its code input the ID of its email input on the same path (ADR 0029
+ * amendment of 2026-12-25). One of its label and placeholder is enough, as a described label
+ * may be a text that only stands near the input: the extension reads the live input's own
+ * texts more strictly (`codeMarked`) before it sends the page or types the code.
+ */
+export function codeInputByName(candidate: ObservedCandidate): boolean {
+  if (candidate.autocomplete?.split(" ").includes("one-time-code")) return true;
+  return (
+    (candidate.role === "text" || candidate.role === "tel" || candidate.role === "number") &&
+    (candidate.autocomplete === undefined || candidate.autocomplete === "off") &&
+    [candidate.label, candidate.placeholder].some((text) => text && namesCodeInput([text]))
+  );
 }
 
 /** Whether the page shows an input the executor would fill a TOTP code into. */

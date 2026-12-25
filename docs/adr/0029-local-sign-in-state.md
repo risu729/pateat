@@ -196,6 +196,11 @@ popup and the local log name the HTTP status of an error page the site answers
 the submission with; see
 [the amendment below](#amendment-the-status-of-an-http-error-page-2026-12-25).
 
+Amended on 2026-12-25 by an agent's fix (asked for through the project's
+coordinator): an input whose own label or placeholder names a one-time code is
+no sign-in field, even where a sign-in field's locator names it; see
+[the amendment below](#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator).
+
 Date: 2026-10-12
 
 ## Context
@@ -2293,3 +2298,59 @@ bot protection. No rule names a site. A status that Chrome hides from the page,
 as after a cross-origin redirect, is not told, nor is one after a worker
 restart, which forgets the submission's step. Tested on synthetic pages, a real
 403 answer in Chromium among them; not checked on a real site yet.
+
+## Amendment 2026-12-25: a code input with a sign-in field's locator
+
+**Problem.** Visit Japan Web shows its login form and the page for the
+authenticator app's code on one path (`/main/`), and gives the first input of
+both the same ID:
+
+```html
+<!-- /main/#/ , the recipe's username field -->
+<input type="email" id="textbox01" />
+<!-- /main/#/vjwplo010 , the code page -->
+<input type="text" id="textbox01" inputmode="numeric" placeholder="認証コード" />
+<input type="submit" value="認証" />
+```
+
+So S1 held on the code page, the login settled as unknown with the cause
+`sign-in-shown`, and the page was never judged (seen on 2026-12-25 at 07:13
+UTC). The service would have refused it too (`not-judgeable`), and then the
+handler (`step-target`).
+
+**Decision** (by an agent). An input that names itself a one-time code's is no
+sign-in field, as one marked `autocomplete="one-time-code"` already was:
+
+- It is a text, tel or number input without `autocomplete` (or with `off`) whose
+  own label (`aria-labelledby`, `aria-label` or `label`) or placeholder names a
+  one-time code, and neither names anything else: an address, a number, a user,
+  a member, a customer, a company, an account, an ID, a login, a PIN, another
+  password or sending (`namesCodeInput`).
+  「認証コードを受け取るメールアドレス」, "Password or one-time code" and
+  「認証番号」, which a bank also gives a member, do not count, nor does a text
+  that only stands near the input.
+- The extension (`codeMarked`) never counts it for S1 and never types the
+  username or password into it. Found by the locator of a field the route fills,
+  on a page that shows none of them as a sign-in's, it is S3, also while the
+  page disables it, so an undecided judge's answer ends such a page as
+  `challenge` and never completes the login.
+- The service judges such a page (`codeInputByName`). One text that names the
+  code is enough there, since a described label may be a text that only stands
+  near the input, and the extension checked the input before it sent the page.
+  It also judges a page with an input marked `one-time-code` now, as JetBrains
+  Account's.
+- A `totp` or `sent-code` handler may take such an input although a route's step
+  fills an element with the same locator on that path, but only with a button
+  that no step there uses (the recipe format checks this), and it is entered
+  only while that input names itself a code's and the route's other fields on
+  that path are gone. Otherwise the sign-in form itself would show as the code's
+  page. A field that a step fills on another path alone stays refused
+  (`step-target`), as a rejected login may show the sign-in form again there.
+
+**Limits.** A code input whose words are not in the list, such as "Security
+code", is still read as the sign-in field, and so is one that also names one of
+the words above, such as "Verification code" with the placeholder "6-digit
+number" or 「メールに届いた認証コード」. A sign-in form with a field of its
+own for a code keeps S1 through its other fields.
+
+Tested with synthetic pages shaped like the site's; not yet checked on it.

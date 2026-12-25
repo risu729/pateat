@@ -13,6 +13,26 @@ import type { LoginObservation, ObservedCandidate } from "./observation";
  */
 export const codeWords =
   /ワンタイム\s*(?:パスワード|パスコード|コード)|(?:認証|確認|検証)\s*コード|認証\s*番号|\b(?:one\s*time\s+(?:(?:security|verification|login)\s+)?(?:codes?|passwords?|passcodes?|pins?)|(?:verification|authentication|sign\s*in|log\s*in)\s+codes?|otps?)\b/iu;
+/**
+ * Words of what else a field may take: an address, a phone or other number, a name, a PIN or a
+ * password; and whose lasting code it is, as in お客様認証コード. 認証番号 and "login code" are
+ * among them, as a bank or a shop also gives a member one.
+ */
+const otherFieldWords =
+  /メール|アドレス|電話|携帯|番号|アカウント|ユーザ|会員|客様|客さま|顧客|契約者|利用者|企業|会社|代理店|氏名|ログイン名|暗証|(?<!ワンタイム\s?)パス(?:ワード|コード)|\b(?:e\s*mails?|(?:tele)?phone|mobile|user\s*names?|users?|members?|customers?|clients?|company|address|accounts?|(?:user|login)?ids?|numbers?|names?|(?:log|sign)\s*in|(?<!one\s+time\s+(?:(?:security|verification)\s+)?)(?:pins?|passwords?|passcodes?))\b/iu;
+/**
+ * Whether an input's own texts, its label and its placeholder, name a one-time code as what it
+ * takes: one of them does, as 「認証コード」 and "Enter your verification code" do (ADR 0029
+ * amendment of 2026-12-25), and none names anything else, as
+ * 「認証コードを受け取るメールアドレス」 and "Password or one-time code" do.
+ */
+export function namesCodeInput(texts: readonly string[]): boolean {
+  const spaced = texts.map((text) => text.normalize("NFKC").replaceAll(/[^\p{L}\p{N}]+/gu, " "));
+  return (
+    spaced.some((text) => codeWords.test(text)) &&
+    !spaced.some((text) => otherFieldWords.test(text) || sendWords.test(text))
+  );
+}
 /** Words that ask to type it in: 入力; `enter`, `type` or `input`. */
 const enterWords = /入力|\b(?:enter|type|input)\b/iu;
 /** Words that say it is sent: 送付, 送信, 送り, 送る, 受取, 受け取, 受信 or 通知; and theirs. */
