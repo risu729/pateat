@@ -600,12 +600,15 @@ describe("the item's next way to sign in, by what the page shows (ADR 0085, amen
       expect(h.running()).toBe(1);
       expect(h.rt.sso.flows.get(7)?.selected).toMatchObject({ origin: idps[0] });
     });
-    it("leaves a page without the button alone, and asks the service nothing", async () => {
+    it("takes the password where the page names no provider and has no other button", async () => {
       const h = await only();
       h.page.entries = [];
       expect(await h.admit(h.open())).toBeUndefined();
       expect(h.running()).toBeUndefined();
-      expect(h.generateSso).not.toHaveBeenCalled();
+      expect(h.generateSso).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ labels: ["First"], unnamed: true }),
+      );
+      expect(taken(h)).toBe("password");
     });
     it.each([
       ["it cannot read", { unread: true }],
@@ -622,6 +625,144 @@ describe("the item's next way to sign in, by what the page shows (ADR 0085, amen
       h.rt.ssoChoices!.invalidateTab(7, "cancelled");
       await waiting;
       expect(h.generateSso).not.toHaveBeenCalled();
+    });
+  });
+  // "Student Login" of a university's housing portal (#2351): the service tells the button by
+  // the page's words, and nothing says which provider it leads to.
+  describe("a button that names no provider", () => {
+    const target = { by: "id", value: "entry-0" } as const;
+    const recipe = (entry: object = { unnamed: true }): SsoRecipeDocument => ({
+      version: 1,
+      id: "synthetic-sso",
+      revision: 2,
+      origin: rp,
+      sso: {
+        path: "/signin",
+        layouts: [
+          { key: "2000", createdAt: 2000, entries: [{ label: "First", target, ...entry }] },
+        ],
+      },
+    });
+    const portal = async (mapped: readonly number[] = []) => {
+      const h = await harness(mapped, []);
+      h.page.entries = ["First"];
+      h.page.label = () => "Student Login";
+      h.page.accounts = [
+        { account: { connectionId: "first", itemId: ids.first }, snapshotId, origins: [idps[0]] },
+      ];
+      return h;
+    };
+    const learned = (idp: string) =>
+      io.getItem.mockImplementation(async (key: string) =>
+        key === "local:pateat.login.sso-entries.v1"
+          ? [{ origin: rp, path: "/signin", target, idp }]
+          : null,
+      );
+    it.each([{ mapped: [] }, { mapped: [1] }])(
+      "is found by the service and pressed (%j)",
+      async ({ mapped }) => {
+        const h = await portal(mapped);
+        h.generateSso.mockImplementation((async () => {
+          h.rt.recipes.sso = async () => [recipe()];
+          return { outcome: "recipe", recipe: recipe() };
+        }) as never);
+        expect(await h.admit(h.open())).toEqual(progress);
+        expect(h.generateSso).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ labels: ["First"], unnamed: true }),
+        );
+        const read = delivery.mock.calls.find(
+          ([, message]) => message["type"] === "login.extract" && message["signOn"],
+        );
+        expect(read?.[1]).toMatchObject({ page: "login" });
+        // The tab must be seen at the IdP before the return counts.
+        expect(h.rt.sso.flows.get(7)).toMatchObject({
+          selected: { origin: idps[0] },
+          entry: { path: "/signin", target, labeled: true },
+        });
+      },
+    );
+    it("is pressed again from the recipe, without the service", async () => {
+      const h = await portal();
+      h.rt.recipes.sso = async () => [recipe()];
+      learned(idps[0]);
+      expect(await h.admit(h.open())).toEqual(progress);
+      expect(h.generateSso).not.toHaveBeenCalled();
+      const { entry } = h.rt.sso.flows.get(7)!;
+      expect(entry).toEqual({ path: "/signin", target });
+    });
+    // One the model said names the provider is stored without the mark, as a label it reads
+    // that the device does not.
+    it("is found again by a stored entry without the mark", async () => {
+      const h = await portal();
+      h.rt.recipes.sso = async () => [recipe({})];
+      expect(await h.admit(h.open())).toEqual(progress);
+      expect(h.rt.sso.flows.get(7)?.entry).toBeUndefined();
+    });
+    it("is a later method's where the site's recipe holds it for that one", async () => {
+      const h = await portal();
+      h.rt.recipes.sso = async () => [recipe({ label: "Second", unnamed: true })];
+      expect(await h.admit(h.open())).toEqual(progress);
+      expect(h.running()).toBe(2);
+    });
+    it("is not looked for beside another method's button", async () => {
+      const h = await portal([2]);
+      h.page.entries = ["First", "Second"];
+      h.page.label = (entry) => (entry === "First" ? "Student Login" : "Sign in with Second");
+      h.rt.recipes.sso = async () => [
+        recipe({ label: "Second", target: { by: "id", value: "entry-1" } }),
+      ];
+      expect(await h.admit(h.open())).toEqual(progress);
+      expect(h.running()).toBe(2);
+      expect(h.generateSso).not.toHaveBeenCalled();
+    });
+    it("is pressed from the recipe on a page that cannot be read", async () => {
+      const h = await portal([1]);
+      h.page.unread = true;
+      h.rt.recipes.sso = async () => [recipe()];
+      expect(await h.admit(h.open())).toEqual(progress);
+      expect(h.generateSso).not.toHaveBeenCalled();
+      expect(h.rt.sso.flows.get(7)?.entry).toMatchObject({ labeled: true });
+    });
+    it("is asked for where the person picks the method", async () => {
+      const h = await portal([1]);
+      h.page.accounts = [];
+      h.page.others = ["Sign in with Second"];
+      const waiting = h.admit(h.open());
+      const offer = await vi.waitFor(async () => {
+        const answer = await h.rt.ssoChoices!.get(7);
+        if (!answer.ok || !answer.offer) throw new Error("no offer yet");
+        return answer.offer;
+      }, 3000);
+      const { method, selectedId } = offer.methods[0]!;
+      await h.rt.ssoChoices!.choose({
+        tabId: 7,
+        offerId: offer.id,
+        selection: { kind: "sso", method, candidateId: selectedId! },
+      });
+      expect(await waiting).toEqual({ ok: false, reason: "sso-generation-refused" });
+      expect(h.generateSso).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ labels: ["First"], unnamed: true }),
+      );
+    });
+    it.each(["refused", "named again"])(
+      "is not pressed once it led to another provider, and the password follows (%s)",
+      async (answer) => {
+        const h = await portal();
+        h.rt.recipes.sso = async () => [recipe()];
+        if (answer === "named again")
+          h.generateSso.mockResolvedValue({ outcome: "recipe", recipe: recipe() } as never);
+        learned(idps[1]);
+        expect(await h.admit(h.open())).toBeUndefined();
+        expect(h.running()).toBeUndefined();
+        expect(taken(h)).toBe("password");
+      },
+    );
+    it("is not looked for without exactly one saved account", async () => {
+      const h = await portal();
+      h.page.accounts = [];
+      expect(await h.admit(h.open())).toBeUndefined();
+      expect(h.generateSso).not.toHaveBeenCalled();
+      expect(taken(h)).toBe("password");
     });
   });
   it("takes the passkey only where the page offers one", async () => {

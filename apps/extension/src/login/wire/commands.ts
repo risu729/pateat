@@ -392,6 +392,8 @@ export const commandSchema = v.variant("type", [
      * the page's site among those `login.entry.hosts` listed. A link elsewhere is left out.
      */
     onSite: v.optional(hostList),
+    /** With the texts that say what a login page's buttons sign in with (`nearButtons`). */
+    signOn: v.optional(v.literal(true)),
     /**
      * The description goes to the service (ADR 0016): a frame that does not show in the
      * tab's page answers `frame-hidden` instead (ADR 0086).

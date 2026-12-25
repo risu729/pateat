@@ -1,6 +1,6 @@
 {
   "name": "@pateat/extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
@@ -10,8 +10,8 @@
     "@pateat/contracts": "workspace:*",
     "@pateat/generation": "workspace:*",
     "@pateat/inference": "workspace:*",
-    "@risu729/recludat-client": "1.18.0",
-    "@risu729/recludat-provider": "1.18.0",
+    "@risu729/recludat-client": "1.19.0",
+    "@risu729/recludat-provider": "1.19.0",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-query": "5.108.9",
     "@webext-core/messaging": "4.0.2",

@@ -10,6 +10,7 @@ import {
   storedLoginRecipeSchema,
   storedRecipeStartPath,
   withSsoEntries,
+  type ObservedCandidate,
   type RecipeDocument,
   type SsoGenerationRequest,
   type SsoGenerationResult,
@@ -66,7 +67,7 @@ export async function generateSso(
   backend: GenerationBackend,
   request: SsoGenerationRequest,
 ): Promise<SsoGenerationResult> {
-  const { labels, repair } = request;
+  const { labels, repair, unnamed } = request;
   // A page on another recipe's other start path keeps its entries in that recipe, read on
   // its start path (ADR 0060 amendment of 2026-11-18).
   const aliased = await aliasedStart(backend, request.observation);
@@ -81,9 +82,19 @@ export async function generateSso(
       : undefined;
   // An element a native route uses is never offered: SSO entries give way to native routes.
   const native = startDocument ? nativeTargetOn(startDocument, path) : () => false;
+  // Nor, as a button that names no provider, one that alone can submit a password form.
+  const submits = ({ role, group }: ObservedCandidate) =>
+    unnamed === true &&
+    role === "button" &&
+    group !== undefined &&
+    observation.candidates.filter((other) => other.group === group && other.role === "button")
+      .length === 1 &&
+    observation.candidates.some((other) => other.group === group && other.role === "password");
   const offered = {
     ...observation,
-    candidates: observation.candidates.filter((candidate) => !native(candidate.target)),
+    candidates: observation.candidates.filter(
+      (candidate) => !native(candidate.target) && !submits(candidate),
+    ),
   };
   const branch = await ssoBranch(startDocument?.sso);
   const logged = {
@@ -95,6 +106,7 @@ export async function generateSso(
       instructions: ssoGenerationInstructions,
       observation: ssoObservation(offered),
       labels,
+      ...(unnamed ? { unnamed } : {}),
     },
     recipe: { recipeId, branch, baseRevision: headAtStart?.revision ?? 0, page: "sso" },
   } satisfies UnsentRequest;
@@ -157,9 +169,13 @@ export async function generateSso(
       : // Keyed by the SSO family, not the revision a native write moves (`ssoBranch`).
         attemptWindow(backend, { recipeId, branch, origin, path, baseRevision: 0 }, recheck)),
     invoke: (model) =>
-      createSsoGenerator({ model, ...roleConfig })({ observation: offered, labels }),
+      createSsoGenerator({ model, ...roleConfig })({ observation: offered, labels, unnamed }),
     logValue: (entries) => ({
-      entries: entries.map(({ label, candidate }) => ({ label, candidate })),
+      entries: entries.map(({ label, candidate, unnamed: nameless }) => ({
+        label,
+        candidate,
+        ...(nameless ? { unnamed: nameless } : {}),
+      })),
     }),
   });
   if (call.status === "unavailable") return unsent(unavailable(call.reason));
@@ -191,7 +207,7 @@ export async function generateSso(
         createdAt,
         ...(observation.language === "mixed" ? {} : { language: observation.language }),
       },
-      result.value.map(({ label, target }) => ({ label, target })),
+      result.value.map(({ candidate: _candidate, ...entry }) => entry),
       { repair: repair !== undefined, lastUsed: (layout) => uses?.get(layout) },
     );
     // A native route written meanwhile keeps its elements; entries on them give way.

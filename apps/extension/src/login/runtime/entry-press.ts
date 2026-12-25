@@ -20,7 +20,7 @@ import {
 } from "../wire";
 import { findLiveSiteCandidates } from "../../vault/site-candidates";
 import { observedPath } from "../../observation/path";
-import { linkRefusal, namesReturnPath } from "../entry";
+import { linkRefusal, returnTarget } from "../entry";
 import { isoTime, isoTimeMs } from "../../time";
 import { siteDefaultsMark } from "../switch";
 import {
@@ -49,21 +49,37 @@ import { repairEntry } from "./repair-run";
 import { explicitlyPicked, signInPermission } from "./page-permission";
 import type { Runtime } from "./state";
 
-/** Whether the tab holds an attempt record for an origin of `site`, ended or not. */
-export function siteRecorded(rt: Runtime, tabId: number, site: string): boolean {
+/** The accounts of the tab's attempt records, ended or not. */
+function recordedAccounts(rt: Runtime, tabId: number) {
   const run = rt.attempts.get(tabId);
-  return (
-    (run !== undefined && siteOf(run.metadata.account.origin) === site) ||
-    rt.persisted
+  return [
+    ...(run ? [run.metadata.account] : []),
+    ...rt.persisted
       .values()
-      .some(
-        (entry) =>
-          entry.document.tabId === tabId &&
-          entry.ssoChild?.released !== true &&
-          siteOf(entry.account.origin) === site,
-      )
-  );
+      .filter((entry) => entry.document.tabId === tabId && entry.ssoChild?.released !== true)
+      .map((entry) => entry.account),
+  ];
 }
+
+/** Whether the tab holds an attempt record for an origin of `site`, ended or not. */
+export const siteRecorded = (rt: Runtime, tabId: number, site: string): boolean =>
+  recordedAccounts(rt, tabId).some((account) => siteOf(account.origin) === site);
+
+/**
+ * Whether the tab holds an attempt record of a vault item that matches the page, or of one
+ * whose vault cannot tell now: a page that returns only to the site's top may follow a
+ * logout, and its login may be on another site of the item, as `live.com` for
+ * `microsoft.com` (ADR 0031 amendment of 2026-12-25).
+ */
+const itemRecorded = (rt: Runtime, tabId: number, { items, untold }: EntryMatch): boolean =>
+  recordedAccounts(rt, tabId).some(
+    (account) =>
+      untold(account) ||
+      items.some(
+        ({ connection, item }) =>
+          connection.id === account.connectionId && item.id === account.itemId,
+      ),
+  );
 
 /** Whether another tab's login of an origin of `site`, or its switch, holds it (ADR 0022). */
 export function siteHeldElsewhere(rt: Runtime, tabId: number, site: string): boolean {
@@ -187,13 +203,7 @@ async function entrySite(
       ),
     );
   if (holds(scope.candidates)) return "same";
-  const unread = press.items.some(
-    ({ connectionId }) =>
-      scope.unavailableConnections.some((entry) => entry.connectionId === connectionId) ||
-      connectionUse(settings, catalog, connectionId) !== "enabled" ||
-      catalog.connections.some((entry) => entry.id === connectionId && entry.signedOut),
-  );
-  return unread || holds(scope.incompleteItems) ? "unknown" : "other";
+  return press.items.some(untoldBy({ scope, settings, catalog })) ? "unknown" : "other";
 }
 
 /**
@@ -433,6 +443,23 @@ export async function hostsOnSite(rt: Runtime, live: LiveDocument): Promise<stri
   });
 }
 
+type SiteCandidates = NonNullable<Awaited<ReturnType<typeof siteCandidates>>>;
+
+/** Whether the vault of an item could not tell if it matches the URL asked for. */
+const untoldBy =
+  ({ scope, settings, catalog }: SiteCandidates) =>
+  ({ connectionId, itemId }: { connectionId: string; itemId: string }): boolean =>
+    (scope.ok &&
+      (scope.unavailableConnections.some((entry) => entry.connectionId === connectionId) ||
+        scope.incompleteItems.some(
+          (item) => item.connectionId === connectionId && item.itemId === itemId,
+        ))) ||
+    connectionUse(settings, catalog, connectionId) !== "enabled" ||
+    catalog.connections.some((entry) => entry.id === connectionId && entry.signedOut);
+
+/** The items that matched a page, and whether an item's vault could not tell. */
+type EntryMatch = VaultMatch & { untold: ReturnType<typeof untoldBy> };
+
 /** What the vaults answer for a URL, with the settings and catalog they were asked under. */
 async function siteCandidates(rt: Runtime, url: string) {
   if (!rt.uris) return undefined;
@@ -452,7 +479,7 @@ async function siteCandidates(rt: Runtime, url: string) {
 export async function vaultMatches(
   rt: Runtime,
   live: LiveDocument,
-): Promise<VaultMatch | undefined> {
+): Promise<EntryMatch | undefined> {
   const read = await siteCandidates(rt, live.url);
   if (!read) return undefined;
   const { scope, settings, catalog } = read;
@@ -460,13 +487,14 @@ export async function vaultMatches(
     items: scope.ok ? catalogItems(catalog, scope.candidates) : [],
     settings,
     catalog,
+    untold: untoldBy(read),
     ...(scope.ok && scope.unavailableConnections.length ? { unavailable: true as const } : {}),
   };
 }
 
 /**
  * Why the page may not be sent as a site's sign-in entry beyond ADR 0016's conditions
- * (ADR 0031), cheapest first: its URL no longer names another path of its site; it is the
+ * (ADR 0031), cheapest first: its URL no longer names a page of its site to return to; it is the
  * next page after a manual sign-in; the tab holds an attempt record for its site; or no
  * vault item matches. Otherwise the matching items, whose usernames are hidden from the
  * page sent. With `opens`, the page is one where a recipe's first step is stored (ADR 0031
@@ -481,14 +509,17 @@ export async function entryOfferRefusal(
   if (site === undefined) return { refusal: "no-return-target" };
   // An account switch's tab goes to the site's login page on purpose (ADR 0063).
   const switching = await switchingTab(rt, live);
-  if (!switching && !opens && !namesReturnPath(new URL(live.url), sameSiteAs(live.url)))
-    return { refusal: "no-return-target" };
+  const target = returnTarget(new URL(live.url), sameSiteAs(live.url));
+  if (!switching && !opens && !target) return { refusal: "no-return-target" };
   // The page right after a sign-in (ADR 0028); the document skips its own next path.
   if (rt.afterSignIn.get(live.document.tabId) === live.document.documentId)
     return { refusal: "after-sign-in" };
   if (!switching && siteRecorded(rt, live.document.tabId, site)) return { refusal: "site-record" };
   const matched = await vaultMatches(rt, live).catch(() => undefined);
-  return matched?.items.length ? { matched } : { refusal: "no-vault-match" };
+  if (!matched?.items.length) return { refusal: "no-vault-match" };
+  if (!switching && !opens && target === "top" && itemRecorded(rt, live.document.tabId, matched))
+    return { refusal: "site-record" };
+  return { matched };
 }
 
 /** Why the page may not be sent for its entry now, as within its retry window (ADR 0016), if at all. */
@@ -697,8 +728,8 @@ export async function entryPressRefusal(
   const held = await opens?.();
   if (held) return held;
   // A manual logout that lands on the bare top page is never undone.
-  if (!switching && !opens && !namesReturnPath(new URL(url), sameSiteAs(url)))
-    return "no-return-target";
+  const target = returnTarget(new URL(url), sameSiteAs(url));
+  if (!switching && !opens && !target) return "no-return-target";
   const site = siteOf(pageOrigin);
   if (site === undefined) return "no-site";
   if (!switching && siteRecorded(rt, tabId, site)) return "site-record";
@@ -712,7 +743,10 @@ export async function entryPressRefusal(
     .catch(() => undefined);
   if (!snapshot?.ok) return "settings-unavailable";
   const matched = await vaultMatches(rt, { ...live, url }).catch(() => undefined);
-  return matched?.items.length ? { matched } : "no-vault-match";
+  if (!matched?.items.length) return "no-vault-match";
+  if (!switching && !opens && target === "top" && itemRecorded(rt, tabId, matched))
+    return "site-record";
+  return { matched };
 }
 
 /**
@@ -781,7 +815,7 @@ export async function pressEntry(
       }
       return refuseEntry(rt, live, recipe, `${shows}-shown`);
     }
-    // Without a path to return to in the URL, a signed-in page drops the entry too (ADR 0041).
+    // Without a page to return to in the URL, a signed-in page drops the entry too (ADR 0041).
     if (state === "missing" && !opens)
       void repairEntry(rt, live, recipe, inspected.output).catch(() => undefined);
     if (state !== "unique") return refuseEntry(rt, live, recipe, `target-${state}`);
@@ -791,7 +825,7 @@ export async function pressEntry(
     if (destination === null) return refuseEntry(rt, live, recipe, "link-off-site");
     const linkCheck = destination && linkRefusal(destination, sameSiteAs(url), new URL(url));
     if (linkCheck) return refuseEntry(rt, live, recipe, linkCheck);
-    // The page's own URL, as the content script reads it, must still name the path too.
+    // The page's own URL, as the content script reads it, must still name the page to return to.
     if (new URL(url).origin !== live.document.origin)
       return refuseEntry(rt, live, recipe, "page-changed");
     const late = await entryPressRefusal(rt, live, recipe, url, opens);

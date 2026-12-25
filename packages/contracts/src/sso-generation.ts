@@ -10,6 +10,11 @@ export const ssoGenerationRequestSchema = v.strictObject({
   kind: v.literal("sso"),
   observation: loginObservationSchema,
   labels: ssoLabelsSchema,
+  /**
+   * Nothing on the page names the labels' provider, so an entry may be the button of an
+   * organisation's own single sign-on (ADR 0085, amended 2026-12-25).
+   */
+  unnamed: v.optional(v.literal(true)),
   repair: v.optional(
     v.strictObject({
       recipeId: syncRecipeIdSchema,

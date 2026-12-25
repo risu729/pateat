@@ -78,7 +78,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * (`codeDestination`, same amendment), and `shown-control` any shown element, a link too, as
  * that button shows again. `passkey-button` takes a shown element, but not a bare step
  * button such as "Continue" while the page shows a field to type in (`passkeyControl`, ADR
- * 0036 amendment of 2026-12-25).
+ * 0036 amendment of 2026-12-25). `filled` takes a shown input Pateat wrote its value into in
+ * this document and that no input event shows was edited since (`fillWrote`), without
+ * reading its value (ADR 0041 amendment of 2026-12-25).
  */
 export const targetRequirementSchema = v.picklist([
   "writable",
@@ -102,6 +104,7 @@ export const targetRequirementSchema = v.picklist([
   "code-destination",
   "shown-control",
   "passkey-button",
+  "filled",
 ]);
 export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
 /**

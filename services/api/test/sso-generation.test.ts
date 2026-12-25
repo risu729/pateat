@@ -1,6 +1,8 @@
 import {
   deviceModelRequestHash,
   MAX_ACTIVE_RECIPE_BYTES,
+  type LoginObservation,
+  type ObservedCandidate,
   toLoginLayout,
   type RecipeDocument,
   type RecipeGenerationResult,
@@ -111,6 +113,49 @@ describe("label-only declarative SSO generation", () => {
     ).toEqual([expect.objectContaining({ unit: "sso", revision: 1, origin: "generated" })]);
     expect(await sso(device)).toMatchObject({ status: "recipe", change: first.change });
     expect(sent).toHaveLength(1);
+  });
+
+  it("keeps a button that names no provider as such, and logs it so", async () => {
+    const device = await owner();
+    replies.push({ text: ssoPlan().replace('"named":true', '"named":false') });
+    const result = await sso(device, { unnamed: true });
+    const entry = { label: "Example", target: { by: "id", value: "provider" }, unnamed: true };
+    if (result.status !== "recipe" || !("sso" in result.change.recipe))
+      throw new Error(result.status);
+    expect(result.change.recipe.sso?.layouts[0]?.entries).toEqual([entry]);
+    const [log] = await rows(
+      "SELECT request, result FROM inference_log WHERE owner_id = ?",
+      device.ownerId,
+    );
+    expect(JSON.parse(String(log!.request))).toMatchObject({ unnamed: true });
+    expect(JSON.parse(String(log!.result))).toEqual({
+      entries: [{ label: "Example", candidate: "provider", unnamed: true }],
+    });
+  });
+
+  it("offers no button that alone submits a password form as one without a name", async () => {
+    const device = await owner();
+    replies.push({ text: ssoPlan("student") });
+    const form = (id: string, role: ObservedCandidate["role"], label: string, group: string) => ({
+      ...element(id, role, label),
+      group,
+    });
+    const beside = observation("/login", [
+      form("password", "password", "Password", "f1"),
+      form("submit", "button", "Log in", "f1"),
+      form("second", "password", "Password", "f2"),
+      form("other", "button", "Log in", "f2"),
+      form("student", "button", "Student Login", "f2"),
+    ]);
+    expect(await generateSso(device, beside, ["Example"], { unnamed: true })).toMatchObject({
+      status: "recipe",
+    });
+    const [log] = await rows(
+      "SELECT request FROM inference_log WHERE owner_id = ?",
+      device.ownerId,
+    );
+    const { candidates } = JSON.parse(String(log!.request)).observation as LoginObservation;
+    expect(candidates.map(({ id }) => id)).toEqual(["other", "student"]);
   });
 
   it.each(["slots", "mapping", "idpOrigin", "username", "itemId"])(

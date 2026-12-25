@@ -36,7 +36,7 @@ const page: LoginObservation = {
 const plan: SsoPlan = {
   decision: "plan",
   page: "sign-in",
-  entries: [{ labelIndex: 0, candidate: "provider" }],
+  entries: [{ labelIndex: 0, candidate: "provider", named: true }],
 };
 const setup = (answer: unknown, finish?: Parameters<typeof textResult>[1]) => {
   const model = textModel(async () => textResult(JSON.stringify({ result: answer }), finish));
@@ -83,9 +83,18 @@ describe("SSO entry inference", () => {
   });
 
   it.each([
-    [{ ...plan, entries: [{ labelIndex: 1, candidate: "provider" }] }, "unknown-label"],
-    [{ ...plan, entries: [{ labelIndex: 0, candidate: "invented" }] }, "unknown-candidate"],
-    [{ ...plan, entries: [{ labelIndex: 0, candidate: "password" }] }, "incompatible-role"],
+    [
+      { ...plan, entries: [{ labelIndex: 1, candidate: "provider", named: true }] },
+      "unknown-label",
+    ],
+    [
+      { ...plan, entries: [{ labelIndex: 0, candidate: "invented", named: true }] },
+      "unknown-candidate",
+    ],
+    [
+      { ...plan, entries: [{ labelIndex: 0, candidate: "password", named: true }] },
+      "incompatible-role",
+    ],
     [{ ...plan, entries: [] }, "incomplete"],
   ] as const)(
     "rejects model-selected references beyond the request: %s",
@@ -109,8 +118,8 @@ describe("SSO entry inference", () => {
     const repeated = {
       ...plan,
       entries: [
-        { labelIndex: 0, candidate: "provider" },
-        { labelIndex: 1, candidate: "provider" },
+        { labelIndex: 0, candidate: "provider", named: true },
+        { labelIndex: 1, candidate: "provider", named: true },
       ],
     };
     expect(validateSsoPlan(page, ["Example", "Other"], repeated)).toEqual({
@@ -203,6 +212,7 @@ describe("SSO entry inference", () => {
         entries: Array.from({ length: MAX_SSO_REQUEST_LABELS }, (_, index) => ({
           labelIndex: index,
           candidate: "c".repeat(64),
+          named: false,
         })),
       },
     });
@@ -210,7 +220,7 @@ describe("SSO entry inference", () => {
     expect(/^[\x20-\x7e]*$/u.test(largest)).toBe(true);
     expect(largest.length).toBeLessThanOrEqual(1_024);
     const larger = JSON.parse(largest);
-    larger.result.entries.push({ labelIndex: 0, candidate: "c" });
+    larger.result.entries.push({ labelIndex: 0, candidate: "c", named: true });
     expect(v.is(ssoPlanSchema, larger)).toBe(false);
   });
 
@@ -230,7 +240,7 @@ describe("SSO entry inference", () => {
   it("redacts invented output from the retained answer", async () => {
     const { generate } = setup({
       ...plan,
-      entries: [{ labelIndex: 7, candidate: "private-invented" }],
+      entries: [{ labelIndex: 7, candidate: "private-invented", named: true }],
     });
     const result = await generate({ observation: page, labels: ["Example"] });
     expect(result).toMatchObject({
@@ -273,5 +283,46 @@ describe("SSO entry inference", () => {
       calls: 1,
     });
     expect(invalid.model.doGenerateCalls).toHaveLength(1);
+  });
+
+  // UNSW's housing portal: "Student Login" beside the form's own "Login", signing in with the
+  // university's Microsoft account, which the page never names.
+  describe("a button that names no provider (ADR 0085, amended 2026-12-25)", () => {
+    const nameless: SsoPlan = {
+      ...plan,
+      entries: [{ labelIndex: 0, candidate: "provider", named: false }],
+    };
+    const [entry] = page.candidates;
+    const found = { label: "Example", candidate: "provider", target: entry!.target };
+    it("is marked where the request takes one, and the model is told so", async () => {
+      const { model, generate } = setup(nameless);
+      expect(
+        await generate({
+          observation: { ...page, nearButtons: ["Use Student Login for single sign-on"] },
+          labels: ["Example"],
+          unnamed: true,
+        }),
+      ).toMatchObject({ status: "ok", value: [{ ...found, unnamed: true }] });
+      expect(generationRequest(model.doGenerateCalls[0]!)).toMatchObject({
+        unnamed: true,
+        observation: { nearButtons: ["Use Student Login for single sign-on"] },
+      });
+    });
+    it("is not marked when it names the provider, and refused for another request", () => {
+      expect(validateSsoPlan(page, ["Example"], plan, true)).toEqual({
+        ok: true,
+        entries: [found],
+      });
+      expect(validateSsoPlan(page, ["Example"], nameless)).toEqual({
+        ok: false,
+        reason: "unnamed",
+      });
+      // A URL-form method is asked for by the button's own text.
+      const own = ["continue with example"];
+      expect(validateSsoPlan(page, own, nameless)).toEqual({
+        ok: true,
+        entries: [{ ...found, label: own[0] }],
+      });
+    });
   });
 });

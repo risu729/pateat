@@ -169,8 +169,8 @@ export function createLoginGeneration(options: {
   /** A full sync of recipes and settings; resolves once the recipe cache holds them. */
   sync(): Promise<unknown>;
   /**
-   * Pulls recipe changes only. A judged page or a continued recipe belongs to a login in
-   * progress, which a settings write would stop as a policy change (ADR 0027, ADR 0018).
+   * Pulls recipe changes only. A judged page or a continued or repaired recipe may belong
+   * to a login in progress, which a settings write would stop as a policy change (ADR 0027, ADR 0018).
    */
   refresh(): Promise<unknown>;
   now?: () => number;
@@ -387,9 +387,10 @@ export function createLoginGeneration(options: {
             ? storedRecipeSlots(change.recipe)
             : undefined,
         );
-      // A continuation's login takes the recipe over at once; a full sync could apply a
-      // settings change that stops it (ADR 0018, ADR 0027). Settings follow at the next one.
-      await (base ? refresh() : sync()).catch(() => undefined);
+      // A continuation's login takes the recipe over at once, and so may the login whose
+      // page a repair is of (ADR 0041); a full sync could apply a settings change that stops
+      // it (ADR 0018, ADR 0027). Settings follow at the next one.
+      await (base || repair ? refresh() : sync()).catch(() => undefined);
       return { outcome: "recipe", recipe, ...timed };
     },
     async judgeSso(recipeId, request) {

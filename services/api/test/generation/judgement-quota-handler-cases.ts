@@ -909,7 +909,10 @@ export function registerJudgementQuotaHandlerCases({
       // The choice may itself send the code: the page after it is that code's, though its words
       // name no source.
       state.replies.push(
-        judgeReply({ decision: "challenge", code: { field: "code", submit: "verify" } }),
+        judgeReply({
+          decision: "challenge",
+          code: { field: "code", submit: "verify", source: "unknown" },
+        }),
       );
       const typed = await post(device, `/v1/recipes/${first.change.recipeId}/completion`, {
         version: 1,

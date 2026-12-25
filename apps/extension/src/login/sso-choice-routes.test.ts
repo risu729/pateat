@@ -491,6 +491,7 @@ describe("native routes need no SSO method", () => {
   ) => ({
     seen: new Set<number>(),
     absent: new Set(absent),
+    unnamed: new Set<number>(),
     noEntry: new Set(noEntry),
     passkeyAbsent,
   });

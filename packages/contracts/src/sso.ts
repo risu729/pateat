@@ -75,7 +75,17 @@ export function createSsoRoutesSchema(schemas: {
   // Several labels may name one element, as two of an item's methods may sign in through
   // one provider's button; one generation answer still names a button of its own per label.
   const entries = v.pipe(
-    v.array(v.strictObject({ label: ssoLabelSchema, target: schemas.target })),
+    v.array(
+      v.strictObject({
+        label: ssoLabelSchema,
+        target: schemas.target,
+        /**
+         * The button names no provider, as "Student Login": the page's words alone say that
+         * it signs in with an organisation's account (ADR 0085, amended 2026-12-25).
+         */
+        unnamed: v.optional(v.literal(true)),
+      }),
+    ),
     v.minLength(1),
     v.maxLength(MAX_SSO_LABELS),
     v.check(

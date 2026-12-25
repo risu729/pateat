@@ -55,12 +55,18 @@ function rememberCancel(rt: Runtime, key: string) {
 export async function ssoObservation(
   rt: Runtime,
   live: LiveDocument,
+  /** With the texts that tell what a button that names no provider signs in with. */
+  signOn = false,
 ): Promise<{ observation: LoginObservation; aside: readonly string[] } | undefined> {
   for (const page of ["login", "signed-in", "entry"] as const) {
     const parsed = v.safeParse(
       extractResultSchema,
       // oxlint-disable-next-line no-await-in-loop -- stop after the first complete local observation
-      await send(rt, live, { type: "login.extract", page }).catch(() => undefined),
+      await send(rt, live, {
+        type: "login.extract",
+        page,
+        ...(signOn && page === "login" ? { signOn } : {}),
+      }).catch(() => undefined),
     );
     if (!parsed.success || !parsed.output.ok || rt.documents.get(frameKey(live.document)) !== live)
       continue;
@@ -354,9 +360,12 @@ export async function offerSso(
         passkey: facts.discoverablePasskey && !passkeyRefused,
         waits: !earlier,
       });
-  // A button the page drew while the service looked at it without one counts.
+  // A button the page drew while the service looked at it without one counts; a stored one
+  // that names no provider was there and is not this method's.
   const noEntry = new Set(
-    [...(earlier?.noEntry ?? [])].filter((number) => onPage && !onPage.shown.has(number)),
+    [...(earlier?.noEntry ?? [])].filter(
+      (number) => onPage && (!onPage.shown.has(number) || onPage.unnamed.has(number)),
+    ),
   );
   if (rt.documents.get(ctx.key) !== ctx.live) return ctx.refuse("stale-document");
   // A passkey Pateat answered this page with, outside a login, is its sign-in: nothing is
@@ -556,6 +565,9 @@ export async function offerSso(
     },
   };
   const { number } = receipt.selection.source.method;
+  // The person's own pick of a method may lead through such a button too.
+  const own = receipt.picked === true || ctx.manual !== undefined;
+  const nameless = onPage?.unnamed.has(number) === true;
   const begun = await beginSso(
     rt,
     ctx,
@@ -564,7 +576,8 @@ export async function offerSso(
     receipt.selection,
     selectedEntry && receipt.labeled ? { ...selectedEntry, labeled: true } : selectedEntry,
     methods,
-    !receipt.picked && onPage !== undefined && !onPage.shown.has(number),
+    !receipt.picked && onPage !== undefined && (nameless || !onPage.shown.has(number)),
+    receipt.selection.entryId === undefined && (own || nameless),
   );
   return begun.reason === "sso-entry-absent"
     ? offerSso(rt, ctx, { noEntry: new Set([...noEntry, number]), passkeyRefused })

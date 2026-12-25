@@ -68,7 +68,7 @@ async function generatedSso(markerReturn: boolean) {
           ? {
               decision: "plan",
               page: "sign-in",
-              entries: [{ labelIndex: 0, candidate: entry!.id }],
+              entries: [{ labelIndex: 0, candidate: entry!.id, named: true }],
             }
           : entry
             ? { decision: "signed-in", marker: entry.id }

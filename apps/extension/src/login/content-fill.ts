@@ -17,6 +17,7 @@ import {
 } from "./sign-in-fill-page";
 import { settled } from "../page/quiet";
 import { submittedPage } from "../page/sign-in-state";
+import { declineTrust } from "../page/trust-choice";
 import { maskedSecret } from "./inputs";
 import { askCharacters } from "./content-characters";
 import { sentCodeRefusal } from "./content-sent-code";
@@ -78,10 +79,15 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   const fillDestinations = () =>
     operation.signInFill ? passiveDestinations(inputs) : formDestinations(inputs[0]!, "fill");
   const passiveCurrent = destinationWatch(operation, fillDestinations, checked.inputs);
-  const formRefused = await destinationRefusal(fillDestinations);
-  if (formRefused === "document-cancelled" || formRefused === "operation-expired")
-    return fail("cancelled", formRefused);
-  if (formRefused) return fail("structural-mismatch", formRefused);
+  const destinationMiss = async () => {
+    const refused = await destinationRefusal(fillDestinations);
+    if (!refused) return undefined;
+    return refused === "document-cancelled" || refused === "operation-expired"
+      ? fail("cancelled", refused)
+      : fail("structural-mismatch", refused);
+  };
+  const elsewhere = await destinationMiss();
+  if (elsewhere) return elsewhere;
   if (
     step.fields.some(
       (field, index) =>
@@ -144,6 +150,69 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     return fail("value-mismatch", "keypad-key-missing");
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   if (!setter) return fail("structural-mismatch", "unsupported-input");
+  // Why a field must not be filled now, read in the task that writes to the page.
+  const fieldMiss = (index: number): ReturnType<typeof fail> | undefined => {
+    const field = step.fields[index]!;
+    const input = inputs[index]!;
+    const current = matches(field.target);
+    const value = command.values.find((entry) => entry.slot === field.slot)!;
+    if (
+      nativeCancelled() ||
+      pagePath() !== step.path ||
+      current.length !== 1 ||
+      current[0] !== input ||
+      !usable(input, index) ||
+      formOf(input) !== form ||
+      !accepts(input, index, value.secret) ||
+      !fits(input, value)
+    )
+      return fail(
+        "cancelled",
+        nativeCancelled()
+          ? "document-cancelled"
+          : pagePath() !== step.path
+            ? "page-changed"
+            : "field-changed",
+      );
+    // A code sent to the person goes only into its empty input, on a page that still
+    // says it was sent, while the person typed nothing there, read in the task that
+    // types it (ADR 0092).
+    const refused =
+      field.slot === SENT_CODE_HANDLER_SLOT
+        ? sentCodeRefusal(context, input, command.codeChosen !== undefined)
+        : undefined;
+    if (refused) return fail("value-mismatch", refused);
+    // A login that started at this page types only what it could start for now: the page
+    // may have changed while the code was awaited (ADR 0049 amendment of 2026-12-24).
+    const startMiss =
+      command.codeStart && input instanceof HTMLInputElement
+        ? codeFillMiss(input, command.codeStart, command.code?.submit)
+        : undefined;
+    if (startMiss) return fail("value-mismatch", startMiss);
+    // The person's own steps led here, so the page may ask for the code of something else
+    // than the sign-in (ADR 0092 amendment of 2026-12-24).
+    const codeButton = command.code?.submit;
+    if (
+      command.codeChosen === "person" &&
+      input instanceof HTMLInputElement &&
+      codePageMiss(input, codeButton && matches(codeButton)[0])
+    )
+      return fail("value-mismatch", "code-page");
+    return undefined;
+  };
+  // A code's page may also ask whether to know this browser again: it is answered before the
+  // code's watch starts. Once the page took the choice, the form's destination and the field are
+  // checked again (ADR 0092 amendment of 2026-12-25).
+  if (command.code && inputs[0] instanceof HTMLInputElement) {
+    const miss = fieldMiss(0);
+    if (miss) return miss;
+    // The choice puts no value in: a page that then fails a check took no code.
+    if (declineTrust(inputs[0])) {
+      await nextFrame();
+      const moved = await destinationMiss();
+      if (moved) return moved;
+    }
+  }
   // Messages already shown are not the page's answer to this fill.
   const baseline = step.effect === "prepare" ? fillBaseline(split ?? checked.inputs) : undefined;
   // A code field fills alone; its watch starts before the code goes in (ADR 0027).
@@ -181,51 +250,11 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       if (index > 0 && step.effect === "prepare") await nextFrame();
       // Each mutation repeats scope/connected checks; events and the wait between
       // fields may change the page.
-      const current = matches(field.target);
       const value = command.values.find((entry) => entry.slot === field.slot)!;
       if (!passiveCurrent()) return fail("cancelled", "form-changed");
-      if (
-        nativeCancelled() ||
-        pagePath() !== step.path ||
-        current.length !== 1 ||
-        current[0] !== input ||
-        !usable(input, index) ||
-        formOf(input) !== form ||
-        !accepts(input, index, value.secret) ||
-        !fits(input, value)
-      )
-        return fail(
-          "cancelled",
-          nativeCancelled()
-            ? "document-cancelled"
-            : pagePath() !== step.path
-              ? "page-changed"
-              : "field-changed",
-        );
-      // A code sent to the person goes only into its empty input, on a page that still
-      // says it was sent, while the person typed nothing there, read in the task that
-      // types it (ADR 0092).
+      const miss = fieldMiss(index);
+      if (miss) return miss;
       const sentCode = field.slot === SENT_CODE_HANDLER_SLOT;
-      const refused = sentCode
-        ? sentCodeRefusal(context, input, command.codeChosen !== undefined)
-        : undefined;
-      if (refused) return fail("value-mismatch", refused);
-      // A login that started at this page types only what it could start for now: the page
-      // may have changed while the code was awaited (ADR 0049 amendment of 2026-12-24).
-      const startMiss =
-        command.codeStart && input instanceof HTMLInputElement
-          ? codeFillMiss(input, command.codeStart, command.code?.submit)
-          : undefined;
-      if (startMiss) return fail("value-mismatch", startMiss);
-      // The person's own steps led here, so the page may ask for the code of something else
-      // than the sign-in (ADR 0092 amendment of 2026-12-24).
-      const codeButton = command.code?.submit;
-      if (
-        command.codeChosen === "person" &&
-        input instanceof HTMLInputElement &&
-        codePageMiss(input, codeButton && matches(codeButton)[0])
-      )
-        return fail("value-mismatch", "code-page");
       const own = parts.get(input);
       const group = groups.get(input);
       const all = own ?? group?.members ?? [input];
