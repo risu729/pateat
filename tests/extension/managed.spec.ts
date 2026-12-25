@@ -89,8 +89,14 @@ test("the managed build logs in with the browser host's vault and service", asyn
     // Once the service is back, so is the login, without the five minutes of the ordinary
     // schedule. Chrome itself holds an extension's requests back for a moment after errors.
     host.state.down = false;
+    // A visit whose login has begun to fill the form is waited for: one more would end that
+    // login, or start another one right after it.
+    const begun = () =>
+      later
+        .evaluate(() => document.querySelector<HTMLInputElement>("#account")?.value !== "")
+        .catch(() => true);
     await expect(async () => {
-      await later.goto(`${site}/login`);
+      if (!(await begun())) await later.goto(`${site}/login`);
       await expect(later.locator("#authenticated")).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
     expect(again).toHaveLength(1);
