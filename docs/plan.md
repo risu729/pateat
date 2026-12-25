@@ -3657,42 +3657,45 @@ context only, links. Up to four buttons outside every form are also kept as
 optional candidates when they sit anywhere inside the element two levels above a
 login form with a password field (never the body or the root element, never in a
 header or navigation landmark), such as SBI Securities' "パスキー認証でログイン"
-button beside its password form; more than four are left out as page content. On
-the 954 Formasaurus pages (2026-10-12) this added 36 buttons on 33 pages, mostly
-social sign-in, registration and font-size buttons. No page's completeness
-changed, apart from one page whose completeness differs between runs with and
-without the change. Script links with `href` were added after observing public
-Japanese login pages on 2026-10-11 showed the login buttons of MyJCB
-(`href="#"`) and SMBC Direct (`href="javascript:;"`) as links, which generation
-cannot name as the page action. On the 954 Formasaurus pages of the real-page
-corpus (2026-10-11) this turned 371 candidates on 121 pages, 32 of them login
-pages, into buttons, mostly from links; no page's completeness changed, and five
-pages that are not login pages lost some context links to the 48-candidate limit
-or to shared text. Hidden, collapsed, `aria-hidden` and before-the-page-start
-inputs are skipped as likely traps; a transparent (opacity 0, also through an
-ancestor) or tiny field makes the form incomplete, unless it is also disabled:
-since 2026-10-23 such a field, which takes input from no one, is read as absent
-on a login page, also in choosing its login forms (the page after a sign-in
-still reads it, as a code field may wait there for a timer), as Bitwarden never
-picks a disabled field as the username or password field (`!f.disabled` in its
-`autofill.service.ts`). An example is the 12-pixel disabled text and password
-pair at opacity 0 in SBI新生銀行's login form (read in cloud Chromium on main
-`8f50e3e`; agent fix, local tests only, not checked in the owner's Chrome).
-Since 2026-10-17 an element transparent only because it or each transparent
-ancestor has a running or paused CSS animation, CSS transition or script
-animation that still takes its opacity above 0 later in its current iteration,
-in the direction it plays (one still in its delay from the iteration's start),
-counts as opaque, wherever the content script reads whether an element is shown
-(fields, buttons and their text, lists of accounts, sign-in entries and the
-signed-in page). An input at opacity 0 with no such animation stays transparent,
-as does one under an animation that holds the opacity at 0 for the rest of its
-iteration (a fade-out that then holds, a carousel's slide hidden until its next
-cycle) or finished at 0. Labels come from `aria-labelledby`, `aria-label`,
-`<label>`, the text next to a field (the preceding table cell, `<dt>` or
-sibling, at most three levels up, never across another control or its label),
-then `title`, and last the `<th>` or `<dt>` right before the field's innermost
-`<td>` or `<dd>` at any depth, when that cell holds no other field to type in
-and no form lies between
+button beside its password form; more than four are left out as page content.
+Since 2026-12-25 a button that says it signs in with a passkey is described
+wherever such a page shows it
+([ADR 0027](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-passkey-button-away-from-the-login-form)).
+On the 954 Formasaurus pages (2026-10-12) this added 36 buttons on 33 pages,
+mostly social sign-in, registration and font-size buttons. No page's
+completeness changed, apart from one page whose completeness differs between
+runs with and without the change. Script links with `href` were added after
+observing public Japanese login pages on 2026-10-11 showed the login buttons of
+MyJCB (`href="#"`) and SMBC Direct (`href="javascript:;"`) as links, which
+generation cannot name as the page action. On the 954 Formasaurus pages of the
+real-page corpus (2026-10-11) this turned 371 candidates on 121 pages, 32 of
+them login pages, into buttons, mostly from links; no page's completeness
+changed, and five pages that are not login pages lost some context links to the
+48-candidate limit or to shared text. Hidden, collapsed, `aria-hidden` and
+before-the-page-start inputs are skipped as likely traps; a transparent (opacity
+0, also through an ancestor) or tiny field makes the form incomplete, unless it
+is also disabled: since 2026-10-23 such a field, which takes input from no one,
+is read as absent on a login page, also in choosing its login forms (the page
+after a sign-in still reads it, as a code field may wait there for a timer), as
+Bitwarden never picks a disabled field as the username or password field
+(`!f.disabled` in its `autofill.service.ts`). An example is the 12-pixel
+disabled text and password pair at opacity 0 in SBI新生銀行's login form (read
+in cloud Chromium on main `8f50e3e`; agent fix, local tests only, not checked in
+the owner's Chrome). Since 2026-10-17 an element transparent only because it or
+each transparent ancestor has a running or paused CSS animation, CSS transition
+or script animation that still takes its opacity above 0 later in its current
+iteration, in the direction it plays (one still in its delay from the
+iteration's start), counts as opaque, wherever the content script reads whether
+an element is shown (fields, buttons and their text, lists of accounts, sign-in
+entries and the signed-in page). An input at opacity 0 with no such animation
+stays transparent, as does one under an animation that holds the opacity at 0
+for the rest of its iteration (a fade-out that then holds, a carousel's slide
+hidden until its next cycle) or finished at 0. Labels come from
+`aria-labelledby`, `aria-label`, `<label>`, the text next to a field (the
+preceding table cell, `<dt>` or sibling, at most three levels up, never across
+another control or its label), then `title`, and last the `<th>` or `<dt>` right
+before the field's innermost `<td>` or `<dd>` at any depth, when that cell holds
+no other field to type in and no form lies between
 ([ADR 0016, 2026-12-11](adr/0016-recipe-generation-trigger.md#amendment-2026-12-11-a-field-named-only-by-its-table-cells-header));
 image `alt` names buttons, including `<input type="image">`. A text, email, tel,
 number or password field also gets a `description`: the rendered text of the
