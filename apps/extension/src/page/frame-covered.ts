@@ -1,6 +1,6 @@
 import { uncovered } from "./card-covered";
 import { MIN_CARD_INPUT_PX, probePoints } from "./card-shown";
-import { type Box, drawnThrough, type Point, zoomOf } from "./card-style";
+import { type Box, drawnThrough, type Point, SVG_NS, transformed, zoomOf } from "./card-style";
 
 // What a document around a frame reads of it for the card fill once the browser could not
 // confirm that the frame is visible (ADR 0035 amendment of 2026-12-19): whether its frame
@@ -71,52 +71,6 @@ export type FrameAreaHidden =
   | "covered";
 
 /** The namespace of SVG elements, whose drawing may scale or turn what they hold. */
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-/** The numbers of a computed `matrix()` or `matrix3d()`, or `undefined` for another value. */
-function matrixOf(transform: string): number[] | undefined {
-  const inner = /^matrix(?:3d)?\(([^)]*)\)$/u.exec(transform.trim())?.[1];
-  if (inner === undefined) return undefined;
-  const numbers = inner.split(",").map((part) => Number(part.trim()));
-  return numbers.every(Number.isFinite) ? numbers : undefined;
-}
-
-/**
- * Whether a computed `transform` moves its element along the page's plane at most: none,
- * or a matrix of a 2D translation, as Chromium computes `translate()` to.
- */
-function translationOnly(transform: string): boolean {
-  if (transform === "" || transform === "none") return true;
-  const numbers = matrixOf(transform);
-  if (!numbers) return false;
-  if (numbers.length === 6) {
-    const [a, b, c, d] = numbers;
-    return a === 1 && b === 0 && c === 0 && d === 1;
-  }
-  if (numbers.length !== 16) return false;
-  // Column-major: all but the translation along x and y is the identity's.
-  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  return numbers.every((number, at) => at === 12 || at === 13 || number === identity[at]);
-}
-
-/**
- * Whether an element of computed `style` is drawn other than moved along the page's plane:
- * a `transform` other than a 2D translation, a `rotate` of any angle but zero, a `scale`
- * other than 1, a `translate` along the third axis, or an `offset-path`, which places and
- * may turn it along a path.
- */
-function transformed(style: CSSStyleDeclaration): boolean {
-  const set = (value: string | undefined) =>
-    value !== undefined && value !== "" && value !== "none";
-  const { rotate, scale, translate, offsetPath } = style;
-  return (
-    !translationOnly(style.transform) ||
-    (set(rotate) && !/(?:^|\s)0(?:deg|rad|grad|turn)?$/u.test(rotate)) ||
-    (set(scale) && !scale.split(/\s+/u).every((part) => Number(part) === 1)) ||
-    (set(translate) && (translate.split(/\s+/u)[2] ?? "0px") !== "0px") ||
-    set(offsetPath)
-  );
-}
 
 /**
  * Whether an element of computed `style` is drawn through a `filter` of any kind or a
