@@ -17,7 +17,7 @@ import { browser } from "wxt/browser";
 import { storage } from "wxt/utils/storage";
 import { MAX_SETTINGS_DEFER_MS } from "../../service/settings-sync";
 import type { ServiceTiming } from "../../service/transport";
-import { LOGIN_STEP_WAIT_MS } from "../wire";
+import { ENTRY_SIGN_IN_WAIT_MS, LOGIN_STEP_WAIT_MS } from "../wire";
 import { isoTimeMs } from "../../time";
 import { siteDefaultsMark } from "../switch";
 import { type LoginReport, type PolicyChange, type StopCause, type RouteChange } from "./report";
@@ -268,7 +268,7 @@ export function startTiming(
     frameId === 0 &&
     !(press.documentId === documentId && press.url === live.url) &&
     timing.since >= pressedAt &&
-    timing.since - pressedAt <= ENTRY_NEXT_PAGE_MS + LOGIN_STEP_WAIT_MS
+    timing.since - pressedAt <= ENTRY_NEXT_PAGE_MS + ENTRY_SIGN_IN_WAIT_MS
   ) {
     timing.pageMs = timing.since - pressedAt;
     timing.since = Math.min(timing.since, press.timing.since);

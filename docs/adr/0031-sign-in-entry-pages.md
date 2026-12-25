@@ -69,6 +69,9 @@ passes, so that entry stays and is pressed again on later visits (at most once
 per tab in 10 minutes) while its next page's generation abstains; the owner
 revokes it in the web UI.
 
+Amended on 2026-12-25 (an agent's choice): the page after a press has
+[20 seconds to show its sign-in, and a list of accounts counts](#amendment-2026-12-25-a-slow-sign-in-page-or-a-list-of-accounts-after-the-press).
+
 Amended on 2026-10-19 by
 [ADR 0057](0057-decide-no-input-pages-when-the-dom-is-quiet.md) (owner, 20:22
 and 20:23 UTC, implemented):
@@ -805,3 +808,44 @@ before a button could be the entry, and the answer is right by today's rule.
 Rejected: reading such a page as a list by names. Its rule for the control for
 another account would have to take "Add an account" on every page, signed-in
 ones included.
+
+## Amendment 2026-12-25: a slow sign-in page or a list of accounts after the press
+
+An agent's choice, for [#2350](https://github.com/risu729/pateat/issues/2350).
+In the owner's Chrome (12:03 UTC) the press on `account.microsoft.com` worked,
+but the page after it was taken for none that signs in: the entry was blocked as
+`no-sign-in` and the page refused as `entry-blocked`, while it showed its email
+field when it was looked at later.
+
+`login.microsoftonline.com` first shows "Trying to sign you in" while it asks
+`login.live.com` in a frame for remembered accounts. Read from a cloud browser
+without an account, with a synthetic answer of that frame:
+
+- An answer that comes late or never keeps that page for about 12 seconds after
+  loading, longer than the 10 seconds of the check. Then the email field shows.
+- An answer in time that names an account can lead to "Pick an account": the
+  account's address, "Use another account" and no input at all.
+
+The log and the page read afterwards fit the first case. Which of the two the
+owner's Chrome showed during the check was not recorded.
+
+- **The page after a press has 20 seconds to show its sign-in**
+  (`ENTRY_SIGN_IN_WAIT_MS`) instead of the step wait's 10. The wait still ends
+  at the change that shows it, so only a page that shows none takes longer: a
+  wrong entry is blocked 10 seconds later. A page after that one, as when the
+  first moves on by itself, settles nothing as too late until 30 seconds after
+  the press, instead of 20. How soon the first next page must come, and the
+  pressed page's own check, keep their times.
+- **A list of accounts beside a control for another account passes the check**
+  and ends the wait, whether it lists them by email address or by names
+  ([ADR 0028](0028-account-chooser-login-pages.md)). Without that control it
+  does not: a support address or a heading beside a button reads as such a list.
+  The page then goes on as any list of accounts.
+
+Known limits: a signed-in page whose menu shows the account beside a control for
+another one passes too, so that entry is kept. A list that the pressed page
+opens without a new URL is still no sign-in. One it opens at a new URL without
+loading passes, but on the visit that learned the entry it is taken up only at
+the next load.
+
+Checked with local tests; not yet on the real page.

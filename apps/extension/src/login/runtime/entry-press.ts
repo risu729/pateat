@@ -16,6 +16,7 @@ import {
   entryInspectResultSchema,
   entryPressResultSchema,
   extractResultSchema,
+  ENTRY_SIGN_IN_WAIT_MS,
   LOGIN_STEP_WAIT_MS,
 } from "../wire";
 import { findLiveSiteCandidates } from "../../vault/site-candidates";
@@ -355,11 +356,11 @@ async function watchPressed(rt: Runtime, press: EntryPress): Promise<void> {
 /**
  * When `live` is the page after the tab's unchecked entry press (a new top document, or
  * the pressed document at another URL), checks it (ADR 0031): it must belong to the
- * press ({@link entrySite}, else `left-site`) and, within the step wait, show a sign-in input, an
- * input that asks for an account identifier alone (ADR 0016) or a ready first step of a
- * cached recipe (else `no-sign-in`), and no sign-up form (else
- * `sign-up`). A page that blocks the press is refused (`entryRefused`). A page announced
- * later than the press's wait plus the step wait settles the press as `no-sign-in` but
+ * press ({@link entrySite}, else `left-site`) and, within `ENTRY_SIGN_IN_WAIT_MS`, show a
+ * sign-in input, an input that asks for an account identifier alone (ADR 0016), a list of
+ * accounts beside a control for another one (ADR 0028) or a ready first step of a cached recipe (else `no-sign-in`), and no
+ * sign-up form (else `sign-up`). A page that blocks the press is refused (`entryRefused`). A page announced
+ * later than the press's wait plus that one settles the press as `no-sign-in` but
  * is not refused itself, on any site. A page that could not be asked leaves the press to a later
  * page of the tab or to its timer, armed again, so every press is settled.
  */
@@ -379,7 +380,7 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
   if (running) return running;
   const check = (async (): Promise<void> => {
     // A page after the window settles the press but is never refused, on any site.
-    if (Date.now() - isoTimeMs(press.pressedAt) > ENTRY_NEXT_PAGE_MS + LOGIN_STEP_WAIT_MS)
+    if (Date.now() - isoTimeMs(press.pressedAt) > ENTRY_NEXT_PAGE_MS + ENTRY_SIGN_IN_WAIT_MS)
       return settleEntry(rt, press, "no-sign-in");
     const belongs = await entrySite(rt, press, live.url);
     if (belongs === "other") return settleEntry(rt, press, "left-site", live.document);
@@ -390,21 +391,24 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
     try {
       answer = await send(rt, live, {
         type: "login.entry.check",
+        accounts: true,
         starts,
-        timeoutMs: LOGIN_STEP_WAIT_MS,
+        timeoutMs: ENTRY_SIGN_IN_WAIT_MS,
       });
     } catch {
       return;
     }
     const parsed = v.safeParse(entryCheckResultSchema, answer);
     if (!parsed.success) return;
-    if (parsed.output.signUp) return settleEntry(rt, press, "sign-up", live.document);
+    const { signUp, signIn, start, list } = parsed.output;
+    if (signUp) return settleEntry(rt, press, "sign-up", live.document);
+    // Remembered accounts beside a control for another one ask who signs in.
+    const shows = signIn || start || list?.other === true;
     // The pressed document moved to another URL of its own.
     const latest = rt.entryPresses.get(tabId);
-    if (documentId === press.documentId && latest?.pressedAt === press.pressedAt)
-      if (parsed.output.signIn || parsed.output.start)
-        rt.entryPresses.set(tabId, { ...latest, opened: true });
-    return parsed.output.signIn || parsed.output.start
+    if (shows && documentId === press.documentId && latest?.pressedAt === press.pressedAt)
+      rt.entryPresses.set(tabId, { ...latest, opened: true });
+    return shows
       ? settleEntry(rt, press, "passed")
       : settleEntry(rt, press, "no-sign-in", live.document);
   })();

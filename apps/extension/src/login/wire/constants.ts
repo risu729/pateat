@@ -13,6 +13,12 @@ export const START_TRY_WINDOW_MS = 2000;
 /** How long a started attempt waits for a fill or click step's elements (owner-approved). */
 export const LOGIN_STEP_WAIT_MS = 10000;
 /**
+ * How long the page after an entry press may take to show its sign-in (ADR 0031 amendment
+ * of 2026-12-25): longer than a step's wait, as Microsoft's page shows "Trying to sign you
+ * in" for about 12 seconds before its email field when its look for accounts gets no answer.
+ */
+export const ENTRY_SIGN_IN_WAIT_MS = 20_000;
+/**
  * How long an account switch waits for the page to react to a logout control it found by
  * its words before the page goes to the model (ADR 0063, owner 2026-10-23).
  */

@@ -12,6 +12,7 @@ import {
 } from "@pateat/contracts";
 import {
   DESCRIBED_WATCH_MAX_MS,
+  ENTRY_SIGN_IN_WAIT_MS,
   LOGIN_STEP_WAIT_MS,
   LOGOUT_REACTION_MS,
   SENT_CODE_WATCH_MAX_MS,
@@ -543,14 +544,17 @@ export const commandSchema = v.variant("type", [
    * `starts` ready, then reports those and whether a sign-up form shows (ADR 0031). With
    * `pressed`, asks the pressed document itself, only while its URL is still that one: an
    * input for an identifier the page showed beside others before the press does not count.
+   * With `accounts`, a list of accounts beside a control for another one (ADR 0028) ends the
+   * wait too.
    */
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.entry.check"),
     token: id,
     pressed: v.optional(v.strictObject({ url: href })),
+    accounts: v.optional(v.literal(true)),
     starts: v.pipe(v.array(loginReadinessSchema), v.maxLength(32)),
-    timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
+    timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(ENTRY_SIGN_IN_WAIT_MS)),
   }),
   /**
    * Reads the page signs of ADR 0029 after an effect step that no check explained. The
