@@ -121,7 +121,10 @@ function inspected(
       return { reason: "new-context" };
     const parsed = URL.parse(link.href);
     // A button inside such a link is the click's own control, which never runs the link's URL.
-    if (entry && parsed?.protocol === "javascript:" && runsScriptUrl(element)) script = parsed.href;
+    // Chrome runs neither a `data:` nor a `vbscript:` one, so only `javascript:` is left.
+    const runs =
+      entry && runsScriptUrl(element) && !["data:", "vbscript:"].includes(parsed?.protocol ?? "");
+    if (parsed && runs) script = parsed.href;
     else if (
       !parsed ||
       !["http:", "https:"].includes(parsed.protocol) ||
