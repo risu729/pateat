@@ -678,7 +678,7 @@ describe("production login document admission", () => {
         ],
       };
       const rejectedTitle =
-        "Pateat: the site did not accept the last login in this tab. Click to choose an account.";
+        "Pateat: the last login in this tab did not go through. Click to choose an account.";
       it("offers the accounts again once the site rejects a picked account in its page", async () => {
         const h = await refused();
         // Another tab of the site waits on its own choice of several accounts.
@@ -692,15 +692,16 @@ describe("production login document admission", () => {
         expect(await pick(h, { makeDefault: true })).toEqual({ ok: true });
         await vi.waitFor(() =>
           expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
-            { state: "blocked", outcome: "credential-rejected" },
+            { outcome: "unknown-submit", failureShown: true },
           ]),
         );
         const before = fake.state.messages.filter((entry) => entry.type === "login.execute");
-        // The page announces again on the result, then once its form's first step shows.
-        expect(await h.hello({}, false)).toMatchObject({ ok: false });
-        expect(await h.hello()).toEqual({ ok: false, reason: "account-asked" });
+        // The login is watched in that page; a later page with the sign-in form asks.
+        expect(await h.hello()).toMatchObject({ reason: "duplicate-document" });
+        const later = { documentId: "synthetic-later" };
+        expect(await h.hello(later)).toEqual({ ok: false, reason: "account-asked" });
         expect(fake.state.storage["pateat.login-attempts.v5"]).toEqual([]);
-        expect(await ask(h)).toEqual(rejectedOffer);
+        expect(await ask(h)).toEqual({ ...rejectedOffer, ...later });
         expect(fake.state.badges[1]).toEqual({ text: "2", title: rejectedTitle });
         // The other tab's popup chooses no account either.
         expect(
@@ -714,8 +715,8 @@ describe("production login document admission", () => {
         // Another account picked there logs in.
         h.recipes.recipe.mockResolvedValue(recipe);
         fake.state.observed = ["unique", "missing"];
-        fake.state.onReconnect = () => h.hello();
-        expect(await pick(h, { itemId })).toEqual({ ok: true });
+        fake.state.onReconnect = () => h.hello(later);
+        expect(await pick(h, { itemId, ...later })).toEqual({ ok: true });
         await vi.waitFor(() =>
           expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
             { state: "authenticated", account: { itemId } },
@@ -758,22 +759,18 @@ describe("production login document admission", () => {
         await vi.waitFor(() =>
           expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
             {
-              state: "blocked",
-              outcome: "credential-rejected",
+              outcome: "unknown-submit",
+              failureShown: true,
               document: { documentId: "document-failed" },
             },
           ]),
         );
-        // Its announcement on the result asks at once: the page may be sent for a recipe
-        // like any sign-in page without one, rather than being taken as signed in.
+        // The login goes on being watched there.
         fake.state.onExecute = undefined;
         expect(await h.hello({ documentId: "document-failed" }, false)).toMatchObject({
-          ok: false,
-          reason: "recipe-not-found",
-          generate: true,
+          reason: "duplicate-document",
         });
-        expect(fake.state.storage["pateat.login-attempts.v5"]).toEqual([]);
-        // Once a recipe starts on that path, its form offers the accounts.
+        // Once a recipe starts on that path, a later page's form offers the accounts.
         const session = {
           ...recipe,
           id: "synthetic-session",
@@ -782,11 +779,11 @@ describe("production login document admission", () => {
         h.recipes.recipe.mockImplementation(async (_at, path) =>
           path === "/session" ? session : undefined,
         );
-        expect(await h.hello({ documentId: "document-failed" })).toEqual({
+        expect(await h.hello({ documentId: "document-later" })).toEqual({
           ok: false,
           reason: "account-asked",
         });
-        expect(await ask(h)).toEqual({ ...rejectedOffer, documentId: "document-failed" });
+        expect(await ask(h)).toEqual({ ...rejectedOffer, documentId: "document-later" });
         expect(h.store.update).not.toHaveBeenCalled();
       });
       it("never fills the page a saved default was rejected in again, and fills later pages once", async () => {
@@ -797,12 +794,13 @@ describe("production login document admission", () => {
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() =>
           expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
-            { state: "blocked", outcome: "credential-rejected" },
+            { outcome: "unknown-submit", failureShown: true },
           ]),
         );
         const before = fake.state.messages.filter((entry) => entry.type === "login.execute");
+        // The page that showed the failure is watched, and never filled again.
         await h.hello({}, false);
-        expect(await h.hello()).toEqual({ ok: false, reason: "account-asked" });
+        expect(await h.hello()).toMatchObject({ reason: "duplicate-document" });
         const sent = () => fake.state.messages.filter((entry) => entry.type === "login.execute");
         const kinds = () =>
           sent()
@@ -812,7 +810,7 @@ describe("production login document admission", () => {
                 (entry as unknown as { operation: { step: LoginStep } }).operation.step.kind,
             );
         expect(sent()).toEqual(before);
-        expect(await ask(h)).toEqual(rejectedOffer);
+        expect(await ask(h)).toEqual({ ok: false, reason: "no-choice" });
         // The whole document that showed the rejection is kept unfilled (ADR 0021 D).
         expect(fake.state.session["pateat.login-ask-fills.v1"]).toEqual(["1 synthetic-document"]);
         // A later page of the tab is filled once with the default, pressing nothing, and the
@@ -858,7 +856,7 @@ describe("production login document admission", () => {
           ).toMatchObject({ ask: "rejected-elsewhere", rejectedElsewhere: true }),
         );
         expect(fake.state.badges[2]?.title).toBe(
-          "Pateat: the site did not accept a login in another tab. Click to choose an account.",
+          "Pateat: a login in another tab did not go through. Click to choose an account.",
         );
         expect(h.store.update).not.toHaveBeenCalled();
       });
@@ -870,11 +868,9 @@ describe("production login document admission", () => {
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() =>
           expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
-            { state: "blocked", outcome: "credential-rejected" },
+            { outcome: "unknown-submit", failureShown: true },
           ]),
         );
-        await h.hello({}, false);
-        expect(await h.hello()).toEqual({ ok: false, reason: "account-asked" });
         expect(fake.state.session["pateat.login-rejected-asks.v1"]).toEqual([{ tabId: 1, origin }]);
         // Chrome replaces the tab (prerendering): the ask goes with it.
         fake.state.tabUrls[2] = fake.state.pageUrl;

@@ -112,6 +112,18 @@ export const attemptMetadataSchema = v.pipe(
      */
     settled: v.optional(v.literal(true)),
     /**
+     * The site answered a step with a sign of a failure, or with its sign-in form again
+     * (ADR 0029 amendment of 2026-12-25). It ends no login: the result is unknown and the
+     * login goes on being watched, but it never starts again by itself, and the site's tabs
+     * ask instead of submitting. It stays for the rest of the attempt.
+     */
+    failureShown: v.optional(v.literal(true)),
+    /**
+     * After a failure shown: the plan step the last handler entered since ends before. Only
+     * that handler's steps still run (`mayRunStep`), never the plan's own after them.
+     */
+    runsUntil: v.optional(integer(MAX_ATTEMPT_STEPS)),
+    /**
      * Pages sent to be judged after the effect step `operationId`, including one whose
      * answer is pending; at most `MAX_JUDGED_PAGES` per effect step (ADR 0027).
      */
@@ -211,6 +223,8 @@ export const attemptMetadataSchema = v.pipe(
     /**
      * Such a login sent the page at its stop to be judged (`STOP_JUDGING`, ADR 0036): at
      * most once per attempt, recorded before the request so a restart never sends it again.
+     * So did a login without a stop whose page showed a passkey button its recipe does not
+     * know (ADR 0036 amendment of 2026-12-25).
      */
     stopJudged: v.optional(v.literal(true)),
     /**
@@ -337,15 +351,14 @@ export const attemptMetadataSchema = v.pipe(
   ),
   v.check(
     (metadata) =>
-      (metadata.stopJudged === undefined || metadata.stopAt !== undefined) &&
-      (metadata.ssoHandoff === undefined ||
-        (metadata.route === "password" &&
-          metadata.stopAt !== undefined &&
-          metadata.identifierStop === true &&
-          metadata.handlers.length === 0 &&
-          metadata.stopJudged === undefined &&
-          metadata.passkeyButton === undefined)),
-    "Only a login with a stop judges its stop's page; a hand-off stops on its password route with nothing entered or judged",
+      metadata.ssoHandoff === undefined ||
+      (metadata.route === "password" &&
+        metadata.stopAt !== undefined &&
+        metadata.identifierStop === true &&
+        metadata.handlers.length === 0 &&
+        metadata.stopJudged === undefined &&
+        metadata.passkeyButton === undefined),
+    "A hand-off stops on its password route with nothing entered or judged",
   ),
   v.check(
     (metadata) =>

@@ -38,6 +38,12 @@ instead of counting as unfillable, and a member number shown that way is
 compared with a digits-only username before a fill that writes a secret (amends
 [ADR 0049](0049-start-at-a-later-step.md)).
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a wrong PIN marks the login `failureShown`
+instead of ending it `credential-rejected`; other tabs still never type it
+again.
+
 Date: 2026-10-23
 
 ## Context

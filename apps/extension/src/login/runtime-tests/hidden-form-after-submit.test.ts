@@ -405,12 +405,7 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
 
     it.each([
       ["completes on the judge's signed-in", "signed-in", "authenticated", "authenticated"],
-      [
-        "rejects the password on the judge's rejected",
-        "rejected",
-        "blocked",
-        "credential-rejected",
-      ],
+      ["marks a failure on the judge's rejected", "rejected", "reconciling", "unknown-submit"],
       [
         "ends challenge, not signed in, on the judge's optional",
         "optional",
@@ -505,7 +500,7 @@ describe("a sign-in form kept hidden after the submit (ADR 0029)", () => {
     it.each([
       ["unclear", undefined, undefined],
       ["optional", "watching", "challenge"],
-      ["rejected", "blocked", "credential-rejected"],
+      ["rejected", "reconciling", "unknown-submit"],
     ] as const)(
       "never completes the page with no modal and its form in a closed dialog on the judge's %s",
       async (verdict, state, outcome) => {

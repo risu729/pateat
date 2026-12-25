@@ -928,7 +928,7 @@ describe("production login document admission", () => {
           expect(fake.state.badges[1]).toEqual({
             text: "2",
             title:
-              "Pateat: the site did not accept the last login in this tab. Click to choose an account.",
+              "Pateat: the last login in this tab did not go through. Click to choose an account.",
           });
           expect(await ask(h)).toEqual({
             ok: true,

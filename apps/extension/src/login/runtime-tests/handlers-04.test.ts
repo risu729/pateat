@@ -390,7 +390,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(clicks("verify")).toBe(0);
       expect(handlerOutcomes(report)).toEqual([[1, "passkey", "entered"]]);
     });
-    it("falls back to the code when a new document shows both handlers after the passkey ran", async () => {
+    it("leaves a page that shows both handlers again after the passkey ran to the person", async () => {
       vi.useFakeTimers();
       const key = { kind: "passkey" as const, path: "/two-factor", target: securityKey };
       const both = parseLoginRecipe({
@@ -406,16 +406,15 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       // The page reloads after the key and offers both again.
       fake.state.pageUrl = `${origin}/two-factor`;
       await h.hello({ documentId: "reloaded" }, false);
-      await until(() => settled("authenticated")() || settled("blocked")(), 20_000);
-      // As ADR 0027 states: the passkey is passed over as shown again, the code is not.
+      await until(() => status()![0]!["state"] === "watching", 20_000);
+      // A passkey that failed leads to no other method (ADR 0036, owner 2026-12-25).
       expect(handlerOutcomes(report)).toEqual([
         [0, "passkey", "entered"],
-        [1, "totp", "entered"],
+        [0, "passkey", "shown-again"],
       ]);
-      expect(codeFills()).toHaveLength(1);
+      expect(codeFills()).toHaveLength(0);
       expect(clicks(securityKey.value)).toBe(1);
-      expect(clicks("verify")).toBe(1);
-      expect(status()![0]).toMatchObject({ state: "authenticated", submissions: 3 });
+      expect(clicks("verify")).toBe(0);
     });
     it("takes over a revision that adds a totp handler and types the code once", async () => {
       vi.useFakeTimers();
@@ -486,7 +485,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         const { h } = start(rejecting);
         expect(await h.hello()).toEqual({ ok: true });
         await vi.waitFor(() =>
-          expect(status()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]),
+          expect(status()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]),
         );
         expect(status()![0]).toMatchObject({ stepIndex: 3, submissions: 2 });
         expect(codeFills()).toHaveLength(1);

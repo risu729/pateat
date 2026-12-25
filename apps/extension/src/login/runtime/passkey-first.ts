@@ -1,0 +1,160 @@
+import { attemptPlan, mayPressPasskey } from "@pateat/contracts";
+import { type Execution } from "./types";
+import { current } from "./attempt";
+import { observe, waitFor } from "./reconcile";
+import { enterHandler } from "./handlers";
+import { passkeyPassedOver } from "./methods";
+import { documentKey } from "./steps";
+import { judgeStop } from "./stop";
+import type { Runtime } from "./state";
+
+/**
+ * A passkey before the password and before a code (ADR 0036 amendment of 2026-12-25): a
+ * login whose item holds a passkey for the page uses the next method only while its page
+ * shows no passkey button. A button the recipe knows is pressed; one it does not know is
+ * learned first, as at a login's stop.
+ */
+
+/** Whether the login's item holds a passkey the person or the site has not passed over. */
+export const prefersPasskey = (rt: Runtime, run: Execution): boolean =>
+  run.metadata.facts.passkey &&
+  run.metadata.passkeyLeft !== true &&
+  !passkeyPassedOver(rt, run.metadata.id);
+
+/** How long a login waits for the recipe's passkey button once its step's elements show. */
+const LATE_BUTTON_MS = 1000;
+
+/** Whether the recipe has a `passkey` handler on `path`. */
+const knownOn = (run: Execution, path: string) =>
+  (run.recipe.handlers ?? []).some(
+    (handler) => handler.kind === "passkey" && handler.path === path,
+  );
+
+/**
+ * Before a step of the `password` route that types on or presses the page, once its elements
+ * show: presses the page's passkey button instead (`instead`), so nothing at or after the
+ * step runs, whatever becomes of the passkey. Only while the login has not typed its
+ * password, or before a step that types a code. A passkey that is not discoverable is used
+ * only once the account's identifier was sent, as the page cannot name its credential
+ * before. A button that cannot be pressed yet, as one disabled until the account is typed,
+ * is read again before the next step. Returns whether the login moved on.
+ */
+export async function pressPasskeyFirst(rt: Runtime, run: Execution): Promise<boolean> {
+  const { metadata } = run;
+  if (!mayPressPasskey(metadata) || !prefersPasskey(rt, run)) return false;
+  const plan = attemptPlan(run.recipe, metadata) ?? [];
+  const at = metadata.stepIndex;
+  const entry = plan[at];
+  // A handler's own steps finish first, and a click on a list of accounts picks the account.
+  if (!entry || entry.handler !== undefined || (metadata.chooser && at === 0)) return false;
+  const { step } = entry;
+  if (step.kind !== "fill" && step.kind !== "click") return false;
+  const fills = (slot: string, from: number, to: number) =>
+    plan
+      .slice(from, to)
+      .some(
+        ({ step: other }) =>
+          other.kind === "fill" && other.fields.some((field) => field.slot === slot),
+      );
+  if (fills("password", 0, at) && !fills("totp", at, at + 1)) return false;
+  const sent = plan
+    .slice(0, at)
+    .some(
+      ({ step: other }) =>
+        other.kind === "click" || (other.kind === "fill" && other.effect !== "prepare"),
+    );
+  if (!metadata.facts.discoverablePasskey && !sent) return false;
+  // The recipe's own `passkey` route already chose, or could not, by this page's button.
+  if (run.live.document.origin !== run.recipe.origin || run.recipe.passkey?.path === step.path)
+    return false;
+  const stopped = () =>
+    current(rt, run) &&
+    run.metadata.state === "ready" &&
+    run.metadata.stepIndex === at &&
+    mayPressPasskey(run.metadata);
+  let ended = false;
+  const stop = {
+    end: () => {
+      ended = true;
+      return Promise.resolve();
+    },
+    instead: true as const,
+  };
+  if (knownOn(run, step.path)) {
+    const targets = (run.recipe.handlers ?? []).flatMap((handler) =>
+      handler.kind === "passkey" && handler.path === step.path ? [handler.target] : [],
+    );
+    const read = () =>
+      observe(
+        rt,
+        run,
+        [...targets, ...targets],
+        [
+          ...targets.map(() => "clickable" as const),
+          ...targets.map(() => "passkey-button" as const),
+        ],
+      );
+    let page = await read();
+    if (
+      page?.path === step.path &&
+      page.targets.every((state) => state === "missing") &&
+      firstLook(run, step.path)
+    ) {
+      // A site may show its button only once it asked the browser what it can do.
+      const [target] = targets;
+      await waitFor(
+        rt,
+        run,
+        { path: step.path, targets: [target!], require: "clickable" },
+        LATE_BUTTON_MS,
+      );
+      if (!current(rt, run)) return true;
+      page = await read();
+    }
+    if (!current(rt, run)) return true;
+    if (!stopped() || page?.path !== step.path) return false;
+    const pressable = targets.some((_, index) =>
+      [index, index + targets.length].every((state) => page.targets[state] === "unique"),
+    );
+    if (!pressable) return false;
+    return (await enterHandler(rt, run, step.path, stop)) === true && !ended;
+  }
+  if (!firstLook(run, step.path, at)) return false;
+  return (await judgeStop(rt, run, step.path, stopped, stop, { named: true })) && !ended;
+}
+
+/**
+ * On a page after an effect step that asks for a code, or how to confirm the sign-in: learns
+ * the passkey button it shows beside them when the recipe has no `passkey` handler there, and
+ * enters it. Returns whether the login moved on.
+ */
+export async function learnSecondFactorPasskey(
+  rt: Runtime,
+  run: Execution,
+  path: string,
+): Promise<boolean> {
+  const { state, operationId } = run.metadata;
+  if (
+    !prefersPasskey(rt, run) ||
+    run.metadata.failureShown ||
+    run.live.document.origin !== run.recipe.origin ||
+    run.live.document.frameId !== 0 ||
+    knownOn(run, path) ||
+    !firstLook(run, path)
+  )
+    return false;
+  const waiting = () =>
+    current(rt, run) && run.metadata.state === state && run.metadata.operationId === operationId;
+  return judgeStop(rt, run, path, waiting, undefined, { named: true });
+}
+
+/**
+ * Whether this document's `path` was not looked at yet for a passkey button the login did not
+ * find; with `step`, before that step, as a button may show only once the account is typed.
+ */
+function firstLook(run: Execution, path: string, step?: number): boolean {
+  const key = [documentKey(run.live.document), step ?? "", path].join(" ");
+  if (run.passkeyLooked === key) return false;
+  run.passkeyLooked = key;
+  return true;
+}

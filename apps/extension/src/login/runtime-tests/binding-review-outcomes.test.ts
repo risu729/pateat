@@ -61,14 +61,16 @@ describe("a repaired binding whose sign-in does not authenticate", () => {
       expect(await pick(h, review)).toEqual({ ok: true });
       await vi.waitFor(() => expect(judge).toHaveBeenCalled(), { timeout: 8_000 });
       await vi.waitFor(() =>
-        expect(records()?.[0]?.state).not.toMatch(/^(ready|executing|reconciling)$/u),
+        verdict === "rejected"
+          ? expect(records()?.[0]).toMatchObject({ failureShown: true })
+          : expect(records()?.[0]?.state).not.toMatch(/^(ready|executing|reconciling)$/u),
       );
       if (verdict === "unclear")
         expect(records()).toMatchObject([{ state: "authenticated", unconfirmed: true }]);
       if (verdict === "challenge")
         expect(records()).toMatchObject([{ state: "watching", outcome: "challenge" }]);
       if (verdict === "rejected")
-        expect(records()).toMatchObject([{ state: "blocked", outcome: "credential-rejected" }]);
+        expect(records()).toMatchObject([{ outcome: "unknown-submit", failureShown: true }]);
       expect(h.store.update).not.toHaveBeenCalled();
       expect(h.settings.settings.bindings[0]).toEqual({ ...stale, recipeId: "gen-synthetic" });
       expect(fake.state.storage["binding-review.synthetic-settings"]).toBeUndefined();

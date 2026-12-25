@@ -118,10 +118,9 @@ export const en = {
   "Choose an account": "Choose an account",
   matchingAccounts_one: "{{count}} account matches this page.",
   matchingAccounts_other: "{{count}} accounts match this page.",
-  "The site did not accept a login in another tab.":
-    "The site did not accept a login in another tab.",
-  "The site did not accept the last login in this tab.":
-    "The site did not accept the last login in this tab.",
+  "A login in another tab did not go through.": "A login in another tab did not go through.",
+  "The last login in this tab did not go through.":
+    "The last login in this tab did not go through.",
   "The last login on this site stopped in this tab.":
     "The last login on this site stopped in this tab.",
   "Another tab's login to this site is running or did not succeed. Close that tab, or wait up to 10 minutes.":
@@ -149,7 +148,6 @@ export const en = {
   "Change in settings": "Change in settings",
   "This tab": "This tab",
   "Open settings": "Open settings",
-  "the site did not accept the password": "the site did not accept the password",
   "the steps kept failing, and the retry limit was reached":
     "the steps kept failing, and the retry limit was reached",
   "the login was already submitted as often as allowed":
@@ -347,6 +345,8 @@ export const en = {
     "Waiting for you to finish the site's other step, such as a code.",
   "The result is not known yet; the next pages are checked for it.":
     "The result is not known yet; the next pages are checked for it.",
+  "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.":
+    "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":
     "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
   "Logging in…": "Logging in…",
@@ -439,8 +439,8 @@ export const en = {
     "Pateat: saved settings name a vault's account on another server, so this site's accounts were not counted.",
   "{{first}} {{next}}": "{{first}} {{next}}",
   "Pateat: asking the AI…": "Pateat: asking the AI…",
-  "Pateat: the site did not accept the last login in this tab. Click to choose an account.":
-    "Pateat: the site did not accept the last login in this tab. Click to choose an account.",
+  "Pateat: the last login in this tab did not go through. Click to choose an account.":
+    "Pateat: the last login in this tab did not go through. Click to choose an account.",
   "Pateat: the last login on this site stopped in this tab. Click to choose an account.":
     "Pateat: the last login on this site stopped in this tab. Click to choose an account.",
   "Pateat: {{count}} accounts match this page. Click to choose one.":
@@ -449,8 +449,8 @@ export const en = {
     "Pateat: another tab's login to this site is running or did not succeed. Close that tab, or wait up to 10 minutes and reload this page, to log in here.",
   "Pateat: automatic login is paused on this site. Click to choose an account.":
     "Pateat: automatic login is paused on this site. Click to choose an account.",
-  "Pateat: the site did not accept a login in another tab. Click to choose an account.":
-    "Pateat: the site did not accept a login in another tab. Click to choose an account.",
+  "Pateat: a login in another tab did not go through. Click to choose an account.":
+    "Pateat: a login in another tab did not go through. Click to choose an account.",
   "Pateat logged in to this site twice in 10 minutes. Click to choose an account.":
     "Pateat logged in to this site twice in 10 minutes. Click to choose an account.",
   "Pateat: you chose an account here without making it the default, so Pateat asks until an account is made the default. Click to choose an account.":

@@ -47,9 +47,11 @@ export const registersPasskey = (button: Pick<ObservedCandidate, "label" | "targ
  * ID"; Japanese words match anywhere, except that セキュリティキー followed by more
  * katakana is another word, such as セキュリティキーボード ("security keyboard"). The
  * device unlock words were widened on 2026-10-19 by the owner ("broad is fine", ADR 0053).
+ * "Windows Security" is the dialog Windows asks for a passkey with, which IBM's sign-in names
+ * its button after (`login.ibm.com`, 2026-11-12).
  */
 const passkeyWording =
-  /\b(?:pass\s*keys?|security\s*keys?|webauthn|fido\d*|face\s*id|touch\s*id|windows\s*hello|biometrics?|fingerprints?|face\s*recognition)\b|パスキー|セキュリティー?\s*キー(?![\p{sc=Katakana}ー])|生体認証|指紋|顔\s*認証/iu;
+  /\b(?:pass\s*keys?|security\s*keys?|webauthn|fido\d*|face\s*id|touch\s*id|windows\s*(?:hello|security)|biometrics?|fingerprints?|face\s*recognition)\b|パスキー|セキュリティー?\s*キー(?![\p{sc=Katakana}ー])|生体認証|指紋|顔\s*認証/iu;
 /**
  * Whether a button's label, text or `id`, `name` or test ID locator names a passkey or a
  * security key (ADR 0027); never a host its locator looks inside (ADR 0070), which may
@@ -62,6 +64,19 @@ export const namesPasskey = (button: Pick<ObservedCandidate, "label" | "target">
   passkeyWording.test(
     button.target.by === "text" ? labelWords(button.target.value) : words(button.target.value),
   );
+
+/**
+ * Whether an element of a page is a button that signs in with a passkey or security key, or
+ * confirms a sign-in with one (ADR 0036 amendment of 2026-12-25): one whose own words name
+ * one and not its registration or help. A link that leads there is not one yet.
+ */
+export const signsInWithPasskey = (
+  element: Pick<ObservedCandidate, "role" | "label" | "target" | "overlaid">,
+) =>
+  element.role === "button" &&
+  !element.overlaid &&
+  namesPasskey(element) &&
+  !registersPasskey(element);
 
 /**
  * Words of a heading that names a passkey but asks for no sign-in with one now: an offer
@@ -80,6 +95,10 @@ const headingRefusal =
  */
 const stepWording =
   /^(?:continue|next|verify|sign\s*in|log\s*in|proceed|ok(?:ay)?|submit|confirm|go|start|続ける|続行|次へ|進む|確認|確認する|認証|認証する|ログイン|ログインする|サインイン|サインインする|開始|はい)$/iu;
+
+/** Whether a button's text only takes the sign-in a step on, naming no method. */
+export const namesStepOnly = (text: string) =>
+  stepWording.test(labelWords(text).trim().replaceAll(/\s+/gu, " "));
 
 /**
  * Whether one of a page's headings (its first `h1` to `h3`) names a passkey or security key
@@ -111,8 +130,9 @@ export const headingPasskeyButton = (
   headings: readonly string[] | undefined,
 ) => {
   if (!headingNamesPasskey(headings) || registersPasskey(button)) return false;
-  const texts = [button.label, button.target.by === "text" ? button.target.value : undefined]
-    .filter((text): text is string => text !== undefined)
-    .map((text) => labelWords(text).trim().replaceAll(/\s+/gu, " "));
-  return texts.length > 0 && texts.every((text) => stepWording.test(text));
+  const texts = [
+    button.label,
+    button.target.by === "text" ? button.target.value : undefined,
+  ].filter((text): text is string => text !== undefined);
+  return texts.length > 0 && texts.every(namesStepOnly);
 };

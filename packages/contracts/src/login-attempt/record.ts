@@ -7,6 +7,7 @@ import {
   maySubmit,
   sameScope,
   confirmedNoMutation,
+  failureSettles,
   stopsPastPlan,
 } from "./policy";
 import { watched, judgedPages, MAX_ATTEMPT_SUBMISSIONS } from "./schema-primitives";
@@ -58,6 +59,13 @@ export function record(
           mutationIntent: undefined,
           outcome: undefined,
           settled: undefined,
+        };
+      if (event.result === "failure")
+        return {
+          document: event.document ?? context.document,
+          outcome: "unknown-submit",
+          settled: failureSettles(context) ? true : undefined,
+          failureShown: true,
         };
       return {
         document: event.document ?? context.document,
@@ -289,11 +297,15 @@ export function record(
           },
         ],
         // The handler's steps go in before the stop, which moves along with the plan.
-        ...(context.route === "password" && context.stopAt !== undefined
-          ? { stopAt: context.stopAt + event.steps }
-          : {}),
+        // Pressed instead of the steps still to run, they get a stop right after them.
+        ...(event.instead
+          ? { stopAt: start + event.steps }
+          : context.route === "password" && context.stopAt !== undefined
+            ? { stopAt: context.stopAt + event.steps }
+            : {}),
         stepIndex: start,
         stepCount: context.stepCount + event.steps,
+        ...(context.failureShown ? { runsUntil: start + event.steps } : {}),
         maxSubmissions: context.maxSubmissions + event.effects,
         document: event.document,
         operationId: undefined,

@@ -541,10 +541,13 @@ export async function forgetDetail(
   run: Execution,
   kept: ReadonlySet<number> = new Set(),
 ) {
-  if (run.detailsForgotten) return;
-  const filled = filledDetails(rt, run).filter((entry) => !kept.has(entry.handler));
+  // Each handler's once, as a login may see another failure after a later handler (ADR 0029).
+  const filled = filledDetails(rt, run).filter(
+    (entry) => !kept.has(entry.handler) && !run.detailsForgotten?.has(entry.handler),
+  );
   if (!filled.length) return;
-  run.detailsForgotten = true;
+  run.detailsForgotten ??= new Set();
+  for (const entry of filled) run.detailsForgotten.add(entry.handler);
   const snapshot = await rt.settings
     .handle({ version: 1, type: "settings.get" })
     .catch(() => undefined);

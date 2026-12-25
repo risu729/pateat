@@ -332,6 +332,59 @@ describe("targetState", () => {
     });
   });
 
+  // A recipe's passkey button on a page that may show other steps (ADR 0036 amendment of
+  // 2026-12-25), as JAL's number, password and code pages, which share one path.
+  describe("a passkey button of the recipe", () => {
+    const login = { by: "text", value: "ログイン" } as const;
+    const choose = { by: "id", value: "choose" } as const;
+
+    it("takes a bare step button only on a page without a field", () => {
+      const heading = "<h1>パスキーで会員ログイン</h1>";
+      for (const beside of [
+        `<input type="hidden" name="t">`,
+        `<input type="search" name="q">`,
+        // JAL's passkey page names the account so.
+        `<input name="number" value="123456789" readonly>`,
+      ]) {
+        page(`${heading}${beside}<button type="submit">ログイン</button>`);
+        expect(targetState(document, login, "passkey-button"), beside).toBe("unique");
+      }
+      for (const field of [
+        `<input name="number">`,
+        `<input type="password">`,
+        `<input type="password" disabled>`,
+        `<input type="password" readonly>`,
+        `<input type="password" value="synthetic" readonly>`,
+        `<input name="number" readonly>`,
+        `<textarea></textarea>`,
+      ]) {
+        page(`${heading}${field}<button type="submit">ログイン</button>`);
+        expect(targetState(document, login, "passkey-button"), field).toBe("unusable");
+      }
+    });
+
+    it("takes another button beside a field, and a step button that names a passkey", () => {
+      const field = `<input type="password">`;
+      for (const html of [
+        `<button id="choose" type="button">パスキーでサインイン</button>`,
+        `<button id="choose" type="button">Sicherheitsschlüssel verwenden</button>`,
+        `<button id="choose" type="button" aria-label="Continue with a passkey">Continue</button>`,
+      ]) {
+        page(field + html);
+        expect(targetState(document, choose, "passkey-button"), html).toBe("unique");
+      }
+      page(`${field}<button id="btnPasskey" type="button">Sign in</button>`);
+      expect(targetState(document, { by: "id", value: "btnPasskey" }, "passkey-button")).toBe(
+        "unique",
+      );
+    });
+
+    it("refuses one that does not show", () => {
+      page(`<button id="choose" type="button" hidden>Use a passkey</button>`);
+      expect(targetState(document, choose, "passkey-button")).toBe("unusable");
+    });
+  });
+
   // A page that asks how to confirm the sign-in (ADR 0048): the button is pressed only
   // while its rendered text names the password choice.
   describe("a button that goes on to the password", () => {

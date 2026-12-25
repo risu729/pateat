@@ -64,6 +64,70 @@ export function registerPasswordStopPasskeys({
       expect(transitionLoginAttempt(back, button)).toEqual(back);
     });
 
+    // ADR 0036 amendment of 2026-12-25: a login that types its password presses it instead.
+    describe("of a login that types its password", () => {
+      const instead = { ...button, instead: true } as const;
+      const typing = () => {
+        const { stopAt: _stopAt, ...unstopped } = atStop();
+        return parseAttemptMetadata({
+          ...unstopped,
+          facts: { ...unstopped.facts, password: true, passkey: true },
+        });
+      };
+
+      it("gets a stop just after the handler, so its password never runs", () => {
+        const entered = transitionLoginAttempt(typing(), instead);
+        expect(entered).toMatchObject({
+          state: "ready",
+          stepIndex: 2,
+          stepCount: 5,
+          stopAt: 3,
+          handlers: [{ index: 0, start: 2 }],
+        });
+        expect(parseAttemptMetadata(entered)).toEqual(entered);
+        expect(nextLoginOperation(entered, emailFirst, top, "key-one", 1000)).toMatchObject({
+          step: { kind: "click", target: id("use-key") },
+        });
+        expect(
+          nextLoginOperation({ ...entered, stepIndex: 3 }, emailFirst, top, "fill-two", 1000),
+        ).toBeUndefined();
+      });
+
+      it("may press it before anything was sent", () => {
+        const first = { ...typing(), stepIndex: 0, submissions: 0 };
+        expect(transitionLoginAttempt(first, instead)).toMatchObject({
+          stepIndex: 0,
+          stopAt: 1,
+          handlers: [{ index: 0, start: 0 }],
+        });
+      });
+
+      it("judges its page for the button once", () => {
+        const judged = transitionLoginAttempt(typing(), judging);
+        expect(judged).toMatchObject({ state: "ready", stepIndex: 2, stopJudged: true });
+        expect(judged).not.toHaveProperty("stopAt");
+        expect(parseAttemptMetadata(judged)).toEqual(judged);
+        expect(transitionLoginAttempt(judged, judging)).toEqual(judged);
+        expect(transitionLoginAttempt(judged, instead)).toMatchObject({ stopAt: 3 });
+      });
+
+      it("does neither without a passkey, when only filling, or after coming back from it", () => {
+        const from = typing();
+        for (const refused of [
+          { ...from, facts: { ...from.facts, passkey: false, discoverablePasskey: false } },
+          { ...from, fillOnly: true as const },
+          { ...from, passkeyLeft: true as const },
+          { ...from, stepIndex: from.stepCount },
+        ]) {
+          expect(transitionLoginAttempt(refused, instead)).toEqual(refused);
+          expect(transitionLoginAttempt(refused, judging)).toEqual(refused);
+        }
+        // A stop's own handler is no press instead of the steps.
+        const stopped = atStop();
+        expect(transitionLoginAttempt(stopped, instead)).toEqual(stopped);
+      });
+    });
+
     it("refuses a handler at the stop without a submission, while retrying or filling only", () => {
       const stopped = atStop();
       for (const refused of [
@@ -96,7 +160,7 @@ export function registerPasswordStopPasskeys({
         stopAt: 3,
         stopJudged: true,
       });
-      // Not before the stop, nor at a stop just past the plan's last step, nor without one.
+      // Not before the stop, nor at a stop just past the plan's last step.
       for (const refused of [
         { ...stopped, stepIndex: 1 },
         { ...stopped, submissions: 0 },
@@ -104,12 +168,7 @@ export function registerPasswordStopPasskeys({
         { ...stopped, stopAt: 4, stepIndex: 4 },
       ])
         expect(transitionLoginAttempt(refused, judging)).toEqual(refused);
-      const { stopAt: _stopAt, ...unstopped } = stopped;
-      expect(transitionLoginAttempt(unstopped, judging)).toEqual(unstopped);
       expect(() => parseAttemptMetadata({ ...stopped, stopJudged: false })).toThrow();
-      // Only a login with a stop records it.
-      const { stopAt: _unstop, ...noStop } = judged;
-      expect(() => parseAttemptMetadata(noStop)).toThrow();
       // Answered or watched, it is never judged so again.
       const answered = transitionLoginAttempt(stopped, answer);
       expect(transitionLoginAttempt(answered, judging)).toEqual(answered);

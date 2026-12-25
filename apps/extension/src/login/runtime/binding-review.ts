@@ -537,9 +537,16 @@ export function detachBindingReview(rt: Runtime, run: Execution) {
 export async function settleBindingReview(rt: Runtime, run: Execution) {
   const review = rt.bindingReviews.get(run.metadata.document.tabId);
   if (!review?.replacement || review.attemptId !== run.metadata.id) return;
-  // No challenge, rejection, unknown outcome or fill-only result is authentication.
-  if (run.metadata.state !== "authenticated" || run.metadata.unconfirmed || run.metadata.fillOnly) {
-    if (run.metadata.state === "blocked") clearBindingReview(rt, run.metadata.document.tabId);
+  // No challenge, failure, unknown outcome or fill-only result is authentication. After a
+  // failure shown the person may have finished with other values (ADR 0029).
+  if (
+    run.metadata.state !== "authenticated" ||
+    run.metadata.unconfirmed ||
+    run.metadata.fillOnly ||
+    run.metadata.failureShown
+  ) {
+    if (run.metadata.state === "blocked" || run.metadata.state === "authenticated")
+      clearBindingReview(rt, run.metadata.document.tabId);
     return;
   }
   const leave = await rt.options.vault?.enter(false);

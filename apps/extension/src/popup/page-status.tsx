@@ -25,7 +25,6 @@ export type StatusLine = { id: string; tone: StatusTone; text: string };
 
 /** Why a login ended, in plain words; an outcome missing here shows as the log names it. */
 const OUTCOMES: Record<string, string> = {
-  "credential-rejected": "the site did not accept the password",
   "retry-limit": "the steps kept failing, and the retry limit was reached",
   "submission-limit": "the login was already submitted as often as allowed",
   "unknown-submit": "the page after submitting did not show whether it worked",
@@ -62,6 +61,8 @@ const UNSETTLED = new Set([
   "watch-abandoned",
   "left-origin",
 ]);
+/** Outcomes of a login that saw a failure and nothing since (ADR 0029, 2026-12-25). */
+const FAILURE_OUTCOMES = new Set(["unknown-submit", "watch-abandoned"]);
 /** Failures of the recipe itself, which Pateat does not make again on its own. */
 const RECIPE_FAILURES = new Set(["structural-mismatch", "timeout", "retry-limit"]);
 
@@ -448,6 +449,16 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
       },
     ];
   // A result that settled as unknown is watched as after a `challenge` (ADR 0027).
+  if (login.cause === "failure-shown" && FAILURE_OUTCOMES.has(outcome))
+    return [
+      {
+        id: "login",
+        tone: "err",
+        text: t(
+          "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
+        ),
+      },
+    ];
   if (login.state === "watching" || (login.state === "reconciling" && login.settled))
     return [
       {

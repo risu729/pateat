@@ -538,7 +538,7 @@ describe("the start page's own passkey request (ADR 0034)", () => {
       expect(clicks("login")).toBe(1);
       expect(routeChanges(report)).toEqual([]);
     });
-    it("hands a request on once a picked item's password login ended without signing in", async () => {
+    it("hands a request on once a picked item's password login saw a failure", async () => {
       vi.useFakeTimers();
       const passkeys = vi.fn(async () => ({ passkey: false, discoverable: false }));
       const { h } = choosing(
@@ -555,7 +555,7 @@ describe("the start page's own passkey request (ADR 0034)", () => {
       };
       fake.state.onReconnect = () => h.hello();
       expect(await pick(h, { itemId: otherItemId })).toEqual({ ok: true });
-      await until(() => status()?.[0]?.["state"] === "blocked", 20_000);
+      await until(() => status()?.[0]?.["failureShown"] === true, 20_000);
       expect(status()![0]).toMatchObject({ route: "password" });
       await until(() => request.decided() !== undefined, 5_000);
       expect(request.decided()).toEqual({ kind: "delegate", reason: "login-ended" });

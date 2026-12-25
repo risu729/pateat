@@ -256,6 +256,18 @@ Amended on 2026-12-24 by
 (owner, 23:28 UTC; implemented): a recipe is judged at most 200 times a UTC day,
 not 20, and the service stops at $50 a day, not $5.
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a failure or a `rejected` judgement no longer
+ends a watched login. It is marked `failureShown` and stays watched.
+
+Amended on 2026-12-25 by
+[ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)
+(owner, 03:43 UTC; implemented): a `password` login whose item holds a passkey
+presses the page's passkey button, a `passkey` handler known or learned there,
+before it types the password or a code, and a page that shows that button again
+after its press gets no other method.
+
 Date: 2026-10-11
 
 ## Context
@@ -917,8 +929,9 @@ without a new owner decision:
   or, for a `totp` handler, the login already types a TOTP code (`code-used`);
   when every shown handler is passed over, the login ends `challenge` and the
   first one's reason is logged. A new document that shows a `passkey` handler
-  that already ran beside a `totp` handler the item can use therefore enters the
-  `totp` handler.
+  that already ran beside a `totp` handler the item can use therefore entered
+  the `totp` handler until 2026-12-25; it now ends the login `challenge`
+  ([ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)).
 - **One code per login.** A login types at most one TOTP code: a `totp` handler
   is never entered by a login whose route fills a `totp` slot or that entered a
   `totp` handler, so a wrong code is never followed by another, which ADR 0013

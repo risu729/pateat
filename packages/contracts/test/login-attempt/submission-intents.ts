@@ -424,17 +424,14 @@ export function registerSubmissionIntents({
     expect(otherTab).toEqual(awaiting);
   });
 
-  it("credential rejection is terminal while structural failure has a finite retry budget", () => {
+  it("a failure shown is never retried while structural failure has a finite retry budget", () => {
     const awaiting = transitionLoginAttempt(submitting(), {
       type: "SUBMITTED",
       operationId: "click-one",
     });
-    const rejected = transitionLoginAttempt(awaiting, {
-      type: "OBSERVED",
-      result: "credential-rejected",
-    });
-    expect(rejected.outcome).toBe("credential-rejected");
-    expect(transitionLoginAttempt(rejected, { type: "RETRY" })).toEqual(rejected);
+    const failed = transitionLoginAttempt(awaiting, { type: "OBSERVED", result: "failure" });
+    expect(failed).toMatchObject({ outcome: "unknown-submit", failureShown: true });
+    expect(transitionLoginAttempt(failed, { type: "RETRY" })).toEqual(failed);
     let structural = transitionLoginAttempt(detected(), { type: "RESOLVE" });
     for (let retry = 0; retry < 3; retry++) {
       structural = transitionLoginAttempt(structural, {

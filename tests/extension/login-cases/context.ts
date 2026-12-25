@@ -49,7 +49,7 @@ export type LoginCaseContext = {
   expectWatchingWithoutAttempt: (options: Page) => Promise<void>;
   expectInputOutcome: (
     options: Page,
-    result: "authenticated" | "credential-rejected" | "unknown-submit",
+    result: "authenticated" | "failure" | "unknown-submit",
   ) => Promise<void>;
   choiceEvidence: (page: Page) => Promise<{
     identityClicks: number;

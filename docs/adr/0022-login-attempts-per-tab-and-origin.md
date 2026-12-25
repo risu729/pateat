@@ -64,6 +64,12 @@ the item matches its URL.
 Amended on 2026-11-11 by [ADR 0088](0088-popup-manual-login.md) for the explicit
 one-time popup login.
 
+Amended on 2026-12-25 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
+(owner, 03:57 UTC, implemented): a login the site answered with a failure no
+longer ends `credential-rejected`. It stays watched without holding the origin,
+and other tabs ask.
+
 Date: 2026-10-11
 
 Amended on 2026-10-11 (18:27 UTC, owner's choice in the thread): a finished

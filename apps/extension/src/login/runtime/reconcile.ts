@@ -1,12 +1,12 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  mayRunStep,
   passkeyAnswersRequest,
   transitionLoginAttempt,
   type LoginAttemptEvent,
   type LoginMarkerTarget,
 } from "@pateat/contracts";
-import { browser } from "wxt/browser";
 import {
   awaitResultSchema,
   extractResultSchema,
@@ -17,7 +17,7 @@ import {
 } from "../wire";
 import { type Execution } from "./types";
 import { allowed } from "./plan-2";
-import { send, current, stepWaitMs, change, saveSession } from "./attempt";
+import { send, current, stepWaitMs, change } from "./attempt";
 import { probeMode, REQUEST_HOLD_MS } from "./constants";
 import {
   pastStop,
@@ -25,20 +25,19 @@ import {
   stopsPastPlan,
   answeredAtStop,
   advancingToStop,
+  openStop,
   terminal,
 } from "./attempt-state";
-import { inPlaceNext, stepTargets, markerProof, recordKey, documentKey } from "./steps";
+import { inPlaceNext, stepTargets, markerProof } from "./steps";
 import { sampleSignedIn, notJudged, learn } from "./judge";
-import { fallBack, parkedFor, bridgeAnswer, reviewRequests } from "./passkey";
+import { fallBack, parkedFor, bridgeAnswer } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
 import { enterHandler } from "./handlers";
 import { addressSubmitted } from "./sent-route";
 import { advanceMiss, afterOwnStep, signInState, signedInAtOnce } from "./sign-in";
 import { repairLaterStep } from "./repair-run";
-import { addAskFill } from "./relogin";
 import { pressStaySignedIn } from "./stay-signed-in";
-import { quietly, forget } from "./session-store";
 import type { Runtime } from "./state";
 
 export async function observe(
@@ -142,10 +141,11 @@ export async function asksCodeAgain(rt: Runtime, run: Execution): Promise<boolea
 export const unproven = (
   rt: Runtime,
   run: Execution,
-  result: "credential-rejected" | "challenge" | "unknown",
+  result: "failure" | "challenge" | "unknown",
 ) =>
-  (result === "credential-rejected" && !failureRejects(rt, run)) ||
-  (run.metadata.stopAt !== undefined && result === "unknown")
+  (result === "failure" && !failureRejects(rt, run)) ||
+  (openStop(rt, run.metadata, [run.live.document.origin, run.recipe.origin]) !== undefined &&
+    result === "unknown")
     ? "challenge"
     : result;
 
@@ -173,7 +173,10 @@ export async function reconcile(
       : run.metadata.stepIndex;
   const plan = attemptPlan(run.recipe, run.metadata) ?? [];
   // A login with a stop never goes on past it (ADR 0036).
-  const next = pastStop(run.metadata, nextIndex) ? undefined : plan[nextIndex]?.step;
+  const next =
+    pastStop(run.metadata, nextIndex) || !mayRunStep(run.metadata, nextIndex)
+      ? undefined
+      : plan[nextIndex]?.step;
   // An advance on the next step's own path is confirmed only by that step's elements
   // being ready, as it waits for them and as the page's description sees them, and only
   // if they were not ready that way before it ran.
@@ -218,7 +221,9 @@ export async function reconcile(
   const rejectionIndex = proof.targets.length;
   const rejected = rejection !== undefined && observed.targets[rejectionIndex] === "unique";
   if (!rejected) delete run.staleRejection;
-  if (rejected && !run.staleRejection) {
+  // Once a failure was seen, its element says nothing new of a later page, which may ask
+  // for the code of the person's own sign-in, but it may refuse a handler entered since.
+  if (rejected && !run.staleRejection && mayRunStep(run.metadata, run.metadata.stepIndex)) {
     // A site that refused the passkey answer gets the password instead (ADR 0034).
     if (
       effectful(run.metadata) &&
@@ -233,7 +238,7 @@ export async function reconcile(
     }
     await change(rt, run, {
       type: "OBSERVED",
-      result: unproven(rt, run, "credential-rejected"),
+      result: unproven(rt, run, "failure"),
       document: run.live.document,
     });
     return undefined;
@@ -283,7 +288,7 @@ export async function reconcile(
     observed.path === next.path &&
     nextTargets.length > 0 &&
     observed.targets.slice(offset).every((state) => state === "unique");
-  if (!ownShows && (await switchLayout(rt, run))) return undefined;
+  if (!ownShows && !run.metadata.failureShown && (await switchLayout(rt, run))) return undefined;
   if (!current(rt, run)) return undefined;
   let continued: Awaited<ReturnType<typeof continueOn>> = "none";
   // After a passkey answer at the stop, the sign-in form still showing means the site has
@@ -310,7 +315,7 @@ export async function reconcile(
         undefined,
         undefined,
         undefined,
-        "password-empty",
+        run.metadata.facts.password ? "passkey-button" : "password-empty",
       );
       return undefined;
     }
@@ -347,7 +352,8 @@ export async function reconcile(
       inFlight &&
       routeClick &&
       passkeyAnswersRequest(run.recipe) &&
-      run.metadata.settled !== true
+      run.metadata.settled !== true &&
+      run.metadata.failureShown !== true
     ) {
       let shows: boolean;
       const onList = listOf(rt, run);
@@ -495,7 +501,7 @@ export async function reconcile(
   ) {
     await change(rt, run, {
       type: "OBSERVED",
-      result: state.decision === "signed-in" ? "authenticated" : "credential-rejected",
+      result: state.decision === "signed-in" ? "authenticated" : "failure",
       document: run.live.document,
     });
     return undefined;
@@ -514,7 +520,10 @@ export async function reconcile(
   // that still showed the sign-in form (S1) without a failure that acted says so in the
   // log, as `sign-in-shown`, and so does one the judge gate held back for a route's sign-in
   // input it found there, even hidden (#1674).
-  const result = unproven(rt, run, "unknown");
+  // The sign-in form shown again in the first new page after the password submission,
+  // with nothing else on it, means the login did not go through: a failure shown.
+  const again = state?.formAgain && state.confirmed && state.decision === "unknown";
+  const result = again ? "failure" : unproven(rt, run, "unknown");
   const signInShown =
     state?.decision === "unknown" ||
     state?.decision === "rejected" ||
@@ -539,9 +548,6 @@ export async function reconcile(
   );
   noteFormShown(rt, run, state);
   if (stale !== undefined) void repairLaterStep(rt, run, stale).catch(() => undefined);
-  // The sign-in form shown again in the first new page after the password submission,
-  // with nothing else on it, means the login did not go through: the tab asks at once.
-  if (state?.formAgain && state.confirmed && state.decision === "unknown") await askAgain(rt, run);
   return undefined;
 }
 
@@ -592,58 +598,6 @@ export function noteFormShown(
 ): void {
   if (!state || run.metadata.route !== "password" || !current(rt, run)) return;
   rt.badge.formShown?.(run.live.document.tabId, state.formShown === true);
-}
-
-/**
- * Releases a login whose submission the site answered with its sign-in form again, as
- * after a rejection: the tab, and the origin's other tabs, ask for an account instead of
- * watching, and the page that showed the form is never filled again (ADR 0021 D, amended
- * 2026-10-13). Nothing is submitted again by itself. Its page is asked to announce again,
- * so it asks once a recipe's first step is ready there, or may be sent for a recipe like
- * any sign-in page.
- */
-export async function askAgain(rt: Runtime, run: Execution): Promise<void> {
-  // A login in a frame asks in its frame, whose choice the popup offers (ADR 0086).
-  if (!current(rt, run)) return;
-  const { metadata } = run;
-  const { document } = run.live;
-  const { tabId } = document;
-  const key = recordKey(tabId, document.origin);
-  if (rt.persisted.get(key)?.id !== metadata.id) return;
-  const page = documentKey(document);
-  const asked = rt.rejectedAsks.has(key);
-  const unfilled = !rt.askFills.has(page);
-  rt.rejectedAsks.add(key);
-  if (unfilled) addAskFill(rt, page);
-  try {
-    await saveSession(rt);
-  } catch {
-    // The login stays watched, as before.
-    if (!asked) rt.rejectedAsks.delete(key);
-    if (unfilled) rt.askFills.delete(page);
-    return;
-  }
-  if (!current(rt, run) || rt.persisted.get(key)?.id !== metadata.id) {
-    // The page went meanwhile: the login stays as it was, and so does the tab.
-    if (!asked) rt.rejectedAsks.delete(key);
-    if (unfilled) rt.askFills.delete(page);
-    await quietly(rt, () => saveSession(rt));
-    return;
-  }
-  rt.attempts.delete(tabId);
-  if (rt.picked.get(tabId)?.attemptId === metadata.id) {
-    rt.picked.delete(tabId);
-    void quietly(rt, () => saveSession(rt));
-  }
-  await forget(rt, key).catch(() => undefined);
-  reviewRequests(rt);
-  await browser.tabs
-    .sendMessage(
-      tabId,
-      { version: 1, type: "login.reconnect" },
-      { frameId: document.frameId, documentId: document.documentId },
-    )
-    .catch(() => undefined);
 }
 
 /**

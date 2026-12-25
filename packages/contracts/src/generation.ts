@@ -575,7 +575,10 @@ export const recipeCompletionRequestSchema = v.pipe(
      * passkey request in time, still showing the stop step's password field (ADR 0036, owner
      * 2026-10-13 05:39 UTC). The service judges such a page though it shows the route's
      * password field, and keeps only a `passkey` handler from it. Like the `passkey` route's
-     * name, it tells the service that the login's item has no password but a passkey.
+     * name, it tells the service that the login's item has no password but a passkey. Since
+     * the amendment of 2026-12-25 it is also a page where a login whose item holds a passkey
+     * would type the account, its password or a code, or go on to a code, that shows a button
+     * naming a passkey its recipe has no handler for.
      */
     stop: v.optional(v.literal(true)),
     /**

@@ -124,11 +124,11 @@ export function registerStatusRecordingCases({
   it("keeps the status on same-origin loads and drops it on a top-origin change", async () => {
     const h = harness();
     h.badge.loaded(tabId, `${origin}/signin`);
-    h.badge.observe(attempt({ outcome: "credential-rejected" }));
+    h.badge.observe(attempt({ outcome: "timeout" }));
     h.badge.loaded(tabId, `${origin}/again`);
     expect(h.badge.status(tabId)).toEqual({
       origin,
-      login: { state: "blocked", outcome: "credential-rejected" },
+      login: { state: "blocked", outcome: "timeout" },
     });
     h.badge.loaded(tabId, "https://other.example/");
     expect(h.badge.status(tabId)).toBeUndefined();

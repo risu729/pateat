@@ -214,6 +214,8 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
     !rt.confirmFill.healthy ||
     metadata.state !== "authenticated" ||
     metadata.unconfirmed ||
+    // The person may have finished it with another account (ADR 0029).
+    metadata.failureShown ||
     metadata.fillOnly ||
     metadata.signInFill
   )

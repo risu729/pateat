@@ -264,7 +264,9 @@ describe("password route variants (ADR 0027)", () => {
       const { h } = start({ bindings: [narrow] }, { ...both, username: true }, rejecting);
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() =>
-        expect(JSON.stringify(fake.state.messages)).toContain("credential-rejected"),
+        expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
+          { failureShown: true },
+        ]),
       );
       // The gap was filled for the login, but the binding stays as it was.
       expect(filled()).toEqual([["username", "password"]]);

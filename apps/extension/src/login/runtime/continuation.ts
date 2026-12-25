@@ -27,7 +27,7 @@ import {
 import { loginReadiness } from "../wire";
 import { type Execution } from "./types";
 import { change, current, report } from "./attempt";
-import { enterHandler } from "./handlers";
+import { enterHandler, type HandlerStop } from "./handlers";
 import { waitFor, observe } from "./reconcile";
 import { inPlaceNext, stepTargets } from "./steps";
 import { planFor } from "./plan";
@@ -55,7 +55,7 @@ export async function takeOver(
   answered: LoginRecipe | LoginChooserRecipe,
   path: string,
   taking: () => void,
-  stop?: { end: () => Promise<void> },
+  stop?: HandlerStop,
 ): Promise<boolean> {
   answered = onLoginStart(run, answered);
   const next = routeOf(rt, run, answered);
@@ -366,7 +366,8 @@ export async function continueOn(
   rt: Runtime,
   run: Execution,
 ): Promise<"none" | "qualified" | "moved"> {
-  if (!continuable(rt, run) || !rt.generation) return "none";
+  // After a failure shown no step of the page's own form runs (ADR 0029).
+  if (run.metadata.failureShown || !continuable(rt, run) || !rt.generation) return "none";
   const { recipe, metadata } = run;
   const operationId = metadata.operationId!;
   const fills = routeFillTargets(recipe, "password").slice(0, 24);

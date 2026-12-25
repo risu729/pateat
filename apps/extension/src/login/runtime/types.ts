@@ -260,7 +260,7 @@ export type DetailSourceField = DetailLink["source"]["field"];
 export type Execution = {
   metadata: LoginAttemptMetadata;
   /** The links this login's `detail` fills used were already removed as refused (ADR 0061). */
-  detailsForgotten?: boolean;
+  detailsForgotten?: Set<number>;
   /**
    * The question field each `detail` handler this login filled a secret question's answer
    * into read from, by handler (ADR 0061). Kept in memory only.
@@ -283,6 +283,8 @@ export type Execution = {
   fillWaiting?: true;
   /** The result waits for the person beside the form the `sent` route's press left shown. */
   addressWaiting?: boolean;
+  /** How many failures shown this run read; the document of each is read no further. */
+  failures?: number;
   operation?: LoginOperation;
   /** `operation` was sent to the page, so its effect may have started. */
   delivered?: boolean;
@@ -410,6 +412,11 @@ export type Execution = {
    * single address or number (ADR 0092 amendment of 2026-12-24). In memory only.
    */
   destinationMiss?: { documentId: string; path: string; handler: number };
+  /**
+   * The document, step and path last looked at for a passkey button the login did not find
+   * (ADR 0036 amendment of 2026-12-25), so each is read for one once. In memory only.
+   */
+  passkeyLooked?: string;
   /** The `handlerMiss` keys already logged, so each is logged once. In memory only. */
   handlerMisses?: Set<string>;
   /**

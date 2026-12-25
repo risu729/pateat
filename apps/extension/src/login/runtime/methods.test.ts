@@ -216,9 +216,9 @@ describe("sign-in methods of a login (ADR 0055, amended 2026-11-18)", () => {
     openMethods(rt, "a", ["passkey", "password"]);
     methodUsed(rt, "a", "password");
     takeMethods(rt, ended("a", "password"));
-    methodsCorrected(rt, { ...ended("a", "password", "blocked"), outcome: "credential-rejected" });
+    methodsCorrected(rt, { ...ended("a", "password", "blocked"), outcome: "timeout" });
     vi.advanceTimersByTime(RESULT_CORRECTION_MS);
-    expect(reports).toMatchObject([{ outcome: "credential-rejected" }]);
+    expect(reports).toMatchObject([{ outcome: "timeout" }]);
   });
 
   it("names the methods a stopped worker kept for a login it left (USI, 2026-11-18)", async () => {

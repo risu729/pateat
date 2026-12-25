@@ -328,10 +328,22 @@ describe("pageStatusLines", () => {
     );
   });
 
+  it("says that the site showed an error, not whether the password was wrong (ADR 0029)", () => {
+    for (const login of [
+      { state: "reconciling", outcome: "unknown-submit" },
+      { state: "watching", outcome: "unknown-submit" },
+      { state: "blocked", outcome: "unknown-submit" },
+      { state: "blocked", outcome: "watch-abandoned" },
+    ])
+      expect(lines({ login: { ...login, cause: "failure-shown" } })[1]).toEqual([
+        "login",
+        "err",
+        "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
+      ]);
+  });
+
   it("names the outcome of a failed login without the recipe line", () => {
-    expect(lines({ login: { state: "blocked", outcome: "credential-rejected" } }).slice(1)).toEqual(
-      [["login", "err", "The login did not succeed: the site did not accept the password."]],
-    );
+    expect(lines({ login: { state: "blocked", outcome: "timeout" } })[1]?.[1]).toBe("err");
     // An unsettled outcome is not called a failure, as the icon's title does not.
     expect(lines({ login: { state: "blocked", outcome: "left-origin" } })[1]).toEqual([
       "login",

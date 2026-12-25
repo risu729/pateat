@@ -50,7 +50,8 @@ import { reviewRequests } from "./passkey";
 import { remember } from "./choice-save";
 import { BINDING_REVIEWS_KEY, type BindingReviewState } from "./binding-review-state";
 import { settleBindingReview } from "./binding-review";
-import { settleDetails, forgetDetail, removeRefused } from "./detail-fill";
+import { settleDetails, removeRefused } from "./detail-fill";
+import { failedNow, markFailure } from "./failure";
 import { destinationsLeft, sentCodeChanged } from "./sent-code";
 import { awaitPersonsDestination } from "./sent-code-register";
 import { codeStartEnded } from "./code-start";
@@ -169,6 +170,7 @@ export const reportAttempt = (
     ...(metadata.stopAt === undefined
       ? {}
       : { stop: metadata.passkeyButton ? ("passkey-button" as const) : ("password" as const) }),
+    ...(metadata.failureShown ? { cause: "failure-shown" as const } : {}),
     ...(policy && metadata.outcome === "policy-changed" ? policy : {}),
     ...(stop ? { cause: stop } : {}),
     ...marks,
@@ -337,9 +339,11 @@ export const noteSignedIn = (
   pageOrigin?: string,
 ) => {
   if (ssoChild(rt.sso, next)) return;
-  // A login confirmed signed in keeps its account for the site's session (ADR 0063).
+  // A login confirmed signed in keeps its account for the site's session (ADR 0063), but
+  // one that saw a failure may have been finished with another (ADR 0029).
   if (
     next.state === "authenticated" &&
+    !next.failureShown &&
     !next.unconfirmed &&
     !(previous.state === "authenticated" && !previous.unconfirmed)
   )
@@ -418,7 +422,7 @@ function handlerMissed(
     return;
   }
   // Left to the person: settled without a result, watched, or blocked on a challenge or
-  // an unknown result. A rejected password, a cancel or a policy change ends it otherwise.
+  // an unknown result. A cancel or a policy change ends it otherwise.
   const leftToPerson =
     settled === true ||
     (metadata.state !== previous.state &&
@@ -492,6 +496,15 @@ export async function change(
     run.metadata,
     undelivered ? { type: "POLICY_CHANGED", undelivered } : event,
   );
+  // An IdP's own login is not watched after a failure: its flow ends with it, as before,
+  // and holds neither origin longer (ADR 0029 amendment of 2026-12-25).
+  if (failedNow(previous, run.metadata) && ssoChild(rt.sso, run.metadata))
+    run.metadata = parseAttemptMetadata({
+      ...run.metadata,
+      state: "blocked",
+      watch: undefined,
+      settled: undefined,
+    });
   if (!run.metadata.signInFill)
     noteSignedIn(
       rt,
@@ -528,7 +541,14 @@ export async function change(
     routeChange !== undefined &&
     (run.metadata.route !== previous.route ||
       run.metadata.identifierFirst !== previous.identifierFirst);
-  if (run.metadata.state !== previous.state || settled || routeChanged || layoutFrom !== undefined)
+  const failed = failedNow(previous, run.metadata);
+  if (
+    run.metadata.state !== previous.state ||
+    settled ||
+    failed ||
+    routeChanged ||
+    layoutFrom !== undefined
+  )
     // The log still names the step that was withdrawn.
     reportAttempt(
       rt,
@@ -560,6 +580,8 @@ export async function change(
     rt.vars.storageHealthy = false;
     throw new Error("Synthetic intent write failed");
   }
+  if (run.metadata.failureShown && event.type === "OBSERVED" && event.result === "failure")
+    await markFailure(rt, run);
   if (run.metadata.signInFill && event.type === "OPERATION_OK")
     reportAttempt(rt, run.metadata, run.recipe, undefined, { reason: "sign-in-fill" });
   await timed(rt, run, "saveMs", () => save(rt, run));
@@ -576,22 +598,13 @@ export async function change(
     await remember(rt, run);
   ssoChildChanged(rt, run);
   // Links filled from the popup are saved once the login is confirmed, and links whose
-  // value the site rejected are removed (ADR 0061).
+  // value the site rejected are removed (ADR 0061). Nothing is saved after a failure shown.
   if (
     !ssoChild(rt.sso, run.metadata) &&
     run.metadata.state === "authenticated" &&
     !run.metadata.unconfirmed
   )
-    await settleDetails(rt, run, true);
-  else if (
-    run.metadata.outcome === "credential-rejected" &&
-    previous.outcome !== "credential-rejected"
-  ) {
-    // The refused values first, while the tab still keeps what this login filled from
-    // an only candidate, so that candidate is not filled unasked again.
-    await forgetDetail(rt, run);
-    await settleDetails(rt, run, false);
-  }
+    await settleDetails(rt, run, !run.metadata.failureShown);
   // A wait for a code sent to the person ends with its login, or when the page is left to
   // the person; a login completed by the code it typed learns the code's sender (ADR 0092).
   // A page that asks where to send that code, left to the person, keeps it.

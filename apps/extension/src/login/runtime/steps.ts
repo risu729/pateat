@@ -690,9 +690,9 @@ export function inPlaceNext(
 }
 
 /**
- * The order in which handlers shown together are tried: a `password` handler first, so a
- * login that types its password goes on to it rather than to a passkey beside it (ADR
- * 0048), then a passkey, which types nothing.
+ * The order in which handlers shown together are tried: a `password` handler first (ADR
+ * 0048), then a passkey, which types nothing. A login whose item holds a passkey takes the
+ * passkey before the `password` handler (ADR 0036 amendment of 2026-12-25).
  */
 export const handlerOrder = {
   password: 0,

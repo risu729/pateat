@@ -31,15 +31,8 @@ import {
   WATCH_SETTLE_MS,
 } from "./constants";
 import { current, report, reportAttempt, save, send, stepWaitMs, change } from "./attempt";
-import { terminal } from "./attempt-state";
-import {
-  asksCodeAgain,
-  askAgain,
-  failureRejects,
-  observe,
-  reconcile,
-  startCodeField,
-} from "./reconcile";
+import { openStop, terminal } from "./attempt-state";
+import { asksCodeAgain, failureRejects, observe, reconcile, startCodeField } from "./reconcile";
 import { allowed } from "./plan-2";
 import { learn } from "./judge";
 import { watchedCode } from "./watched-code";
@@ -309,7 +302,7 @@ export async function readSignInState(
   const addressSent =
     onSentPage(rt, run) && routeSignInPaths(recipe, metadata.route).includes(observed.path);
   const usernameField =
-    metadata.stopAt === undefined && !addressSent
+    openStop(rt, metadata, [run.live.document.origin, recipe.origin]) === undefined && !addressSent
       ? loginUsernameFieldId(authorized.connection, metadata.account.itemId)
       : undefined;
   if (usernameField) {
@@ -568,13 +561,17 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
   // document of the login reads its own result in its own call.
   let waiting: { wait?: "unsolved" | "after" | "address"; until: number } | undefined;
+  run.addressWaiting = false;
   // Whether a click held under a CAPTCHA read it unsolved, when it last did, and whether
   // the person pressed since.
   const seen = { unsolved: false, since: Date.now(), pressed: false };
   // An SSO hop's document the tab has left is read no more: the tab's next page resumes the
-  // login (ADR 0026, amendment of 2026-11-20).
+  // login (ADR 0026, amendment of 2026-11-20). Nor is the one that just showed a failure:
+  // the login goes on with the tab's next page (ADR 0029 amendment of 2026-12-25).
+  const { failures } = run;
   const observing = () =>
     ["awaiting-result", "reconciling"].includes(run.metadata.state) &&
+    run.failures === failures &&
     run.leftDocument !== run.live;
   // Each round re-authorizes against settings, so the longer advance budget polls slower.
   const interval = run.metadata.operationEffect === "advance" ? 200 : 50;
@@ -617,10 +614,11 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
           if (!current(rt, run) || !observing()) return;
         }
         // Only once the record is saved, so no write of this login follows its replacement.
-        run.addressWaiting = wait === "address";
+        run.addressWaiting = wait === "address" || run.metadata.failureShown === true;
         settle = false;
       } else if (waiting?.wait) {
         delete waiting.wait;
+        run.addressWaiting = false;
         run.metadata = followPage(personAnswered(run.metadata));
         // A failure or a sign-in decides in this round, as without a wait. A page that
         // moved on from the form otherwise gets the step's usual budget for its answer.
@@ -678,8 +676,8 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
  * 0029 amendment of 2026-11-03), and once `WATCH_SETTLE_MS` ran out without either, on a
  * confirmed sign-in state (ADR 0029: E1 to E3). A page with no sign of a sign-in going on
  * and no evidence is judged, from the watch's own pages: `signed-in` completes and
- * `rejected` ends the login as a refused password, while any other answer, a refusal or a
- * spent budget leaves it watched, with a warning in the log. The document the watch began
+ * `rejected` marks a failure shown, and that or any other answer, a refusal or a spent
+ * budget leaves it watched, with a warning in the log. The document the watch began
  * in is not checked again.
  */
 export async function watchPage(rt: Runtime, run: Execution, routed = false): Promise<void> {
@@ -738,15 +736,19 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
   ) {
     await change(rt, run, {
       type: "OBSERVED",
-      result: "credential-rejected",
+      result: "failure",
       document: run.live.document,
     });
     return;
   }
-  // So does that form shown again with nothing else on it ask again, as when the
-  // submitted page settled first.
+  // So is that form shown again with nothing else on it, as when the submitted page
+  // settled first.
   if (typed && state?.formAgain && state.confirmed && state.decision === "unknown") {
-    await askAgain(rt, run);
+    await change(rt, run, {
+      type: "OBSERVED",
+      result: "failure",
+      document: run.live.document,
+    });
     return;
   }
   // A page that asks for an authenticator app's code gets the item's TOTP once (ADR 0027
