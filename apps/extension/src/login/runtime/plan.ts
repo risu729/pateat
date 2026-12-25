@@ -53,6 +53,7 @@ import { listedBrowserSite } from "./pause";
 import type { Runtime } from "./state";
 import { bindingReviewSnapshot } from "./binding-review";
 import { itemFacts } from "./item-facts";
+import { withoutItem } from "./without-item";
 import { sentItemOf, sentMissBefore, sentMissShown, sentNotTaken } from "./sent-miss";
 import type { BindingIssue } from "./binding-review-state";
 
@@ -235,13 +236,11 @@ export async function bindingFor(
       /** The settings entry read, as a popup repair's override replaced it. */
       stored?: SavedLoginBinding;
     }
-  | { ok: false; reason: string; repair?: BindingIssue }
+  | { ok: false; reason: string; detail?: string; repair?: BindingIssue }
 > {
   const connection = catalog.connections.find((entry) => entry.id === choice.connectionId);
   const item = connection?.items.find((entry) => entry.id === choice.itemId);
-  if (!connection?.userId) return { ok: false, reason: "vault-unavailable" };
-  // As when a saved default names an item deleted since, or one this device cannot read.
-  if (!item) return { ok: false, reason: "item-missing" };
+  if (!connection?.userId || !item) return withoutItem(catalog, connection);
   const owner = {
     provider: connection.provider,
     server: connection.server,
@@ -486,12 +485,10 @@ export async function planFor(
         // The route fills nothing, so no binding is read, built or saved (ADR 0027).
         const owner = choiceAccount(rt, catalog, chosen, live.document.origin);
         if (!owner)
-          return {
-            ok: false as const,
-            reason: catalog.connections.find((entry) => entry.id === chosen.connectionId)?.userId
-              ? "item-missing"
-              : "vault-unavailable",
-          };
+          return withoutItem(
+            catalog,
+            catalog.connections.find((entry) => entry.id === chosen.connectionId),
+          );
         binding = {
           origin: live.document.origin,
           connectionId: chosen.connectionId,
@@ -516,6 +513,7 @@ export async function planFor(
           return {
             ok: false as const,
             reason: bound.reason,
+            ...(bound.detail ? { detail: bound.detail } : {}),
             ...(bound.repair ? { repair: bound.repair } : {}),
           };
         binding = bound.binding;
@@ -577,7 +575,10 @@ export async function planFor(
     // on another device, is also no matching item.
     if (!plan.ok && plan.reason === "item-origin-mismatch" && savedDefault)
       return { ...plan, noUriMatch: true as const };
-    if (!plan.ok) return plan;
+    if (!plan.ok)
+      return plan.reason === "vault-unavailable" && catalog.settingsSyncPending
+        ? { ...plan, detail: "settings-sync-pending" }
+        : plan;
     const connection = catalog.connections.find((entry) => entry.id === plan.account.connectionId);
     if (
       !connection ||
