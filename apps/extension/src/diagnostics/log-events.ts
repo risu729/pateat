@@ -322,6 +322,8 @@ export const LOG_EVENTS = {
       recipeRevision: "count",
       route: "code",
       decision: "code",
+      // An error page after the submission (ADR 0029, amended 2026-12-25), kept on the device.
+      errorStatus: "count",
       s1: "flag",
       s2: "flag",
       s3: "flag",

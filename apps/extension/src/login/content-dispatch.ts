@@ -18,7 +18,7 @@ import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
 import { openModals } from "../page/text";
 import { awaitFillChange } from "./sign-in-fill-page";
-import { documentLoaded, navigationStatus } from "../page/document-load";
+import { documentLoaded, errorStatus, navigationStatus } from "../page/document-load";
 import { settled } from "../page/quiet";
 import {
   extractAccountListObservation,
@@ -779,6 +779,7 @@ export function createContentListener(context: ContentSession) {
       // They are found when the page is read, after any wait for its load below.
       const read = () => {
         if (context.cancelled) return { ok: false };
+        const failed = errorStatus();
         const keyed = new Set<HTMLInputElement>();
         const reshown = command.fields?.flatMap((target) => {
           const found = matches(target);
@@ -807,6 +808,8 @@ export function createContentListener(context: ContentSession) {
             ? { ownCode: true as const }
             : {}),
           loaded: document.readyState === "complete",
+          // An empty document may still render its page, whatever its status.
+          ...(failed !== undefined && !showsNothing() ? { errorStatus: failed } : {}),
         };
       };
       if (command.loadWithinMs === undefined || document.readyState === "complete") {

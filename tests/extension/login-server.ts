@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
-import { credentialFailurePage } from "./credential-failure-fixture";
+import { credentialFailurePage, deniedPage } from "./credential-failure-fixture";
 import { charactersPage } from "./characters-fixture";
 import { html } from "./login-html";
 import {
@@ -115,9 +115,11 @@ export async function startLoginFixture(
       });
       return;
     }
-    const failurePage = credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
+    const denied = deniedPage(fixtureUrl);
+    const failurePage =
+      denied ?? credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
     if (failurePage !== undefined) {
-      response.writeHead(200, {
+      response.writeHead(denied === undefined ? 200 : 403, {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-store",
       });

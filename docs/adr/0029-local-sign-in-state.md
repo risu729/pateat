@@ -190,6 +190,12 @@ a login ends `credential-rejected`, its result is now unknown, marked
 `failureShown`, and it goes on being watched, also beside a CAPTCHA; see
 [the amendment below](#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25).
 
+Amended on 2026-12-25 (agent's choice,
+[#2326](https://github.com/risu729/pateat/issues/2326), implemented): the
+popup and the local log name the HTTP status of an error page the site answers
+the submission with; see
+[the amendment below](#amendment-the-status-of-an-http-error-page-2026-12-25).
+
 Date: 2026-10-12
 
 ## Context
@@ -2247,3 +2253,43 @@ their form, as Steam's five boxes for a mailed code with letters
 decided by an agent). Such a page read as neither signed in nor a sign-in step,
 so an undecided judge's answer could complete the login on it. It no longer
 does.
+
+## Amendment: the status of an HTTP error page (2026-12-25)
+
+Yodobashi answered the owner's sign-in with a page that only says "Access
+Denied", at 02:54 and 03:54 UTC on 2026-12-25
+([#2326](https://github.com/risu729/pateat/issues/2326)). The page shows no sign
+and no evidence, and nothing to describe for the judge, so the login settled as
+unknown and the popup said only that the result was not known yet. Neither the
+popup nor the log told such a page from a slow one.
+
+Decision (an agent's choice, not the owner's): the status is told, and changes
+no result.
+
+- **What is read.** The content script reports the HTTP status of its document's
+  own load (`PerformanceNavigationTiming.responseStatus`, as
+  [ADR 0041](0041-repair-stale-recipes.md) reads it) when it is 400 to 599, the
+  document shows something and is still on the path it loaded with.
+- **When it counts.** Only in the first new document of the login's frame within
+  30 seconds of a submission (as `reshown` is), and only when it reads `judge`:
+  no sign of a sign-in going on and no evidence of one.
+- **What the person sees.** While the result is unknown, the popup says that the
+  site answered the sign-in with an error page and names the status, as "HTTP
+  403". A failure the site shows, a later page without an error, or a later
+  result replaces it. An SSO flow's login at its IdP has no line in the popup,
+  so only the log names the status there.
+- **What is kept and sent.** `login.state` in the local log names the status
+  (`errorStatus`), and the tab's page status keeps it for the popup. The service
+  gets neither, and the judge's request does not name it.
+
+Marking such a page as a failure shown (`failureShown`, the amendment above) was
+built first and dropped after an independent review: some sites serve every page
+of a single-page app with a 404, a bot check answers with an error before it
+lets the browser through, and an SSO flow would have ended with its IdP's login.
+The login on such a site therefore still runs again on a later visit.
+
+Why a site refuses is not known here, and Pateat does nothing to pass a site's
+bot protection. No rule names a site. A status that Chrome hides from the page,
+as after a cross-origin redirect, is not told, nor is one after a worker
+restart, which forgets the submission's step. Tested on synthetic pages, a real
+403 answer in Chromium among them; not checked on a real site yet.

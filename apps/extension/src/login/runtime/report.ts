@@ -615,6 +615,8 @@ export type LoginReport = (
       route: LoginRoute;
       /** What ADR 0029 would do with the page; logged only (delivery 1). */
       decision: ReturnType<typeof decideSignInState>;
+      /** The HTTP status of an error page the site answered the submission with. */
+      errorStatus?: number;
       /** A later page of an attempt whose result already settled as unknown. */
       settled?: true;
       /** Why S1 was not read as the sign-in form shown again, when it holds without it. */
