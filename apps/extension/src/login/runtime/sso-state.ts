@@ -108,6 +108,8 @@ export type SsoWork = {
   busy: boolean;
   ended: boolean;
   stopReason?: string;
+  /** The ended flow's own record being written and reported. */
+  closing?: Promise<void>;
   /** Why `cancelSso` ended the flow, for a completion that was being written meanwhile. */
   endReason?: string;
   timer?: ReturnType<typeof setTimeout>;

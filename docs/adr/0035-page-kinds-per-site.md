@@ -1284,22 +1284,27 @@ no sign-in of its own there, so the page would have stayed empty for good.
 
 Decision (agent, 2026-12-25, for the same rule of the owner):
 
-- A page sent under the rule above carries `signsInElsewhere` when its item has
-  no password slot. The service then stores a plan that fills nothing but custom
-  fields as `confirm`, whatever kind the model answered: Pateat fills it and
-  never presses. A plan that also fills the username keeps the model's kind. The
-  model is not told of the flag, and the request log keeps its own answer beside
-  the flag.
+- A page sent under the rule above carries `signsInElsewhere` when no item that
+  matches the site has a password. The service then stores a plan that fills
+  nothing but custom fields as `confirm`, whatever kind the model answered:
+  Pateat fills it and never presses. A plan that also fills the username keeps
+  the model's kind. The model is not told of the flag, and the request log keeps
+  its own answer beside the flag.
 - Pateat's own SSO flow can come back straight to such a page. A page with a
   password input proves no sign-in, so the flow ends `sso-return-unconfirmed` as
   before ([ADR 0026](0026-sign-in-through-identity-providers.md)). If the flow's
-  item has no password and no passkey for the site, and the page meets the rule
-  above (`ssoAsksAgain` in `runtime/sso/asks-again.ts`), the page then goes on
-  as one of a tab without a login: the flow's own `cancelled` record of the site
-  is released, no SSO offer is made, and the page is classified or filled.
-- The hold after such a flow stays for the tab's other pages of the site and the
-  IdP: no entry is pressed again for ten minutes. A later page in the tab that
-  meets the same rule is admitted the same way.
+  item has no password and no passkey for the site, and the page asks for one
+  secret alone as above (`ssoAsksAgain` in `runtime/sso/asks-again.ts`), the
+  page then goes on as one of a tab without a login: the flow's own `cancelled`
+  record of the site is released, no SSO offer is made, and the page is
+  classified or filled. Unlike above, this holds where the page also shows an
+  entry for the IdP: the flow has just used it, and it is not pressed again.
+- The holds after such a flow stay. The tab's other pages of the site and the
+  IdP wait for the person for ten minutes. Other tabs do not log in to the site
+  for five minutes, as with the record
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)); the flow's journal
+  entry now holds them. A later page in the tab that asks for such a secret is
+  admitted the same way.
 
 Not chosen:
 
@@ -1310,8 +1315,9 @@ Not chosen:
 - Counting the return page as signed in, because an IdP's refusal can also lead
   to a page with a password input.
 
-Known limit: a recipe stored as `sign-in` before this change keeps its path from
-being sent again, and has to be revoked once.
+Known limits: a recipe stored as `sign-in` before this change keeps its path
+from being sent again, and has to be revoked once. Where the site also matches
+an item with a password, the flag is not sent, and the model's kind decides.
 
 ## Amendment 2026-11-23: a custom field in a sign-in's password input
 

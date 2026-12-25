@@ -11,6 +11,7 @@ import { passkeyScriptsRun } from "../../../passkeys/rp-id";
 import { ssoObservation } from "./entry";
 import type { AdmitContext } from "../admit-context";
 import type { Runtime } from "../state";
+import type { Readiness } from "../types";
 
 /** An SSO flow of the tab, running or ended, by what its page is checked for. */
 type EndedFlow = { id: string; account: LoginAccount };
@@ -61,15 +62,21 @@ export async function ssoAsksAgain(
 
 /**
  * Admits such a page as one of a tab without a login: the ended flow's own record of the
- * RP is released, and no SSO offer is made on it. The flow's hold on the tab stays, so any
- * other page of the RP or the IdP waits for the person as before (`interruptedAdmit`).
+ * RP is released, and no SSO offer is made on it. The flow's hold stays: any other page of
+ * the RP or the IdP in the tab waits for the person as before (`interruptedAdmit`), and
+ * other tabs are held as long as by the record (`heldElsewhere`).
  */
 export async function admitAsksAgain(
   rt: Runtime,
   ctx: AdmitContext,
   flow: EndedFlow,
-): Promise<undefined> {
+): Promise<Readiness | undefined> {
   const key = recordKey(ctx.document.tabId, flow.account.origin);
-  if (rt.persisted.get(key)?.id === flow.id) await forget(rt, key);
+  try {
+    if (rt.persisted.get(key)?.id === flow.id) await forget(rt, key);
+  } catch {
+    return ctx.refuse("storage-unavailable");
+  }
   ctx.ssoAsksAgain = true;
+  return undefined;
 }

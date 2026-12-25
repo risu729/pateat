@@ -416,8 +416,14 @@ export async function generateRecipe(
     // Clef answers a sign-in form first (ADR 0083); a list of accounts, a passkey-only
     // page, a page the device saw signed in, and a start page asked for an item with a
     // username and no password, whose button that sends a code or link only Claude names
-    // (ADR 0092 amendment of 2026-12-11), go to generation alone.
-    ...(list || passkeyOnly || signedIn === true || slots.length === 0 || sendable
+    // (ADR 0092 amendment of 2026-12-11), go to generation alone. So does a page of an item
+    // that signs in elsewhere, whose kind Clef never answers (ADR 0035).
+    ...(list ||
+    passkeyOnly ||
+    signedIn === true ||
+    signsInElsewhere ||
+    slots.length === 0 ||
+    sendable
       ? {}
       : {
           firstChoice: {

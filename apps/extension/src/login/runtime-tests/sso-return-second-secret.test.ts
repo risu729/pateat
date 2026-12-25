@@ -12,7 +12,7 @@ vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { ssoReturnFixture } = await import("./sso-return-fixture");
 const { ssoAdmit } = await import("../runtime/sso/flow");
-const { recordFor } = await import("../runtime/hold");
+const { heldElsewhere, recordFor } = await import("../runtime/hold");
 const { rp, target, delivery, harness } = ssoReturnFixture(fake, io);
 
 const field = { id: "second", role: "password", target: target("second"), label: "Second" };
@@ -76,6 +76,20 @@ describe("an SSO flow's return to a page that asks for a second password", () =>
       expect(h.work.parent).toMatchObject({ state: "blocked", outcome: "cancelled" });
       expect(h.rt.sso.interrupted.get(7)).toMatchObject({ id: h.work.id });
       expect(recordFor(h.rt, 7, rp)).toBeUndefined();
+      // Another tab still does not press the entry again right after.
+      expect(heldElsewhere(h.rt, 8, rp)).toBe(true);
+      expect(heldElsewhere(h.rt, 7, rp)).toBe(false);
+      vi.useFakeTimers({ now: Date.now() + 5 * 60_000, toFake: ["Date"] });
+      expect(heldElsewhere(h.rt, 8, rp)).toBe(false);
+      vi.useRealTimers();
+      // The flow's end is reported with the method it used.
+      expect(h.report).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "attempt",
+          outcome: "cancelled",
+          methods: expect.objectContaining({ used: "sso" }),
+        }),
+      );
       expect(delivery).not.toHaveBeenCalledWith(
         7,
         expect.objectContaining({ type: "login.cancel" }),
@@ -93,5 +107,35 @@ describe("an SSO flow's return to a page that asks for a second password", () =>
     expect(h.ctx.ssoAsksAgain).toBeUndefined();
     expect(h.work.ended).toBe(true);
     expect(recordFor(h.rt, 7, rp)).toMatchObject({ state: "blocked", outcome: "cancelled" });
+  });
+
+  it("leaves the page to its newer announcement when it announces again meanwhile", async () => {
+    const h = await returnTo([field, press], { secret: "Second" });
+    const base = delivery.getMockImplementation()!;
+    let again: ReturnType<typeof ssoAdmit> | undefined;
+    delivery.mockImplementation(async (tabId, message, from) => {
+      // The page is being described for the first announcement's check.
+      if (message["type"] === "login.extract" && !again) {
+        const { ctx } = h.page(rp, "rp-verify", "/verify");
+        again = ssoAdmit(h.rt, { ...ctx, signIn: { path: "/verify" } });
+      }
+      return base(tabId, message, from);
+    });
+    const first = { ...h.ctx, signIn: { path: "/verify" } };
+    expect(await ssoAdmit(h.rt, first)).toEqual({ ok: false, reason: "stale-document" });
+    expect(await again).toBeUndefined();
+    expect(h.work.ended).toBe(true);
+    expect(h.rt.ssoClassified.size).toBe(1);
+  });
+
+  it("refuses the page when the flow's record cannot be released", async () => {
+    const h = await returnTo([field, press], { secret: "Second" });
+    const { write } = h.rt.attemptRecords;
+    h.rt.attemptRecords.write = vi.fn(async (records) => {
+      if (![...records].some(({ id }: { id: string }) => id === h.work.id))
+        throw new Error("synthetic");
+      return write(records);
+    });
+    expect(await ssoAdmit(h.rt, h.ctx)).toEqual({ ok: false, reason: "storage-unavailable" });
   });
 });
