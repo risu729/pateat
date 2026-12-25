@@ -1409,11 +1409,17 @@ the service finds such a button. The details are the agent's:
   Also for a method the person picks in the popup. The service is asked at most
   as often as before, once per page and window.
 - **The account comes first.** Before anything is pressed, the username after
-  the brackets must leave exactly one saved item: its one origin is used, or, of
-  several, the only one whose registrable label the method's label begins, as
-  `Microsoft` does of `login.microsoftonline.com`. It is validated as a saved
+  the brackets and the method's label must leave exactly one saved item: of the
+  items with that username, the only one with an origin whose registrable label
+  the method's label begins, as `Microsoft` does of `login.microsoftonline.com`;
+  where the label begins none, the only item, at its one origin. An item of
+  another site with the same username does not matter (corrected later on
+  2026-12-25: at first it stopped the search, as a university account is the
+  username of several of its sites' items). The account is validated as a saved
   mapping is and never saved. Without exactly one, the service is not asked and
-  the password follows, as before. A saved mapping is used as it is.
+  the password follows, as before; the device's own log then says how many items
+  have the username (`login.start` `ssoItems`). A saved mapping is used as it
+  is.
 - **What the service gets.** The page's description as before, `unnamed: true`,
   and up to three of the page's sentences that hold the name of one of its
   buttons or speak of an organisation's sign-in (`signOnTexts`), read outside

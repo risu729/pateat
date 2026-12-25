@@ -270,6 +270,8 @@ export type LoginReport = (
       candidates?: number;
       /** For an account found by URI match: the item, logged only as a pseudonym. */
       itemId?: string;
+      /** Why a password went before the item's SSO method (`SsoNativeChoice.ssoItems`). */
+      ssoItems?: number;
       /**
        * The login fills the page without pressing anything while its tab asks for an
        * account (ADR 0021 D).

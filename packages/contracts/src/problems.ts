@@ -99,7 +99,9 @@ export const LOCAL_ONLY_FIELDS = {
   ],
   // Page-permission mode, expiry and its deciding rule explain local autofill only.
   // Keep the service's strict problem-report field contract unchanged (ADR 0035).
-  "login.start": ["fillMode", "fillExpired", "permissionSource"],
+  // How many items hold an SSO username (ADR 0085 amendment of 2026-12-25) is for the owner's
+  // own log.
+  "login.start": ["fillMode", "fillExpired", "permissionSource", "ssoItems"],
   "login.exception": ["fillMode", "fillExpired", "permissionSource"],
   // Whose account a verification fill uses (amended 2026-11-17), where it stopped and
   // whether its page reported its step shown (#1761) explain local autofill too.

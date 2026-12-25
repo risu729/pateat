@@ -328,18 +328,36 @@ describe("a bracket-form method's account", () => {
       });
       expect(h.updateSettings).not.toHaveBeenCalled();
     });
+    it("is the one of several items with the username that the label begins", async () => {
+      const { h, found } = bracket("Microsoft");
+      found(
+        { account: other.account, origins: ["https://moodle.example.test"] },
+        { account: selected.account, origins: [entra] },
+      );
+      const answer = await (await h.request(page)).result;
+      if (!answer.ok) throw new Error(answer.reason);
+      const consumed = await h.controller.consume(answer.choiceId);
+      expect(consumed).toMatchObject({
+        ok: true,
+        selection: { kind: "sso", selected: { account: selected.account, origin: entra } },
+      });
+      expect(consumed).not.toHaveProperty("ssoItems");
+    });
+    const both = [selected.account, other.account];
     it.each([
-      ["two items have the username", [selected.account, other.account], [entra]],
-      ["the label begins two origins", [selected.account], [entra, "https://www.microsoft.com"]],
-      ["it begins none of several", [selected.account], ["https://a.test", "https://b.test"]],
-      ["no item has it", [], []],
-    ])("is none when %s, and the password follows", async (_, accounts, origins) => {
+      ["the label begins two items", both, [entra], 2],
+      ["it begins none of two items", both, ["https://a.test"], 2],
+      ["it begins two origins", [selected.account], [entra, "https://www.microsoft.com"], 1],
+      ["it begins none of several", [selected.account], ["https://a.test", "https://b.test"], 1],
+      ["no item has it", [], [], 0],
+    ])("is none when %s, and the password follows", async (_, accounts, origins, ssoItems) => {
       const { h, found } = bracket("Microsoft");
       found(...accounts.map((account) => ({ account, origins })));
       const answer = await (await h.request(page)).result;
       if (!answer.ok) throw new Error(answer.reason);
       expect(await h.controller.consume(answer.choiceId)).toMatchObject({
         selection: { kind: "native", route: "password" },
+        ssoItems,
       });
     });
   });

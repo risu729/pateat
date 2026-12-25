@@ -427,6 +427,7 @@ export const LOG_EVENTS = {
       account: "code",
       candidates: "count",
       item: "item",
+      ssoItems: "count",
       fillOnly: "flag",
       fillMode: "code",
       fillExpired: "flag",

@@ -681,6 +681,17 @@ describe("the item's next way to sign in, by what the page shows (ADR 0085, amen
         });
       },
     );
+    it("is not looked for when two items could be the account, which the log counts", async () => {
+      const h = await portal();
+      h.page.accounts = [ids.first, ids.second].map((itemId) => ({
+        account: { connectionId: "first", itemId },
+        snapshotId,
+        origins: [idps[0]],
+      }));
+      await h.admit(h.open());
+      expect(h.generateSso).not.toHaveBeenCalled();
+      expect(h.rt.sso.native.get(7)).toMatchObject({ route: "password", ssoItems: 2 });
+    });
     it("is pressed again from the recipe, without the service", async () => {
       const h = await portal();
       h.rt.recipes.sso = async () => [recipe()];

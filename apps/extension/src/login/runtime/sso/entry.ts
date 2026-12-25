@@ -541,6 +541,7 @@ export async function offerSso(
       ...(ctx.manual ? {} : { automatic: true as const }),
       ...(described.data.methods.length ? { methods: true as const } : {}),
       ...(receipt.picked ? { picked: true as const } : {}),
+      ...(receipt.ssoItems === undefined ? {} : { ssoItems: receipt.ssoItems }),
       ...(passkeyRefused ? { passkeyRefused: true as const } : {}),
     });
     return undefined;
