@@ -127,6 +127,23 @@ export async function confirmClassifies(rt: Runtime, ctx: AdmitContext): Promise
 const classifiedKey = (live: LiveDocument) => `${documentKey(live.document)} ${live.path}`;
 
 /**
+ * Whether the document told its password input on this path before, and that it does so now.
+ * The 256 newest are kept, across a restart, as the page then tells it no second time.
+ */
+function passwordTold(rt: Runtime, ctx: AdmitContext): boolean {
+  const key = classifiedKey(ctx.live);
+  if (rt.ssoClassified.has(key)) return true;
+  if (ctx.signIn?.path !== ctx.live.path) return false;
+  rt.ssoClassified.add(key);
+  for (const old of rt.ssoClassified) {
+    if (rt.ssoClassified.size <= 256) break;
+    rt.ssoClassified.delete(old);
+  }
+  void quietly(rt, () => saveSession(rt));
+  return false;
+}
+
+/**
  * Whether a page is classified, or filled as the verification it was classified as, before
  * an SSO offer may wait on it (#2262): it asks for one password and nothing else, the item
  * holds a custom field that may answer it, and the path has a verification's recipe or may
@@ -134,7 +151,9 @@ const classifiedKey = (live: LiveDocument) => `${documentKey(live.document)} ${l
  * is false wherever one could: where a login's recipe has a step or handler on the path,
  * for a code's input, and in a tab with a login record of the origin without the proof of
  * a confirmed sign-in, whose page is neither classified nor filled.
- * A document's page is sent once this way (`classifySent`); its offer waits after that.
+ *
+ * A document tells its password input once, which is what sends the page: whatever came of
+ * that, its offer waits after it unless a verification's recipe is there.
  */
 export async function verificationClassifies(
   rt: Runtime,
@@ -159,6 +178,7 @@ export async function verificationClassifies(
       !isSsoFieldName(field.name),
   );
   if (!answers) return false;
+  const told = passwordTold(rt, ctx);
   await rt.confirmFill.loaded;
   const recorded = recordFor(rt, ctx.document.tabId, ctx.document.origin);
   if (recorded && !hasConfirmAuthentication(rt, recorded)) return false;
@@ -173,26 +193,7 @@ export async function verificationClassifies(
   )
     return false;
   if (await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path)) return true;
-  return (
-    (await offersGeneration(rt, ctx.live)) === true &&
-    !rt.ssoClassified.has(classifiedKey(ctx.live))
-  );
-}
-
-/**
- * The page goes on without an SSO offer (`verificationClassifies`). Once it announced its
- * password input, which sends it, its next announcement gets the offer again unless a
- * verification's recipe came of it. The 256 newest are kept, across a restart, as the page
- * then tells its input no second time.
- */
-export function classifySent(rt: Runtime, ctx: AdmitContext): void {
-  if (ctx.signIn?.path !== ctx.live.path) return;
-  rt.ssoClassified.add(classifiedKey(ctx.live));
-  for (const old of rt.ssoClassified) {
-    if (rt.ssoClassified.size <= 256) break;
-    rt.ssoClassified.delete(old);
-  }
-  void quietly(rt, () => saveSession(rt));
+  return !told && (await offersGeneration(rt, ctx.live)) === true;
 }
 
 /**

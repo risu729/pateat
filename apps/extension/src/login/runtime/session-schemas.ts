@@ -95,9 +95,9 @@ export const CONFIG_KEY = "pateat.login-probe-origin.v1";
 export const SSO_CANCELS_KEY = "session:pateat.login-sso-cancels.v1";
 
 /**
- * The pages sent for classification without their SSO offer (ADR 0035 amendment of
- * 2026-12-25), as `${tabId} ${documentId} ${path}`, so a restarted worker gives them the
- * offer. The oldest go first.
+ * The pages of an SSO item that told the one password input they may be classified by (ADR
+ * 0035 amendment of 2026-12-25), as `${tabId} ${documentId} ${path}`: their SSO offer waits
+ * from then on, also after a restart. The oldest go first.
  */
 export const SSO_CLASSIFIED_KEY = "session:pateat.login-sso-classified.v1";
 

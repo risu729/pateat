@@ -1257,12 +1257,15 @@ reached):
 - Where the page shows an entry for the IdP, the entry is pressed as before.
   Where several entries qualify, or the one found cannot be pressed, the offer
   waits as before.
-- A document's page is sent this way once, also across a worker restart
-  (`SSO_CLASSIFIED_KEY`). Where no verification's recipe comes of it, as when it
-  is classified as `sign-in`, is abstained on or the service does not answer,
-  the page is asked to announce again and gets the waiting offer, so the person
-  can still choose an entry there. A page refused before it is sent gets it at
-  its next announcement, as after opening the popup or a reload.
+- A document tells its password input once on a path, which is what sends the
+  page. After that its offer waits as before, also across a worker restart
+  (`SSO_CLASSIFIED_KEY`), unless a verification's recipe is there. Where none
+  comes of the classification, as when the page is classified as `sign-in`, is
+  abstained on or the service does not answer, the page is asked to announce
+  again, so the person can still choose an entry there. A page that told its
+  input while no item could be read, as with a locked vault, is neither
+  classified nor offered an entry until it is loaded again, as any page is not
+  classified then.
 - A page of the path that announces while another is being classified gets the
   waiting offer as before. A recipe that comes of it has every such page
   announce again, which ends that offer. **Log in now** is unchanged.

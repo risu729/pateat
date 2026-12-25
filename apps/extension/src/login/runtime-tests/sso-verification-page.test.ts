@@ -249,6 +249,19 @@ describe("a second password's page on an SSO item's site (#2262)", () => {
     expect(executes()).toEqual([]);
   });
 
+  it("keeps the offer of a page that told its input while another was classified", async () => {
+    const s = setup();
+    s.generation.available.mockResolvedValue("sending");
+    void s.announce();
+    await s.waits();
+    // The other request failed, so the path could be sent again, but this page tells its
+    // input no second time.
+    s.generation.available.mockResolvedValue(true);
+    void s.announce({});
+    await s.waits();
+    expect(s.generation.generate).not.toHaveBeenCalled();
+  });
+
   it("gives the offer after a worker restart, once the page was sent", async () => {
     const first = setup();
     await first.announce();

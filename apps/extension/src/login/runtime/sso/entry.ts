@@ -27,7 +27,7 @@ import { askFor } from "../choice";
 import { reloginLimited } from "../relogin";
 import { asksEveryTime } from "../entry-press";
 import { beginSso } from "./flow";
-import { classifySent, confirmClassifies, verificationClassifies } from "../confirm-admit";
+import { confirmClassifies, verificationClassifies } from "../confirm-admit";
 import { ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { handoffMiss } from "./handoff";
 import { ssoPageAllowed } from "../sso-scope";
@@ -369,7 +369,6 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
   // goes on without an offer, to its classification or the verification's own fill.
   if (!result.ok && result.reason === "entry-absent" && rt.documents.get(ctx.key) === ctx.live) {
     rt.ssoChoices.invalidateTab(ctx.document.tabId, "entry-absent");
-    classifySent(rt, ctx);
     return undefined;
   }
   if (ctx.manual && !manualAuthorizationCurrent(rt, ctx.live, ctx.manual))
