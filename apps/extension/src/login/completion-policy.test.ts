@@ -282,8 +282,8 @@ describe("judgedCompletionResult", () => {
     [{}, "unknown"],
     [{ route: "passkey" }, "unknown"],
     [{ route: "passkey", verdict: "rejected" }, "challenge"],
-    [{ route: "passkey", verdict: "rejected", afterAnswer: true }, "credential-rejected"],
-    [{ route: "passkey", afterAnswer: true }, "unknown"],
+    [{ route: "passkey", verdict: "rejected", rejects: true }, "credential-rejected"],
+    [{ route: "passkey", rejects: true }, "unknown"],
     [{ route: "passkey", verdict: "signed-in" }, "authenticated", true],
     [{ stopAt: 0 }, "challenge"],
     [{ stopAt: 0, verdict: "rejected" }, "credential-rejected"],
@@ -329,6 +329,11 @@ describe("the page whose `sent` press hid its form (ADR 0029 amendment of 2026-1
           result,
           confirmed: false,
         });
+    // While only the address was submitted, a page judged rejected refuses no credential.
+    expect(judgedCompletionResult({ ...judged, verdict: "rejected", rejects: false })).toEqual({
+      result: "challenge",
+      confirmed: false,
+    });
   });
 
   it("does not complete on a path judged signed in before", () => {

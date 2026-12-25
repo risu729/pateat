@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginHandler } from "@pateat/contracts";
 import type { CodeWaitHandle, CodeWaitResult, CodeWaits } from "../../service/code-waits";
+import type { LiveUriMatcher } from "../../vault/site-candidates";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, target, startsOf, savedBinding, harness, sender } = createRuntimeTestHarness(fake);
+const { origin, target, startsOf, savedBinding, harness, sender, connectionId, itemId, uriMatch } =
+  createRuntimeTestHarness(fake);
 
 // platform.claude.com (#2049): the `sent` route's press keeps the URL and the document,
 // hides the email form and says that a sign-in link was sent. A sign-in input the press
@@ -50,6 +52,7 @@ describe("an email form the `sent` route's press hid in its own document", () =>
     fake.state.signs = quiet;
     fake.state.loaded = true;
     fake.state.extracted = {};
+    fake.state.onReconnect = undefined;
   });
   const recipeWith = (handlers?: LoginHandler[], revision = 1) =>
     parseLoginRecipe({
@@ -114,13 +117,19 @@ describe("an email form the `sent` route's press hid in its own document", () =>
     fake.state.extracted = { "signed-in": described("/signin", "resend", "Resend the link") };
   };
   /** The page asks for a mailed code instead, whose Verify opens the home page. */
-  const mailsCode = () =>
+  const mailsCode = ({ verify }: { verify?: () => void } = {}) =>
     onClick({
       continue: () => {
         saysSent("hidden", "code", "verify");
         fake.state.codeSent = new Set(["code"]);
       },
       verify: () => {
+        if (verify) {
+          fake.state.present = new Set(["email", "continue"]);
+          fake.state.hiddenInputs = new Set();
+          verify();
+          return;
+        }
         fake.state.observedPath = "/home";
         fake.state.present = new Set(["logout"]);
         fake.state.hiddenInputs = new Set();
@@ -132,7 +141,8 @@ describe("an email form the `sent` route's press hid in its own document", () =>
     {
       handlers,
       value = { kind: "any", value: null, url: link, ...source },
-    }: { handlers?: LoginHandler[]; value?: CodeWaitResult } = {},
+      uris,
+    }: { handlers?: LoginHandler[]; value?: CodeWaitResult; uris?: LiveUriMatcher } = {},
   ) {
     const report = vi.fn<(report: LoginReport) => void>();
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
@@ -162,6 +172,7 @@ describe("an email form the `sent` route's press hid in its own document", () =>
         password: "empty",
         passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
         codeWaits,
+        ...(uris ? { uris } : {}),
         report,
         urls: true,
         generation: {
@@ -189,7 +200,12 @@ describe("an email form the `sent` route's press hid in its own document", () =>
       report.mock.calls.flatMap(([entry]) =>
         entry.type === "handler" ? [[entry.kind, entry.outcome]] : [],
       );
-    return { h, judge, judgeReports, handlerReports };
+    /** The causes `login.attempt` lines gave, in order. */
+    const causes = () =>
+      report.mock.calls.flatMap(([entry]) =>
+        entry.type === "attempt" && entry.cause !== undefined ? [entry.cause] : [],
+      );
+    return { h, judge, judgeReports, handlerReports, causes, codeWaits };
   }
   const typed = () =>
     fake.state.messages.flatMap((entry) =>
@@ -248,16 +264,12 @@ describe("an email form the `sent` route's press hid in its own document", () =>
     "is still the sign-in page while it shows, only disabled, %s",
     async (_, handlers) => {
       onClick({ continue: () => saysSent("disabled") });
-      const { h, judge, judgeReports, handlerReports } = signIn(
+      const { h, judge, causes, handlerReports } = signIn(
         { verdict: "signed-in" },
         handlers ? { handlers } : {},
       );
       expect(await h.hello()).toEqual({ ok: true });
-      await vi.waitFor(
-        () =>
-          expect(judgeReports()).toMatchObject([{ verdict: "not-sent", reason: "sign-in-shown" }]),
-        { timeout: 8_000 },
-      );
+      await vi.waitFor(() => expect(causes()).toEqual(["sign-in-shown"]), { timeout: 8_000 });
       expect(judge).not.toHaveBeenCalled();
       expect(handlerReports()).not.toContainEqual(["link", "link-wait"]);
       expect(fake.state.tabUpdates).toEqual([]);
@@ -265,6 +277,206 @@ describe("an email form the `sent` route's press hid in its own document", () =>
     },
     12_000,
   );
+
+  // The press submitted the address alone, so a failure beside the form, as Claude Console's
+  // "Couldn't verify your browser", refuses no credential: the login waits there for the
+  // person's own press, and its wait for the mail with it (amendment of 2026-12-25).
+  describe("the email form still shows after the press", () => {
+    const failure = { ...quiet, alert: true };
+    const waits = ({ causes }: ReturnType<typeof signIn>) =>
+      vi.waitFor(() => expect(causes()).toEqual(["sign-in-shown"]), { timeout: 8_000 });
+
+    it.each([
+      ["beside a failure", failure],
+      ["with no failure", quiet],
+    ])(
+      "%s, and goes on once the person's press sent the mail",
+      async (_, signs) => {
+        onClick({ continue: () => (fake.state.signs = signs) });
+        const login = signIn({ verdict: "challenge", recipe: recipeWith([linkPage], 2) });
+        expect(await login.h.hello()).toEqual({ ok: true });
+        await waits(login);
+        expect(status()).toMatchObject([{ route: "sent", state: "awaiting-result" }]);
+        expect(status()![0]).not.toHaveProperty("settled");
+        expect(login.judge).not.toHaveBeenCalled();
+        expect(login.codeWaits.removeCodeWait).not.toHaveBeenCalled();
+        // The person presses the site's button.
+        fake.state.signs = quiet;
+        saysSent("hidden");
+        await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
+          timeout: 8_000,
+        });
+        expect(login.codeWaits.registerCodeWait).toHaveBeenCalledTimes(1);
+        expect(typed()).toEqual(["username"]);
+      },
+      20_000,
+    );
+
+    it("is left to the person, watched, after ten minutes", async () => {
+      vi.useFakeTimers();
+      try {
+        onClick({ continue: () => (fake.state.signs = failure) });
+        const { h, causes, codeWaits } = signIn({ verdict: "challenge" });
+        const said = h.hello();
+        await vi.advanceTimersByTimeAsync(9 * 60_000);
+        expect(await said).toEqual({ ok: true });
+        expect(causes()).toEqual(["sign-in-shown"]);
+        expect(status()).toMatchObject([{ route: "sent", state: "awaiting-result" }]);
+        await vi.advanceTimersByTimeAsync(2 * 60_000);
+        expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]);
+        expect(codeWaits.removeCodeWait).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("ends the wait in ten minutes though a CAPTCHA beside it asks again meanwhile", async () => {
+      vi.useFakeTimers();
+      try {
+        onClick({ continue: () => (fake.state.signs = failure) });
+        const { h, causes } = signIn({ verdict: "challenge" });
+        const said = h.hello();
+        // A widget whose token ends every few minutes.
+        for (let round = 0; round < 2; round += 1) {
+          // eslint-disable-next-line no-await-in-loop
+          await vi.advanceTimersByTimeAsync(4 * 60_000);
+          expect(status()).toMatchObject([{ state: "awaiting-result" }]);
+          fake.state.signs = { ...failure, captcha: true, captchaUnsolved: true };
+          // eslint-disable-next-line no-await-in-loop
+          await vi.advanceTimersByTimeAsync(2_000);
+          fake.state.signs = failure;
+        }
+        expect(await said).toEqual({ ok: true });
+        await vi.advanceTimersByTimeAsync(2.5 * 60_000);
+        expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]);
+        expect(causes()).toEqual(["sign-in-shown"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("gives way to a login the person starts from the popup", async () => {
+      onClick({ continue: () => (fake.state.signs = failure) });
+      const login = signIn(
+        { verdict: "challenge" },
+        { uris: vi.fn<LiveUriMatcher>(async () => ({ ok: true, data: uriMatch() })) },
+      );
+      const { h, codeWaits } = login;
+      expect(await h.hello()).toEqual({ ok: true });
+      await waits(login);
+      const first = status()![0]!["id"];
+      const popup = {
+        id: "synthetic-extension",
+        url: "chrome-extension://synthetic-extension/popup.html",
+      };
+      const offer = await vi.waitFor(async () => {
+        const answer = await h.login.handle(
+          { version: 1, type: "login.manual.get", tabId: 1 },
+          popup,
+        );
+        expect(answer).toMatchObject({ ok: true, targets: [{ document: { tabId: 1 } }] });
+        return answer as { targets: { document: unknown; scope: unknown }[] };
+      });
+      fake.state.onReconnect = async () => void (await h.hello());
+      const [page] = offer.targets;
+      // The request's own five-minute timer must not fire while its page is read.
+      vi.setTimerTickMode("manual");
+      expect(
+        await h.login.handle(
+          {
+            version: 1,
+            type: "login.manual.start",
+            requestId: "manual-request",
+            document: page!.document,
+            scope: page!.scope,
+            connectionId,
+            itemId,
+          },
+          popup,
+        ),
+      ).toMatchObject({ ok: true });
+      vi.setTimerTickMode("nextTimerAsync");
+      // The waiting login's wait for the mail ends with it; the new one registers its own.
+      await vi.waitFor(() => expect(codeWaits.registerCodeWait).toHaveBeenCalledTimes(2), {
+        timeout: 8_000,
+      });
+      expect(codeWaits.removeCodeWait).toHaveBeenCalledTimes(1);
+      expect(status()).toHaveLength(1);
+      expect(status()![0]!["id"]).not.toBe(first);
+    }, 20_000);
+
+    it("rejects the mailed code as before, once it was typed", async () => {
+      mailsCode({ verify: () => (fake.state.signs = failure) });
+      const { h, handlerReports } = signIn(
+        { verdict: "unclear" },
+        {
+          handlers: [sentCode],
+          value: { kind: "any", value: "482910", url: null, ...source },
+        },
+      );
+      expect(await h.hello()).toEqual({ ok: true });
+      await settled({ state: "blocked", outcome: "credential-rejected" });
+      expect(handlerReports()).toEqual([["sent-code", "entered"]]);
+    }, 12_000);
+
+    it.each(["hidden", "gone"] as const)(
+      "is the person's on a page the judge calls rejected, the form %s",
+      async (email) => {
+        onClick({ continue: () => saysSent(email) });
+        const { h, judge } = signIn({ verdict: "rejected" });
+        expect(await h.hello()).toEqual({ ok: true });
+        await settled({ state: "watching", outcome: "challenge" });
+        expect(judge).toHaveBeenCalledTimes(1);
+      },
+      12_000,
+    );
+
+    it("rejects nothing in a new document while the login is already watched", async () => {
+      onClick({ continue: () => saysSent("hidden") });
+      const { h } = signIn({ verdict: "challenge" });
+      expect(await h.hello()).toEqual({ ok: true });
+      await settled({ state: "watching" });
+      // The site answers late, on another path, with its form and a failure.
+      fake.state.gone.add("synthetic-document");
+      fake.state.pageUrl = `${origin}/session`;
+      fake.state.observedPath = "/session";
+      fake.state.present = new Set(["email", "continue"]);
+      fake.state.hiddenInputs = new Set();
+      fake.state.signs = failure;
+      fake.state.messages = [];
+      await h.hello({ documentId: "answered" }, false);
+      await vi.waitFor(
+        () =>
+          expect(
+            fake.state.messages.filter((entry) => entry.type === "login.state").length,
+          ).toBeGreaterThan(2),
+        { timeout: 8_000 },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]);
+    }, 20_000);
+
+    it("rejects nothing when a new document shows it with a failure", async () => {
+      onClick({
+        continue: () => {
+          fake.state.signs = failure;
+          fake.state.gone.add("synthetic-document");
+        },
+      });
+      const { h, judge } = signIn({ verdict: "challenge" });
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(fake.state.gone.size).toBe(1), { timeout: 8_000 });
+      fake.state.messages = [];
+      await h.hello({ documentId: "answered" }, false);
+      // The form is read as the one shown again after the press, with its failure.
+      await vi.waitFor(() =>
+        expect(fake.state.messages.some((entry) => entry.type === "login.state")).toBe(true),
+      );
+      await settled({ outcome: "unknown-submit", settled: true });
+      expect(judge).not.toHaveBeenCalled();
+      expect(status()).toMatchObject([{ document: { documentId: "answered" } }]);
+    }, 12_000);
+  });
 
   it("completes nothing, not even on the judge's signed-in", async () => {
     onClick({ continue: () => saysSent("hidden") });

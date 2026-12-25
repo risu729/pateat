@@ -587,8 +587,10 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
                   // A submit that replaced the document leaves no receiver; any other
                   // unanswered message may be a fault, so it shows without debug logging.
                   (report.cause === "document-gone" && report.reason !== "no-receiver") ||
-                  // A click left to the person under a CAPTCHA explains a later challenge.
-                  report.cause === "captcha-shown"
+                  // A page left to the person, under a CAPTCHA or beside a failure the site
+                  // showed for the address alone, explains a later challenge.
+                  report.cause === "captcha-shown" ||
+                  (report.cause === "sign-in-shown" && report.settled !== true)
                 ? "info"
                 : report.state === "blocked" || (report.settled && !report.watched)
                   ? "warn"

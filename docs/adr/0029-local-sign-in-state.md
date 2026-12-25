@@ -177,7 +177,12 @@ counts for the judge gate, and nothing completes the login on such a page, since
 only the address was submitted, nor does the service keep a marker or a
 `signed-in` verdict of it; see
 [the amendment below](#amendment-an-email-form-hidden-by-the-sent-routes-press-2026-12-24).
-This narrows the owner's rule of 2026-11-21 for that route only.
+This narrows the owner's rule of 2026-11-21 for that route only. Amended on
+2026-12-25 by an agent's fix
+([#2049](https://github.com/risu729/pateat/issues/2049)): a failure rejects no
+`sent` login that submitted only the address, and the document of its press
+waits for the person while its form still shows; see
+[the amendment below](#amendment-a-failure-after-only-the-address-was-sent-2026-12-25).
 
 Date: 2026-10-12
 
@@ -2109,3 +2114,47 @@ block the `link` handler as the marker did; letting `rejudge` keep the handlers
 of a page with both flags, as a `link` handler has no element and would hold the
 signed-in page that such a path also shows; and refusing `signed-in` on a page
 that took the form out too, which would change pages the decision does not name.
+
+## Amendment: a failure after only the address was sent (2026-12-25)
+
+Context: on `platform.claude.com`
+([#2049](https://github.com/risu729/pateat/issues/2049), the owner's Chrome,
+2026-12-25 03:19 UTC, build
+[12094190](https://github.com/risu729/pateat/commit/12094190)) a login on the
+`sent` route ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)) typed the
+address and pressed "Continue with email". The site's own browser check failed:
+the form stayed, with "Couldn't verify your browser. Try again." beside it. That
+new alert is F2, so the login ended `credential-rejected`, although no
+credential was sent. Its wait for the mail ended with it, and nothing would have
+read the page after the person pressed the button again.
+
+Decision (an agent's fix, not an owner decision):
+
+- While a `sent` login submitted only the address (`addressSubmitted` in
+  `apps/extension/src/login/runtime/sent-route.ts`: its press ran and no handler
+  did), nothing rejects the login, in any document: not a failure beside the
+  sign-in form, and a page the judge calls `rejected` ends it `challenge`, as on
+  the `passkey` route. An address the site does not know reads the same: Pateat
+  cannot tell the two apart without reading the message.
+- In the document of the press, a page that still shows the form waits for the
+  person once its result would settle, with a failure beside it or none, as a
+  page does over a CAPTCHA (amendment of 2026-11-07): it is read every round, so
+  the link's or the code's page that the person's own press brings goes on as
+  after Pateat's, and the wait for the mail stays. A page with no failure waits
+  too, since a slow check shows its failure only after the three seconds a
+  submission's result has. Pateat does not press the button again.
+- The wait lasts at most ten minutes (`CAPTCHA_WAIT_MS`) in all, also where a
+  CAPTCHA beside the form asks again meanwhile, then the login ends `challenge`
+  and is watched. A login the person starts in the tab from the popup, as with
+  another account for an address the site does not know, replaces the waiting
+  one and ends its wait for the mail. The wait counts as the person's time, and
+  its start is logged as `login.attempt` with the cause `sign-in-shown`, not
+  settled.
+- In a new document, or once the press is forgotten, as after a worker restart,
+  such a page settles as unknown and is watched, as one with no failure is.
+- Once a handler of the login ran, as one that types the mailed code, a failure
+  rejects the login as before.
+
+Not chosen: reading the message to tell a failed browser check from an unknown
+address (text in any language, ADR 0033); pressing the button again (each press
+makes the site send a mail).
