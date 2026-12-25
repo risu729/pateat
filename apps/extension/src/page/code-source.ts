@@ -113,6 +113,93 @@ const changeActions =
   /\b(?:(?:chang|updat|delet|remov|deactivat|disabl|enabl)(?:e|ing)|reset(?:ting)?|add(?:ing)?|turn(?:ing)?\s+o(?:n|ff))\s+(?:your|the|this|a|an|new|my)\b|\bclos(?:e|ing|ure)\s+(?:of\s+)?(?:(?:your|the|this|my)\s+)?account\b|\baccount\s+(?:deletion|closure|changes?)\b|\bapprov(?:e|ing)\s+(?:your|the|this|a|an)\s+(?!sign|log)|\bnew\s+(?:e-?mail|phone|mobile|password|address)\b|退会|解約|変更|再設定|削除|解除|無効化|(?<!(?:ログイン|サインイン)を?)承認(?!コード|番号)/iu;
 const purposeActions =
   /\b(?:chang(?:e|ing)|updat(?:e|ing)|delet(?:e|ing|ion)|remov(?:e|ing|al)|clos(?:e|ing|ure)|deactivat(?:e|ion|ing)|disabl(?:e|ing)|enabl(?:e|ing)|reset(?:ting)?|add(?:ing)?|cancel(?:lation)?|recover(?:y|ing)?)\b/iu;
+/** What an English purpose names: its determiners, as in "register your new phone". */
+const its = String.raw`(?:(?:your|the|this|a|an|new|my|another)\s+)`;
+/**
+ * What follows 登録, 作成 or 設定 where it only describes something, as 登録済み,
+ * 「登録されたメールアドレス」 and 「ご登録の電話番号」 do.
+ */
+const described = String.raw`(?!され|済|した|時|後|中|に|情報|いただ|しな|して(?:い|お|あ|な)|の際|で(?:入力|使用|利用|設定|登録|ご)|の?(?:メール|電話|携帯|住所|アドレス|番号|ため)|[がは](?:な|無|あ|お?済|必要な))`;
+const words = (...parts: string[]) => new RegExp(parts.join("|"), "iu");
+/**
+ * Words, per language, that say a code opens an account (ADR 0049 amendment of 2026-12-25).
+ * They count nowhere beside a sign-in's ({@link signInWords}), as in "Log in or sign up". A
+ * language is added here, never a site.
+ */
+const openingWords = words(
+  String.raw`\bsign(?:ing)?[ -]?up\b|\bcreat(?:e|ing)\s+(?:${its}|free\s+|personal\s+)+(?:[\w-]+\s+)?(?:account|profile|id)\b`,
+  String.raw`\bcreate\s+account\b|\bnew\s+account\b|\bopen(?:ing)?\s+(?:an?|your)\s+(?:new\s+)?account\b`,
+  String.raw`\baccount\s+(?:creation|registration|opening)\b|\bregistration\s+(?:form|code|confirmation|verification)\b`,
+  String.raw`\b(?:complet|finish|continu|confirm|finali[sz]|verif)\w*\s+${its}?(?:[\w-]+\s+)?registration\b`,
+  `(?:会員|新規|無料|(?<![基日])本|仮|ユーザー?|利用者|アカウント|メンバー)の?(?:新規|会員|アカウント|ユーザー?)?[のを]?(?:新規)?ご?(?:登録|作成|開設)${described}`,
+  `(?:入会|口座[のを]?開設)${described}|登録[のを]?(?:完了|続行|続け|手続)`,
+);
+const signInWords = /\b(?:sign|log)(?:ning|ging)?[ -]?(?:in|on)\b|ログイン|サインイン|ログオン/iu;
+/**
+ * Words, per language, that say a code registers, links or authorizes something, exports
+ * data, confirms a booking or sets up an authenticator (ADR 0049 amendment of 2026-12-25).
+ */
+const grantWords = words(
+  String.raw`\bregister(?:ing)?\s+${its}+(?!${its}|(?:device|browser|computer)\b)\w`,
+  String.raw`\b(?:link|connect|merg)(?:e|ing)?\s+${its}+(?:[\w-]+\s+){0,2}?(?:accounts?|profile|phone|number|e-?mail|card|bank|wallet|apps?|service|device|tv)\b`,
+  String.raw`\b(?:link|connect|merge)\s+accounts?\b|\baccounts?\s+link(?:ing|age)\b`,
+  String.raw`\bauthori[sz](?:e|ing)\s+${its}*(?:[\w-]+\s+){0,2}?(?:devices?|apps?|applications?|clients?|tv|connection)\b`,
+  String.raw`\bactivat(?:e|ing)\s+${its}+\w|\bpair(?:ing)?\s+${its}+(?:[\w-]+\s+)?(?:device|phone|tv|app)\b`,
+  String.raw`\b(?:device|card)\s+(?:authori[sz]ation|activation|registration|pairing|linking|enrol+ment)\b`,
+  String.raw`\bexport(?:ing)?\s+(?:your|my|all|the|account|personal)\b|\b(?:data|account)\s+export\b`,
+  String.raw`\bdownload(?:ing)?\s+(?:${its}|all\s+|personal\s+)+(?:[\w-]+\s+){0,2}?(?:data|information|archive|history|records?|statements?|files?|backup|vault|documents?)\b`,
+  String.raw`\b(?:confirm|complet|finali[sz]|finish|verify|mak|plac|request)(?:e|ing)?\s+${its}*(?:[\w-]+\s+)?(?:bookings?|reservations?|appointments?)\b`,
+  String.raw`\b(?:booking|reservation|appointment)s?\s+(?:confirmation|request|verification)\b|\bbook(?:ing)?\s+(?:your|an?)\s+\w`,
+  String.raw`(?<!\b(?:you|you['\u2019]ve|not|already|have|haven['\u2019]t)\s)\bset(?:ting)?[\s-]?up\s+${its}*(?:[\w-]+\s+){0,2}?(?:authenticat\w+|verification|two|2|2fa|mfa|multi|totp|account|phone|device|security|password|pin)\b`,
+  String.raw`\b(?:authenticator|authentication|verification|2fa|mfa|totp|passkey|security|account)\s+(?:app\s+)?set-?up\b|\b(?:mfa|2fa|factor|authenticator)\s+enrol+ment\b|\benrol+(?:ing)?\s+(?:your|this|an?|in)\s`,
+  String.raw`\bturn(?:ing)?\s+on\s+${its}*(?:two|2|2fa|mfa|multi|authenticat\w+|totp)\b`,
+  String.raw`\bscan(?:ning)?\s+(?:the|this|a)\s+(?:qr|bar)[ -]?code\b(?![^.]*\b(?:sign|log)(?:ning|ging)?[ -]?(?:in|on)\b)|\bset-?up\s+key\b`,
+  `(?:電話番号|携帯(?:電話|番号)?|メール(?:アドレス)?|カード|口座|認証アプリ|認証器|生体認証|連絡先|住所)(?:情報|番号)?[のを]?(?:新規)?ご?(?:登録|追加)${described}`,
+  `(?:アカウント|ID|会員|サービス|口座|アプリ|端末|デバイス|カード|ポイント)(?:情報)?(?:との|[のをと])?(?:連携|統合|紐[付づ]け|ひも[付づ]け)${described}|連携[のを]?(?:開始|設定|許可|手続|する)`,
+  "(?:端末|デバイス|機器|アプリ|テレビ)[のを]?(?:接続|アクセス)?[のを]?(?:許可|認可|ペアリング|有効化)|(?:端末|デバイス|機器|テレビ)[のを]?接続|アクセス[のを]?(?:許可|認可)",
+  "エクスポート|(?:データ|個人情報|明細|履歴|ファイル|書類)[のを]?(?:一括)?(?:ダウンロード|出力|書き?出し)",
+  "(?<!振り?替え?)予約(?:内容|手続き?)?[のを]?(?:確認|確定|完了|手続|登録|申請|する|します)",
+  `(?:(?:[二2]|多)(?:段階|要素)認証|認証(?:アプリ|器|方法)|ワンタイムパス(?:ワード)?|(?:SMS|電話|メール)認証|パスワード|生体認証|セキュリティ|アカウント)[のを]?(?:初期|新規)?設定${described}|初期設定${described}|セットアップ${described}`,
+  "認証[のを]?有効(?:に(?:する|します)|化(?!され|済))",
+  "QRコードを.{0,12}(?:スキャン|読み?取|読み?込)(?![^。]*(?:ログイン|サインイン))",
+);
+/**
+ * Such words that only a heading, a title or the code's own button says of the code: text at
+ * the field may offer to register or remember the device, or a passkey, after a sign-in, or
+ * say what the code gives access to.
+ */
+const grantTitles = words(
+  String.raw`\bregister(?:ing)?\s+${its}+(?:device|browser|computer)\b`,
+  String.raw`\bauthori[sz](?:e|ing)\s+(?!${its}?(?:sign|log)|(?:with|by|via|using|and|or)\b)\w`,
+  String.raw`\bset(?:ting)?[\s-]?up\s+${its}*passkeys?\b|\ballow(?:ing)?\s+${its}*access\b`,
+  String.raw`\b(?:link|connect|activate)\s+(?:devices?|apps?|phone|card|bank|tv)\b`,
+  String.raw`\bdownload\s+(?:data|archive|history|records?|statements?|documents?)\b`,
+  String.raw`\bforg[eo]t(?:ten)?\s+${its}?password\b`,
+  `(?:端末|デバイス|機器|パスキー)[のを]?ご?(?:登録|追加|設定)${described}`,
+  String.raw`(?<![A-Za-z])[A-Za-z]{2,}\s?(?:との|[のをと])?連携(?!会社|企業)${described}`,
+  "予約フォーム|パスワード[のを]?(?:再発行|初期化|お?忘れ)",
+);
+/** One of the parts of a title, or a button, that says no more than this. */
+const grantAlone =
+  /^(?:regist(?:er|ration)|join(?:\s.+)?|set-?\s?up|activat(?:e|ion)|enrol(?:l|ment)?|pair|export|book|ご?登録(?:する|を?完了(?:する)?)?|連携(?:する)?|ご?予約)$/iu;
+/**
+ * What a sign-in's page says of opening an account without asking for it: to someone who has
+ * none, and of the address or number given back then.
+ */
+const noAccount =
+  /\b(?:(?:don['\u2019]?t|do not) (?:yet )?have an?\b[^.?]*\baccount|no account(?:\s+yet)?\s*(?=\?)|not (?:yet )?(?:an? )?(?:member|registered|user|customer)\b[^.?]*(?=\?)|new (?:to|here)\b[^.?]*|new (?:user|customer|member)s?\s*(?=\?))[.?]?[^.]*|\b(?:used|provided|gave|entered|chose|set\s+up|registered)\s+(?:to|when|for|at|during|while)\s+(?:sign\w*[ -]?up|creat\w+|regist\w+)[^.]*|(?:登録|アカウント)[^。]{0,8}(?:お済み(?:で|に)な|まだ|お持ちでな)[^。]*/giu;
+
+/** Whether a text says that the code opens an account, or grants something else. */
+function grants(text: string): boolean {
+  const said = text.replace(noAccount, " ");
+  return grantWords.test(said) || (openingWords.test(said) && !signInWords.test(said));
+}
+/** The same of a title, a heading or a button, which names what the page is for. */
+const titleGrants = (text: string): boolean =>
+  grants(text) ||
+  grantTitles.test(text) ||
+  (!signInWords.test(text) &&
+    text.split(/[|–—·•:›»]|\s-\s/u).some((part) => grantAlone.test(part.trim())));
 /**
  * Advice for a code the person did not ask for, as "If this wasn't you, change your
  * password": what follows its clause says nothing of what the code is for
@@ -126,10 +213,10 @@ const notYou =
 
 const folded = (text: string) => text.normalize("NFKC");
 /**
- * The texts that say what the page of `field` is for: its title and first-level headings, the
- * headings of the field's part of the page and the text of its `button`.
+ * The texts that say what the page of `field` is for: its title and first-level headings, and
+ * the headings of the field's part of the page.
  */
-function purposeTexts(field: HTMLElement, button: Element | undefined): string[] {
+function titleTexts(field: HTMLElement): string[] {
   const page = field.ownerDocument;
   return [
     page.title,
@@ -137,9 +224,13 @@ function purposeTexts(field: HTMLElement, button: Element | undefined): string[]
       (heading) => renderedText(heading, 300) ?? "",
     ),
     ...nearCodeHeadings(field),
-    (button && (buttonText(button) ?? controlText(button))) ?? "",
   ].map(folded);
 }
+/** {@link titleTexts} and the text of the `button`. */
+const purposeTexts = (field: HTMLElement, button: Element | undefined): string[] => [
+  ...titleTexts(field),
+  ...(button ? [folded(buttonText(button) ?? controlText(button) ?? "")] : []),
+];
 /** The texts near `field` that say what its value is for, without advice of no concern. */
 const statementTexts = (field: HTMLElement): string[] =>
   codeFieldTexts(field, { statement: false }).map((text) =>
@@ -150,14 +241,25 @@ const statementTexts = (field: HTMLElement): string[] =>
  * Whether the page of a code `field` says its code approves something other than a sign-in,
  * for a login that starts there (ADR 0049 amendment of 2026-12-24): read from the page's
  * title and first-level headings, the headings of the field's part of the page, the text of
- * the code's `button`, and the texts {@link codeFieldSource} reads. Only this flag leaves
- * the function.
+ * the code's `button`, and the texts {@link codeFieldSource} reads. Since the amendment of
+ * 2026-12-25 that is also a code that opens an account, registers, links or authorizes
+ * something, exports data, confirms a booking or sets up an authenticator. Links are not
+ * read, so one to another page says nothing. With `beside`, `button` only stands beside the
+ * field, as **Create an account** or **Change email** may beside a sign-in's code, and says
+ * nothing but that money moves. Only this flag leaves the function.
  */
-export function codeApprovesOther(field: HTMLElement, button?: Element): boolean {
+export function codeApprovesOther(
+  field: HTMLElement,
+  button?: Element,
+  { beside = false }: { beside?: boolean } = {},
+): boolean {
   const approves = (text: string) => moneyActions.test(text) || changeActions.test(text);
   return (
-    purposeTexts(field, button).some((text) => purposeActions.test(text) || approves(text)) ||
-    statementTexts(field).some(approves)
+    purposeTexts(field, button).some((text) => moneyActions.test(text)) ||
+    purposeTexts(field, beside ? undefined : button).some(
+      (text) => purposeActions.test(text) || approves(text) || titleGrants(text),
+    ) ||
+    statementTexts(field).some((text) => approves(text) || grants(text))
   );
 }
 

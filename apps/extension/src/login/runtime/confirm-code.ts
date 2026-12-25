@@ -1,11 +1,5 @@
 import * as v from "valibot";
-import {
-  handlerStartSteps,
-  sameLoginDocument,
-  type LoginDocument,
-  type LoginTarget,
-  type StartHandlerKind,
-} from "@pateat/contracts";
+import { sameLoginDocument, type LoginDocument, type LoginTarget } from "@pateat/contracts";
 import { newId } from "@pateat/contracts/ids";
 import { registrableSite } from "@pateat/contracts/site";
 import { senderDocumentOrigin } from "../../messaging/sender";
@@ -29,8 +23,10 @@ import {
   confirmCodeTabFree,
   confirmCodeTop,
   mayHaveCodeAccount,
+  type ConfirmCodeAccount,
   type ConfirmCodePage,
 } from "./confirm-code-account";
+import { codeStartOn, learnCodeStart, startsLogin } from "./code-learn";
 import { checkConfirmCode, fillConfirmCode } from "./confirm-code-fill";
 import {
   confirmCodeIn,
@@ -38,6 +34,7 @@ import {
   endConfirmCode,
   endConfirmCodes,
   isConfirmCode,
+  pageKey,
   reportConfirmCode,
   stayUp,
   type AnnouncedPage,
@@ -49,7 +46,12 @@ import { confirmRecipesOn } from "./generation-scope";
 import { holdSentCode } from "./link-offer";
 import { identify } from "./messages";
 import { forgetResult } from "./sent-code";
-import { loginCodeWaits, MAX_FIRST_CODE_WAITS, registerWait } from "./sent-code-register";
+import {
+  loginCodeWaits,
+  MAX_FIRST_CODE_WAITS,
+  pageOfWait,
+  registerWait,
+} from "./sent-code-register";
 import { noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 import { frameKey } from "./steps";
 import type { Runtime } from "./state";
@@ -275,13 +277,19 @@ async function begin(
   rt: Runtime,
   page: ConfirmCodePage,
   reason: ConfirmCodeReason,
-  codeLength?: number,
+  {
+    codeLength,
+    account: known,
+  }: { codeLength?: number | undefined; account?: ConfirmCodeAccount } = {},
 ): Promise<ConfirmSentCode | undefined> {
   const { document, path } = page.live;
   const { tabId, origin } = document;
   const site = registrableSite(origin);
   if (site === undefined || loginWaits(rt, site)) return undefined;
-  const account = await confirmCodeAccount(rt, page);
+  const account = known ?? (await confirmCodeAccount(rt, page));
+  // A login that starts there says its page's title as well; a signed-in page's may name the
+  // person.
+  const said = reason === "confirm-start" ? await pageOfWait(rt, page.live, true) : { title: "" };
   if (!account || !tabFree(rt, page.live) || loginWaits(rt, site)) return undefined;
   if (
     reason === "confirm-known" &&
@@ -307,8 +315,7 @@ async function begin(
     const wait = await registerWait(rt, {
       id: confirm.id,
       origin,
-      // A signed-in page's title may name the person.
-      title: "",
+      ...said,
       kind: "code",
       channel: "any",
       ...(codeLength === undefined ? {} : { codeLength }),
@@ -387,22 +394,13 @@ async function noFieldHere(rt: Runtime, live: LiveDocument, path: string): Promi
   else wait.confirm.passed = { documentId, path };
 }
 
-/** Whether a login may start at the page's own `sent-code` handler, whose code this is. */
-async function startsLogin(rt: Runtime, { live }: ConfirmCodePage): Promise<boolean> {
-  const kind: StartHandlerKind = "sent-code";
-  const recipes = await Promise.resolve(
-    rt.recipes.handlers?.(live.document.origin, live.path) ?? [],
-  ).catch(() => []);
-  return recipes.some((recipe) =>
-    handlerStartSteps(recipe).some((entry) => entry.kind === kind && entry.step.path === live.path),
-  );
-}
-
 /**
  * A page shows a code's empty field: the tab's wait is this field's from here on, and the
  * person sees it. Without one, a page whose words say its code was sent starts its one
  * automatic wait, unless another tab of the site waits already. A page a login may start at
- * (ADR 0049) is that login's, unless its words or an amount keep the login from it.
+ * (ADR 0049) is that login's, unless its words or an amount keep the login from it. One whose
+ * code no account after a login takes may be learned, so that a login starts there
+ * ({@link startHere}).
  */
 async function confirmCodeShown(
   rt: Runtime,
@@ -411,7 +409,19 @@ async function confirmCodeShown(
   field: Field,
 ): Promise<void> {
   const { document } = live;
+  // An authenticator app's code is a login's alone.
+  if (field.start === "totp") {
+    const page = usedOn(rt, document, path) ? undefined : await confirmCodePage(rt, live);
+    if (page?.live.path === path && !(await startsLogin(rt, page, "totp")))
+      await startHere(rt, page, field.start, field);
+    return;
+  }
   const own = confirmCodeIn(rt, document.tabId);
+  // The page came to say more than a sign-in's, so no login starts there.
+  if (own?.confirm.reason === "confirm-start" && !field.start) {
+    endConfirmCode(rt, own, "page");
+    return;
+  }
   const shown = own?.confirm.field;
   if (own && shown) {
     if (shown.path === path && shown.document.documentId === document.documentId)
@@ -424,14 +434,21 @@ async function confirmCodeShown(
   const seen = rt.confirmCodes.pages.get(document.tabId);
   if (seen?.documentId === document.documentId && seen.page.path === path)
     seen.page.asksCode = true;
-  if (!field.other && (await startsLogin(rt, page))) return;
   let wait = confirmCodeIn(rt, document.tabId);
+  // The page drew the field anew while the judge reads it.
+  if (wait?.confirm.reason === "confirm-start") {
+    await showField(rt, wait, live, path, field);
+    return;
+  }
+  if (!field.other && (await startsLogin(rt, page, "sent-code"))) return;
   if (!wait) {
     const site = registrableSite(document.origin);
     if (!field.sent || usedOn(rt, document, path)) return;
     if (confirmCodes(rt).some((other) => other.site === site)) return;
     if ([...rt.confirmCodes.asking.values()].some((ask) => ask.site === site)) return;
-    wait = await begin(rt, page, "confirm-field", field.length);
+    const account = await confirmCodeAccount(rt, page);
+    if (!account) return field.start && startHere(rt, page, field.start, field);
+    wait = await begin(rt, page, "confirm-field", { codeLength: field.length, account });
   } else if (!(await accountHere(rt, page, wait))) {
     endConfirmCode(rt, wait, "account");
     return;
@@ -441,20 +458,8 @@ async function confirmCodeShown(
     return;
   }
   noteUsed(rt, document, path);
-  if (field.money) wait.confirm.money = true;
-  wait.confirm.field = {
-    document,
-    token: live.token,
-    path,
-    target: field.target,
-    money: wait.confirm.money === true,
-    fillId: newId(),
-  };
   delete wait.first;
-  if (!(await watchTyping(rt, wait, live))) {
-    endConfirmCode(rt, wait, "field-gone");
-    return;
-  }
+  if (!(await showField(rt, wait, live, path, field))) return;
   rememberPage(rt, page.live, path, field.from);
   showSentCode(rt, wait);
   const { held } = wait.confirm;
@@ -465,6 +470,59 @@ async function confirmCodeShown(
   void (held ? deliver(rt, wait, held) : awaitCode(rt, wait)).catch(() =>
     endConfirmCode(rt, wait, "error"),
   );
+}
+
+/** Has the wait stand for the field the document shows, or ends it once that is gone. */
+async function showField(
+  rt: Runtime,
+  wait: ConfirmSentCode,
+  live: LiveDocument,
+  path: string,
+  field: Field,
+): Promise<boolean> {
+  if (field.money) wait.confirm.money = true;
+  wait.confirm.field = {
+    document: live.document,
+    token: live.token,
+    path,
+    target: field.target,
+    money: wait.confirm.money === true,
+    fillId: newId(),
+  };
+  if (await watchTyping(rt, wait, live)) return true;
+  endConfirmCode(rt, wait, "field-gone");
+  return false;
+}
+
+/**
+ * Has the judge name the code page of a login that would start there (ADR 0049 amendment of
+ * 2026-12-25), once per document and path. A mailed code's wait is registered first, as the
+ * site has sent it already and fumi offers it once; it ends once the document asks for no start
+ * any more and no login took it over. The judge is
+ * not waited for, so the page's messages, as that the person typed, are heard meanwhile.
+ */
+async function startHere(
+  rt: Runtime,
+  page: ConfirmCodePage,
+  kind: NonNullable<Field["start"]>,
+  { target, length }: Field,
+): Promise<void> {
+  const { live } = page;
+  const start = await codeStartOn(rt, page, kind, target);
+  if (!start || !confirmCodeMayRun(rt, live)) return;
+  rt.confirmCodes.learning.set(live.document.tabId, pageKey(live));
+  let wait: ConfirmSentCode | undefined;
+  if (kind === "sent-code") {
+    const account: ConfirmCodeAccount = { account: start.account, source: "start" };
+    wait = await begin(rt, page, "confirm-start", { codeLength: length, account });
+    if (!wait || !(await showField(rt, wait, live, live.path, { target }))) return;
+  } else noteUsed(rt, live.document, live.path);
+  const learned = learnCodeStart(rt, page, start, kind, () => !wait?.ended).catch(() => "error");
+  void learned.then((why) => {
+    // One that a login took over is that login's.
+    if (wait && isConfirmCode(wait)) endConfirmCode(rt, wait, why);
+    return undefined;
+  });
 }
 
 /**
@@ -768,8 +826,9 @@ export function confirmCodeLeft(rt: Runtime, tabId: number, url: string): void {
 /** A closed or replaced tab takes its wait along. */
 export function forgetConfirmCodes(rt: Runtime, tabId: number, closed: boolean): void {
   endConfirmCodes(rt, { tabId }, "tab-closed", closed);
-  const { pages, used, announced, recorded } = rt.confirmCodes;
+  const { pages, learning, used, announced, recorded } = rt.confirmCodes;
   pages.delete(tabId);
+  learning.delete(tabId);
   used.delete(tabId);
   announced.delete(tabId);
   recorded.delete(tabId);

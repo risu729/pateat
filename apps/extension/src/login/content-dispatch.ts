@@ -215,6 +215,7 @@ export function createContentListener(context: ContentSession) {
       // announcement, like one after a URL change, keeps a login the document carries.
       void context
         .announce(context.starts.some(ready), false, undefined, false, false, fresh)
+        .then(reconnect.output.settle ? () => context.startsSettled() : undefined)
         .then(respond, () => respond({ ok: false }));
       return true;
     }
@@ -365,9 +366,8 @@ export function createContentListener(context: ContentSession) {
       return false;
     }
     if (command.type === "login.title") {
-      respond(
-        context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
-      );
+      const page = { title: document.title.slice(0, 300), ...context.confirmCode.age() };
+      respond(context.cancelled ? { ok: false } : { ok: true, ...page });
       return false;
     }
     if (command.type === "login.terms.hosts") {

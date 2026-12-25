@@ -2,6 +2,7 @@ import type * as v from "valibot";
 import {
   buttonsBeside,
   confirmCodeField,
+  emptyCodeField,
   pressAsksForCode,
   pressGoesBack,
   pressSendsCode,
@@ -15,7 +16,7 @@ import { closestAcross, formOf } from "../page/shadow";
 import { isButton, isScriptButton } from "../page/text";
 import { sendMessage } from "../messaging/protocol";
 import type { CodeFieldMessage, commandSchema, readySchema } from "./wire";
-import { lookOnChange, matches, pagePath, submitButton } from "./content-dom";
+import { codeStartKind, lookOnChange, matches, pagePath, submitButton } from "./content-dom";
 
 type Armed = NonNullable<v.InferOutput<typeof readySchema>["codes"]>;
 type Execute = Extract<v.InferOutput<typeof commandSchema>, { type: "login.execute" }>;
@@ -35,22 +36,42 @@ export function confirmCodeMiss(
   return field.money && asked === "auto" ? "code-page" : undefined;
 }
 
-/** Whether `field`'s page is more than a sign-in's, as a login that starts there reads it. */
-const asksOther = (field: HTMLInputElement) =>
-  pageShowsAmount(document) ||
-  [undefined, ...buttonsBeside(field)].some((button) => codeApprovesOther(field, button));
+/**
+ * Whether `field`'s page is more than a sign-in's, as a login that starts there reads it. Of
+ * several buttons beside the field none is known to be the code's, so one that opens an account
+ * says nothing: a login that starts there reads its own button (`codePageMiss`).
+ */
+function asksOther(field: HTMLInputElement): boolean {
+  const buttons = buttonsBeside(field);
+  const beside = buttons.length > 1;
+  return (
+    pageShowsAmount(document) ||
+    codeApprovesOther(field) ||
+    buttons.some((button) => codeApprovesOther(field, button, { beside }))
+  );
+}
 
-const fieldMessage = (
-  { input, target, length, sent, money }: ConfirmCodeField,
+/**
+ * What the worker is told of the field; nothing of one for an authenticator app's code where no
+ * login could start.
+ */
+function fieldMessage(
+  { input, target, length, sent, money, app }: ConfirmCodeField,
   from: string | undefined,
-): NonNullable<CodeFieldMessage["field"]> => ({
-  target,
-  ...(length === undefined ? {} : { length }),
-  ...(sent ? { sent } : {}),
-  ...(money ? { money } : {}),
-  ...(money || asksOther(input) ? { other: true as const } : {}),
-  ...(from === undefined ? {} : { from }),
-});
+): CodeFieldMessage["field"] {
+  const other = money || asksOther(input);
+  const start = other ? undefined : codeStartKind(target);
+  if (app && !start) return undefined;
+  return {
+    target,
+    ...(length === undefined ? {} : { length }),
+    ...(sent ? { sent } : {}),
+    ...(money ? { money } : {}),
+    ...(other ? { other } : {}),
+    ...(from === undefined ? {} : { from }),
+    ...(start ? { start } : {}),
+  };
+}
 
 /**
  * Whether the page is about to go on by itself: it says so, as a page between two others does,
@@ -81,11 +102,18 @@ export function createConfirmCode(
   let forgotten = false;
   // The path of the person's last press in this document, which a field shown in place came of.
   let pressed: string | undefined;
+  // The person pressed a button or link of this document, or Enter in it.
+  let acted = false;
   // The paths whose first press that may lead to a code was reported (`known`).
   const known = new Set<string>();
   // The paths where it said that the person pressed something beside no code's field.
   const without = new Set<string>();
 
+  /**
+   * The document's `age`, unless the person pressed something in it: its page may then speak of
+   * a code sent since, while an earlier one is still on its way.
+   */
+  const age = () => (top && !acted ? { age: Math.max(0, Math.floor(performance.now())) } : {});
   const tell = (message: Record<string, unknown>) =>
     void sendMessage("login", { version: 1, token: context.token, ...message }).catch(
       () => undefined,
@@ -108,9 +136,9 @@ export function createConfirmCode(
       reported = undefined;
     }
     // A field being filled, by the person or Pateat, stays the one reported.
-    const field = confirmCodeField(document);
-    if (!field) return;
-    const now = fieldMessage(field, pressed);
+    const field = emptyCodeField(document);
+    const now = field && fieldMessage(field, pressed);
+    if (!now) return;
     const message = JSON.stringify(now);
     if (reported?.message === message && !forgotten) return;
     reported = { path, message };
@@ -161,6 +189,7 @@ export function createConfirmCode(
           (isButton(target) || isScriptButton(target) || target instanceof HTMLAnchorElement),
       );
     if (!control) return;
+    acted = true;
     // A link counts only when it names a code and sending it, or a recipe presses it.
     if (
       !(control instanceof HTMLAnchorElement) ||
@@ -172,6 +201,7 @@ export function createConfirmCode(
   };
   const onKey = (event: KeyboardEvent) => {
     if (!event.isTrusted || event.key !== "Enter" || event.isComposing || context.cancelled) return;
+    acted = true;
     const [target] = event.composedPath();
     // The browser clicks the form's submit button itself, which `onClick` hears; a form
     // without one, or a page that listens for the key, gives no click.
@@ -202,6 +232,7 @@ export function createConfirmCode(
   }
   listen();
   return {
+    age,
     /** Takes the worker's answer to the document announced on `path`. */
     answered(codes: Armed | undefined, path: string | undefined): void {
       if (!top) return;

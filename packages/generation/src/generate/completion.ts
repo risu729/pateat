@@ -44,7 +44,10 @@ import {
   completionStopPromptVersion,
   completionBesideInstructions,
   completionBesidePromptVersion,
+  completionDirectInstructions,
+  completionDirectPromptVersion,
   createCompletionJudge,
+  createDirectPageJudge,
   recipeElements,
 } from "@pateat/inference";
 import {
@@ -176,6 +179,9 @@ export async function judgeCompletion(
   // A page that still shows the route's sign-in form beside another form (ADR 0061): judged
   // though it shows a route fill field, for a `detail` handler only.
   const beside = request.beside === true;
+  // A code page that opened directly (ADR 0049 amendment of 2026-12-25): judged by
+  // instructions of its own, for the handler of its code only.
+  const direct = request.direct === true;
   // A page whose route input the extension found only hidden in a closed dialog, with no
   // code field that names its code's source, watched or not: its path shows two states,
   // as a sign-in's confirmation and the signed-in page that share their path and inputs,
@@ -196,11 +202,18 @@ export async function judgeCompletion(
   const judgedBranch = branch;
   // A stop's page is judged under its own prompt version, so its row never answers another
   // login's page of the path, nor theirs it (ADR 0036); so is a page beside the sign-in
-  // form (ADR 0061). Rows of every current version stay.
+  // form (ADR 0061), and one that opened directly. Rows of every current version stay.
   const usualVersion = await completionPromptVersion();
   const stopVersion = await completionStopPromptVersion();
   const besideVersion = await completionBesidePromptVersion();
-  const promptVersion = stop ? stopVersion : beside ? besideVersion : usualVersion;
+  const directVersion = await completionDirectPromptVersion();
+  const [promptVersion, instructions] = stop
+    ? [stopVersion, completionStopInstructions]
+    : beside
+      ? [besideVersion, completionBesideInstructions]
+      : direct
+        ? [directVersion, completionDirectInstructions]
+        : [usualVersion, completionInstructions];
   /**
    * What the request log keeps of the request, sent or not (ADR 0012): without the login
    * paths while the request names no route of the stored revision to take them from.
@@ -212,11 +225,7 @@ export async function judgeCompletion(
       origin: observation.origin,
       path: observation.path,
       request: {
-        instructions: stop
-          ? completionStopInstructions
-          : beside
-            ? completionBesideInstructions
-            : completionInstructions,
+        instructions,
         recipeId,
         route,
         ...(loginPaths ? { loginPaths } : {}),
@@ -227,6 +236,7 @@ export async function judgeCompletion(
         ...(beside ? { beside } : {}),
         ...(rejudge ? { rejudge } : {}),
         ...(addressOnly ? { addressOnly } : {}),
+        ...(direct ? { direct } : {}),
       },
       recipe: { recipeId, branch: judgedBranch, baseRevision: head.revision },
     }) satisfies UnsentRequest;
@@ -258,10 +268,11 @@ export async function judgeCompletion(
   // A list of accounts shown again is the sign-in's start, not its result (ADR 0028). A
   // stop's page is judged only on its own origin, on a chooser's branch too (ADR 0036
   // amendment of 2026-12-25); a page beside the sign-in form only on a layout's own route
-  // there, never a chooser branch's (ADR 0061).
+  // there, never a chooser branch's (ADR 0061); one that opened directly only on its origin,
+  // as a login starts at no other's handler (ADR 0049).
   if (
     observation.accounts ||
-    ((stop || beside) && moved) ||
+    ((stop || beside || direct) && moved) ||
     (beside && parseRecipeBranch(branch)?.branch !== undefined)
   )
     return unsent(unavailable("not-judgeable"), loginPaths);
@@ -454,6 +465,7 @@ export async function judgeCompletion(
               usualVersion,
               stopVersion,
               besideVersion,
+              directVersion,
               addressOnlyVersion(usualVersion),
               movedPageVersion(usualVersion),
             ],
@@ -468,14 +480,16 @@ export async function judgeCompletion(
       return judgedAnswer(await backend.judgement(judgedPage), now) ?? "judgement-unanswered";
     },
     invoke: (model) =>
-      createCompletionJudge({ model, ...roleConfig })({
-        observation,
-        loginPaths,
-        slots,
-        recipeElements: recipeElements(recipe),
-        ...(stop ? { stop } : {}),
-        ...(beside ? { beside } : {}),
-      }),
+      direct
+        ? createDirectPageJudge({ model, ...roleConfig })({ observation, loginPaths, slots })
+        : createCompletionJudge({ model, ...roleConfig })({
+            observation,
+            loginPaths,
+            slots,
+            recipeElements: recipeElements(recipe),
+            ...(stop ? { stop } : {}),
+            ...(beside ? { beside } : {}),
+          }),
     logValue: (judgement) => judgement,
   });
   // A request that throws, as when a database write during the call fails, leaves no

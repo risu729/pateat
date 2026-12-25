@@ -1,5 +1,6 @@
 import { fromBase64Url } from "@risu729/recludat-provider/webauthn";
 import {
+  CODE_SENT_GRACE_MS,
   MAX_CODE_WAIT_SENDERS,
   MAX_CODE_WAIT_TITLE,
   parseInstant,
@@ -448,6 +449,11 @@ export function createCodeWaits(options: {
     /** The code input's length; one outside the contract's range is left out. */
     codeLength?: number;
     /**
+     * When the page that says its code was sent was requested, by this device's clock: a code
+     * that came since then is taken too, within `CODE_SENT_GRACE_MS`.
+     */
+    sentSince?: number;
+    /**
      * The site's learned senders, from `learnedCodeWaitSenders`; without them only the
      * site's own mail and SMS that name it match.
      */
@@ -469,12 +475,17 @@ export function createCodeWaits(options: {
       wait.kind === "code" && v.is(codeWaitCodeLengthSchema, wait.codeLength)
         ? wait.codeLength
         : undefined;
+    const sentWithinMs =
+      wait.sentSince === undefined
+        ? 0
+        : Math.min(Math.floor(now() - wait.sentSince), CODE_SENT_GRACE_MS);
     const request = v.safeParse(codeWaitRequestSchema, {
       site,
       title: cutTitle(wait.title),
       channel: wait.channel,
       kind: wait.kind,
       ...(codeLength === undefined ? {} : { codeLength }),
+      ...(sentWithinMs > 0 ? { sentWithinMs } : {}),
       publicKey: { kty, crv, x, y },
       ...(wait.senders ? { senders: wait.senders } : {}),
     });

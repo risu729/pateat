@@ -16,6 +16,11 @@ import {
   judgedPageSchema,
 } from "./completion";
 import {
+  completionDirectInstructions,
+  completionDirectPromptVersion,
+  directPageSchema,
+} from "./completion-direct";
+import {
   accountListGenerationInstructions,
   accountListGenerationPromptVersion,
   entryGenerationInstructions,
@@ -54,6 +59,19 @@ describe("prompt versions", () => {
     );
     expect(await completionBesidePromptVersion()).not.toBe(await completionPromptVersion());
     expect(await completionBesidePromptVersion()).not.toBe(await completionStopPromptVersion());
+    // So is a code page that opened directly (ADR 0049), with a format of its own.
+    const direct = await completionDirectPromptVersion();
+    expect(direct).toBe(
+      await promptVersion(
+        completionDirectInstructions,
+        JSON.stringify(toJsonSchema(directPageSchema)),
+      ),
+    );
+    expect([
+      await completionPromptVersion(),
+      await completionStopPromptVersion(),
+      await completionBesidePromptVersion(),
+    ]).not.toContain(direct);
     // An entry request (ADR 0031) sends other instructions with the same response format.
     expect(await entryGenerationPromptVersion()).toBe(
       await promptVersion(entryGenerationInstructions, schema),

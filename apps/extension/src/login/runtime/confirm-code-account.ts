@@ -31,9 +31,10 @@ export type ConfirmCodeAccount = {
   /**
    * `login`, the tab's confirmed login of the page's origin; `site`, that of another origin
    * of its site; or, in a tab without a login of the origin, `shown`, the one matching
-   * account whose username the page shows, or `only`, the page's only matching account.
+   * account whose username the page shows, or `only`, the page's only matching account; or
+   * `start`, the one a login would use that starts on the page (ADR 0049).
    */
-  source: "login" | "site" | "shown" | "only";
+  source: "login" | "site" | "shown" | "only" | "start";
   /** For `login` and `site`: the login's record. */
   proof?: { id: string; origin: string };
   /** For `only`: the `confirmScopeKey` it was last found with; another has it found anew. */

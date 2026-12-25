@@ -170,20 +170,22 @@ service is used only by the person who runs it. The extension sends the service:
   item name, and with the site's secret question in normalized form when you
   confirmed one. No vault values are sent.
 - **Page descriptions**, when a site has no recipe yet, its recipe no longer
-  matches the page, or a login needs the next page described. Pateat describes a
-  login page, a page that lists accounts to choose from, a page that asks for a
-  personal detail, and a page that only offers a way to the sign-in page, such
-  as a site's home page with a **Sign in** button. A description holds the
-  site's address without its query string or fragment, with parts of the path
-  that look like IDs, tokens or email addresses replaced by `[id]`; the page's
-  title, language and headings; for its form fields, checkboxes, buttons and
-  links, their labels, names, placeholders, descriptions, input hints (such as
-  an expected length or `autocomplete` value), their `id`, `name`, `data-testid`
-  and `data-test` attributes, and their text; and the text of up to 8 accounts
-  the page lists, such as `Taro [email] Last used`. A page's on-screen keyboard
-  is described by its container's `id`, `data-testid` or class, never its keys,
-  and a choice list by its label, never its options. Field values, hidden
-  fields, the page's HTML and screenshots are never sent.
+  matches the page, a login needs the next page described, or a page that asks
+  for a code opens before any login and the recipe does not know it, which the
+  request then says. Pateat describes a login page, a page that lists accounts
+  to choose from, a page that asks for a personal detail, and a page that only
+  offers a way to the sign-in page, such as a site's home page with a
+  **Sign in** button. A description holds the site's address without its query
+  string or fragment, with parts of the path that look like IDs, tokens or email
+  addresses replaced by `[id]`; the page's title, language and headings; for its
+  form fields, checkboxes, buttons and links, their labels, names, placeholders,
+  descriptions, input hints (such as an expected length or `autocomplete`
+  value), their `id`, `name`, `data-testid` and `data-test` attributes, and
+  their text; and the text of up to 8 accounts the page lists, such as
+  `Taro [email] Last used`. A page's on-screen keyboard is described by its
+  container's `id`, `data-testid` or class, never its keys, and a choice list by
+  its label, never its options. Field values, hidden fields, the page's HTML and
+  screenshots are never sent.
 - **What is hidden before sending**: email addresses, masked text and long
   numbers in the page's text are replaced with placeholders, and so are your
   usernames for that site wherever they appear in it. A link or button whose
@@ -255,7 +257,10 @@ service is used only by the person who runs it. The extension sends the service:
   title, the sender, and the subject and text with every code and link hidden.
   When a page asks for a code after the login, or when you press a button there
   that may send one, Pateat waits in the same way but does not send the page's
-  title.
+  title. When a page that says it sent you a code opens before any login, and a
+  login could start there, Pateat waits as for a login, and also sends how many
+  seconds ago the page was opened, 30 at most, so that a code sent just before
+  is found.
 - **Problem reports**
   ([ADR 0066](https://github.com/risu729/pateat/blob/main/docs/adr/0066-problem-lines-sent-to-the-service.md)):
   automatically, each warning and error line of the diagnostics log, and each

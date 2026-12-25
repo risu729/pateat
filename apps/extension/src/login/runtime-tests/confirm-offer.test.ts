@@ -37,6 +37,7 @@ function runtime() {
   confirmFill.proofs.push({ id: recorded.id, tabId: 1, ...account });
   return {
     confirmFill,
+    confirmCodes: { learning: new Map<number, string>() },
     manualStarts: new Map<number, ManualStart>(),
     picked: new Map<number, PickedAccount>(),
     documents: new Map([["1:0", live]]),

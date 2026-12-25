@@ -285,6 +285,12 @@ export interface LoginGeneration {
      * 0029 amendment of 2026-12-24), and nothing with `rejudge` too.
      */
     addressOnly?: true,
+    /**
+     * A code page that opened directly, with no step of a sign-in before it (ADR 0049
+     * amendment of 2026-12-25): the judge is asked another question about it, and the service
+     * keeps only a `sent-code` or `totp` handler from it. With none of the flags before.
+     */
+    direct?: true,
   ): Promise<{
     /**
      * `retry` for a temporary refusal before any model call, which gives the page back:

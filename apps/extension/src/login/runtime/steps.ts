@@ -590,7 +590,9 @@ export function judgedPage(recipe: LoginRecipe) {
  * branch its click led to, as the service's records and requests name them; `undefined` for
  * a recipe without layouts, as the probe build's.
  */
-export function branchOf(metadata: LoginAttemptMetadata): string | undefined {
+export function branchOf(
+  metadata: Pick<LoginAttemptMetadata, "layout" | "chooser">,
+): string | undefined {
   return metadata.layout === undefined
     ? undefined
     : recipeBranch(

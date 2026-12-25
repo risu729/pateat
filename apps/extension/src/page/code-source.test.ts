@@ -388,6 +388,179 @@ describe("a code that approves something other than a sign-in (ADR 0049 amendmen
     expect(approves({ words: `${mailed} ${sentence}` })).toBe(other);
   });
 
+  // What the code grants instead, on a page that asks for it like a sign-in's (ADR 0049
+  // amendment of 2026-12-25).
+  const granted = [
+    // Opening an account.
+    "Sign up",
+    "Create your account",
+    "Create a free Example account",
+    "Complete your registration",
+    "To finish signing up, enter the code",
+    "会員登録",
+    "新規会員登録",
+    "アカウントを作成",
+    "アカウントの新規作成",
+    "登録を完了するため、コードを入力してください",
+    "口座開設",
+    // Registering a phone, an address or a card.
+    "Register your phone number",
+    "Add your phone number",
+    "電話番号の登録",
+    "携帯電話番号を登録します",
+    "メールアドレスの新規登録",
+    // Linking.
+    "Link your Example account",
+    "Connect your bank account",
+    "Link accounts",
+    "アカウント連携",
+    "ID連携の確認",
+    "サービスとの連携を開始",
+    // Authorizing a device or an app.
+    "Authorize this device",
+    "Authorise a new app",
+    "Activate your TV",
+    "Device activation",
+    "デバイスの接続を許可",
+    "アプリのアクセスを許可します",
+    "端末の接続",
+    // Exporting data.
+    "Export your data",
+    "Download your personal data",
+    "データのエクスポート",
+    "個人情報のダウンロード",
+    // Confirming a booking.
+    "Confirm your booking",
+    "Complete the reservation",
+    "Booking confirmation",
+    "予約の確定",
+    "予約内容の確認",
+    // Setting up an authenticator.
+    "Set up two-factor authentication",
+    "Set up your authenticator app",
+    "To finish setting up your authenticator app, enter the code",
+    "Two-factor authentication setup",
+    "Scan the QR code with your authenticator app",
+    "二段階認証の設定",
+    "２段階認証を設定する",
+    "認証アプリの登録",
+    "QRコードを認証アプリで読み取ってください",
+    "Turn on two-factor authentication",
+    "Setup authenticator",
+    "2要素認証を有効にする",
+    "二段階認証の有効化",
+    "SMS認証の設定",
+    "無料登録",
+  ];
+  it.each(granted)("reads in each place that the code grants something else: %s", (text) => {
+    expect(approves({ words: `${mailed} ${text}` })).toBe(true);
+    expect(approves({ name: `${text} | Example`, words: mailed })).toBe(true);
+    expect(approves({ heading: text, words: mailed })).toBe(true);
+    expect(approves({ press: text, words: mailed })).toBe(true);
+  });
+
+  it.each([
+    "Register",
+    "Registration",
+    "Join Example",
+    "Set up",
+    "Activate",
+    "Register this device",
+    "Authorize Example Desktop",
+    "登録",
+    "登録する",
+    "端末の登録",
+    "Set up a passkey",
+    "Allow access",
+    "Link device",
+    "Download data",
+    "Forgot password",
+    "パスキーの登録",
+    "LINE連携",
+    "予約フォーム",
+    "パスワードの再発行",
+  ])("reads in a title, a heading or the button alone: %s", (text) => {
+    expect(approves({ name: `Example - ${text}`, words: mailed })).toBe(true);
+    expect(approves({ heading: text, words: mailed })).toBe(true);
+    expect(approves({ press: text, words: mailed })).toBe(true);
+    // Text at the field may offer it for the next sign-in.
+    expect(approves({ words: `${mailed} ${text}` })).toBe(false);
+  });
+
+  it.each([
+    "Log in or sign up",
+    "Sign in or create an account",
+    "Login / Register",
+    "ログイン・新規会員登録",
+    "ログイン | 会員登録",
+    "新規ログインの確認",
+    "Verify your identity",
+    "Device verification",
+    "New device sign-in",
+    "Authorize this sign-in",
+    "Enter the authorization code",
+    "デバイス認証",
+    "二段階認証",
+    "ご登録のメールアドレスに確認コードを送信しました",
+    "登録済みの電話番号に送信しました",
+    "登録されたメールアドレスに送信しました",
+    "会員登録時のメールアドレスに送信しました",
+    "二段階認証が設定されています",
+    "二段階認証を設定しているため、コードを入力してください",
+    "We sent it to your registered phone number",
+    "We sent it to the address you used to create your account",
+    "Don't have an account? Create an account",
+    "New to Example? Create an account",
+    "Not a member? Sign up",
+    "No account? Create an account",
+    "New user? Sign up",
+    "会員登録がお済みでない方",
+    "会員登録の際に設定したメールアドレスに送信しました",
+    "会員登録で入力したメールアドレスに送信しました",
+    "口座開設の際に登録した電話番号に送信しました",
+    "Open the authenticator app you set up when creating your account",
+    "Open the authenticator app you set up for your account",
+    "Or scan the QR code to sign in",
+    "QRコードを読み取ってログインすることもできます",
+    "本日登録情報を確認しました",
+    "Trust this device",
+    "この端末を信頼する",
+  ])("reads none of it in a sign-in's words: %s", (text) => {
+    expect(approves({ name: text, heading: text, words: text, press: text })).toBe(false);
+  });
+
+  it.each([
+    "You can set up a passkey after signing in",
+    "パスキーの登録をおすすめします",
+    "Google連携でログインした方もコードを入力してください",
+    "Enter the code to allow access to your account",
+  ])("leaves to the title what text at the field only offers: %s", (text) => {
+    expect(approves({ words: `${mailed} ${text}` })).toBe(false);
+  });
+
+  it("reads no link that offers it, nor a button that only stands beside the field", () => {
+    for (const offer of [
+      "Create an account",
+      "新規登録",
+      "Trust this device",
+      "Change email",
+      "変更",
+    ]) {
+      document.title = "Example";
+      document.body.innerHTML = `<header><a href="#new">${offer}</a></header>
+        <main><h1>Enter your code</h1><form><p>${mailed}</p>
+          <input autocomplete="one-time-code"><button>Verify</button>
+          <button type="button" id="beside">${offer}</button>
+          <p>Example <a href="#new">${offer}</a></p><a href="#new">${offer}</a></form></main>
+        <footer><a href="#new">${offer}</a></footer>`;
+      expect(codeApprovesOther(field(), document.querySelector("form button")!)).toBe(false);
+      const button = document.querySelector("#beside")!;
+      expect(codeApprovesOther(field(), button, { beside: true })).toBe(false);
+    }
+    // As the code's own button it says what the code does.
+    expect(approves({ words: mailed, press: "Create an account" })).toBe(true);
+  });
+
   it("reads none on JAL's page (#2063)", () => {
     const name = "JAL | ワンタイムパスワード入力";
     const words =

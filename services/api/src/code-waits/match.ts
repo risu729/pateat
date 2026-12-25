@@ -31,6 +31,7 @@ export type MatchedWait = {
   channel: "email" | "sms" | "any";
   kind: "code" | "link" | "any";
   codeLength: number | null;
+  /** The registration, or the request of the page that said its code was sent before it. */
   since: number;
   expires: number;
   /** The site's learned senders and keywords the wait was registered with (ADR 0092). */

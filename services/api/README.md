@@ -536,7 +536,7 @@ with the plan check's code (such as `incompatible-role`).
   `password` route. The retry window, attempt row, spend limits, request log and
   revocation apply as for a first page; it grants no passkey signing permission.
 - `POST /v1/recipes/:recipeId/completion` takes
-  `{ version: 1, revision, route, observation, partial?, stop?, addressOnly? }`
+  `{ version: 1, revision, route, observation, partial?, stop?, addressOnly?, direct? }`
   for a page an effect step of that revision led to, on the recipe's origin
   ([ADR 0027](../../docs/adr/0027-per-account-login-routes.md)) or on another
   HTTPS origin that a login's tab moved to, on any route the stored recipe has:
@@ -634,20 +634,29 @@ with the plan check's code (such as `incompatible-role`).
   the page to be judged again. Its row is its own, so no verdict of another page
   of the path answers it. With `rejudge: true`, that decides and nothing is
   kept. Both are in the request log.
+- `direct: true` (only with the `password` route, no chooser branch and none of
+  `stop`, `beside` and `rejudge`) marks a code page that opened directly, with
+  no step of a sign-in before it
+  ([ADR 0049 amendment of 2026-12-25](../../docs/adr/0049-start-at-a-later-step.md#the-question-to-the-judge)).
+  It is judged with instructions and an output schema of its own, under its own
+  prompt version: `challenge` with the code only when the code finishes a
+  sign-in or proves the signed-in owner's identity, else `unclear`. Only a
+  `sent-code` or `totp` handler is kept from it. A page of another origin than
+  the recipe's answers `not-judgeable`.
 
 Judgements are limited once the request holds a call slot, before credentials
 are resolved: `page_judgements` holds one row per recipe revision, page origin
 and path, judge prompt version (its instructions and output schema; a stop's
-page has its own) and code source (an authenticator app's code, a sent one, or
-neither; ADR 0029 amendment of 2026-11-17), so a repeat answers
-`judged-signed-in` when the model answered `signed-in`, `already-judged` when it
-abstained (`unclear`), and `judged-challenge`, `judged-rejected` or
+page and a `direct` one have their own) and code source (an authenticator app's
+code, a sent one, or neither; ADR 0029 amendment of 2026-11-17), so a repeat
+answers `judged-signed-in` when the model answered `signed-in`, `already-judged`
+when it abstained (`unclear`), and `judged-challenge`, `judged-rejected` or
 `judgement-unanswered` when it judged the page `challenge` or `rejected` or the
 row has no verdict, as after the request failed or while it still runs (the
 row's `verdict`, ADR 0029); a row without one is taken again ten minutes after
-its request began. Of two requests for the same page that pass the gate
-at once, only the one that writes the row is sent; the other answers as the row
-does, or `judgement-unanswered`. An abstention on a `partial` request is kept as
+its request began. Of two requests for the same page that pass the gate at once,
+only the one that writes the row is sent; the other answers as the row does, or
+`judgement-unanswered`. An abstention on a `partial` request is kept as
 `partial`: another `partial` request for the path answers `already-judged`, and
 one without it is judged again on the same row; that adds at most one model call
 per path, as the new verdict is never `partial`.
@@ -1050,12 +1059,13 @@ as they were sent. They are deleted as every row is.
 `src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
 Durable Object (`ctx.exports.CodeWaits`, no binding, `idFromName(ownerId)`,
 SQLite storage); D1 holds nothing of it. `POST /v1/code-waits` takes
-`{ site, title, channel, kind, codeLength?, publicKey, senders? }`: the page's
-registrable domain (lowercase, Public Suffix List with its private section, no
-IP address), its title (at most 300 characters), `email`, `sms` or `any`, `code`
-or `link`, the code's length (4 to 10, code waits only), the public P-256 ECDH
-JWK the extension made for this wait, and the site's learned senders and
-keywords from the owner's synced `codeSenders` as
+`{ site, title, channel, kind, codeLength?, sentWithinMs?, publicKey, senders? }`:
+the page's registrable domain (lowercase, Public Suffix List with its private
+section, no IP address), its title (at most 300 characters), `email`, `sms` or
+`any`, `code` or `link`, the code's length (4 to 10, code waits only), how long
+ago the page that says its code was sent was requested (1 to 30,000 ms), the
+public P-256 ECDH JWK the extension made for this wait, and the site's learned
+senders and keywords from the owner's synced `codeSenders` as
 `{ email, sms, keywords?: { email, sms }, links? }`, at most 20 of each (`links`
 are the mail domains of the owner's `linkSenders` for the site): lowercase
 domain names without a trailing dot, never an IP address or a bare public
@@ -1063,8 +1073,10 @@ suffix, trimmed SMS senders of 1 to 32 characters without control characters,
 and keywords of a keyword's shape (`codeKeywordShaped`). Absent `senders` or
 `keywords` is the same as none. The object stores the senders with the wait in
 the clear, as they are settings the service already holds, and never logs them.
-It stamps `since` with its own clock; `expires` is ten minutes later. A wait is
-the registering device's, and an owner holds at most 8 live waits.
+It stamps `since` with its own clock, set back by `sentWithinMs`
+([ADR 0092 amendment of 2026-12-25](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-code-sent-before-its-wait));
+`expires` is ten minutes after the registration. A wait is the registering
+device's, and an owner holds at most 8 live waits.
 
 `offer(source, { modelSaidYes, modelKeywords, expiresAt })` is a plain RPC
 method that fumi reaches through `FumiOffer` ([below](#fumioffer)). Each wait is

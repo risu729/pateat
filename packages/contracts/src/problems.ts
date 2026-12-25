@@ -108,8 +108,8 @@ export const LOCAL_ONLY_FIELDS = {
   "login.refused": ["permissionSource", "accountSource", "stoppedAt", "unshown"],
   // A page judged afresh for one login (ADR 0029 amendment of 2026-12-10), and one after the
   // address alone was submitted (amendment of 2026-12-24); the service's own inference log
-  // records both.
-  "recipe.judge": ["rejudge", "addressOnly"],
+  // records both. And a code page no login ran on (ADR 0049 amendment of 2026-12-25).
+  "recipe.judge": ["rejudge", "addressOnly", "codePage"],
   // The HTTP status of an error page after the submission (ADR 0029 amendment of 2026-12-25).
   "login.state": ["errorStatus"],
   "login.attempt": [

@@ -15,9 +15,15 @@ import type { CodeWaitResult } from "../../service/code-waits";
  * Why such a wait started: the person pressed a control that names sending a code
  * (`confirm-press`), or the first one that sends on a verification page's form or that a page
  * that led to a code page before shows (`confirm-known`), or a code's field showed
- * (`confirm-field`).
+ * (`confirm-field`), or one where a login may start once its page is known (`confirm-start`,
+ * ADR 0049 amendment of 2026-12-25). The last kind types nothing itself: the login that starts
+ * takes it over (`takeStartWait`), and until then the person does not see it.
  */
-export type ConfirmCodeReason = "confirm-press" | "confirm-known" | "confirm-field";
+export type ConfirmCodeReason =
+  | "confirm-press"
+  | "confirm-known"
+  | "confirm-field"
+  | "confirm-start";
 
 /** The field a code goes in, and the document and path it shows on. */
 export type ConfirmCodeField = {
@@ -79,6 +85,8 @@ export function createConfirmCodeState() {
     queues: new Map<number, Promise<unknown>>(),
     /** By tab and document ID, the paths where an automatic wait started (`USED_DOCUMENTS`). */
     used: new Map<number, Map<string, Set<string>>>(),
+    /** By tab, the last code page the judge was asked about for a login ({@link pageKey}). */
+    learning: new Map<number, string>(),
     /** By tab, the page its top document shows and the one before it. */
     pages: new Map<number, { documentId: string; page: SeenPage; before: SeenPage | undefined }>(),
     /** By tab, its last top documents that announced themselves, admitted or not. */
@@ -105,6 +113,14 @@ export function pageAsksForCode(rt: Runtime, { document, path }: LiveDocument): 
     seen.page.asksCode === true
   );
 }
+
+/** Names a document and its path. */
+export const pageKey = ({ document, path }: LiveDocument): string =>
+  `${document.documentId} ${path}`;
+
+/** Whether the judge was asked about the page for a login's start (ADR 0049, 2026-12-25). */
+export const learnsCodePage = (rt: Runtime, live: LiveDocument): boolean =>
+  rt.confirmCodes.learning.get(live.document.tabId) === pageKey(live);
 
 type Outcome = Extract<LoginReport, { type: "code-wait" }>["outcome"];
 

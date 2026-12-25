@@ -140,7 +140,10 @@ export function codeStartFixture(fake: ReturnType<typeof createBrowserFake>) {
         sentAtRegister: string[][];
       }) {
         this.sentAtRegister.push(executed());
-        return { kind: "registered", handle };
+        return {
+          kind: "registered",
+          handle: { ...handle, expires: Date.now() + 10 * 60_000 },
+        };
       }),
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => answer()),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),

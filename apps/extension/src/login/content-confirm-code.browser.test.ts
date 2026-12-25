@@ -285,7 +285,11 @@ describe("the fill of a code after the login", () => {
       $("[name=authcodebtn]").disabled = input.value === "";
     });
     const shown = await field();
-    expect(shown).toEqual({ target: { by: "name", value: "authCode" }, sent: true });
+    expect(shown).toEqual({
+      target: { by: "name", value: "authCode" },
+      start: "sent-code",
+      sent: true,
+    });
     expect(await watch(shown.target)).toEqual({ ok: true });
     expect(await fill(shown.target)).toMatchObject({ ok: true });
     expect(input.value).toBe("482913");

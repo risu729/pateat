@@ -18,7 +18,7 @@ import type { CodeWaitChannel } from "../code-wait-wire";
 import { titleReplySchema } from "../wire";
 import { current, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
-import { endConfirmCodes, type ConfirmCodeWait } from "./confirm-code-wait";
+import { confirmCodeIn, endConfirmCodes, type ConfirmCodeWait } from "./confirm-code-wait";
 import {
   beyondLink,
   forgetSentCode,
@@ -29,7 +29,7 @@ import {
 import { dropLinkOffer, givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
 import { followsSentLink } from "./sent-route";
 import type { Runtime } from "./state";
-import type { Execution } from "./types";
+import type { Execution, LiveDocument } from "./types";
 
 // When a login's wait for a code sent to the person is registered, and for what (ADR 0092):
 // before the click that leads to a code page the recipe knows, on such a page, or, for a
@@ -173,6 +173,8 @@ export type WaitAsk = {
   kind: CodeWaitKind;
   channel: CodeWaitChannel;
   codeLength?: number;
+  /** When the page that says its code was sent was requested. */
+  sentSince?: number;
   tabId: number;
   /** The person does not see it until a page asks for the code. */
   first?: true;
@@ -205,6 +207,7 @@ export async function registerWait(rt: Runtime, ask: WaitAsk): Promise<SentCodeW
     channel,
     kind,
     ...(ask.codeLength === undefined ? {} : { codeLength: ask.codeLength }),
+    ...(ask.sentSince === undefined ? {} : { sentSince: ask.sentSince }),
     ...(site && settings?.ok
       ? { senders: waitSenders(settings.snapshot.settings, site, kind) }
       : {}),
@@ -318,6 +321,54 @@ export async function widenLinkWait(
   );
 }
 
+/**
+ * The title of the page a wait is registered on and, for one that says its code was sent
+ * already, when the page was requested, if the person pressed nothing on it since (ADR 0092
+ * amendment of 2026-12-25).
+ */
+export async function pageOfWait(
+  rt: Runtime,
+  live: LiveDocument,
+  sent: boolean,
+): Promise<Pick<WaitAsk, "title" | "sentSince">> {
+  const said = v.safeParse(
+    titleReplySchema,
+    await send(rt, live, { type: "login.title" }).catch(() => undefined),
+  );
+  if (!said.success) return { title: "" };
+  const { title, age } = said.output;
+  return { title, ...(sent && age !== undefined ? { sentSince: Date.now() - age } : {}) };
+}
+
+/** Whether the login stands at the `sent-code` handler it starts at, before its first step. */
+const startsAtSentCode = ({ recipe, metadata }: Execution): boolean =>
+  metadata.startHandler !== undefined &&
+  metadata.stepIndex === metadata.startStep &&
+  recipe.handlers?.[metadata.startHandler]?.kind === "sent-code";
+
+/**
+ * A login that starts at the code page a `confirm-start` wait was registered on takes the wait
+ * over, before it ends the site's others: `registerSentCode` finds it as the login's own. One
+ * of another account, or in another document, is left to end.
+ */
+export function takeStartWait(rt: Runtime, run: Execution): void {
+  const { document } = run.live;
+  const wait = confirmCodeIn(rt, document.tabId);
+  if (wait?.confirm.reason !== "confirm-start" || !startsAtSentCode(run)) return;
+  const { confirm } = wait;
+  const { connectionId, itemId } = confirm.account.account;
+  if (
+    confirm.document.documentId !== document.documentId ||
+    connectionId !== run.metadata.account.connectionId ||
+    itemId !== run.metadata.account.itemId
+  )
+    return;
+  clearTimeout(confirm.timer);
+  rt.sentCodes.delete(confirm.id);
+  delete (wait as SentCodeWait).confirm;
+  rt.sentCodes.set(run.metadata.id, wait);
+}
+
 /** The login's own wait (`registerWait`), with its page's title and the recipe's site. */
 async function register(
   rt: Runtime,
@@ -327,14 +378,11 @@ async function register(
   { first, replaces, marks }: Pick<WaitAsk, "first" | "replaces" | "marks"> = {},
 ): Promise<SentCodeWait | undefined> {
   if (!rt.codeWaits) return undefined;
-  const titled = v.safeParse(
-    titleReplySchema,
-    await send(rt, run.live, { type: "login.title" }).catch(() => undefined),
-  );
+  const page = await pageOfWait(rt, run.live, startsAtSentCode(run));
   return registerWait(rt, {
     id: run.metadata.id,
     origin: run.recipe.origin,
-    title: titled.success ? titled.output.title : "",
+    ...page,
     kind,
     channel,
     tabId: run.live.document.tabId,
