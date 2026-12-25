@@ -170,7 +170,7 @@ export const judgedPageSchema = v.strictObject({
 const outputSchemaJson = JSON.stringify(toJsonSchema(judgedPageSchema));
 
 // Route step paths (at most 32) and handler paths (at most 16).
-const pathsSchema = v.pipe(v.array(loginPathSchema), v.minLength(1), v.maxLength(48));
+export const pathsSchema = v.pipe(v.array(loginPathSchema), v.minLength(1), v.maxLength(48));
 
 export const completionInstructions = [
   "Pateat, a password manager, just took a step of signing the credentials' owner in to",
@@ -436,7 +436,7 @@ export type SignInJudgement =
  * answer without a button keeps the code without one, for a page that submits the code
  * once it is in, when the field's form shows no button (ADR 0027 amendment of 2026-10-23).
  */
-function totpCode(
+export function totpCode(
   page: LoginObservation,
   code: { field: string; submit?: string | undefined; source: string } | undefined,
 ):
@@ -702,7 +702,7 @@ function detailInputs(
  * a candidate of the page replaced by `?`, and each slot index that names no slot of the
  * request by `-1`.
  */
-function loggedAnswer(
+export function loggedAnswer(
   page: Pick<LoginObservation, "candidates">,
   slots: readonly SemanticSlot[],
   { result }: v.InferOutput<typeof judgedPageSchema>,

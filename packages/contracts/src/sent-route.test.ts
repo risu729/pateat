@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { codeWaitPlainValueSchema, codeWaitRequestSchema } from "./code-waits";
+import { CODE_SENT_GRACE_MS, codeWaitPlainValueSchema, codeWaitRequestSchema } from "./code-waits";
 import { createAttemptMetadata } from "./login-attempt";
 import { recipeCompletionRequestSchema } from "./generation";
 import { parseLoginRecipe } from "./login/account";
@@ -296,6 +296,21 @@ describe("a wait for a code or a link (ADR 0092, delivery 8)", () => {
     };
     expect(v.is(codeWaitRequestSchema, request)).toBe(true);
     expect(v.is(codeWaitRequestSchema, { ...request, codeLength: 6 })).toBe(false);
+  });
+
+  it("takes a code sent before it for 30 seconds at most", () => {
+    const accepts = (sentWithinMs: unknown) =>
+      v.is(codeWaitRequestSchema, {
+        site: "login.example",
+        title: "",
+        channel: "any",
+        kind: "code",
+        publicKey: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43) },
+        sentWithinMs,
+      });
+    for (const within of [undefined, 1, CODE_SENT_GRACE_MS]) expect(accepts(within)).toBe(true);
+    for (const within of [0, -1, 1.5, CODE_SENT_GRACE_MS + 1, "1", null])
+      expect(accepts(within)).toBe(false);
   });
 });
 

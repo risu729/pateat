@@ -657,6 +657,40 @@ export function registerRequestReleaseCases({
         addressOnly: true,
       },
     );
+    // And a code page that opened directly (ADR 0049, 2026-12-25).
+    h.transport.judgeCompletion.mockResolvedValueOnce({
+      kind: "result",
+      result: { version: 1, status: "unclear" },
+    });
+    await h.generation.judge(
+      recipeChange.recipeId,
+      1,
+      "password",
+      home,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(h.transport.judgeCompletion).toHaveBeenLastCalledWith(
+      connection.origin,
+      connection.credential,
+      recipeChange.recipeId,
+      {
+        version: 1,
+        revision: 1,
+        route: "password",
+        branch: KEY,
+        observation: home,
+        slots: [],
+        direct: true,
+      },
+    );
   });
 }
 

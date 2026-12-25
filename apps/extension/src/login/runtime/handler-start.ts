@@ -1,4 +1,4 @@
-import { handlerStartSteps, type LoginHandler } from "@pateat/contracts";
+import { handlerStartSteps, type LoginHandler, type StartHandlerKind } from "@pateat/contracts";
 import { handlerReadiness } from "../wire";
 import { probeMode } from "./constants";
 import { note } from "./generation";
@@ -6,8 +6,28 @@ import { askedByPerson, codeStartsHeld } from "./code-start";
 import { confirmRecipeOn, routesOf } from "./generation-scope";
 import { showsMarker, showsNow } from "./markers";
 import type { AdmitContext } from "./admit-context";
-import type { LayoutChoice, Readiness } from "./types";
+import type { LayoutChoice, LiveDocument, Readiness } from "./types";
 import type { Runtime } from "./state";
+
+/**
+ * Why a page is no start at a handler of `kind` for what it shows of a sign-in: `signed-in`,
+ * a signed-in marker of any of the origin's recipes, or `unread` when they cannot be read. One
+ * that mails a code may show a marker all the same, as JAL's, whose member is signed in while
+ * it asks for the code (#2063).
+ */
+export async function signedInMiss(
+  rt: Runtime,
+  live: LiveDocument,
+  kind: StartHandlerKind,
+): Promise<"signed-in" | "unread" | undefined> {
+  if (kind === "sent-code") return undefined;
+  const routes = await routesOf(rt, live.document.origin);
+  if (!routes) return "unread";
+  for (const recipe of routes)
+    // oxlint-disable-next-line no-await-in-loop -- few recipes, each asked of the page once
+    if (await showsMarker(rt, live, recipe)) return "signed-in";
+  return undefined;
+}
 
 /**
  * A page that shows a recipe's handler and none of the origin's recipes' first or later
@@ -76,18 +96,10 @@ export async function admitHandlerStart(
     if (stale()) return stale();
     if (confirm) return miss("confirm");
   }
-  // A page that shows a signed-in marker of any of the origin's recipes is signed in. One
-  // that mails a code may show it all the same, as JAL's, whose member is signed in while
-  // it asks for the code (#2063).
-  const routes = at.kind === "sent-code" ? [] : await routesOf(rt, ctx.document.origin);
-  if (stale()) return stale();
-  if (!routes) return miss("unread");
-  for (const recipe of routes) {
-    const marked = await showsMarker(rt, ctx.live, recipe);
-    if (stale()) return stale();
-    if (marked) return miss("signed-in");
-  }
   /* eslint-enable no-await-in-loop */
+  const signedIn = await signedInMiss(rt, ctx.live, at.kind);
+  if (stale()) return stale();
+  if (signedIn) return miss(signedIn);
   ctx.recipe = shown[0]!.recipe;
   ctx.handler = shown[0]!.handler;
   ctx.layoutChoices = shown.length > 1 ? shown : [];

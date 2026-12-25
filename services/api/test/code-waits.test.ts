@@ -31,6 +31,7 @@ type WaitInput = {
   channel?: "email" | "sms" | "any";
   kind?: "code" | "link" | "any";
   codeLength?: number;
+  sentWithinMs?: number;
   senders?: { email: string[]; sms: string[] };
 };
 
@@ -45,6 +46,7 @@ async function register(device: Device, input: WaitInput = {}) {
       channel: input.channel ?? "any",
       kind: input.kind ?? "code",
       ...(input.codeLength === undefined ? {} : { codeLength: input.codeLength }),
+      ...(input.sentWithinMs === undefined ? {} : { sentWithinMs: input.sentWithinMs }),
       ...(input.senders === undefined ? {} : { senders: input.senders }),
       publicKey: key.publicKey,
     }),
@@ -501,6 +503,90 @@ describe("matching mail", () => {
     ];
     expect(await offer(device, mail({ codes }))).toBe("handled");
     expect(await readyCode(device, wait)).toMatchObject({ kind: "code", value: "445566" });
+  });
+});
+
+// ADR 0092 amendment of 2026-12-25, a code sent before its wait. A receive time is the test's
+// own, so each case is as far from its bound as the test may take.
+describe("a code received before its wait and offered after", () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const sentWithinMs = 20_000;
+
+  it("goes to a wait whose page was requested before the code came", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { sentWithinMs });
+    expect(await offer(device, mail({ receivedAt: ago(5000) }))).toBe("handled");
+    expect(await readyCode(device, wait)).toMatchObject({ value: "123456" });
+  });
+
+  it("goes to none that names no such page", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device);
+    expect(await offer(device, mail({ receivedAt: ago(5000) }))).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+  });
+
+  it("goes to none whose page was requested after it", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { sentWithinMs });
+    expect(await offer(device, mail({ receivedAt: ago(40_000) }))).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+  });
+
+  it("is still the person's when it was offered before the wait stood", async () => {
+    const device = await enrollOwner();
+    const early = mail({ receivedAt: ago(5000) });
+    expect(await offer(device, early)).toBe("not_applicable");
+    const wait = await register(device, { sentWithinMs });
+    // fumi's repeat of the same offer gets the first answer.
+    expect(await offer(device, early)).toBe("not_applicable");
+    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+  });
+
+  it("spoils the wait beside the code that comes after it", async () => {
+    const device = await enrollOwner();
+    const wait = await register(device, { sentWithinMs });
+    expect(await offer(device, mail({ receivedAt: ago(5000) }))).toBe("handled");
+    expect(await offer(device, mail({ codes: [{ value: "999999", display: "999999" }] }))).toBe(
+      "handled",
+    );
+    expect(await peek(device, wait.id)).toEqual({ status: "spoiled" });
+  });
+
+  it("goes to neither of two waits it fits", async () => {
+    const device = await enrollOwner();
+    const [first, second] = [
+      await register(device, { sentWithinMs }),
+      await register(device, { sentWithinMs }),
+    ];
+    expect(await offer(device, mail({ receivedAt: ago(5000) }))).toBe("not_applicable");
+    expect(await peek(device, first.id)).toEqual({ status: "ambiguous" });
+    expect(await peek(device, second.id)).toEqual({ status: "ambiguous" });
+  });
+
+  it("moves no wait's end", async () => {
+    const device = await enrollOwner();
+    const before = Date.now();
+    const wait = await register(device, { sentWithinMs });
+    expect(wait.expires).toBeGreaterThanOrEqual(before + 10 * 60_000);
+  });
+
+  it("is refused above 30 seconds", async () => {
+    const device = await enrollOwner();
+    const { publicKey } = await waitKey();
+    const response = await api(device, "/v1/code-waits", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        site: "luma.com",
+        title: "",
+        channel: "any",
+        kind: "code",
+        sentWithinMs: 30_001,
+        publicKey,
+      }),
+    });
+    expect(response.status).toBe(400);
   });
 });
 

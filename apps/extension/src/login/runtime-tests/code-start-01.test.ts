@@ -41,6 +41,8 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     expect(await handlerHello()).toEqual({ ok: true });
     await settled({ state: "authenticated" });
     expect(waits.sentAtRegister).toEqual([[]]);
+    // Its page does not say when it was requested.
+    expect(waits.registerCodeWait.mock.calls[0]![0]).not.toHaveProperty("sentSince");
     expect(executed()).toEqual(["sent-code:482913", "click:confirm"]);
     expect(status()[0]).toMatchObject({
       route: "password",
@@ -56,6 +58,22 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     expect(waits.ackCodeWait).toHaveBeenCalledOnce();
     // Nothing of the code reaches the log.
     expect(JSON.stringify(reports)).not.toContain("482913");
+  }, 20_000);
+
+  it("takes a code sent since its page was requested (ADR 0092 amendment of 2026-12-25)", async () => {
+    fake.state.title = "One-time password";
+    fake.state.titleAge = 4000;
+    try {
+      const { handlerHello, waits } = start([withCode([sentHandler])]);
+      expect(await handlerHello()).toEqual({ ok: true });
+      await settled({ state: "authenticated" });
+      const { title, sentSince } = waits.registerCodeWait.mock.calls[0]![0];
+      expect(title).toBe("One-time password");
+      expect(sentSince).toBeLessThanOrEqual(Date.now() - 4000);
+    } finally {
+      fake.state.title = undefined;
+      fake.state.titleAge = undefined;
+    }
   }, 20_000);
 
   it("types the item's code at a totp handler, waiting for no mail", async () => {

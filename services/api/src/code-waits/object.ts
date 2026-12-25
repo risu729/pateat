@@ -271,7 +271,7 @@ export class CodeWaits extends DurableObject<Env> {
         keywords: keywords ?? { email: [], sms: [] },
         links: links ?? [],
       } satisfies CodeWaitSenders),
-      now,
+      now - (request.sentWithinMs ?? 0),
       expires,
     );
     await this.#schedule(now);

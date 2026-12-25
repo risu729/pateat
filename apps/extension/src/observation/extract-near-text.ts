@@ -551,7 +551,9 @@ function inKey(element: Element, area: Element, seen: Map<Element, boolean>): bo
 /**
  * Whether `area` holds a shown, enabled and writable field to type in other than the code
  * field `field`, or than another one-character input of a code split into one input per
- * digit. A read-only field, such as the account shown above a code, does not count.
+ * digit. A read-only field, such as the account shown above a code, does not count, nor does
+ * one that no one can see to type in, as JAL's 1 by 1 pixel text input after its code field,
+ * which keeps Enter from sending the form (ADR 0049 amendment of 2026-12-25).
  */
 function otherEntryField(area: Element, field: HTMLElement): boolean {
   const split = isHtmlElement(field, "input") && field.maxLength === 1;
@@ -559,7 +561,7 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
   // amendment of 2026-11-04).
   const digits = isHtmlElement(field, "input") ? splitCodeOf(field, visible) : undefined;
   for (const element of queryAll<HTMLElement>(area, typedFields)) {
-    if (element === field || containsAcross(field, element) || !shown(element)) continue;
+    if (element === field || containsAcross(field, element) || !visible(element)) continue;
     // A disabled or read-only field, or one kept out of reach as a form's trap for bots is.
     if (
       element.matches(

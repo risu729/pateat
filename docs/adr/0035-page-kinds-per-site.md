@@ -137,6 +137,10 @@ Amended on 2026-12-25 by the owner (12:08 UTC,
 code sent by email or SMS that a page asks for after the login is typed in
 automatically and nothing is pressed; on a page that reads as a transfer or an
 order it waits for the popup's **Fill the code**. Implemented; local tests only.
+Amended the same day (an agent's choice, not confirmed by the owner,
+[below](#amendment-2026-12-25-a-code-page-no-login-came-before)): a code page
+that this rule does not take, as no login came before it, may be learned so that
+a login starts there.
 
 Date: 2026-10-12
 
@@ -3828,3 +3832,19 @@ tab's login only; where no login is known, nothing is filled there.
   記号番号's.
 - Tested on synthetic pages only, one of them laid out as the page above. Not
   yet checked on the site's own form.
+
+## Amendment 2026-12-25: a code page no login came before
+
+An agent's choice, not confirmed by the owner; implemented, local tests only.
+
+The rule for
+[a code sent to the person after the login](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+takes no page for which "Whose code" finds no account, as JAL's code page in a
+tab where Pateat logged in nowhere
+([#2063](https://github.com/risu729/pateat/issues/2063)). Such a page is now
+learned, and a login starts there and submits the code, when
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-code-page-learned-when-it-opens)
+allows it. A page for which an account is found stays this rule's, which presses
+nothing. The document reports an authenticator app's field too, but only as a
+page a login may start at; this rule still never fills one. The wait of a page
+being learned stands beside this rule's waits, one per site.

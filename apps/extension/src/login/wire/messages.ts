@@ -205,9 +205,11 @@ export const codePressSchema = v.strictObject({
  * and flags alone: that the page's words say the code was sent
  * (`sent`), that the page may move money (`money`), that its words name something else than a
  * sign-in or an amount (`other`), as a login that starts there refuses them (ADR 0049), and
- * the path where the person last pressed a button in this document (`from`). With `settled`,
- * said once per path and never beside a field, the person pressed something on the page, which
- * shows no code's field.
+ * the path where the person last pressed a button in this document (`from`). `start` is the
+ * kind of handler a login could start at there, were it known (ADR 0049 amendment of
+ * 2026-12-25); a field whose code an authenticator app makes is said only with `totp`. With
+ * `settled`, said once per path and never beside a field, the person pressed something on the
+ * page, which shows no code's field.
  */
 export const codeFieldSchema = v.strictObject({
   version: v.literal(1),
@@ -223,6 +225,7 @@ export const codeFieldSchema = v.strictObject({
       money: v.optional(v.literal(true)),
       other: v.optional(v.literal(true)),
       from: v.optional(path),
+      start: v.optional(v.picklist(["sent-code", "totp"])),
     }),
   ),
 });
@@ -236,10 +239,16 @@ export const codeAskedSchema = v.strictObject({
   type: v.literal("login.document.code-asked"),
   token: id,
 });
-/** What a document answers to `login.title`: its title, cut to a wait's 300 characters. */
+/**
+ * What a document answers to `login.title`: its title, cut to a wait's 300 characters, and, in
+ * the tab's top document while the person pressed nothing in it, how long ago in milliseconds it
+ * was requested (`age`): the site sent the code its page speaks of since then (ADR 0092
+ * amendment of 2026-12-25).
+ */
 export const titleReplySchema = v.strictObject({
   ok: v.literal(true),
   title: v.pipe(v.string(), v.maxLength(300)),
+  age: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
 });
 /**
  * What a document answers to `login.responses`: no `quietMs` without an error, and whether
@@ -323,6 +332,12 @@ export const reconnectSchema = v.strictObject({
    * after its window to be sent closed.
    */
   fresh: v.optional(v.literal(true)),
+  /**
+   * The document answers only once it asks for no start any more, nor is about to ask again:
+   * the worker's wait for a login on the page then belongs to one, or ends (ADR 0049 amendment
+   * of 2026-12-25).
+   */
+  settle: v.optional(v.literal(true)),
 });
 /**
  * Asks a frame, by its frame ID alone, whether a document still shows there, answered from

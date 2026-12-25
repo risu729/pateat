@@ -91,6 +91,11 @@ export {
   type SignInJudgement,
 } from "./completion";
 export {
+  completionDirectInstructions,
+  completionDirectPromptVersion,
+  createDirectPageJudge,
+} from "./completion-direct";
+export {
   addCompletion,
   recipeElements,
   addHandler,

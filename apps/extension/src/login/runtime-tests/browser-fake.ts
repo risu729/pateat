@@ -112,6 +112,8 @@ export function createBrowserFake() {
       | ((message: Record<string, unknown>) => Record<string, boolean | string>),
     /** The document's title, which a wait for a sent code goes with; unanswered when unset. */
     title: undefined as string | undefined,
+    /** The age of the document that goes with its title, when the person pressed nothing. */
+    titleAge: undefined as number | undefined,
     /** The hosts the document's terms and privacy links lead to; unanswered when unset. */
     termsHosts: undefined as { hosts: string[]; doubted: string[] } | undefined,
     /** What the document says of its scripts' requests since a press; no error when unset. */
@@ -512,7 +514,11 @@ export function createBrowserFake() {
           return state.entry.press;
         }
         if (message["type"] === "login.title" && state.title !== undefined)
-          return { ok: true, title: state.title };
+          return {
+            ok: true,
+            title: state.title,
+            ...(state.titleAge === undefined ? {} : { age: state.titleAge }),
+          };
         if (message["type"] === "login.terms.hosts" && state.termsHosts !== undefined)
           return { ok: true, ...state.termsHosts };
         if (message["type"] === "login.responses") return { ok: true, ...state.responses };

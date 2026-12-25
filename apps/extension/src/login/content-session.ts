@@ -286,9 +286,36 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     values.set(false);
     clearTimeout(timer);
     timer = undefined;
+    noteStarts();
     removeEventListener(ELEMENT_DEFINED, schedule);
     removeEventListener("popstate", pageChanged);
     navigation?.removeEventListener("currententrychange", pageChanged);
+  }
+  // Starts the background is being asked for, and what waits until none is asked or retried.
+  let asking = 0;
+  const startWaits: (() => void)[] = [];
+  function noteStarts(): void {
+    if (asking || timer !== undefined) return;
+    for (const settled of startWaits.splice(0)) settled();
+  }
+  /**
+   * Resolves once no start is asked for or about to be asked for again (`retry`), at once when
+   * none is: a login then runs, or this document started none.
+   */
+  const startsSettled = () =>
+    new Promise<void>((resolve) => {
+      startWaits.push(resolve);
+      noteStarts();
+    });
+  /** Asks the background for a start, and again when it cannot say. */
+  function askStart(): void {
+    asking += 1;
+    void announce(true)
+      .catch(retry)
+      .finally(() => {
+        asking -= 1;
+        noteStarts();
+      });
   }
   /**
    * Decides what a page offered for generation that showed no sign-in input is. When it is
@@ -462,7 +489,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       announced = false;
       retries = 0;
     }
-    if (startable && !announced) void announce(true).catch(retry);
+    if (startable && !announced) askStart();
     else if (!startable) {
       announced = false;
       retries = 0;
@@ -478,6 +505,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       noteShown();
       opens.look();
     }
+    noteStarts();
   }
   /** Whether a start other than a `passkey` handler's (ADR 0049, 2026-12-19) is ready. */
   function startReady(): boolean {
@@ -955,6 +983,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     followConfirmPath: confirmPage.followConfirmPath,
     confirmCode,
     announce,
+    startsSettled,
     onSubmit,
     get urlWatch() {
       return urlWatch;

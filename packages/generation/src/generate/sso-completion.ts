@@ -9,6 +9,7 @@ import {
 import { loginMoveFits } from "@pateat/contracts/site";
 import {
   completionBesidePromptVersion,
+  completionDirectPromptVersion,
   completionInstructions,
   completionPromptVersion,
   completionStopPromptVersion,
@@ -191,6 +192,7 @@ export async function judgeSsoCompletion(
     promptVersion,
     await completionStopPromptVersion(),
     await completionBesidePromptVersion(),
+    await completionDirectPromptVersion(),
     addressOnlyVersion(promptVersion),
   ];
   const quota = judgementQuota(backend, recipeId, request.deviceModel);

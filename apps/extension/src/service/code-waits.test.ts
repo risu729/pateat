@@ -273,6 +273,22 @@ describe("registerCodeWait", () => {
     expect(fixture.requests[0]!.body).not.toHaveProperty("codeLength");
   });
 
+  // The page that says its code was sent was requested before the wait was registered.
+  it.each([
+    [2500, 2500],
+    [2500.7, 2500],
+    [30_000, 30_000],
+    [45_000, 30_000],
+    [0, undefined],
+    // The device's clock was set back meanwhile.
+    [-5000, undefined],
+  ])("says how long ago, %s ms, the code's page was requested", async (age, sentWithinMs) => {
+    const fixture = setup();
+    await registered(fixture, { sentSince: fixture.clock.now - age });
+    const body = JSON.parse(fixture.fetch.mock.calls[0]![1]!.body as string) as object;
+    expect((body as { sentWithinMs?: number }).sentWithinMs).toBe(sentWithinMs);
+  });
+
   it("sends the site's learned senders as the wait's senders (delivery 4)", async () => {
     const fixture = setup();
     const senders = { email: ["mail.luma.com"], sms: ["LUMA"] };

@@ -33,11 +33,20 @@ export type MoveAnswer = {
   path: string;
 };
 
+/** What the judge of a page is told of its login, or of the one that would start there (no `id`). */
+export type JudgedLogin = Pick<
+  LoginAttemptMetadata,
+  "recipeId" | "recipeRevision" | "route" | "account" | "layout" | "chooser"
+> & { id?: string };
+
 type MoveJudgeReport = Extract<LoginReport, { type: "judge" }>;
 
-/** Logs what became of the judgement of `document`, the page a login's tab moved to. */
+/**
+ * Logs what became of the judgement of `document`, the page a login's tab moved to, or the
+ * code page a login would start at.
+ */
 const judgeReporter =
-  (rt: Runtime, record: LoginAttemptMetadata, document: LiveDocument["document"]) =>
+  (rt: Runtime, record: JudgedLogin, document: LiveDocument["document"]) =>
   (
     verdict: MoveJudgeReport["verdict"],
     reason?: string,
@@ -52,7 +61,7 @@ const judgeReporter =
       route: record.route,
       verdict,
       ...(reason ? { reason } : {}),
-      moved: true,
+      ...(record.id === undefined ? { codePage: true as const } : { moved: true as const }),
       ...detail,
     });
 
@@ -61,8 +70,9 @@ const gone = (rt: Runtime, { document }: LiveDocument) =>
   rt.documents.get(frameKey(document))?.document.documentId !== document.documentId;
 
 /**
- * Has `live`, a page of another origin a login's tab moved to, describe itself as the judge is
- * told of it; `unsent` says why it has no description the judge may get.
+ * Has `live`, a page of another origin a login's tab moved to or the code page a login would
+ * start at, describe itself as the judge is told of it; `unsent` says why it has no
+ * description the judge may get.
  */
 export async function describeMove(
   rt: Runtime,
@@ -100,14 +110,15 @@ export async function describeMove(
 }
 
 /**
- * Describes `live`, a page of another origin a login's tab moved to, and asks the judge of
- * ADR 0029 once, with every matching account's username hidden from it. `undefined`, logged
- * as `not-sent`, for a page that cannot be described or sent, or one that went away.
- * `username` is the login's own.
+ * Describes `live`, a page of another origin a login's tab moved to, or the code page a login
+ * would start at (ADR 0049 amendment of 2026-12-25), and asks the judge of ADR 0029 once, with
+ * every matching account's username hidden from it. Of the second the judge is told that no
+ * step of a sign-in led there (`direct`). `undefined`, logged as `not-sent`, for a page that
+ * cannot be described or sent, or one that went away. `username` is the login's own.
  */
 export async function askMoveJudge(
   rt: Runtime,
-  record: LoginAttemptMetadata,
+  record: JudgedLogin,
   live: LiveDocument,
   recipe: LoginRecipe,
   username: string,
@@ -179,9 +190,10 @@ export async function askMoveJudge(
       disabledLeftOut ? true : undefined,
       undefined,
       judged.slots,
+      ...(record.id === undefined ? ([undefined, undefined, undefined, true] as const) : []),
     )
     .finally(spin.stop);
-  spend(rt, record.id, Date.now() - asked, timing);
+  if (record.id !== undefined) spend(rt, record.id, Date.now() - asked, timing);
   reportJudge(verdict, reason, { ...left(), ...(timing ? { timing } : {}) });
   return {
     verdict,

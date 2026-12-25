@@ -24,6 +24,7 @@ import { type LiveDocument, type GenerationMiss, type GenerationScope } from "./
 import { type GenerationHold } from "./report";
 import { catalogItems, generationSlots, offersGenerationField, logCode } from "./steps";
 import { listedBrowserSite, pauseOf } from "./pause";
+import { learnsCodePage } from "./confirm-code-wait";
 import { skipGeneration } from "./generation";
 import { manualPending } from "./manual-scope";
 import { entryPast } from "./entry-press";
@@ -86,7 +87,8 @@ export async function startsFor(rt: Runtime, documentOrigin: string): Promise<Lo
  * generated as `confirm` or `unclear`, which never starts (ADR 0035). A frame inside the
  * page is offered as the tab's page is (ADR 0086): its document is sent only once it shows
  * in the tab's page, which its content script tells, and for an item that matches the
- * tab's URL as well (`generationSlotsFor`).
+ * tab's URL as well (`generationSlotsFor`). Nor is a code page the judge was asked about, so
+ * that a login may start there (`learnCodeStart`): one question is enough for a page.
  */
 export async function offersGeneration(
   rt: Runtime,
@@ -94,6 +96,7 @@ export async function offersGeneration(
 ): Promise<true | GenerationHold | undefined> {
   if (!rt.generation || !rt.uris) return undefined;
   if (probeMode && live.document.origin === rt.vars.origin) return undefined;
+  if (learnsCodePage(rt, live)) return undefined;
   const starts = await rt.recipes.starts(live.document.origin).catch(() => undefined);
   if (starts === undefined || starts.some((start) => start.path === live.path)) return undefined;
   const entries = await rt.recipes.entries(live.document.origin).catch(() => undefined);

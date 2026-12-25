@@ -48,6 +48,8 @@ export interface ConfirmCodeField {
   sent: boolean;
   /** The page shows an amount or names a transfer, a payment or an order. */
   money: boolean;
+  /** Its code comes from an authenticator app, which no page after the login is given. */
+  app?: true;
 }
 
 /** The fewest characters a declared length may leave: a card's security code has three. */
@@ -224,10 +226,10 @@ function targetOf(input: HTMLInputElement): LoginFieldTarget | undefined {
 
 /**
  * The one empty code field the page shows, or undefined: with none or several, one of fewer
- * than {@link minLength} characters, one whose words name an authenticator app, one nothing
- * names, or one whose words neither say a code was sent nor name a one-time code.
+ * than {@link minLength} characters, one nothing names, or one whose words neither say a code
+ * was sent, nor name an authenticator app (`app`) or a one-time code.
  */
-export function confirmCodeField(document: Document): ConfirmCodeField | undefined {
+export function emptyCodeField(document: Document): ConfirmCodeField | undefined {
   return readingPage(() => {
     const empty = shownFields(document).filter((inputs) =>
       inputs.every((input) => input.value === ""),
@@ -239,8 +241,7 @@ export function confirmCodeField(document: Document): ConfirmCodeField | undefin
     if (length === undefined && !noDescribedLimit(input) && input.maxLength < minLength)
       return undefined;
     const source = codeFieldSource(input);
-    if (source === "authenticator" || (source !== "sent" && !namesCodeNear(input)))
-      return undefined;
+    if (source === undefined && !namesCodeNear(input)) return undefined;
     const target = targetOf(input);
     if (!target) return undefined;
     return {
@@ -249,8 +250,15 @@ export function confirmCodeField(document: Document): ConfirmCodeField | undefin
       ...(length === undefined ? {} : { length }),
       sent: source === "sent",
       money: movesMoney(input),
+      ...(source === "authenticator" ? { app: true as const } : {}),
     };
   });
+}
+
+/** {@link emptyCodeField}, but for a code that an authenticator app makes. */
+export function confirmCodeField(document: Document): ConfirmCodeField | undefined {
+  const field = emptyCodeField(document);
+  return field?.app ? undefined : field;
 }
 
 /** Whether a control's own text or name says that pressing it sends a one-time code. */

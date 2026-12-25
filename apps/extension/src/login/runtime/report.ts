@@ -562,6 +562,8 @@ export type LoginReport = (
       takenOver?: boolean;
       /** A page of a watched login, judged from the watch's own pages (ADR 0027). */
       watched?: true;
+      /** A code page no login runs on, judged so that one may start (ADR 0049, 2026-12-25). */
+      codePage?: true;
       /**
        * The page went with `rejudge`: a page with no sign whose route input is hidden in a
        * closed dialog, watched or not (ADR 0029 amendment of 2026-12-10).
