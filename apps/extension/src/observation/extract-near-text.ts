@@ -62,14 +62,15 @@ const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "mar
  * `notNear`, those inside one and those the field's `aria-errormessage` names are left
  * out, and a field marked `aria-invalid="true"` gets none, as its description does.
  *
- * Where neither those texts nor the page's title, the headings of the field's part of the
- * page or the field's own label, placeholder and description say where the code comes from,
+ * Where neither those texts nor the page's title and headings or the field's own label, placeholder and description say where the code comes from,
  * a text held directly by an element that holds other elements too counts when it states
- * that the code was sent ({@link ownStatement}), in place of the last of three.
+ * that the code was sent ({@link ownStatement}), in place of the last of three; not with
+ * `statement` false.
  */
 export function nearCodeTexts(
   field: HTMLElement,
   keep: (text: string) => string | undefined,
+  { statement = true }: { statement?: boolean } = {},
 ): string[] {
   if (field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true") return [];
   const errors = idList(field, "aria-errormessage").flatMap((id) => {
@@ -77,14 +78,18 @@ export function nearCodeTexts(
     return element ? [element] : [];
   });
   const input = isHtmlElement(field, "input") || isHtmlElement(field, "select") ? field : undefined;
-  const named = [
-    field.ownerDocument.title,
-    ...nearCodeHeadings(field),
-    (input && fieldLabel(input)) ?? "",
-    isHtmlElement(field, "input") ? field.placeholder : "",
-    nearCodeDescription(field) ?? "",
-  ].some(saysSource);
-  return nearTexts([field], keep, errors, { statement: !named });
+  const says = () =>
+    [
+      field.ownerDocument.title,
+      ...nearCodeHeadings(field),
+      ...queryAll(field.ownerDocument, headingElements).map(
+        (heading) => visibleText(heading) ?? "",
+      ),
+      (input && fieldLabel(input)) ?? "",
+      isHtmlElement(field, "input") ? field.placeholder : "",
+      nearCodeDescription(field) ?? "",
+    ].some(saysSource);
+  return nearTexts([field], keep, errors, { statement: statement && !says() });
 }
 
 /** Whether `text` says by itself where a code comes from. */
@@ -294,11 +299,13 @@ function ownStatement(element: Element): string | undefined {
   for (; ; node = nodeProperty(node, "nextSibling")) {
     if (isText(node)) run += node.data;
     else if (!node || isElement(node)) {
+      const goesOn = node !== null && /^\s*[@＠]/u.test(nodeProperty(node, "textContent") ?? "");
       const parted = (beside: Element | null, edge: RegExp) =>
         !beside || blocks.has(elementProperty(beside, "localName")) || edge.test(run);
       if (
         run.trim() &&
         run.length <= keyScanLimit &&
+        !goesOn &&
         parted(before, /^\s/u) &&
         parted(node, /[\s。！？]$/u) &&
         statesCodeSent(run)
@@ -349,6 +356,8 @@ function nearTexts(
   };
   const found: { element: Element; text: string }[] = [];
   let stated: (typeof found)[number] | undefined;
+  /** The outermost parent read. */
+  let around: Element | undefined;
   const keyParents = new Map<Element, boolean>();
   // The inline elements of a text block read whole, which give no text of their own.
   const inBlock = new Set<Element>();
@@ -369,6 +378,7 @@ function nearTexts(
         otherEntryField(area, anchor)
       )
         continue;
+      around = area;
       const state = (element: Element) => {
         if (!statement || stated || notNearAbove(element)) return;
         if (excluded.some((error) => containsAcross(error, element))) return;
@@ -419,12 +429,23 @@ function nearTexts(
     }
     reached = next;
   }
-  if (stated && !found.some(({ text }) => saysSource(text)))
+  // An app named elsewhere around the field, as in another text beside a link, leaves the
+  // source open.
+  const said =
+    stated && around && renderedText(around, statementScanLimit, { skip: notNearElements });
+  if (
+    stated &&
+    codeSourceOf([said ?? ""]) === "sent" &&
+    !found.some(({ text }) => saysSource(text))
+  )
     found.splice(Math.min(found.length, maxNear - 1), 1, stated);
   return found
     .sort((left, right) => composedOrder(left.element, right.element))
     .map(({ text }) => text);
 }
+
+/** How much text around a code field is read to tell whether it names an app. */
+const statementScanLimit = 10_000;
 
 /** How much of a parent's text is read to tell whether it shows a key. */
 const keyScanLimit = 2000;

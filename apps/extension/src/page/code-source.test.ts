@@ -225,6 +225,27 @@ describe("a sent-code handler's code field (ADR 0092)", () => {
     },
   );
 
+  it("reads no such sentence where a text beside a link names an app, or an outer heading", () => {
+    for (const page of [
+      `<div>Enter the code from your authenticator app. <a href="#">Help</a></div>`,
+      `<h1>Authenticator app</h1>`,
+    ]) {
+      document.body.innerHTML = `<main>${page}<section><h2>Enter code</h2><form>
+        <input autocomplete="one-time-code">
+        <div>We emailed codes to you when you signed up. <a href="#">More</a></div>
+        <div>Codes were emailed to you. <a href="#">More</a></div></form></section></main>`;
+      expect(codeFieldSource(field())).toBeUndefined();
+    }
+  });
+
+  it("keeps a login from starting at a page known only by such a sentence", () => {
+    // What the code approves may stand in a text that is left out.
+    document.body.innerHTML = `<div>We sent a code to your phone.<br>Enter it to approve your transfer.
+      <a href="#">Resend</a><input autocomplete="one-time-code"></div>`;
+    expect(codeFieldSource(field())).toBe("sent");
+    expect(codeFieldSource(field(), { statement: false })).toBeUndefined();
+  });
+
   it("keeps a sent code's page beside a tip on an authenticator app", () => {
     document.body.innerHTML = `<form><p>We sent a code to your phone</p><input autocomplete="one-time-code">
       <div>Tip: an authenticator app is faster. <a href="#">Set up</a></div></form>`;

@@ -259,7 +259,8 @@ function codeStartMiss(
     return "code";
   const inputs = split ?? [field];
   if (inputs.some((input) => input.value !== "")) return "code";
-  if (codeFieldSource(field) !== (kind === "totp" ? "authenticator" : "sent")) return "code";
+  if (codeFieldSource(field, { statement: false }) !== (kind === "totp" ? "authenticator" : "sent"))
+    return "code";
   if (button && targetState(document, button, "shown") !== "unique") return "target";
   return codePageMiss(field, button && matches(button)[0]);
 }
@@ -271,7 +272,7 @@ export function codeFillMiss(
 ): "code-typed" | "code-not-sent" | "code-unnamed" | "code-page" | undefined {
   const inputs = splitCodeOf(field, writable) ?? [field];
   if (inputs.some((input) => input.value !== "")) return "code-typed";
-  if (codeFieldSource(field) !== (kind === "totp" ? "authenticator" : "sent"))
+  if (codeFieldSource(field, { statement: false }) !== (kind === "totp" ? "authenticator" : "sent"))
     return kind === "totp" ? "code-unnamed" : "code-not-sent";
   return codePageMiss(field, button && matches(button)[0]) ? "code-page" : undefined;
 }

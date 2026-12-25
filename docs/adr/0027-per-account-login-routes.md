@@ -3144,9 +3144,14 @@ would not have entered it either.
   "enter the code sent to", 「送信しました」. The first such text met from the
   field outwards counts, and it takes the place of the last of three.
 - Only on a page that otherwise says nothing of the code's source: not the texts
-  read before, the title, the headings of the field's part of the page, or the
-  field's label, placeholder and description. So a page that names an
-  authenticator app, or already says that the code was sent, reads as before.
+  read before, the title, the headings, or the field's label, placeholder and
+  description, and no text around the field, outside links and controls, names
+  an authenticator app. So a page that names an app, or already says that the
+  code was sent, reads as before.
+- A login that starts at a code page
+  ([ADR 0049](0049-start-at-a-later-step.md)) does not read such a text. The
+  words that say its code approves a transfer may stand in a text left out, so
+  such a page starts nothing, as before.
 - An offer or a condition states nothing, as "We can send a code to your email
   instead" or "Get a code sent by SMS", which often stand beside a link. Nor
   does such a text name an authenticator app: a tip to set one up looks the

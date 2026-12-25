@@ -237,6 +237,7 @@ describe("a sent code's boxes that may hold letters (ADR 0027 amendment of 2026-
       "a link with a full-width sign",
       "We sent a code to taro.yamada<a href='#'>＠example.com</a>.",
     ],
+    ["a block", "We sent a code to taro.yamada<div>@example.com</div>"],
     [
       "a block written as a span",
       "<span style='display:block'>taro_yamada</span>We sent a code to your phone.",
