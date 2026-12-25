@@ -111,6 +111,11 @@ that asks for the username alone and only goes on, whose button is not known to
 send anything; see
 [the amendment below](#amendment-2026-12-25-a-first-page-that-only-goes-on).
 
+Amended on 2026-12-25 (owner, 09:12 UTC, wording and bounds chosen by an agent):
+on a code's page that asks whether the site should know this browser again,
+Pateat chooses the option that declines and submits the code; see
+[the amendment below](#amendment-2026-12-25-a-choice-to-register-this-browser).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -1844,3 +1849,54 @@ The rest is an agent's choice within the approved proposal:
   no other tab of the site logs in by itself.
 
 Tested with synthetic pages and unit tests only; not yet checked on V Point.
+
+## Amendment 2026-12-25: a choice to register this browser
+
+**Problem.** クロネコメンバーズ' code page
+([#2327](https://github.com/risu729/pateat/issues/2327)) has two required parts:
+the mailed code, and 「端末(ブラウザ)登録」, a choice by radio buttons whether
+to register this browser. Its button 「送信する」 stays disabled until one is
+chosen. So the code alone did not finish the login, and a button still disabled
+after the code went in read as a page that checks the code itself.
+
+**Decision** (owner, 2026-12-25 09:12 UTC, in the project thread: "You may send
+it without registering"). Pateat chooses the option that declines, then types
+the code and presses the button.
+
+An agent chose the rest. No rule names a site
+([ADR 0033](0033-no-site-specific-features.md)), so it holds on every code page:
+
+- **When.** Before the code of a `sent-code` or `totp` handler goes in, once
+  every check of that fill passed (`declineTrust`). A refused code chooses
+  nothing. The page then gets a frame to take the choice, and the form's
+  destination, the field and the page's words are checked again before the code
+  goes in, since the page's own handlers may have changed the form. A check that
+  then fails reports nothing typed, as no code went in. The watch of the code's
+  submission starts after the choice.
+- **Which choice.** Two radio buttons of one `name` in the code's form (or the
+  form's only two without one), both shown (or drawn by a shown label) and
+  enabled, none chosen. Their heading and labels must name the device or browser
+  and that the site knows it again, and none of a list of words for another
+  choice, such as other devices, a newsletter, a card, a passkey, an account or
+  a removal; one option must decline and the other agree (`trustDeclined`). A
+  note after an option, in brackets or on its own line, is not read as its
+  answer.
+- **A bare yes or no.** Each option must say itself whether the device is
+  registered. 「いいえ」 or "No" is the person's: whether it declines depends on
+  its question, which may ask to skip the registration, or whether the computer
+  is shared.
+- **The heading.** What the page states the group is for (`aria-labelledby`,
+  `aria-label`, a `<legend>`), else its `<dt>` or `<th>`, else the text before
+  the first button inside what holds both, else the text above the group. A
+  container that holds the code's input too heads more than the choice.
+- **What stays.** A choice the person or the page already made is kept, also one
+  that registers: a page's own first choice looks like the person's. The person
+  also keeps a choice with other words, a checkbox, a select, three or more
+  options, and buttons a script draws. Pateat chooses no option it does not read
+  as declining.
+- **Nothing is sent.** The texts are read in the page and not logged.
+
+The cost is that such a site asks for a code at every login, which Pateat types.
+
+Tested with synthetic pages. The site's real option texts have not been read
+yet; the check in the owner's Chrome follows.

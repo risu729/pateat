@@ -20,6 +20,35 @@ type Entry = { form: HTMLFormElement | null; draft: Draft };
 const textLocators = new Set(["text", "label", "accessible-name", "password-form-text"]);
 
 /**
+ * What the page itself states a group of radio buttons is for: its `<fieldset>`'s `<legend>`, or
+ * the `aria-label` of a radio group container or of the `<fieldset>`. With `apart`, a container
+ * that holds that element too heads more than the group, and does not count.
+ */
+export function radioGroupName(
+  radios: readonly HTMLInputElement[],
+  apart?: Element,
+): string | undefined {
+  const around = (selector: string) => {
+    const container = radios[0] && closestAcross(radios[0], selector);
+    return container &&
+      radios.every((radio) => containsAcross(container, radio)) &&
+      !(apart && containsAcross(container, apart))
+      ? container
+      : undefined;
+  };
+  // The radio group container may be a form, whose controls hide its own members.
+  const ariaLabel = (element: Element | undefined) =>
+    element ? uncutText(Element.prototype.getAttribute.call(element, "aria-label")) : undefined;
+  const fieldset = around("fieldset");
+  const legend = fieldset && Element.prototype.querySelector.call(fieldset, ":scope > legend");
+  return (
+    (legend ? visibleText(legend) : undefined) ??
+    ariaLabel(around("[role~='radiogroup' i]")) ??
+    ariaLabel(fieldset)
+  );
+}
+
+/**
  * The radio buttons of `document` grouped by their `name` (ADR 0035 amendment of
  * 2026-12-11), each group as one `radio-group` candidate, so a card brand's choice, as
  * "Card Type" with Visa, Mastercard, Amex and JCB, can be named: native radio buttons of
@@ -28,9 +57,9 @@ const textLocators = new Set(["text", "label", "accessible-name", "password-form
  * there (shown, or a styled one whose label shows) and one enabled. The group is located
  * by that `name`, which must be an attribute value a locator takes, hold no email address
  * or long number (`observedText`) and look like no token (`tokenSegment`), as a signed-in
- * page's attributes; its label is its `<fieldset>`'s `<legend>`, a radio group container's
- * `aria-label`, or the text that labels the buttons by layout (`groupLabel`). Its choices
- * are never described, as a select's options are not.
+ * page's attributes; its label is {@link radioGroupName} or the text that labels
+ * the buttons by layout (`groupLabel`). Its choices are never described, as a select's
+ * options are not.
  */
 export function radioGroups(document: Document): (Entry & { target: LoginMarkerTarget })[] {
   const byName = Map.groupBy(
@@ -59,22 +88,7 @@ export function radioGroups(document: Document): (Entry & { target: LoginMarkerT
       tokenSegment(name)
     )
       return [];
-    const around = (selector: string) => {
-      const container = closestAcross(first, selector);
-      return container && radios.every((radio) => containsAcross(container, radio))
-        ? container
-        : undefined;
-    };
-    // The radio group container may be a form, whose controls hide its own members.
-    const ariaLabel = (element: Element | undefined) =>
-      element ? uncutText(Element.prototype.getAttribute.call(element, "aria-label")) : undefined;
-    const fieldset = around("fieldset");
-    const legend = fieldset && Element.prototype.querySelector.call(fieldset, ":scope > legend");
-    const label =
-      (legend ? visibleText(legend) : undefined) ??
-      ariaLabel(around("[role~='radiogroup' i]")) ??
-      ariaLabel(fieldset) ??
-      groupLabel(radios);
+    const label = radioGroupName(radios) ?? groupLabel(radios);
     return [
       {
         form,
