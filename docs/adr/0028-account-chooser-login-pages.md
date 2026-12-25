@@ -68,6 +68,10 @@ implemented, local tests only): with several matching items and no default,
 [the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
 picks the item whose username equals it.
 
+Amended on 2026-12-25 (an agent's choice):
+[a label with words stands for its button without words](#amendment-2026-12-25-a-row-whose-button-has-no-words),
+as in a row with an arrow button.
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -1054,3 +1058,45 @@ Not done: a saved default still wins over the address, and a fill for another
 account than the one shown stops as before. A masked address picks nothing, as
 two accounts can share a mask. A page that shows a second address in the form,
 such as a help desk's in plain text, still asks in the popup.
+
+## Amendment 2026-12-25: a row whose button has no words
+
+An agent's choice, for [#2365](https://github.com/risu729/pateat/issues/2365).
+Wise's "Welcome back" page is now a list of rows: the remembered account (the
+name, the masked address with one visible character, "Personal"), "Log in to
+another account", and a separate button "Create a new account". Each row is a
+`<label>` with `cursor: pointer` that holds the row's words and its one control,
+a `<button>` that shows only an arrow; the button's accessible name is the
+label's text.
+
+The address does not identify the item (at least 3 characters must show), so
+Pateat had to press "Log in to another account"
+([execution](#execution)). But a list's controls are the innermost clickable
+elements, here the arrow button, and an element without words is not described.
+The page was sent with "Create a new account" as its only control, the recipe
+got no `other` button, and every login there ended `account-not-listed`.
+
+A `<button>` without words is therefore not counted as a control of its own when
+the `<label>` around it is its label, is clickable by the
+[list entry](#list-entries) rule and shows words. The label is the control: it
+is described, named by its text and clicked, and the browser passes the click on
+to the button. Every rule for a control for another account still applies, also
+the one about a button that submits a form with a shown field, which looks at
+the label's button. A label whose button is disabled is not clicked. Still a
+control of its own:
+
+- a button with an `aria-label`, `aria-labelledby` or `title`, since it may do
+  something else than the row says, such as removing the account;
+- a passkey button, which the `passkey` branch
+  ([ADR 0079](0079-passkey-button-beside-an-account-list.md)) presses by the
+  button's own locator.
+
+The number of characters a masked address must show is the owner's and stays.
+
+A recipe stored while the row was not seen is not repaired by itself:
+[ADR 0041](0041-repair-stale-recipes.md) (section 6) sends a list only when a
+button that the recipe names is missing, and this one names none. It has to be
+revoked once.
+
+Tested locally with the structure read in the owner's Chrome and made-up texts.
+Not yet checked on Wise, nor where "Log in to another account" leads.
