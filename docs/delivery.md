@@ -40,6 +40,14 @@ Rules and their reasons:
   ([run 40034957203](https://github.com/risu729/pateat/actions/runs/40034957203)).
   With the variables set, `Verify` also leaves out the extension builds, which
   only the moved suites read.
+- In a local `mise run check`, the long suites take turns instead: the order
+  walks start after the unit tests and every component suite but
+  `//tests/options:test`, which CI runs beside them, and the Playwright suite
+  starts after the walks. On a busy machine they ran past their time limits side
+  by side, which failed tests that a run on their own passed
+  ([#2403](https://github.com/risu729/pateat/issues/2403)). The default limits
+  leave room for a machine a few times slower than CI's, since they only stop a
+  test that hangs.
 - The component suites start after the builds and run side by side, each on a
   port of its own.
 - The Playwright suite runs as five shards with three workers each, split by

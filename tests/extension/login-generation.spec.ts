@@ -59,8 +59,7 @@ async function shortenStepWait(options: Page) {
  * How long a test waits for a login without a learned completion to settle on the judged
  * signed-in page: the submission's 3-second observation budget runs out, the page is
  * judged, and the sign-in is read again a second later (ADR 0029), about 5 seconds after
- * the page shows, which Playwright's default 5-second poll only just missed or met. The
- * wait ends as soon as the login does.
+ * the page shows. The wait ends as soon as the login does.
  */
 const SETTLE_MS = 15_000;
 

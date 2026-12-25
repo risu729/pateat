@@ -18,26 +18,26 @@ const recipe = {
 };
 
 describe("keeps an attempt's limits in every order of events", () => {
-  it("on a chooser's list", { timeout: 120_000 }, () => {
+  it("on a chooser's list", { timeout: 300_000 }, () => {
     const { states, types, failures } = walk(recipe, { chooser: "entry", focused: true });
     expect(failures).toEqual([]);
     expect(states).toBeGreaterThan(6500);
     expect(types).toContain("NOT_LISTED");
   });
 
-  it("only filling", { timeout: 120_000 }, () => {
+  it("only filling", { timeout: 300_000 }, () => {
     const { states, failures } = walk(recipe, { fillOnly: true, focused: true });
     expect(failures).toEqual([]);
     expect(states).toBeGreaterThan(500);
   });
 
-  it("in a frame", { timeout: 120_000 }, () => {
+  it("in a frame", { timeout: 300_000 }, () => {
     const { states, failures } = walk(recipe, { frame: true, focused: true });
     expect(failures).toEqual([]);
     expect(states).toBeGreaterThan(4000);
   });
 
-  it("after an account switch", { timeout: 120_000 }, () => {
+  it("after an account switch", { timeout: 300_000 }, () => {
     const { states, types, failures } = walk(recipe, { accountSwitched: true, focused: true });
     expect(failures).toEqual([]);
     expect(states).toBeGreaterThan(6500);
@@ -56,7 +56,7 @@ describe("a login that starts at a passkey handler (ADR 0049 amendment of 2026-1
   };
   const facts = { password: true, totp: false, passkey: true, discoverablePasskey: false };
 
-  it("keeps an attempt's limits in every order of events", { timeout: 120_000 }, () => {
+  it("keeps an attempt's limits in every order of events", { timeout: 300_000 }, () => {
     const { states, types, failures } = walk(handled, { facts, startHandler: 1, focused: true });
     expect(failures).toEqual([]);
     expect(states).toBeGreaterThan(9000);
@@ -152,7 +152,7 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     ["whose fill submits", code],
   ])(
     "keeps an attempt's limits in every order of events, at a totp handler %s",
-    { timeout: 120_000 },
+    { timeout: 300_000 },
     (_, handler) => {
       const { states, types, failures } = walk(
         { ...recipe, handlers: [handler] },

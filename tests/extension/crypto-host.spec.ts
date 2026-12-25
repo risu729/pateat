@@ -208,7 +208,7 @@ async function observeWorkers(context: BrowserContext, page: Page, extensionId: 
       // any Worker exists. Attach to its exact browser-reported parent first,
       // so even short-lived authentication Workers cannot escape observation.
       await expect
-        .poll(() => status(page), { timeout: 5000 })
+        .poll(() => status(page))
         .toMatchObject({
           ready: true,
           checkpoint: "before-dispatch",
@@ -245,10 +245,8 @@ async function observeWorkers(context: BrowserContext, page: Page, extensionId: 
     run,
     async expectTerminated() {
       try {
-        await expect.poll(() => created.size, { timeout: 5000 }).toBeGreaterThan(0);
-        await expect
-          .poll(() => [...created.keys()].every((id) => destroyed.has(id)), { timeout: 5000 })
-          .toBe(true);
+        await expect.poll(() => created.size).toBeGreaterThan(0);
+        await expect.poll(() => [...created.keys()].every((id) => destroyed.has(id))).toBe(true);
       } catch (error) {
         console.error(
           "Pateat native Worker lifecycle metadata:",
@@ -317,7 +315,7 @@ test("actual offscreen sender binds its browser document and real native session
       void vectors.catch(() => {});
       // Bootstrap should finish before expensive native work; a bounded early
       // check leaves time to attach actual sender/context evidence on failure.
-      await expect.poll(async () => (await status(page)).ready, { timeout: 5000 }).toBe(true);
+      await expect.poll(async () => (await status(page)).ready).toBe(true);
       expect(await vectors).toEqual({ ok: true, data: expectedVectors });
       const active = await contexts(background);
       const nativeContext = expectBrokerContext(active, extensionId);
@@ -451,16 +449,14 @@ for (const action of ["cancel", "deadline"] as const) {
           // Hold the abort until the dispatched Worker is running: a Worker
           // terminated before it starts never becomes an observable target.
           await expect
-            .poll(() => status(page), { timeout: 5000 })
+            .poll(() => status(page))
             .toMatchObject({ checkpoint: "after-dispatch", reached: true, dispatched: 1 });
-          await expect
-            .poll(() => observed.created.size, { timeout: 5000 })
-            .toBeGreaterThanOrEqual(2);
+          await expect.poll(() => observed.created.size).toBeGreaterThanOrEqual(2);
           await invoke(page, "release");
         }
         expect(await result).toEqual({ ok: true, data: { withheld: true } });
         // The warmup and expensive dispatched job must both have existed and died.
-        await expect.poll(() => observed.created.size, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
+        await expect.poll(() => observed.created.size).toBeGreaterThanOrEqual(2);
         await observed.expectTerminated();
         const previous = new Set(observed.created.keys());
         expect(await invoke(page, "vectors")).toEqual({ ok: true, data: expectedVectors });
@@ -486,7 +482,7 @@ test("closing the offscreen document invalidates its host binding and recreates 
       await chrome.offscreen.closeDocument();
     });
     await expect
-      .poll(() => status(page), { timeout: 5000 })
+      .poll(() => status(page))
       .toMatchObject({ ready: false, pending: 0, sessions: 0, offscreenDocumentBound: false });
     expect(await invoke(page, "vectors")).toEqual({ ok: true, data: expectedVectors });
     const current = (await contexts(background))[0]!;
@@ -553,7 +549,7 @@ test("service-worker restart destroys the held native session and replaces the o
         backgroundMessage({ type: "crypto.probe", action: "lock" }),
       );
       await expect
-        .poll(() => status(page), { timeout: 10_000 })
+        .poll(() => status(page))
         .toMatchObject({
           pending: 1,
           checkpoint: "after-result",
@@ -563,7 +559,7 @@ test("service-worker restart destroys the held native session and replaces the o
         });
       const oldGeneration = (await status(page)).generation;
       const oldContext = expectBrokerContext(await contexts(background), extensionId);
-      await expect.poll(() => observed.created.size, { timeout: 5000 }).toBeGreaterThan(0);
+      await expect.poll(() => observed.created.size).toBeGreaterThan(0);
       const retained = [...observed.created.keys()].filter((id) => !observed.destroyed.has(id));
       expect(retained.length).toBeGreaterThan(0);
       await withStoppedLoginWorker(context, background, page, async (expectRestarted) => {
@@ -578,9 +574,7 @@ test("service-worker restart destroys the held native session and replaces the o
           checkpoint: null,
           reached: false,
         });
-        await expect
-          .poll(() => retained.every((id) => observed.destroyed.has(id)), { timeout: 5000 })
-          .toBe(true);
+        await expect.poll(() => retained.every((id) => observed.destroyed.has(id))).toBe(true);
         expect(await observed.run("vectors")).toEqual({ ok: true, data: expectedVectors });
         const freshContext = expectBrokerContext(await contexts(background), extensionId);
         expect(freshContext.documentId).not.toBe(oldContext.documentId);
@@ -589,14 +583,12 @@ test("service-worker restart destroys the held native session and replaces the o
       // Require completion/closed-channel evidence for the original request, rather
       // than a transient empty result before asynchronous reconciliation finishes.
       await expect
-        .poll(
-          () =>
-            page.evaluate(
-              () =>
-                (globalThis as unknown as { pateatOldHostReply?: { state: string } })
-                  .pateatOldHostReply?.state,
-            ),
-          { timeout: 5000 },
+        .poll(() =>
+          page.evaluate(
+            () =>
+              (globalThis as unknown as { pateatOldHostReply?: { state: string } })
+                .pateatOldHostReply?.state,
+          ),
         )
         .not.toBe("pending");
       const previous = await page.evaluate(
