@@ -172,7 +172,7 @@ function SsoOffer({
             {entry.inferred && !entry.mapped && (
               <p className="popup-muted">
                 {t(
-                  "Used because it is the only provider account found for this sign-in origin. Nothing is saved. Save a mapping to keep it, choose another method for this sign-in, or set this site's sign-in pages to Fill only so it does not start by itself.",
+                  "Used because it is the only provider account found for this sign-in method. Nothing is saved. Save a mapping to keep it, choose another method for this sign-in, or set this site's sign-in pages to Fill only so it does not start by itself.",
                 )}
               </p>
             )}

@@ -32,6 +32,7 @@ import {
   hopRefusal,
   identity,
   mappedIdpNames,
+  named,
   portable,
   resolveAccount,
   shown,
@@ -686,17 +687,14 @@ export function createSsoChoiceController(options: {
     return true;
   }
   /**
-   * A URL-form method without a saved mapping whose discovery found exactly one IdP item
-   * (owner, 2026-11-18 14:14 UTC, ADR 0085): its own concrete URIs hold the method's
-   * origin and its username is the site item's, so the origin and the username name that
-   * account and nothing is guessed. It is used for this sign-in as a saved mapping is,
-   * after the same validation, and never saved: the next offer decides again, so a vault
-   * change that adds a second such item brings the person's choice back. A bracket
-   * method's label never selects an account, so it still needs the person's mapping.
+   * The one account and origin that a method without a saved mapping names (`named`). It is
+   * used for this sign-in as a saved mapping is, after the same validation, and never
+   * saved: the next offer decides again, so a vault change that adds a second one brings
+   * the person's choice back.
    */
   async function onlyCandidate(offer: Offer, method: Method) {
-    const only = method.candidates.length === 1 ? method.candidates[0] : undefined;
-    if (method.form !== "url" || !only || hopRefusal(offer, only.selected)) return undefined;
+    const [only, another] = named(offer, method);
+    if (!only || another || hopRefusal(offer, only.selected)) return undefined;
     const checked = await options.source.validate(method.source, only.selected, offer.input.signal);
     if (!retained(offer)) return "withdrawn";
     if (!checked.ok) return undefined;
@@ -775,6 +773,16 @@ export function createSsoChoiceController(options: {
       if (!(await prepare(offer, entry, saved))) return { reason: "scope-changed" };
     }
     if (!(await current(offer))) return { reason: "scope-changed" };
+    // An account that another method uses too is not found by itself: it would only refuse
+    // that method as a duplicate.
+    for (const method of offer.methods.filter((entry) => {
+      const chosen = entry.inferred && selectedOf(entry);
+      return chosen && duplicate(offer, entry, chosen);
+    })) {
+      delete method.selectedId;
+      delete method.inferred;
+      method.reason = "mapping-required";
+    }
     if (input.automatic === "sso") return automaticSso(offer);
     return input.automatic ? automatic(offer) : undefined;
   }

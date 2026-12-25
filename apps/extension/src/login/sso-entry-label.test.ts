@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   idpNames,
   labeledEntry,
+  labelIsOrigin,
   labelNamesIdp,
   labelWords,
   signInOffer,
+  signInPage,
   signsInWithIdp,
 } from "./sso-entry-label";
 
@@ -271,4 +273,47 @@ describe("signInOffer", () => {
     expect(signInOffer("Continue with Google", "Work", google)).toBe("offers");
     expect(signInOffer("Continue with Steam", "Work", google)).toBeUndefined();
   });
+});
+
+describe("labelIsOrigin", () => {
+  const page = "https://site.example.test";
+  it.each([
+    ["GitHub", "https://github.com"],
+    ["ＧｉｔＨｕｂ", "https://github.com"],
+    ["Google", "https://accounts.google.com"],
+    ["Money Forward", "https://id.moneyforward.com"],
+  ])("takes %s for %s", (label, origin) => {
+    expect(labelIsOrigin(label, origin, page)).toBe(true);
+  });
+  it.each([
+    ["a part of the domain's name", "Steam", "https://store.steampowered.com", page],
+    ["more words than the name", "GitHub Enterprise", "https://github.com", page],
+    ["another provider", "GitHub", "https://gitlab.com", page],
+    ["an unencrypted page", "GitHub", "http://github.com", page],
+    ["another port", "GitHub", "https://github.com:8443", page],
+    ["a page anyone may publish", "GitHub", "https://someone.github.io", page],
+    ["a short name", "X", "https://x.com", page],
+    ["a generic word", "SSO", "https://sso.com", page],
+    ["the page's own site", "GitHub", "https://github.com", "https://gist.github.com"],
+    ["a host without a domain", "localhost", "https://localhost", page],
+  ])("does not take %s", (_name, label, origin, site) => {
+    expect(labelIsOrigin(label, origin, site)).toBe(false);
+  });
+});
+
+describe("signInPage", () => {
+  it.each([
+    [["ログイン", "GitHub", "Google"]],
+    [["Continue with GitHub"]],
+    [["Log in", "Sign up", "GitHub"]],
+  ])("is one that signs in: %s", (texts) => expect(signInPage(texts)).toBe(true));
+  it.each([
+    [["GitHub"]],
+    [["GitHub連携"]],
+    [["ログイン設定", "GitHub連携を解除"]],
+    [["Continue", "Disconnect GitHub"]],
+    [["Continue", "Import from GitHub"]],
+    [["ログイン履歴", "GitHub", "ログアウト"]],
+    [["Sign in with GitHub", "Sign out"]],
+  ])("is not one: %s", (texts) => expect(signInPage(texts)).toBe(false));
 });

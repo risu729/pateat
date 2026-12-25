@@ -47,11 +47,15 @@ before the SSO methods is offered only in the tab's own page and only when one
 of the items has one. Amended again on 2026-12-25 by the owner (03:34 and 03:43
 UTC, [below](#amendment-2026-12-25-the-next-method-when-the-page-lacks-one)):
 the automatic order takes `SSO`, `SSO 2` and so on, and passes over only a
-method that is not on the login page, never one whose sign-in failed. The owner
-asked for the format itself: keep the SSO-only format, keep a mixed account's
-own credentials, one readable value such as `[GitHub] github-user` per SSO
-method, and no separate provider and username fields or JSON. The selection and
-validation rules below were written in
+method that is not on the login page, never one whose sign-in failed. Amended
+again on 2026-12-25 by the owner (03:53 UTC,
+[below](#amendment-2026-12-25-a-bracket-label-that-names-one-saved-account),
+[#2052](https://github.com/risu729/pateat/issues/2052)): a bracket label that
+names the site of exactly one saved account with that username selects it. The
+owner asked for the format itself: keep the SSO-only format, keep a mixed
+account's own credentials, one readable value such as `[GitHub] github-user` per
+SSO method, and no separate provider and username fields or JSON. The selection
+and validation rules below were written in
 [#1380](https://github.com/risu729/pateat/issues/1380) as proposed
 implementation details and were accepted with it. Amends
 [ADR 0026](0026-sign-in-through-identity-providers.md) (item format, which IdP
@@ -827,7 +831,8 @@ The label rule below is the agent's choice, not confirmed by the owner:
   discovery refusal, an unreadable field or a refused validation keep
   `mapping-required` or that refusal, and the popup's explicit mapping chooser
   lists the items with none chosen. A bracket-form method's label never selects
-  an account, so it still needs a saved mapping.
+  an account, so it still needs a saved mapping (replaced on 2026-12-25
+  [below](#amendment-2026-12-25-a-bracket-label-that-names-one-saved-account)).
 - **Resolved every time, never saved.** The agent chose to resolve such a
   mapping at each offer and to write nothing to the settings: no settings
   revision or sync follows a sign-in, and a vault change that adds a second such
@@ -1279,3 +1284,57 @@ own checks, so an account that needs its master password again asks for it
 first. Checked with local tests only (`sso-choice-routes.test.ts`,
 `sso-next-method.test.ts`, `extract-sso-controls.browser.test.ts` and the
 packaged `sso-next-method.spec.ts`), not on real sites yet.
+
+## Amendment 2026-12-25: a bracket label that names one saved account
+
+An item with `SSO` = `[GitHub] github-user` and no saved mapping did nothing on
+its site's login page until the person opened the popup and saved a mapping
+([#2052](https://github.com/risu729/pateat/issues/2052)). The owner decided on
+2026-12-25 (03:53 UTC, "decide it automatically") that Pateat finds the account
+itself where the label and the username leave exactly one. For that case only,
+this replaces "An unknown or ambiguous one is chosen by the person" of
+[From a label to an IdP account and origin](#from-a-label-to-an-idp-account-and-origin).
+The owner was shown a strict rule; its details are the agent's:
+
+- **Which account.** Discovery lists the saved items whose username is the one
+  after the brackets. Of their origins only one that the whole label names
+  counts: the registrable label of an HTTPS origin equals the label, compared
+  after NFKC, in lower case and without spaces or signs, as `github` of
+  `https://github.com` or `google` of `https://accounts.google.com`
+  (`labelIsOrigin` in `sso-entry-label.ts`). An item's name, a part of the label
+  and a longer label name nothing, so `[Steam]` does not name
+  `store.steampowered.com`. Nor does a name under three letters, a generic word
+  such as `SSO`, the page's own site, or a host below a suffix whose names
+  anyone may register, as `github.io`.
+- **Exactly one.** One account that holds this origin and no other is used.
+  None, several, or an item with another origin too leaves the choice to the
+  person with `mapping-required`, as before: a Microsoft item with
+  `www.microsoft.com` and `login.live.com` signs in at the second. So does an
+  account that another method of the item uses.
+- **Only where the page shows the button.** The rule runs in the automatic
+  order, for `SSO` and the numbered methods alike, and only for a method whose
+  button shows on a page that signs in (`seen` in `waysOnPage`): one of the
+  page's buttons and links says that it signs in, and none that it signs out,
+  disconnects or imports (`signInPage`). A button may say only the provider's
+  name, on a login page as in an account's settings. Any other page, and one
+  that cannot be read in full, starts nothing and is not sent to the service for
+  it. **Log in now** opens the chooser as before.
+- **Checked and never saved.** The account passes the same validation as a saved
+  mapping, is resolved again at every offer and is marked `inferred` in the
+  popup, as a URL-form method's only item is
+  ([above](#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)). A
+  saved mapping always comes first, also one that no longer qualifies.
+- **Unchanged.** The label alone still releases no credential: the IdP's page
+  must be on the resolved origin. The service receives the label and the page,
+  never the account or its origin.
+
+**Known limits.** The provider may use whichever account it is already signed in
+to, as with a saved mapping; where it answers without showing a page, the login
+completes only when the site shows the item's own username
+([ADR 0026](0026-sign-in-through-identity-providers.md)). An item whose only
+origin is another host of the provider, as `www.microsoft.com`, is used too: the
+login stops at the provider's real one with `sso-forbidden-origin`, fills
+nothing, and needs the person's mapping. A managed browser finds no accounts for
+a bracket form. Checked with local tests only
+(`sso-entry-label.test.ts`, `sso-choice-inferred.test.ts`,
+`sso-next-method.test.ts`), not on a real site yet.
