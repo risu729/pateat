@@ -72,6 +72,14 @@ describe("the account choice before a page's SSO methods (ADR 0085)", () => {
     });
   });
 
+  it("is not offered in a frame, where SSO never starts", async () => {
+    const h = setup({ ssoField: true, recipe: false });
+    const page = "https://login.example/account";
+    fake.state.tabUrls[1] = page;
+    await h.hello({ frameId: 3, documentId: "frame-one", tab: { id: 1, url: page } }, false);
+    expect(await h.choice()).toEqual({ ok: false, reason: "no-choice" });
+  });
+
   it("is offered on a page with a recipe, whose login the pick starts", async () => {
     const h = setup({ ssoField: false, recipe: true });
     expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });

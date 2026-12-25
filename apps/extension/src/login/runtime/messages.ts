@@ -160,12 +160,15 @@ export async function identify(rt: Runtime, sender: Sender): Promise<LoginDocume
 /**
  * The sender of an announcement with the URL its document has now. The browser keeps the
  * URL a document loaded with, so a frame says its own, which counts only on the origin the
- * browser named. The tab's page needs none: `admit` reads the tab's URL.
+ * browser named and at another path: a changed query or fragment alone leaves the loaded
+ * URL, so a request made for that page still holds. The tab's page needs none: `admit`
+ * reads the tab's URL.
  */
 export function senderNow(sender: Sender, url: string | undefined): Sender {
   if (!url || !sender.url || !sender.frameId) return sender;
+  const loaded = URL.parse(sender.url);
   const now = URL.parse(url);
-  return now && now.origin === URL.parse(sender.url)?.origin
+  return loaded && now && now.origin === loaded.origin && now.pathname !== loaded.pathname
     ? { ...sender, url: now.href }
     : sender;
 }

@@ -248,14 +248,19 @@ and a recipe's first step on that path would not have started either.
 
 A frame's announcement now carries the frame's current URL (`url` in
 `login.document.ready`, from the content script). The worker uses it as the
-frame's URL when its origin is the one Chrome named, and otherwise keeps
-Chrome's URL (`senderNow`). The item must match that URL, as it must match the
-current URL of the tab's page, and the tab's URL as before. The URL stays inside
-the extension: the service still receives only the origin and the path (delivery
-3).
+frame's URL when its origin is the one Chrome named and its path is another than
+Chrome's, and otherwise keeps Chrome's URL (`senderNow`). A changed query or
+fragment alone changes nothing: a frame does not announce each one, so a
+**Log in now** or **Fill** request made for the older URL would end with
+`page-changed` once the frame announced again. The item must match that URL, as
+it must match the current URL of the tab's page, and the tab's URL as before.
+The URL stays inside the extension: the service still receives only the origin
+and the path (delivery 3).
 
 **Known limit.** The URL is read when the frame announces. A frame that changes
-its URL while one of its logins runs is handled as before.
+its URL while one of its logins runs is handled as before, and a request made
+between a path change and the next announcement ends with `page-changed`;
+pressing again works, as in the tab's page.
 
 Alternative: read the frame's URL with the `webNavigation` permission, whose
 events follow such changes. It is a new permission for what the content script

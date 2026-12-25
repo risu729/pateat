@@ -207,21 +207,41 @@ describe("a frame's sign-in page sent for generation (ADR 0086)", () => {
     );
   });
 
-  it("never takes a frame's own word for another origin", async () => {
-    const { h, service } = setup();
+  it("keeps the loaded URL while only the query or fragment changed", async () => {
+    const { h } = setup();
     await h.login.handle(
       {
         version: 1,
         type: "login.document.ready",
         token: "synthetic-token",
-        url: "https://other.example/signin",
+        url: `${origin}/signin?step=2#email`,
         signIn: { path: "/signin" },
       },
-      sender({ ...frame(), url: `${origin}/loaded` }),
+      sender({ ...frame(), url: `${origin}/signin` }),
     );
-    expect(uris.mock.calls.map((call) => new URL(call[1]).hostname)).not.toContain("other.example");
-    expect(extracts()).toEqual([]);
-    expect(service.generate).not.toHaveBeenCalled();
+    const matched = uris.mock.calls.map((call) => call[1]);
+    expect(matched).toContain(`${origin}/signin`);
+    expect(matched).not.toContain(`${origin}/signin?step=2#email`);
+  });
+
+  it("never takes a frame's own word for another origin", async () => {
+    const { h } = setup();
+    // The frame is still admitted, as the page Chrome says it loaded.
+    expect(
+      await h.login.handle(
+        {
+          version: 1,
+          type: "login.document.ready",
+          token: "synthetic-token",
+          url: "https://other.example/signin",
+          signIn: { path: "/loaded" },
+        },
+        sender({ ...frame(), url: `${origin}/loaded` }),
+      ),
+    ).toEqual({ ok: false, reason: "generating" });
+    const matched = uris.mock.calls.map((call) => call[1]);
+    expect(matched).toContain(`${origin}/loaded`);
+    expect(matched).not.toContain("https://other.example/signin");
   });
 
   it("sends the page for the items that match the tab too, hiding every frame item's username", async () => {

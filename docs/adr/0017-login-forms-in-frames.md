@@ -14,6 +14,9 @@ Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 as one in the tab's page, and the page that replaces the frame's page, within 30
 seconds of the step or during the watch, completes it when the item matches that
 page's URL and it reads as signed in; otherwise it still ends `cancelled`.
+Amended again on 2026-12-25
+([there](0086-logins-in-frames-like-top-pages.md#amendment-2026-12-25-a-frame-that-changes-its-url-in-place)):
+a frame that announces after its path changed in place is read at its new path.
 
 Date: 2026-10-11
 
@@ -82,8 +85,10 @@ The owner chose, on 2026-10-11, to fill a login form inside a frame only when
   outcome `cancelled`, whatever origin the new page has. It is neither
   resubmitted nor counted as `authenticated`, so the account choice is not
   saved. Recognizing such a navigation as success is later work.
-- A frame keeps the URL it loaded with. A same-document URL change inside a
-  frame (`history.pushState`) does not change the path the executor sees; a form
+- A frame keeps the URL it loaded with until it announces again (amended on
+  2026-12-25 by ADR 0086; it kept it always before). A same-document URL change
+  inside a frame (`history.pushState`) does not itself change the path the
+  executor sees; a form
   that appears later in the frame on the same path still starts an attempt.
 - This does not widen [ADR 0016](0016-recipe-generation-trigger.md): automatic
   recipe generation still considers top-level documents only.

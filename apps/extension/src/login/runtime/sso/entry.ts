@@ -211,12 +211,14 @@ export async function offerSso(rt: Runtime, ctx: AdmitContext) {
     // The agent of a managed browser is told only of a page that shows a sign-in (ADR 0093).
     const shows = ctx.start ?? ctx.signIn ?? ctx.list ?? ctx.handlerStart;
     const candidates = Array.isArray(chosen.candidates) ? chosen.candidates : [];
-    // A pick starts an SSO sign-in here, which needs an item with an SSO method. Among other
-    // items it would start nothing on a page without a recipe; a recipe's login asks for
-    // itself (`refuseStart`). An account an agent names is kept for that login, so it is asked.
+    // A pick starts an SSO sign-in here, which needs an item with an SSO method and the tab's
+    // own page. Any other would start nothing on a page without a recipe; a recipe's login
+    // asks for itself (`refuseStart`). An account an agent names is kept for that login, so
+    // it is asked.
     const useful = rt.options.agentAccounts
       ? shows
-      : candidates.some(({ connectionId, itemId }) => ssoItem(saved, connectionId, itemId));
+      : ctx.document.frameId === 0 &&
+        candidates.some(({ connectionId, itemId }) => ssoItem(saved, connectionId, itemId));
     if (candidates.length && useful)
       offerChoice(rt, ctx.document, candidates, chosen.ask ? "stopped-login" : undefined);
     return undefined;
