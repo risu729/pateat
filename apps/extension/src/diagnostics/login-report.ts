@@ -362,6 +362,19 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
           },
           { source },
         );
+      else if (report.type === "moved-code")
+        void logger.log(
+          "login.moved-code",
+          {
+            origin: report.origin,
+            url: report.url,
+            recipe: report.recipeId,
+            recipeRevision: report.recipeRevision,
+            outcome: report.outcome,
+            reason: report.reason,
+          },
+          { source },
+        );
       else if (report.type === "state")
         void logger.log(
           "login.state",

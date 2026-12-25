@@ -280,9 +280,10 @@ on.
 service-only, never synced and never in the document. A unit is named within its
 layout (`layout`, null for an entry or logout recipe) by `page:<n>` (the page
 whose steps start at index `n`), `handler:<i>` and `marker:<i>` (by index, as
-the judge only appends them), `list` (a chooser layout's buttons), `account/…`
-or `other/…` (a chooser branch's units), `entry` or `logout` (a logout recipe's
-clicks,
+the judge only appends them), `moved-code:<i>` (a code page on another origin,
+which the judge may also name anew at its place), `list` (a chooser layout's
+buttons), `account/…` or `other/…` (a chooser branch's units), `entry` or
+`logout` (a logout recipe's clicks,
 [ADR 0063](../../docs/adr/0063-switch-accounts-from-the-popup.md));
 `packages/generation/src/units.ts` defines them and each unit's content. A row
 holds the unit's `digest` (32 hex digits of the SHA-256 of that content as

@@ -161,9 +161,11 @@ export const commandSchema = v.variant("type", [
      * (`codePageMiss`), and before the fill the code's inputs are still empty, the page's
      * words still name the code's source, and its header and navigation are compared with
      * `account` too, whose person may be signed in there. Otherwise nothing is typed or
-     * pressed.
+     * pressed. `moved-totp` is the code of a login held by a page of another origin of its
+     * site (ADR 0022 amendment of 2026-12-25), whose words may name no source, only never
+     * say that the code was sent.
      */
-    codeStart: v.optional(v.picklist(["sent-code", "totp"])),
+    codeStart: v.optional(v.picklist(["sent-code", "totp", "moved-totp"])),
     /**
      * Without the recipe's switch: the page's own control for another account may be
      * clicked when the page shows another account (ADR 0078).
@@ -467,6 +469,20 @@ export const commandSchema = v.variant("type", [
     /** Also a text input that nothing marks as a code's (ADR 0092 amendment of 2026-12-25). */
     plain: v.optional(v.literal(true)),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(DESCRIBED_WATCH_MAX_MS)),
+  }),
+  /**
+   * After the code of a login held by a page of another origin went in (ADR 0022 amendment
+   * of 2026-12-25): answers `ok` once the page shows neither the code's `field` nor any
+   * password input, code input or CAPTCHA, read at each of its changes, and whether it
+   * left `path` in place; not `ok` when `timeoutMs` ran out first.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.code.gone"),
+    token: id,
+    path,
+    field: loginFieldTargetSchema,
+    timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LOGIN_STEP_WAIT_MS)),
   }),
   /**
    * While the login waits for a code sent to the person (ADR 0092): reports once, with

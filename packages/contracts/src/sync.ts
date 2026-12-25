@@ -309,6 +309,7 @@ export const loginOutcomeCauseSchema = v.picklist([
   "code-unwatched",
   "code-typed",
   "code-not-sent",
+  "code-sent",
   "code-letters",
   "code-unnamed",
   "code-page",

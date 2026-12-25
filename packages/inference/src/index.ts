@@ -86,6 +86,7 @@ export {
   addCompletion,
   recipeElements,
   addHandler,
+  addMovedCode,
   appendPageSteps,
   entryRecipe,
   type AssemblyRejection,

@@ -204,6 +204,12 @@ export const attemptMetadataSchema = v.pipe(
      */
     refilled: v.optional(v.literal(true)),
     /**
+     * A page on another origin of the login's site was let type its item's authenticator code
+     * (ADR 0022 amendment of 2026-12-25), recorded before it may, so the login never types a
+     * second one there or on its own origin (`attemptUsesCode`), also after a worker restart.
+     */
+    codeTyped: v.optional(v.literal(true)),
+    /**
      * When the stored record last changed, in epoch milliseconds; another tab's login
      * that has not succeeded holds its origin for a limited time after it (ADR 0022).
      */

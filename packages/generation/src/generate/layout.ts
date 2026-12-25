@@ -1,4 +1,5 @@
 import {
+  canonicalJson,
   extendsRecipe,
   findChooserLayout,
   newLayoutKey,
@@ -68,8 +69,8 @@ export function stored(
 type ActiveHead = Extract<SyncRecipeChange, { state: "active" }>;
 /**
  * Whether the route `branch` names is, on `head`, the one a login ran at `revision`, or
- * that one with handlers or markers added since: a write of another layout, as another
- * tab's page causes, changes the document's revision and not this layout, and does not
+ * that one with handlers, markers or moved code pages added since: a write of another layout, as
+ * another tab's page causes, changes the document's revision and not this layout, and does not
  * stop a running login either (ADR 0060). A revision no longer kept is not.
  */
 export async function runsBranch(
@@ -120,7 +121,8 @@ export async function writeJudged(
     now !== undefined &&
     extendsRecipe(judged, now) &&
     now.handlers?.length === judged.handlers?.length &&
-    now.completion?.length === judged.completion?.length;
+    now.completion?.length === judged.completion?.length &&
+    canonicalJson(now.movedCodes) === canonicalJson(judged.movedCodes);
   return unchanged ? ((await write(latest)) ?? written) : written;
 }
 /**

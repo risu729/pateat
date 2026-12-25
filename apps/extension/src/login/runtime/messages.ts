@@ -835,6 +835,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   sweepSentCodes(rt);
   rt.effects.delete(tabId);
   rt.passkeyPages.delete(tabId);
+  rt.movedCodes.delete(tabId);
   rt.signInUrls.delete(tabId);
   rt.stayPresses.delete(tabId);
   rt.choicePasskeys.delete(tabId);

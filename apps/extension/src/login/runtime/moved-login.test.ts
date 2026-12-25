@@ -53,6 +53,7 @@ function runtime(extra: Partial<LoginAttemptMetadata> = {}) {
       ],
     ]),
     passkeyPages: new Map(),
+    movedCodes: new Map(),
     passkeyAnswers: new Map(),
     passkeyRequests: new Map([[`1 ${auth}`, now]]),
   } as unknown as Runtime;

@@ -197,6 +197,25 @@ export function registerStartAliasGuardCases({
     ]).toEqual(before);
   });
 
+  it("aliases the path of a code page the recipe knows on another origin (ADR 0022)", async () => {
+    const device = await owner();
+    const movedCodes = [
+      { origin: "https://app.example.test", path: "/student", field: id("Code"), target: id("go") },
+    ];
+    const recipeId = await learned(device, LEARNED, {
+      layouts: [layout("1000", signIn(LEARNED), { movedCodes })],
+    });
+    // No reply is queued: a model call would fail the request.
+    expect(await generate(device, form("/student"))).toMatchObject({
+      status: "recipe",
+      change: { recipeId, revision: 2 },
+    });
+    expect(await storedHead(device.ownerId, recipeId)).toMatchObject({
+      layouts: [{ movedCodes }],
+      starts: ["/student"],
+    });
+  });
+
   it("generates a path two recipes already list, and adds it to neither", async () => {
     const device = await owner();
     const first = await learned(device, LEARNED, {

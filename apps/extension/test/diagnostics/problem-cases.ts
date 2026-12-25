@@ -291,6 +291,8 @@ export function registerProblemCases({ setup }: Pick<LogTestContext, "setup">) {
       ["login.handler", { ...page, kind: "totp", outcome: "entered" }],
       // A code page left to the person (#1381): why, but not where.
       ["login.handler", { ...page, kind: "totp", outcome: "not-shown", why: "ok.missing" }],
+      // Nor where the page after a password on another origin of the site was (#2423).
+      ["login.moved-code", { ...page, outcome: "refused", reason: "item-mismatch" }],
     ];
     for (const [event, fields] of [...before, ...after])
       // eslint-disable-next-line no-await-in-loop

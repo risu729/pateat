@@ -70,6 +70,14 @@ export function judgementQuota(
 export const addressOnlyVersion = (usualVersion: string) => `${usualVersion}-address-only`;
 
 /**
+ * The prompt version a page on another origin of the recipe's site keeps its judgement under
+ * (ADR 0022 amendment of 2026-12-25): the usual judge's, marked, as only there a code page is
+ * kept in `movedCodes`. A `challenge` kept while no recipe could hold such a page then
+ * never stands in its way.
+ */
+export const movedPageVersion = (usualVersion: string) => `${usualVersion}-moved`;
+
+/**
  * One generated recipe per origin and start path, so devices generating together
  * converge on it, and a page where another recipe of the origin does not start gets its
  * own (ADR 0016, "Pages where no recipe starts").

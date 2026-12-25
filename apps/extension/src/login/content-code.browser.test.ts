@@ -238,6 +238,24 @@ describe("the sign-in state of a page whose code input has a sign-in field's loc
   });
 });
 
+describe("the sign-in state of a page with a plain input named as a code's", () => {
+  // Docker's code page on another origin (#2423, ADR 0029 amendment of 2026-12-25).
+  const label = '<label for="code">Authentication Code</label>';
+  it("asks for a code on a page without the sign-in form, as after a move", async () => {
+    await install(`<form>${label}<input type="text" name="code" id="code">${button}</form>`);
+    const answer = await ask({ type: "login.state", account: { username: "someone" } });
+    expect(answer).toMatchObject({ ok: true, signs: { code: true } });
+  });
+
+  it("does not beside the login's own sign-in form", async () => {
+    await install(
+      `<form><input type="password" id="password">${label}<input type="text" id="code">${button}</form>`,
+    );
+    const answer = await ask({ type: "login.state", own: [id("password")] });
+    expect(answer).toMatchObject({ ok: true, signs: { password: true, code: false } });
+  });
+});
+
 describe("a username fill on a code input (issue #1413)", () => {
   it("never types the account into an input marked one-time-code", async () => {
     // JetBrains Account's code view: the email's locator now finds the code input alone.

@@ -33,6 +33,7 @@ import {
 } from "./confirm-scope";
 import { confirmedQuestion, detailOwner } from "./detail-fill";
 import { authorizeConfirmCode } from "./confirm-code-fill";
+import { authorizeMovedCode } from "./moved-code";
 import { accountDestinationRefusal } from "./step-destination";
 import {
   CONFIRM_ATTEMPT_PREFIX,
@@ -63,7 +64,8 @@ const slotsOf = (operation: LoginOperation) =>
 
 /**
  * The document may ask about only the currently delivered confirmation operation, or the fill
- * of a code sent to the person (`authorizeConfirmCode`).
+ * of a code sent to the person (`authorizeConfirmCode`), or a held login's code on another
+ * origin of its site (`authorizeMovedCode`).
  */
 export async function authorizeConfirmation(
   rt: Runtime,
@@ -74,7 +76,10 @@ export async function authorizeConfirmation(
   const work = sender.tab?.id === undefined ? undefined : rt.confirmFill.work.get(sender.tab.id);
   const operation = work?.operation;
   if (!work || !operation || operation.attemptId !== request.attemptId)
-    return authorizeConfirmCode(rt, request, sender, destination);
+    return (
+      (await authorizeMovedCode(rt, request, sender, destination)) ??
+      authorizeConfirmCode(rt, request, sender, destination)
+    );
   if (sender.id !== browser.runtime.id) return false;
   if (
     senderDocumentOrigin(sender) === undefined ||

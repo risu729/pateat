@@ -397,12 +397,18 @@ function codeStartMiss(
 /** Why the code of a login that started at `field` must not go in now, as a fixed code. */
 export function codeFillMiss(
   field: HTMLInputElement,
-  kind: Exclude<StartHandlerKind, "passkey">,
+  kind: Exclude<StartHandlerKind, "passkey"> | "moved-totp",
   button?: LoginTarget,
-): "code-typed" | "code-not-sent" | "code-unnamed" | "code-page" | undefined {
+): "code-typed" | "code-not-sent" | "code-sent" | "code-unnamed" | "code-page" | undefined {
   const inputs = splitCodeOf(field, writable) ?? [field];
   if (inputs.some((input) => input.value !== "")) return "code-typed";
-  if (codeFieldSource(field, { statement: false }) !== (kind === "totp" ? "authenticator" : "sent"))
+  if (kind === "moved-totp") {
+    // The password led here, so a page that names no source asks for the app's code, as after
+    // any step; one that says it sent the code never does (ADR 0022 amendment of 2026-12-25).
+    if (codeFieldSource(field) === "sent") return "code-sent";
+  } else if (
+    codeFieldSource(field, { statement: false }) !== (kind === "totp" ? "authenticator" : "sent")
+  )
     return kind === "totp" ? "code-unnamed" : "code-not-sent";
   return codePageMiss(field, button && matches(button)[0]) ? "code-page" : undefined;
 }

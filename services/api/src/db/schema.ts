@@ -221,8 +221,9 @@ export const recipeLayoutUses = sqliteTable(
  * Which call made each part ("unit") of an active recipe and when (ADR 0060): the service's
  * own record, never synced to devices and never in the recipe document. A unit is a page of
  * a layout's route (`page:<n>`), a handler (`handler:<i>`), a signed-in marker
- * (`marker:<i>`), a chooser layout's list buttons (`list`), an SSO layout's entries (`sso`)
- * or an entry recipe (`entry`); a chooser branch's units start with `account/` or `other/`
+ * (`marker:<i>`), a code page on another origin (`moved-code:<i>`, ADR 0022), a chooser
+ * layout's list buttons (`list`), an SSO layout's entries (`sso`) or an entry recipe
+ * (`entry`); a chooser branch's units start with `account/` or `other/`
  * (`packages/generation/src/units.ts`). Rows are written in the batch of the recipe write
  * that adds the unit and only when that write wins; rows of layouts a write drops go with
  * that write, and every row of the recipe with its revocation. The request log's
@@ -242,8 +243,8 @@ export const recipeUnitSources = sqliteTable(
     /** The recipe revision whose write recorded the unit. */
     revision: integer("revision").notNull(),
     /**
-     * `generated` for a page the generation role answered, `judged` for a handler or marker
-     * the judge answered, `device` for a unit a device's own document added or changed.
+     * `generated` for a page the generation role answered, `judged` for a handler, marker or
+     * moved code page the judge answered, `device` for a unit a device's own document added or changed.
      */
     origin: text("origin", { enum: recipeUnitOrigins }).notNull(),
     /** The model that answered (`ServedModel`); null for a `device` unit. */
