@@ -1148,16 +1148,14 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   optional secret that `cloudflare.config.ts` does not declare, so releases do
   not need it (cf deploy keeps undeclared secrets); the Worker reads it with
   `Reflect.get`. While it is unset or names no row of `owners`, `FumiOffer` is
-  inert: every offer answers `not_applicable` and nothing is stored. The owner
-  turns it on with
-  `cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`
-  ([production settings](../../docs/delivery.md#production-settings)). Otherwise
-  the request becomes a `CodeOffer`: the codes whose `value`, without the spaces
-  and hyphens fumi keeps in a letter group (`ABC-D1E` becomes `ABCD1E`), is 4 to
-  10 ASCII letters and digits (others are dropped), `source.receivedAt`, the
-  `To` header (an SMS's line) as the recipient, the authenticated domain as a
-  mail's sender and the phone's `from` as an SMS's, the subject for mail only,
-  and the text.
+  inert: every offer answers `not_applicable` and nothing is stored. A release
+  sets it ([production settings](../../docs/delivery.md#production-settings)).
+  Otherwise the request becomes a `CodeOffer`: the codes whose `value`, without
+  the spaces and hyphens fumi keeps in a letter group (`ABC-D1E` becomes
+  `ABCD1E`), is 4 to 10 ASCII letters and digits (others are dropped),
+  `source.receivedAt`, the `To` header (an SMS's line) as the recipient, the
+  authenticated domain as a mail's sender and the phone's `from` as an SMS's,
+  the subject for mail only, and the text.
 - The owner's `CodeWaits` first names, through `modelQuestions(source)`, each
   live code wait that the source matches by every rule but its sender and that
   reaches step 4. It names none for an operation that already has a result, and

@@ -149,7 +149,7 @@ below sets the release credentials last, after pairing works through Access; the
 typed-code enrollment did when the owner paired on 2026-10-11. Installed Chrome
 first paired directly with the deployed service on 2026-10-11
 ([device enrollment](architecture.md#device-enrollment)). A deployment also
-needs the `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` Worker secrets; the owner pages
+needs the `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` settings; the owner pages
 and pairing answer 503 without either, and cf refuses to deploy without both.
 Artifact tests reject tampering and mismatched provenance.
 
@@ -187,28 +187,35 @@ The owner decided these on 2026-10-11, following the kogane repository:
   `cloudflare.config.ts` that lists Pateat's production extension ID. It is not
   a secret, workflows do not synchronize it, and it needs no GitHub environment
   variable or Worker secret; a release deploys the committed list.
-- Worker secrets: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER` and
-  `OIDC_SIGNING_KEYS` are set once during bootstrap; workflows never synchronize
-  them. cf refuses to create a Worker without its declared secrets, so the first
-  deploy passes all four at once with
+- Worker settings: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER`,
+  `FUMI_OWNER_ID` and `LUSTRET_OWNER_ID` are not secret. Their source is a
+  variable of the same name in the `production` environment, declared in the
+  private `infra` repository, and every release sends them to the Worker
+  ([handbook](https://github.com/risu729/handbook/blob/main/development/worker-settings.md)).
+  Change a value there. A release leaves out a name without a variable, and the
+  Worker keeps the value it holds, so removing a variable does not remove the
+  setting. The Worker stores them as secrets, as it did when they were set by
+  hand on 2026-10-11 and 2026-12-11. The job log shows the values. That was
+  weighed on 2026-12-25: the first three are visible to anyone who opens the
+  service without a sign-in, and an owner ID is a random identifier that gives
+  no access.
+- Owner IDs: `FUMI_OWNER_ID` names the owner whose code waits fumi's offers go
+  to ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), and
+  `LUSTRET_OWNER_ID` the owner of
+  [`ManagedBrowser`](../services/api/README.md#managedbrowser). Both are
+  optional and not declared in `cloudflare.config.ts`: a release sends each
+  declared secret that it has no value for as an `inherit` binding, which the
+  API refuses for a secret the Worker does not hold. While one is unset or names
+  no owner, `FumiOffer` answers `not_applicable` and `ManagedBrowser` answers
+  503. `LUSTRET_OWNER_ID` is not set yet.
+- Worker secret: `OIDC_SIGNING_KEYS` was set by hand during bootstrap and exists
+  only in the Worker. When it is next replaced, make it a secret of the
+  `production` environment and add it to the release's settings.
+- A new Worker: cf refuses to create one without its declared secrets, so the
+  first deploy passes the four declared ones at once with
   `cf deploy --prebuilt --mode production --secrets-file <file>` (JSON) and
-  deletes the file afterwards; later changes use
-  `cf workers secrets update <NAME> --worker pateat-api --type secret_text --text <value>`;
-  cf refuses the update without `--type secret_text`. With several accounts
-  visible to the login, cf also needs `CLOUDFLARE_ACCOUNT_ID`. Versions created
-  by routine releases keep the secrets. `FUMI_OWNER_ID`, the owner whose code
-  waits fumi's offers go to
-  ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), is optional and
-  not declared in `cloudflare.config.ts`: a release sends each declared secret
-  as an `inherit` binding, which the API refuses for a secret the Worker does
-  not hold, while cf deploy keeps undeclared secrets (`keepSecrets`). Releases
-  therefore do not need it, and `FumiOffer` stays inert (`not_applicable`) until
-  the owner sets it to their owner ID with that update command
-  (`cf workers secrets update FUMI_OWNER_ID --worker pateat-api ...`); a value
-  that names no owner keeps it inert too. It is set in production since
-  2026-12-11 15:34 UTC (owner, 15:33 UTC). `LUSTRET_OWNER_ID` works the same way
-  for [`ManagedBrowser`](../services/api/README.md#managedbrowser). It is not
-  set yet: set it with the same command when Lustret is deployed.
+  deletes the file afterwards. With several accounts visible to the login, cf
+  also needs `CLOUDFLARE_ACCOUNT_ID`.
 - Delivery: the `Deploy tested server` job of `ci.yml` releases automatically
   after all three verification suites pass on a main push (the owner chose this
   single workflow on 2026-10-12; it replaced a separate `deploy-server.yml`
