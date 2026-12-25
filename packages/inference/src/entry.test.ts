@@ -70,6 +70,14 @@ describe("entry generation (ADR 0031)", () => {
     });
   });
 
+  it("returns a button the model names (ADR 0031 amendment of 2026-12-25)", async () => {
+    const { generate } = entryGenerator(entry("c3"));
+    expect(await generate({ observation: topPage })).toMatchObject({
+      status: "ok",
+      value: { entry: "c3", target: { by: "text", value: "Search" } },
+    });
+  });
+
   it("passes an abstention through", async () => {
     const { generate } = entryGenerator(
       JSON.stringify({ result: { decision: "abstain", reason: "no-login-form" } }),
@@ -154,18 +162,18 @@ describe("entry generation (ADR 0031)", () => {
     expect(generationInstructions).not.toContain(entryInstruction);
   });
 
-  it.each([
-    ["a button", "c3", "incompatible-role"],
-    ["an unknown candidate", "Login", "unknown-candidate"],
-  ])("refuses an entry that names %s", async (_name, candidate, detail) => {
-    const { generate } = entryGenerator(entry(candidate));
-    expect(await generate({ observation: topPage })).toMatchObject({
-      status: "failed",
-      error: "invalid-output",
-      detail,
-      output: { result: { decision: "entry", entry: candidate === "Login" ? "?" : candidate } },
-    });
-  });
+  it.each([["an unknown candidate", "Login", "unknown-candidate"]])(
+    "refuses an entry that names %s",
+    async (_name, candidate, detail) => {
+      const { generate } = entryGenerator(entry(candidate));
+      expect(await generate({ observation: topPage })).toMatchObject({
+        status: "failed",
+        error: "invalid-output",
+        detail,
+        output: { result: { decision: "entry", entry: candidate === "Login" ? "?" : candidate } },
+      });
+    },
+  );
 
   it("refuses a page with a field, accounts or no complete description before any call", async () => {
     const field: ObservedCandidate = {
@@ -196,18 +204,21 @@ describe("entry generation (ADR 0031)", () => {
 describe("entry plan check (ADR 0031)", () => {
   const page = (candidate: ObservedCandidate) => ({ candidates: [link("c2", "Login"), candidate] });
 
-  it("accepts a link located by id, name, test ID or text", () => {
-    for (const target of [
-      { by: "id", value: "login" },
-      { by: "name", value: "login" },
-      { by: "test-id", value: "login-link" },
-      { by: "text", value: "Sign in" },
-    ] as const)
-      expect(validateEntry(page({ id: "x", role: "link", target }), "x")).toEqual({
-        ok: true,
-        entry: { entry: "x", target },
-      });
-  });
+  it.each(["link", "button"] as const)(
+    "accepts a %s located by id, name, test ID or text",
+    (role) => {
+      for (const target of [
+        { by: "id", value: "login" },
+        { by: "name", value: "login" },
+        { by: "test-id", value: "login-link" },
+        { by: "text", value: "Sign in" },
+      ] as const)
+        expect(validateEntry(page({ id: "x", role, target }), "x")).toEqual({
+          ok: true,
+          entry: { entry: "x", target },
+        });
+    },
+  );
 
   it.each([
     ["an email address", "Continue as a@example.test"],
@@ -241,13 +252,12 @@ describe("entry plan check (ADR 0031)", () => {
     expect(validateEntry(page(link("x", "Login 24/7 [beta]")), "x")).toMatchObject({ ok: true });
   });
 
-  it("refuses a button, a field and an unknown candidate", () => {
+  it("refuses a field, a locator for fields and an unknown candidate", () => {
     const button: ObservedCandidate = {
       id: "x",
       role: "button",
       target: { by: "text", value: "Login" },
     };
-    expect(validateEntry(page(button), "x")).toEqual({ ok: false, reason: "incompatible-role" });
     const field: ObservedCandidate = {
       id: "x",
       role: "text",

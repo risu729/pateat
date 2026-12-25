@@ -463,15 +463,16 @@ export const commandSchema = v.variant("type", [
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
   }),
   /**
-   * Presses the entry link the worker checked, only while the page's URL is still `url`,
-   * the target still names exactly that one link and its `href` is still `href` (ADR 0031).
+   * Presses the entry the worker checked, only while the page's URL is still `url` and the
+   * target still names exactly one element: a link whose `href` is still `href`, or, without
+   * `href`, a button (ADR 0031).
    */
   v.strictObject({
     version: v.literal(1),
     type: v.literal("login.entry.press"),
     token: id,
     target: loginTargetSchema,
-    href,
+    href: v.optional(href),
     url: href,
   }),
   /**

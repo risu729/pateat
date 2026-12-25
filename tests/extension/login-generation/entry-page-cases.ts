@@ -14,12 +14,14 @@ export function registerEntryPages({
   connect,
   username,
 }: EntryPageContext): void {
-  for (const { name, loginPage } of [
-    { name: "login page", loginPage: "/sign-in" },
+  for (const { name, loginPage, control } of [
+    { name: "login page", loginPage: "/sign-in", control: "link" },
+    // Microsoft's account page opens its login page by a button (#2350).
+    { name: "login page", loginPage: "/sign-in", control: "button" },
     // The login page asks for the account alone, by an input named only `login` (ADR 0016).
-    { name: "identifier page", loginPage: "/identifier" },
+    { name: "identifier page", loginPage: "/identifier", control: "link" },
   ])
-    test(`a page that sent the visitor to sign in first presses its Login link to the ${name} (ADR 0031)`, async () => {
+    test(`a page that sent the visitor to sign in first presses its Login ${control} to the ${name} (ADR 0031)`, async () => {
       // The entry page waits for a sign-in input until its DOM is quiet before it is sent,
       // and an identifier page waits again (ADR 0057).
       test.setTimeout(loginPage === "/sign-in" ? 90_000 : 120_000);
@@ -35,13 +37,18 @@ export function registerEntryPages({
             const browser = await open();
             await serveSite(browser.context, fixture);
             const runId = loginPage === "/sign-in" ? fixture.createRun() : undefined;
+            const loginUrl = `${site}${runId ? `/sign-in?runId=${runId}` : "/identifier?login"}`;
             await browser.context.route(`${top}/**`, (route) =>
               route.fulfill({
                 contentType: "text/html",
                 body: `<!doctype html><html lang="en"><head><title>Synthetic art</title></head><body>
               <header>
                 <a href="${site}/signup">Create account</a>
-                <a href="${site}${runId ? `/sign-in?runId=${runId}` : "/identifier?login"}">Login</a>
+                ${
+                  control === "link"
+                    ? `<a href="${loginUrl}">Login</a>`
+                    : `<button type="button" onclick="location.href = '${loginUrl}'">Login</button>`
+                }
                 <a href="https://other-site.test/oauth">Continue with Other</a>
               </header>
               <main><h1>Synthetic art</h1><p>Sign in to see your bookmarks.</p></main>
@@ -52,7 +59,7 @@ export function registerEntryPages({
 
             const page = await browser.context.newPage();
             await page.goto(`${top}/en/?return_to=%2Fbookmarks`);
-            // The entry page is sent, its Login link pressed, and the login page it leads to is
+            // The entry page is sent, its Login control pressed, and the login page it leads to is
             // generated and logs in.
             await expect(page.locator("#signed-in")).toBeVisible({
               timeout: runId ? 60_000 : 90_000,

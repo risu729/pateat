@@ -316,8 +316,8 @@ export const extractResultSchema = v.variant("ok", [
 export const entryHostsResultSchema = v.strictObject({ ok: v.literal(true), hosts: hostList });
 /**
  * The answer to `login.entry.inspect`: how many elements the target names, and for exactly
- * one, why it may not be pressed apart from where it leads (`refusal`), its `href` and the
- * page's URL, each as the browser resolved it (ADR 0031). For a missing link, what the page
+ * one, why it may not be pressed apart from where it leads (`refusal`), a link's `href`
+ * (a button has none) and the page's URL, each as the browser resolved it (ADR 0031). For a missing control, what the page
  * shows instead, a sign-in input or a list of accounts by email, and the HTTP status of its
  * load, for the entry's repair (ADR 0041).
  */
@@ -327,12 +327,21 @@ export const entryInspectResultSchema = v.strictObject({
   shows: v.optional(v.picklist(["sign-in", "accounts"])),
   status: v.optional(v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(599))),
   refusal: v.optional(
-    v.picklist(["not-link", "script-link", "hidden", "no-text", "new-window", "download"]),
+    v.picklist([
+      "not-link",
+      "script-link",
+      "submits",
+      "disabled",
+      "hidden",
+      "no-text",
+      "new-window",
+      "download",
+    ]),
   ),
   href: v.optional(href),
   url: href,
 });
-/** The answer to `login.entry.press`: whether the link was clicked, and why not. */
+/** The answer to `login.entry.press`: whether the link or button was clicked, and why not. */
 export const entryPressResultSchema = v.strictObject({
   ok: v.boolean(),
   reason: v.optional(v.picklist(["page-changed", "target-changed", "cancelled"])),

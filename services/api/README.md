@@ -494,10 +494,10 @@ with the plan check's code (such as `incompatible-role`).
   instructions are the generation role's plus one entry line, which no request
   with slots gets, and the model answers
   `{ "result": { "decision": "entry", "entry": "c2" } }` or abstains. The plan
-  check accepts `entry` only for such a request and only for a `link` candidate
-  whose label and locator value hold no `@`, `[email]`, `[masked]`, `[number]`
-  or run of four digits, the rule of a chooser's `other` button
-  (`account-text`); otherwise the call fails `invalid-output` with
+  check accepts `entry` only for such a request and only for a `link` or
+  `button` candidate whose label and locator value hold no `@`, `[email]`,
+  `[masked]`, `[number]` or run of four digits, the rule of a chooser's `other`
+  button (`account-text`); otherwise the call fails `invalid-output` with
   `unexpected-entry` (a request with slots), `unexpected-plan` or
   `unexpected-account-list` (an entry request answered with a plan or an account
   list), `unknown-candidate` or `incompatible-role`. The answer is stored as the

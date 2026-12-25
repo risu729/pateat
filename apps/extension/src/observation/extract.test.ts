@@ -547,9 +547,8 @@ describe("extractEntryObservation (ADR 0031)", () => {
       // (ADR 0050); `entry.test.ts` covers its refusal on an HTTPS page.
       ["link", "Plain login"],
       ["link", "Same tab login"],
-      // A script link is described as the button it acts as; only a link is ever pressed.
+      // A script link is described as the button it acts as; a form's submit button is left out.
       ["button", "Script link"],
-      ["button", "Form without fields"],
     ]);
     // Neither the page's query nor any `href` is described.
     expect(JSON.stringify(observation)).not.toContain("synthetic.example/");
@@ -579,6 +578,18 @@ describe("extractEntryObservation (ADR 0031)", () => {
     );
     const result = extractEntryObservation(document, () => false);
     expect(result).toEqual({ ok: false, reason: "no-candidates" });
+  });
+
+  it("lists a button that only runs the page's script, never one that submits a form", () => {
+    page(
+      `<main><button id="signin" type="button">Sign In</button>
+        <form action="/start" method="post"><button>Start</button>
+          <button type="button">Open</button></form></main>`,
+    );
+    expect(entry().candidates.map(({ role, label }) => [role, label])).toEqual([
+      ["button", "Sign In"],
+      ["button", "Open"],
+    ]);
   });
 
   it("drops a link that downloads and one the page's base target opens elsewhere", () => {

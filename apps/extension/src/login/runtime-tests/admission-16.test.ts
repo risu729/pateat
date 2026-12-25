@@ -10,7 +10,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, sender, target, startsOf, recipe, uriMatch, harness, realTime } =
+const { origin, otherItemId, sender, target, startsOf, recipe, uriMatch, harness, realTime } =
   createRuntimeTestHarness(fake);
 
 describe("production login document admission", () => {
@@ -129,7 +129,12 @@ describe("production login document admission", () => {
         ),
       };
     }
-    const uris = async () => ({ ok: true as const, data: uriMatch() });
+    // As Bitwarden's Domain match: the item is one of the page's site only.
+    const uris: LiveUriMatcher = async (_connection, url) => {
+      const { hostname, origin: targetOrigin } = new URL(url);
+      const onSite = hostname.endsWith("login.example");
+      return { ok: true, data: uriMatch({ targetOrigin, ...(onSite ? {} : { candidates: [] }) }) };
+    };
 
     describe("a site's sign-in entry (ADR 0031)", () => {
       beforeEach(realTime);
@@ -318,6 +323,90 @@ describe("production login document admission", () => {
             expect(sent("login.entry.press")).toEqual([]);
           },
         );
+        describe("on another site (ADR 0031 amendment of 2026-12-25)", () => {
+          const elsewhere = "https://sign-in.other.example/start";
+          const answering =
+            (elsewhereAnswer: Awaited<ReturnType<LiveUriMatcher>>): LiveUriMatcher =>
+            async (...args) =>
+              new URL(args[1]).hostname === "sign-in.other.example"
+                ? elsewhereAnswer
+                : uris(...args);
+          const same = answering({
+            ok: true,
+            data: uriMatch({ targetOrigin: new URL(elsewhere).origin }),
+          });
+          const locked = answering({ ok: false, error: { code: "vault-locked" } });
+          it("goes on where an item that matched the pressed page matches too", async () => {
+            const { h, reports } = await pressed({ uris: same });
+            fake.state.pageUrl = elsewhere;
+            expect(await h.hello({ ...next, url: elsewhere }, false)).not.toMatchObject({
+              reason: "entry-blocked",
+            });
+            expect(sent("login.entry.check")).toHaveLength(1);
+            expect(reports("entry")).toHaveLength(1);
+            expect(blocks()).toBeUndefined();
+            expect(presses()).toEqual([expect.objectContaining({ checked: true })]);
+          });
+          it("still blocks such a page when it shows no sign-in", async () => {
+            const { h, reports } = await pressed({ uris: same });
+            fake.state.entry.check = { ok: true, signIn: false, start: false, signUp: false };
+            fake.state.pageUrl = elsewhere;
+            expect(await h.hello({ ...next, url: elsewhere }, false)).toMatchObject({
+              reason: "entry-blocked",
+            });
+            expect(reports("entry")[1]).toMatchObject({ outcome: "blocked", reason: "no-sign-in" });
+          });
+          it("blocks where only an item that did not match the pressed page matches", async () => {
+            const { h, reports } = await pressed({
+              otherUsername: true,
+              uris: answering({
+                ok: true,
+                data: uriMatch({
+                  targetOrigin: new URL(elsewhere).origin,
+                  candidates: [{ itemId: otherItemId, matches: [{ uriIndex: 0, match: 0 }] }],
+                }),
+              }),
+            });
+            fake.state.pageUrl = elsewhere;
+            expect(await h.hello({ ...next, url: elsewhere }, false)).toMatchObject({
+              reason: "entry-blocked",
+            });
+            expect(reports("entry")[1]).toMatchObject({ outcome: "blocked", reason: "left-site" });
+          });
+          it("blocks nothing where the vault cannot tell", async () => {
+            const { h, reports } = await pressed({ uris: locked });
+            fake.state.pageUrl = elsewhere;
+            expect(await h.hello({ ...next, url: elsewhere }, false)).not.toMatchObject({
+              reason: "entry-blocked",
+            });
+            expect(sent("login.entry.check")).toEqual([]);
+            expect(reports("entry")).toHaveLength(1);
+            expect(blocks()).toBeUndefined();
+            expect(presses()).toEqual([expect.objectContaining({ checked: true })]);
+          });
+          it("waits once more for such a page that has not announced, then blocks", async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const { reports } = await pressed({ uris: same });
+            fake.state.tabUrls[1] = elsewhere;
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(reports("entry")).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(10_000);
+            await vi.waitFor(() => expect(reports("entry")).toHaveLength(2));
+            expect(reports("entry")[1]).toMatchObject({ outcome: "blocked", reason: "no-sign-in" });
+          });
+          it("blocks nothing for a page that has not announced where the vault cannot tell", async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const { reports } = await pressed({ uris: locked });
+            fake.state.tabUrls[1] = elsewhere;
+            await vi.advanceTimersByTimeAsync(10_000);
+            await vi.waitFor(() =>
+              expect(presses()).toEqual([expect.objectContaining({ checked: true })]),
+            );
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(reports("entry")).toHaveLength(1);
+            expect(blocks()).toBeUndefined();
+          });
+        });
         it("takes a same-document URL change as the next page", async () => {
           const { h, reports } = await pressed();
           fake.state.entry.check = { ok: true, signIn: false, start: false, signUp: false };
@@ -431,6 +520,7 @@ describe("production login document admission", () => {
             pressedAt,
             documentId: `pressed-${tabId}`,
             url: entryUrl,
+            items: [],
             ...(checked ? { checked: true } : {}),
           });
           fake.state.session["pateat.login-entry-presses.v1"] = [press(1, false), press(2, true)];
@@ -556,6 +646,7 @@ describe("production login document admission", () => {
               pressedAt: new Date().toISOString(),
               documentId: "pressed-document",
               url: entryUrl,
+              items: [],
             },
           ];
           fake.state.entry.check = { ok: true, signIn: true, start: false, signUp: true };

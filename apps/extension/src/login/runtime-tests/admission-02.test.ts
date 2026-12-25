@@ -12,6 +12,7 @@ const {
   sender,
   target,
   recipe,
+  connectionId,
   otherItemId,
   uriMatch,
   liveAccountPolicy,
@@ -735,6 +736,7 @@ describe("production login document admission", () => {
         pressedAt: new Date(now - 1_000).toISOString(),
         documentId: "entry-page",
         url: `${origin}/`,
+        items: [{ connectionId, itemId }],
         checked: true,
         timing: { since: now - 5_000, serviceMs: 2_000, networkMs: 300, personMs: 0 },
       };

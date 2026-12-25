@@ -1,6 +1,6 @@
 import { closestAcross, queryAll, readingPage } from "../page/shadow";
 import { redactsPath } from "./path";
-import { entryElementRefusal, linkUrl, renderedControlText } from "../page/entry";
+import { entryRefusal, linkUrl, renderedControlText } from "../page/entry";
 import { linkRefusal, type OnSite } from "../login/entry";
 import type { ObservationResult } from "./extract-types";
 import { maxCandidates, fields, enabled } from "./extract-controls";
@@ -16,7 +16,8 @@ import { observe, byLandmark } from "./extract-observe";
  * entry. Those in the page header or navigation come first, then the rest in document
  * order, up to the observation's 48 candidates; the rest are left out without making the
  * observation incomplete, since one control is all such a page needs. Fields are never
- * described, so the page is sent without slots.
+ * described, so the page is sent without slots. A button is left out unless it could be
+ * pressed (`entryRefusal`): one that submits a form never is.
  *
  * A link is left out unless it could be pressed: its parsed `href` must be `https:` (or
  * `http:` on an `http:` page) on the page's site (`onSite`, the worker's answer for the hosts `entryHosts` lists), no query
@@ -49,8 +50,9 @@ function readEntry(document: Document, onSite: OnSite): ObservationResult {
     if (form && queryAll(form, fields).length > 0) return [];
     if (role === "link") {
       const href = element instanceof HTMLAnchorElement ? linkUrl(element) : undefined;
-      if (!href || linkRefusal(href, onSite, page) || entryElementRefusal(element)) return [];
+      if (!href || linkRefusal(href, onSite, page)) return [];
     }
+    if (entryRefusal(element)) return [];
     // The chosen entry is stored like a marker, so an ID another load may change never names it.
     const target = locate(element, index, { tokens, links: true, lasting: true });
     return target ? [{ form: entry.form, draft: entry.draft, target }] : [];

@@ -253,8 +253,8 @@ export function asPagePlan<T extends ValidatedGeneratedPage>(
  * without a login form opens sign-in, by meaning only.
  */
 export const entryInstruction =
-  "If the page has no sign-in fields, name in `entry` the one link that opens sign-in " +
-  "to an existing account for a visitor who is not signed in; never one that creates an " +
+  "If the page has no sign-in fields, name in `entry` the one button or link that opens " +
+  "sign-in to an existing account for a visitor who is not signed in; never one that creates an " +
   "account or signs in through another service; otherwise abstain.";
 /** The instructions of an entry request: the generation role's and the entry line. */
 export const entryGenerationInstructions = `${generationInstructions} ${entryInstruction}`;
@@ -521,8 +521,8 @@ export function createRecipeGenerator(config: StructuredRoleConfig) {
 
 /**
  * The generation role for a page without a login form (ADR 0031): the request offers no
- * slots, its instructions add the entry line, and the answer names the one `link` that
- * opens sign-in to an existing account, or abstains. A plan or an account list fails
+ * slots, its instructions add the entry line, and the answer names the one `button` or
+ * `link` that opens sign-in to an existing account, or abstains. A plan or an account list fails
  * `invalid-output`, as an entry does for a request with slots.
  */
 export function createEntryGenerator(config: StructuredRoleConfig) {
