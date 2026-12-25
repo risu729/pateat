@@ -4,17 +4,18 @@ const deviceWords =
 /** Words that have a site know it again, so that it asks for no code there. */
 const trustWords =
   /登録|記憶|信頼|保存|覚え|\b(?:trust(?:ed)?|remember(?:ed)?|regist(?:er|ered|ration)|recogni[sz]ed?|saved?)\b/iu;
+// Every pattern reads the text `words` left, whose words one space parts.
 /** The same with a "not": 登録しない, 信頼しません, 覚えない; "Don't trust", "not remember". */
 const declineWords =
-  /(?:登録|記憶|信頼|保存)\s*を?\s*(?:希望\s*)?(?:し\s*(?:ない|ません)|いたしません|せず)|覚え(?:ない|ません)|\b(?:don t|dont|do not|not|never)\s+(?:trust|remember|register|recogni[sz]e|save)\b/iu;
+  /(?:登録|記憶|信頼|保存) ?を? ?(?:希望 ?)?(?:し ?(?:ない|ません)|いたしません|せず)|覚え(?:ない|ません)|\b(?:don t|dont|do not|not|never) (?:trust|remember|register|recogni[sz]e|save)\b/iu;
 /**
  * Words of another choice: the other devices, a change or removal of what is registered, mail
  * and notices, a payment, an address, an account and its terms, another way to sign in.
  */
 const otherWords =
-  /(?:他|ほか|別)の|以外|解除|削除|変更|停止|ログアウト|メール|メルマガ|通知|支払|決済|カード|口座|住所|届け?先|配送|電話|会員|アカウント|規約|同意|パスキー|生体|指紋|顔|(?<!ワンタイム)パスワード|\b(?:other|all|remove|delete|change|sign\s*out|log\s*out|e\s*mails?|newsletters?|notifications?|pay|payments?|cards?|address|delivery|shipping|phone|account|terms|agree|passkeys?|biometrics?|fingerprint|face|id)\b|(?<!\b(?:one\s*time|onetime)\s*)\bpasswords?\b/iu;
+  /(?:他|ほか|別)の|以外|解除|削除|変更|停止|ログアウト|メール|メルマガ|通知|支払|決済|カード|口座|住所|届け?先|配送|電話|会員|アカウント|規約|同意|パスキー|生体|指紋|顔|(?<!ワンタイム)パスワード|\b(?:other|all|remove|delete|change|sign ?out|log ?out|e ?mails?|newsletters?|notifications?|pay|payments?|cards?|address|delivery|shipping|phone|account|terms|agree|passkeys?|biometrics?|fingerprint|face|id)\b|(?<!\bone ?time ?)\bpasswords?\b/iu;
 
-/** The words of a text without its punctuation. */
+/** The words of a text without its punctuation, one space between them. */
 const words = (text: string) =>
   text
     .normalize("NFKC")

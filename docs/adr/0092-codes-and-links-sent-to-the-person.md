@@ -1866,9 +1866,9 @@ the code and presses the button.
 An agent chose the rest. No rule names a site
 ([ADR 0033](0033-no-site-specific-features.md)), so it holds on every code page:
 
-- **When.** Before the code of a `sent-code` or `totp` handler goes in, once
-  every check of that fill passed (`declineTrust`). A refused code chooses
-  nothing. The page then gets a frame to take the choice, and the form's
+- **When.** Before the code of a `sent-code` or `totp` handler goes in, once the
+  checks of the form and the code passed (`declineTrust`). A refused code
+  chooses nothing. The page then gets a frame to take the choice, and the form's
   destination, the field and the page's words are checked again before the code
   goes in, since the page's own handlers may have changed the form. A check that
   then fails reports nothing typed, as no code went in. The watch of the code's
