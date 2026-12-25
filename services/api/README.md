@@ -313,8 +313,10 @@ a credential:
   secret that [production settings](../../docs/delivery.md#production-settings)
   names. Every listed key is published in the JWKS without `d`, and only
   `signingKeyId` signs. To rotate, add the new key, wait at least 15 minutes,
-  switch `signingKeyId`, and remove the old key after five more minutes. Without
-  valid settings both `/.well-known` routes answer 503 and nothing is signed.
+  switch `signingKeyId`, and remove the old key after five more minutes. That
+  needs a private copy of the current set, since neither GitHub nor Cloudflare
+  shows a stored one. Without valid settings both `/.well-known` routes answer
+  503 and nothing is signed.
 - The `inference_credentials` table holds one row per owner with kind `wif` and
   the identifiers of the owner's own federation rule: `fdrl_…`, the organization
   UUID, `svac_…` and `wrkspc_…`. None is a secret. The owner enters them on the
