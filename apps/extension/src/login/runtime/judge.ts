@@ -37,7 +37,7 @@ import { effectful, openStop, settledHere, terminal } from "./attempt-state";
 import { failureRejects, observe, passkeyStepAnswered, toStop } from "./reconcile";
 import { afterOwnStep, inOwnStepDocument, passkeyButton, readSignInState } from "./sign-in";
 import { onLoginStart, routeOf, takeOver } from "./continuation";
-import { endPersonsWait, personChose } from "./sent-code";
+import { endPersonsWait, mayAskPersonsCode } from "./sent-code";
 import { onSentPage } from "./sent-route";
 import { DESCRIBED_WATCHES, WATCH_MS } from "./constants";
 import type { Runtime } from "./state";
@@ -470,8 +470,9 @@ export function watchesCode(run: Execution): boolean {
 
 /**
  * The kinds of handler this login, watched, may enter: `totp` (`watchesCode`), and
- * `sent-code` once the person was left to choose where its code goes (`personChose`), under
- * the same bounds (ADR 0092 amendment of 2026-12-24).
+ * `sent-code` once the person was left to choose where its code goes or a mailed link led on
+ * (`mayAskPersonsCode`), under the same bounds (ADR 0092 amendments of 2026-12-24 and
+ * 2026-12-25).
  */
 export function watchedCodeKinds(rt: Runtime, run: Execution): ReadonlySet<string> {
   const { metadata, recipe, live } = run;
@@ -481,7 +482,7 @@ export function watchedCodeKinds(rt: Runtime, run: Execution): ReadonlySet<strin
     metadata.signInFill !== true &&
     live.document.frameId === 0 &&
     live.document.origin === recipe.origin &&
-    personChose(rt, run);
+    mayAskPersonsCode(rt, run);
   return new Set([...(watchesCode(run) ? ["totp"] : []), ...(sent ? ["sent-code"] : [])]);
 }
 

@@ -462,6 +462,8 @@ export const commandSchema = v.variant("type", [
     type: v.literal("login.code.watch"),
     token: id,
     baseline: v.optional(v.pipe(v.string(), v.regex(/^[0-9a-f]{16}$/u))),
+    /** Also a text input that nothing marks as a code's (ADR 0092 amendment of 2026-12-25). */
+    plain: v.optional(v.literal(true)),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(DESCRIBED_WATCH_MAX_MS)),
   }),
   /**

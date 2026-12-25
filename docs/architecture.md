@@ -2815,7 +2815,13 @@ email sender, and the recipient is not another address than the item's username,
 and never one the service's model check matched
 (`apps/extension/src/login/runtime/sent-link.ts`). Nothing is pressed on the
 page it opens, which the watched login reads as after any move. The link is
-blanked once used and never logged. A link to the site in mail of another domain
+blanked once used and never logged. While a login waits there, or once its link
+was opened, a page that asks for a code, also one that replaced the link's page
+in place, is read and its `sent-code` handler entered, without the page having
+to say that a code was sent, unless the person typed there first; the wait takes
+a code too once the page changes, and keeps an SMS code that came before
+([ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-code-asked-for-after-a-mailed-link)).
+A link to the site in mail of another domain
 is only offered while the login is watched there
 (`apps/extension/src/login/runtime/link-offer.ts`,
 [ADR 0092 amendment of 2026-12-24](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-a-sign-in-link-from-another-domain)):

@@ -104,6 +104,15 @@ export function judgedTelInput(input: SecretInput): boolean {
   );
 }
 
+/**
+ * A text input the judge may name a code field (`judgedTextInput`) that limits its value to
+ * 6 to 10 characters, as a one-time code's does, though nothing marks it as one: Beem's
+ * `<input placeholder="000000" maxlength="6">` for the code it sends by SMS (ADR 0092
+ * amendment of 2026-12-25).
+ */
+export const limitedTextInput = (input: SecretInput): boolean =>
+  input.type === "text" && (input.maxLength ?? -1) >= 6 && judgedTextInput(input);
+
 /** The `autocomplete` tokens that mark a sign-in or code field, which no detail fills. */
 const signInTokens = ["username", "email", "current-password", "new-password", "one-time-code"];
 /** The secret kinds of personal details (ADR 0061). */

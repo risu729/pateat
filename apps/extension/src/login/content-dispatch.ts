@@ -789,12 +789,13 @@ export function createContentListener(context: ContentSession) {
       const stopped = () => context.cancelled || watching.signal.aborted;
       let answered = false;
       void (async () => {
-        const now = await codePageDigest(document);
+        const read = () => codePageDigest(document, command.plain);
+        const now = await read();
         respond({ ok: true, digest: now });
         answered = true;
         const baseline = command.baseline ?? now;
         /* eslint-disable no-await-in-loop */
-        for (let digest = now; ; digest = await codePageDigest(document)) {
+        for (let digest = now; ; digest = await read()) {
           if (stopped()) return;
           if (digest !== baseline) {
             await sendMessage("login", {
