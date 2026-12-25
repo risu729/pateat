@@ -1783,9 +1783,12 @@ again from its end, no other login starts by itself at a
 code page of the site (`code-start.ts`, session storage)
 ([ADR 0049 amendment of 2026-12-24](adr/0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)).
 The browser-provided `sender.url` keeps a document's load URL, so the executor
-takes a top-level document's current path from the tab's committed URL. The
-vault match for generation (`generationSlotsFor`) uses that URL too, on a first
-page as on the page after an `advance` step.
+takes a top-level document's current path from the tab's committed URL. A frame
+announces its own current URL, which counts only on the origin the browser named
+(`senderNow`,
+[ADR 0086 amendment of 2026-12-25](adr/0086-logins-in-frames-like-top-pages.md#amendment-2026-12-25-a-frame-that-changes-its-url-in-place)).
+The vault match for generation (`generationSlotsFor`) uses that URL too, on a
+first page as on the page after an `advance` step.
 
 A preparing fill (`prepare`) enters its inputs in order, one rendered frame of
 the page apart (one task on a hidden page; `nextFrame` in `src/page/frames.ts`,

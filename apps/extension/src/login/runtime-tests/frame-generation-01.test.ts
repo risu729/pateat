@@ -176,6 +176,54 @@ describe("a frame's sign-in page sent for generation (ADR 0086)", () => {
     );
   });
 
+  // Agoda's sign-in frame loads at `/en-au/ul/login` and shows its form at
+  // `/en-au/ul/login/signin` (#2337).
+  it("sends a frame's page at the path it routed to in place", async () => {
+    const { h, service } = setup();
+    fake.state.pageUrl = `${origin}/loaded`;
+    const announce = (url: string) =>
+      h.login.handle(
+        {
+          version: 1,
+          type: "login.document.ready",
+          token: "synthetic-token",
+          url,
+          signIn: { path: "/signin" },
+        },
+        sender({ ...frame(), url: `${origin}/loaded` }),
+      );
+    expect(await announce(`${origin}/signin?state=synthetic-state`)).toEqual({
+      ok: false,
+      reason: "generating",
+    });
+    await vi.waitFor(() => expect(service.generate).toHaveBeenCalledTimes(1));
+    expect(service.generate.mock.calls[0]![0].observation).toMatchObject({
+      origin,
+      path: "/signin",
+    });
+    // The items are matched against the URL the frame has now.
+    expect(uris.mock.calls.map((call) => call[1])).toEqual(
+      expect.arrayContaining([`${origin}/signin?state=synthetic-state`, portal]),
+    );
+  });
+
+  it("never takes a frame's own word for another origin", async () => {
+    const { h, service } = setup();
+    await h.login.handle(
+      {
+        version: 1,
+        type: "login.document.ready",
+        token: "synthetic-token",
+        url: "https://other.example/signin",
+        signIn: { path: "/signin" },
+      },
+      sender({ ...frame(), url: `${origin}/loaded` }),
+    );
+    expect(uris.mock.calls.map((call) => new URL(call[1]).hostname)).not.toContain("other.example");
+    expect(extracts()).toEqual([]);
+    expect(service.generate).not.toHaveBeenCalled();
+  });
+
   it("sends the page for the items that match the tab too, hiding every frame item's username", async () => {
     const { h, service } = setup();
     const one = { itemId, matches: [{ uriIndex: 0, match: 0 as const }] };

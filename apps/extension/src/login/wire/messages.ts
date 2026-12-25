@@ -30,6 +30,12 @@ export const helloSchema = v.strictObject({
   type: v.literal("login.document.ready"),
   token: id,
   /**
+   * A frame's current URL: the browser names only the one it loaded with, and a page that
+   * routes in place shows its form at another. The tab's page sends none, since its tab
+   * says it. It stays inside the extension (ADR 0086 amendment of 2026-12-25).
+   */
+  url: v.optional(v.string()),
+  /**
    * The first step's elements are ready on this path; a new attempt may start. `handler`,
    * its kind, when only a recipe's handler a login may start at is (ADR 0049 amendments of
    * 2026-12-19 and 2026-12-24).

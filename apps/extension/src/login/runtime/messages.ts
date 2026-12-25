@@ -157,6 +157,19 @@ export async function identify(rt: Runtime, sender: Sender): Promise<LoginDocume
   }
 }
 
+/**
+ * The sender of an announcement with the URL its document has now. The browser keeps the
+ * URL a document loaded with, so a frame says its own, which counts only on the origin the
+ * browser named. The tab's page needs none: `admit` reads the tab's URL.
+ */
+export function senderNow(sender: Sender, url: string | undefined): Sender {
+  if (!url || !sender.url || !sender.frameId) return sender;
+  const now = URL.parse(url);
+  return now && now.origin === URL.parse(sender.url)?.origin
+    ? { ...sender, url: now.href }
+    : sender;
+}
+
 export const trusted = (_rt: Runtime, sender: Sender) =>
   sender.id === browser.runtime.id &&
   senderPageUrl(sender) === browser.runtime.getURL("/options.html") &&
@@ -410,7 +423,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     rt.options.vault?.refreshIfStale();
     const answer = ready(
       rt,
-      sender,
+      senderNow(sender, hello.output.url),
       hello.output.token,
       hello.output.start,
       hello.output.signIn,
