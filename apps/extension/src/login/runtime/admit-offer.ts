@@ -1,6 +1,12 @@
 import { namesReturnPath } from "../entry";
 import { sameSiteAs, rawPath, logCode } from "./steps";
-import { switchingTab, entryOfferRefusal, generateEntryFor } from "./entry-press";
+import {
+  entryClaim,
+  entryOfferRefusal,
+  entryPast,
+  generateEntryFor,
+  switchingTab,
+} from "./entry-press";
 import { publish } from "./attempt";
 import { type Readiness, type GenerationMiss } from "./types";
 import { listReadiness, showsNow, listedNames } from "./markers";
@@ -113,12 +119,18 @@ export async function offerPage(
   // A frame's page is never one: an entry's press leads the tab's page (ADR 0086). Nor
   // is a page that only fills, which never presses the entry it would pay to generate
   // (ADR 0035).
-  const entryPage =
+  const maybeEntry =
     offer &&
     ctx.document.frameId === 0 &&
+    !entryPast(rt, ctx.live) &&
     (namesReturnPath(new URL(ctx.live.url), sameSiteAs(ctx.live.url)) ||
       (await switchingTab(rt, ctx.live))) &&
     !(await passiveSignIn(rt, ctx.live));
+  if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
+  // Asked for within the retry window, the entry is not asked for again; the page may still
+  // show its form (ADR 0031 amendment of 2026-12-25).
+  const entryHeld = maybeEntry ? await entryClaim(rt, ctx.live) : undefined;
+  const entryPage = maybeEntry && entryHeld === undefined;
   if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
   const entryOffer = !plain && ctx.entryHello?.path === ctx.live.path;
   // A page with a passkey button is sent as a passkey-only page when a matching item
@@ -172,7 +184,7 @@ export async function offerPage(
     }
     const offered = entryPage
       ? await entryOfferRefusal(rt, ctx.live)
-      : { refusal: "no-return-target" };
+      : { refusal: entryHeld ?? "no-return-target" };
     if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
     if ("matched" in offered) {
       ctx.live.state = "generating";

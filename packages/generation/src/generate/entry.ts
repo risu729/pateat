@@ -24,17 +24,17 @@ import {
 } from "./responses";
 import {
   MIN_GENERATION_RECIPE_ROOM_BYTES,
-  generatedRecipeId,
+  generatedEntryRecipeId,
   repairWindow,
   attemptWindow,
 } from "./policy";
 
 /**
  * `POST /v1/recipes/generate` without `slots`: an entry request (ADR 0031) for a page
- * without a login form. The model names the link that opens the site's login page, which
- * is stored as the entry recipe of the page's origin and path under its generated ID. The
- * retry window, attempt row, spend limits and request log are a first page's; a login or
- * chooser recipe starting on that path answers `recipe-conflict`.
+ * without a login form. The model names the link or button that opens the site's login page, which
+ * is stored as the entry recipe of the page's origin and path under an ID of its own, beside
+ * a login or chooser recipe that starts on that path. The retry window, attempt row, spend
+ * limits and request log are a first page's.
  */
 export async function generateEntry(
   backend: GenerationBackend,
@@ -42,7 +42,7 @@ export async function generateEntry(
 ): Promise<EntryGenerationResult> {
   const { observation, repair } = request;
   const { origin, path } = observation;
-  const recipeId = await generatedRecipeId(origin, path);
+  const recipeId = await generatedEntryRecipeId(origin, path);
   // An entry's repair names the entry recipe of its own page (ADR 0041 section 6).
   if (repair && repair.recipeId !== recipeId) return unavailable("recipe-conflict");
   const headAtStart = await backend.readHead(recipeId);
@@ -74,8 +74,8 @@ export async function generateEntry(
     if (repair && !current)
       return { answer: unavailable(head ? "recipe-revoked" : "recipe-conflict") };
     if (current) {
-      // Only the entry recipe generated here answers; a login or chooser recipe on its path,
-      // or a device write under the ID for another page, is no entry to answer with.
+      // Only the entry recipe generated here answers; a device write under the ID for another
+      // kind or page is no entry to answer with.
       const { recipe } = current;
       if (
         !("entry" in recipe) ||

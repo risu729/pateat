@@ -493,25 +493,22 @@ export async function repairChooser(
 /**
  * Sends a generated entry recipe's page for repair (ADR 0041 section 6) when its link no
  * longer shows on a page the site sent the visitor to before signing in (`namesReturnPath`,
- * which the press checked first): as a form or a list of accounts when the page shows one
- * now, otherwise as an entry page. A load answered outside 2xx is not sent.
+ * which the press checked first), as an entry page. A load answered outside 2xx is not sent.
  */
 export async function repairEntry(
   rt: Runtime,
   live: LiveDocument,
   recipe: LoginEntryRecipe,
-  inspected: { shows?: "sign-in" | "accounts" | undefined; status?: number | undefined },
+  inspected: { status?: number | undefined },
 ): Promise<void> {
   if (!rt.repairs || !rt.generation || live.document.frameId !== 0 || live.topUrl) return;
   if (!recipe.id.startsWith("gen-") || rt.documents.get(frameKey(live.document)) !== live) return;
-  const { shows, status } = inspected;
+  const { status } = inspected;
   if (status !== undefined && (status < 200 || status > 299)) {
     repairLog(rt, live, recipe)("skipped", "status");
     return;
   }
-  await sendRepair(rt, live, recipe, {
-    kind: shows === "sign-in" ? "form" : shows === "accounts" ? "list" : "entry",
-  });
+  await sendRepair(rt, live, recipe, { kind: "entry" });
 }
 
 /** Logs whether a page of the recipe was sent for repair (`recipe.repair`, ADR 0041). */

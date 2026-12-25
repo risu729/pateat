@@ -53,9 +53,10 @@ const attemptsSchema = v.strictObject({
         ),
         /**
          * The layout it continues (ADR 0060), and for a chooser's page (ADR 0028) the branch,
-         * as `recipeBranch` names them.
+         * as `recipeBranch` names them. The page's own requests for an SSO entry and for a
+         * sign-in entry (ADR 0031 amendment of 2026-12-25) are `sso` and `entry`.
          */
-        branch: v.optional(recipeBranchSchema),
+        branch: v.optional(v.union([recipeBranchSchema, v.picklist(["sso", "entry"])])),
         /**
          * For a stale recipe's page (ADR 0041): the revision it repairs, so the
          * claim of the page's first generation does not hold its repair.

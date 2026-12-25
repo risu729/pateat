@@ -1,5 +1,6 @@
 import type { LoginRecipe } from "@pateat/contracts";
-import { pressEntry, refuseEntry } from "./entry-press";
+import { entryPast, pressEntry, refuseEntry } from "./entry-press";
+import { openForm } from "./entry-open";
 import { probeMode } from "./constants";
 import { publish } from "./attempt";
 import { type Readiness, type Shown } from "./types";
@@ -30,7 +31,7 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   // A site's sign-in entry on this path is pressed once its checks pass (ADR 0031).
   const entryRecipe =
-    ctx.recipe || ctx.document.frameId !== 0
+    ctx.recipe || ctx.document.frameId !== 0 || entryPast(rt, ctx.live)
       ? undefined
       : (await rt.recipes.entries(ctx.document.origin).catch(() => [])).find(
           (candidate) => candidate.entry.path === ctx.live.path,
@@ -90,13 +91,17 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   if ("answer" in offered) return offered.answer;
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   const { offer, entryPage } = offered;
+  // Only controls show where the recipe's first step is stored: one may open its form (ADR
+  // 0031 amendment of 2026-12-25).
+  const opening = ctx.recipe && (await openForm(rt, ctx, ctx.recipe, starts));
+  if (opening) return opening;
   // No recipe of the origin and no login in the tab: ordinary browsing (ADR 0019).
   if (!ctx.recipe && !starts.length && !offer)
     return ctx.refuse("recipe-not-found", undefined, true);
   // Only an origin with a recipe: elsewhere every sign-in page would be logged.
   if (starts.length) ctx.notStarted(ctx.recipe ? "first-step-missing" : "no-recipe-on-path");
   if (manualPending(rt, ctx.live)) {
-    if (ctx.recipe && ctx.shown?.path === ctx.live.path)
+    if (ctx.recipe && ctx.shown?.path === ctx.live.path && !ctx.shown.opens)
       return repairManualPage(rt, ctx, ctx.recipe);
     if (ctx.unoffered?.path === ctx.live.path) {
       endManual(rt, ctx.document.tabId, ctx.unoffered.why);
@@ -110,7 +115,8 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
     !ctx.chooser &&
     !ctx.later &&
     !(probeMode && ctx.live.document.origin === rt.vars.origin) &&
-    ctx.shown?.path === ctx.live.path
+    ctx.shown?.path === ctx.live.path &&
+    !ctx.shown.opens
   )
     repairShown(rt, ctx, ctx.recipe, ctx.shown);
   // A generated chooser's path that shows a sign-in form instead of its list, where the

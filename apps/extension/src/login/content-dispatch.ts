@@ -94,6 +94,9 @@ export function createContentListener(context: ContentSession) {
     context.lateWatch?.();
     void context.announce(false, false, undefined, false, true).catch(() => undefined);
   }
+  // Whether the page showed an input for an identifier, as a newsletter's, when its entry was
+  // pressed: that one does not tell that the press opened a sign-in (ADR 0031).
+  let identifierBefore = false;
   const listener: Parameters<typeof browser.runtime.onMessage.addListener>[0] = (
     message,
     sender,
@@ -482,6 +485,7 @@ export function createContentListener(context: ContentSession) {
           url,
           ...(refusal ? { refusal } : {}),
           ...(href === undefined ? {} : { href }),
+          ...(showsSignIn() || identifierInput(document) === "sole" ? { shows: "sign-in" } : {}),
         };
       })().then(respond, () => respond({ ok: false }));
       return true;
@@ -504,6 +508,7 @@ export function createContentListener(context: ContentSession) {
         respond({ ok: false, reason: reason ?? "target-changed" });
         return false;
       }
+      identifierBefore = identifierInput(document) !== undefined;
       watchPressedUrl();
       // A press the page stopped after `pointerdown` is answered as made, so it is not
       // pressed again; one that never reached `pointerdown` did not press it.
@@ -586,11 +591,16 @@ export function createContentListener(context: ContentSession) {
       // The page after an entry press: checks, again at each change of the page, until a
       // sign-in input, an input that asks for an account identifier alone (ADR 0016), or a
       // first step shows.
+      const { pressed } = command;
       void (async () => {
         const until = Date.now() + command.timeoutMs;
         for (;;) {
-          if (context.cancelled) return { ok: false };
-          const signIn = showsSignIn() || identifierInput(document) !== undefined;
+          if (context.cancelled || (pressed && location.href !== pressed.url)) return { ok: false };
+          const identifier = identifierInput(document);
+          const signIn =
+            showsSignIn() ||
+            identifier === "sole" ||
+            (identifier !== undefined && !(pressed && identifierBefore));
           const start = command.starts.some(ready);
           if (signIn || start || Date.now() >= until) {
             const list = signIn ? undefined : listedAccounts(document);

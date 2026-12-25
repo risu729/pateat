@@ -435,11 +435,12 @@ export function createLoginGeneration(options: {
       return { outcome: "recipe", recipe: answer.result.change.recipe };
     },
     async generateEntry(request: EntryGenerationRequest, sent): Promise<EntryGenerationOutcome> {
-      // An entry's repair is claimed apart from the page's first generation (ADR 0041).
+      // An entry is claimed apart from the form of its path, which its press may open (ADR
+      // 0031 amendment of 2026-12-25), and its repair apart from its first request (ADR 0041).
       const claim = await claimed(
         request.observation,
         undefined,
-        undefined,
+        "entry",
         request.repair,
         sent,
         (connection) => transport.generateEntry(connection.origin, connection.credential, request),

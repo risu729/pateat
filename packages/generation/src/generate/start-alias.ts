@@ -258,7 +258,9 @@ async function aliasOnce(
   const changes = await backend.originRecipes(origin);
   const heads = changes.flatMap((change) => {
     const current = active(change);
-    return current ? [current.recipe] : [];
+    // A sign-in entry opens a form and is none itself: it never makes its path another
+    // recipe's (ADR 0031 amendment of 2026-12-25).
+    return current && !("entry" in current.recipe) ? [current.recipe] : [];
   });
   const already = heads.filter((recipe) => storedRecipeStartPaths(recipe).includes(path));
   if (already.length > 1) return undefined;
@@ -321,7 +323,9 @@ export async function aliasedStart(
   if (await ownRecipeStarts(backend, origin, path)) return undefined;
   const owners = (await backend.originRecipes(origin)).filter((change) => {
     const recipe = active(change)?.recipe;
-    return recipe !== undefined && storedRecipeStartPaths(recipe).includes(path);
+    return (
+      recipe !== undefined && !("entry" in recipe) && storedRecipeStartPaths(recipe).includes(path)
+    );
   });
   const [only] = owners;
   return owners.length === 1 && only

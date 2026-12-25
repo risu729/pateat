@@ -76,7 +76,8 @@ One state shows per tab, the first that applies:
    `structural-mismatch`, `timeout`, `retry-limit`, `submission-limit`,
    `value-mismatch`, `fill-rejected`, `wrong-account` or `account-not-listed`; a
    refusal that stops the page's login before it starts (`no-route`,
-   `field-unavailable`, `storage-unavailable` or `attempt-limit`); or a
+   `field-unavailable`, `storage-unavailable` or `attempt-limit`, and since
+   2026-12-25 `item-missing`, a saved account whose item the vault lacks); or a
    generation that came back `failed` or `unavailable`. The refusals other than
    `storage-unavailable` were added on 2026-10-13 after the owner tried Netflix
    at 20:42 UTC: the spin ended and the page was refused `no-route`

@@ -115,8 +115,13 @@ export async function refuseStart(
     candidates?.length,
   );
   // Asked while the page still holds vault replacement off, so a check started by
-  // this page's announcement cannot apply before the miss is registered.
-  if (!ctx.previous && !ctx.switched && "noUriMatch" in plan && plan.noUriMatch)
+  // this page's announcement cannot apply before the miss is registered. The saved
+  // account's item may be one another device added since the last sync (#2345).
+  if (
+    !ctx.previous &&
+    !ctx.switched &&
+    (("noUriMatch" in plan && plan.noUriMatch) || plan.reason === "item-missing")
+  )
     retryAfterSync(rt, ctx.live, plan.reason);
   const waits = awaitsRequest && rt.documents.get(ctx.key) === ctx.live;
   if (waits) ctx.live.awaitsPageRequest = true;

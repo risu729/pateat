@@ -613,12 +613,15 @@ describe("password route variants (ADR 0027)", () => {
     expect(h.fields).not.toHaveBeenCalled();
     expect(fake.state.messages.map((entry) => entry.type)).not.toContain("login.execute");
   });
-  it.each<[string, Partial<LocalSettings>, Parameters<typeof harness>[1], string]>([
+  it.each<
+    [string, Partial<LocalSettings>, Parameters<typeof harness>[1], string, string | undefined]
+  >([
     [
       "an item awaiting review",
       { bindings: [byContract] },
       { ...both, quarantined: true },
       "vault-unavailable",
+      "item-in-review",
     ],
     [
       "an excluded item",
@@ -628,15 +631,18 @@ describe("password route variants (ADR 0027)", () => {
       },
       both,
       "item-excluded",
+      undefined,
     ],
   ])(
     "stops at once on %s, which no other variant could pass",
-    async (_label, overrides, live, reason) => {
+    async (_label, overrides, live, reason, detail) => {
       // The refusal applies to every variant alike, so it is reported as itself.
       const { h, report } = start(overrides, live);
       expect(await h.hello()).toEqual({ ok: false, reason });
       expect(refusals(report)).toEqual([
-        expect.not.objectContaining({ detail: expect.anything() }),
+        detail
+          ? expect.objectContaining({ detail })
+          : expect.not.objectContaining({ detail: expect.anything() }),
       ]);
       expect(h.fields).not.toHaveBeenCalled();
     },

@@ -82,7 +82,8 @@ from the page sent, as on every page sent for generation; still no slot is sent.
 
 Amended on 2026-12-25 (owner, decision card answered at 06:39 UTC, "press on
 both"): [a button may be the entry, and the next page may be on another site the
-same item matches](#amendment-2026-12-25-buttons-and-the-items-other-sites).
+same item matches](#amendment-2026-12-25-buttons-and-the-items-other-sites), and
+[a control may open the sign-in form in place, also where a recipe starts](#amendment-2026-12-25-a-control-that-opens-the-form-in-place).
 
 Date: 2026-10-12
 
@@ -632,8 +633,81 @@ link under [Not covered](#not-covered). A form's submit button stays uncovered,
 an element with `role="button"` other than an `<a>` is described only when an ID
 or a test attribute names it, since a text locator that may name a link never
 names one,
-and so does a button that shows the sign-in form in the same document, which a
-later change brings.
+and so does a button that shows the sign-in form in the same document, which the
+[next amendment](#amendment-2026-12-25-a-control-that-opens-the-form-in-place)
+covers.
 
 Rejected: checking the URL a button would open. A page's script decides it only
 when the button is pressed.
+
+## Amendment 2026-12-25: a control that opens the form in place
+
+Approved on the same decision card (06:39 UTC), for the second page of
+[#2350](https://github.com/risu729/pateat/issues/2350).
+`https://account.jetbrains.com/login` shows only "Continue with Google" and
+similar buttons and "Continue with email"; the last one shows the account field
+in the same document, at the same URL. A recipe for that field was generated
+while the form was open, so its first step never showed on a fresh visit, the
+page's URL names no path to return to, and nothing pressed the button.
+
+- **Where a recipe starts, the URL need name no path.** A start page that shows
+  no field to type in and no list of accounts, only controls, is reported once
+  its DOM was quiet for a second, once per path in a document
+  (`shown.opens`). There is no cap on the wait, so a page that never becomes
+  quiet is not reported. The stored entry of that path is pressed, or without
+  one the page is sent for its entry as any entry page is, though only when no
+  sign-in showed for the step wait (`LOGIN_STEP_WAIT_MS`) either: a form that
+  only loads slowly needs no control, and asking costs a model call (an agent's
+  rule). The page keeps watching for its first step meanwhile.
+- **Its own conditions stand in for the path in the URL**, since it may be a
+  signed-in page or one the person means to look at. Neither is done on the page
+  after a submitted sign-in form (`after-sign-in`), while another tab signs in
+  to the site (`site-held`) or signed in to the origin within the hour
+  (`signed-in-elsewhere`), while the tab asks
+  the person for an account or after a failed login (`asking`), on a site only
+  filled (`sign-in-fill`), on a page that shows a learned signed-in marker
+  (`signed-in`), or beside a passkey sign-in a matching item has a passkey for
+  (`passkey`, [ADR 0085](0085-one-item-for-native-and-sso-login.md)). The tab's
+  attempt record, the pause, the press limit, the excluded sites and the vault
+  match apply as before.
+- **The pressed page itself is checked.** It passes when a sign-in input, an
+  input for an account identifier or a ready first step shows within the step
+  wait, by the rules for a next page; an identifier input beside others that
+  showed before the press, as a newsletter's, does not count. A sign-up form
+  blocks the entry, and so does a page that opened nothing, once the press's
+  wait is over. The login starts only after that check, which a restarted worker
+  runs again.
+- **A form that opened and no recipe knows is offered for generation at once**,
+  though the URL names a path to return to: after its entry passed on this
+  document, the page is its form's, not the entry's.
+- **An entry and a form have separate recipe IDs.** Both were stored under the
+  ID of their path, so a path held one or the other, and a stored form refused
+  the entry (`recipe-conflict`). An entry's ID is now made of `entry`, the
+  origin and the path, and a path keeps both. An entry no longer refuses a form
+  or a list there, nor counts as another path's start. An entry stored under the
+  old ID still refuses a form of its path until it is revoked.
+- **A page that shows a sign-in now, or a list of accounts in place of its
+  entry, is not pressed** (`sign-in-shown`, `accounts-shown`); it goes on as a
+  page without an entry.
+  This replaces the repair of an entry as a form or a list
+  ([ADR 0041](0041-repair-stale-recipes.md#6-chooser-and-sign-in-entry-recipes)).
+- **An entry that is missing on such a page is not repaired**, since a signed-in
+  page without a learned marker drops it too.
+
+A logout that lands on a page where a recipe starts may now be followed by a
+press, as a login page's form is filled then: the rule above that a logout on
+the bare top page is never undone holds for pages without a recipe. After a
+login Pateat did in the same tab, the tab's record still prevents it, and a
+pause always does.
+
+Limits:
+
+- **Log in now** in the popup presses no such control; it waits for the form.
+- A page with any field to type in, as a newsletter's or a search box, is never
+  reported.
+- A page is reported once, so one that was paused or refused then is not taken
+  up again before it loads anew.
+
+Rejected: a member of the login recipe for the control in front of its first
+step. The form is generated while it is open, when the control may be gone, and
+the entry has the conditions and the block a press by itself needs.

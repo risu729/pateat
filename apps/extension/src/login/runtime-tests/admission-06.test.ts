@@ -21,6 +21,7 @@ const {
   uriMatch,
   harness,
   setPause,
+  liveDefault,
 } = createRuntimeTestHarness(fake);
 
 describe("production login document admission", () => {
@@ -905,6 +906,22 @@ describe("production login document admission", () => {
         await flush();
         expect(fake.state.reconnects).toHaveLength(1);
         expect(h.fields).not.toHaveBeenCalled();
+      });
+      it("asks for a check when the saved default's item is not in the vault (#2345)", async () => {
+        const sync = vault();
+        const h = harness(
+          { siteDefaults: [liveDefault({ itemId: "80000000-0000-4000-8000-00000000dead" })] },
+          { vault: sync.value },
+        );
+        expect(await h.hello()).toEqual({ ok: false, reason: "item-missing" });
+        expect(sync.value.checkAfterMiss).toHaveBeenCalledTimes(1);
+        expect(sync.insideHold).toEqual([true]);
+        sync.answers[0]!(true);
+        await vi.waitFor(() =>
+          expect(fake.state.reconnects).toEqual([
+            { tabId: 1, frameId: 0, documentId: "synthetic-document" },
+          ]),
+        );
       });
       it("reconnects a refused frame by its own frame and document", async () => {
         const sync = vault();

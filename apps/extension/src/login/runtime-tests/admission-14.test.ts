@@ -231,7 +231,8 @@ describe("production login document admission", () => {
       };
       const sent = (type: string) =>
         (fake.state.messages as Record<string, unknown>[]).filter(
-          (entry) => entry["type"] === type,
+          // The pressed document's own check is `entry-open.test.ts`'s.
+          (entry) => entry["type"] === type && !entry["pressed"],
         );
 
       beforeEach(() => {
@@ -241,6 +242,7 @@ describe("production login document admission", () => {
           inspect: undefined,
           press: { ok: true },
           check: { ok: true, signIn: true, start: false, signUp: false },
+          pressed: { ok: false },
         };
         fake.state.onPress = undefined;
       });

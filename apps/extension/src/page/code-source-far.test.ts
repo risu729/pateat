@@ -85,6 +85,14 @@ describe("a sentence away from the code's field that states that the code was se
     expect(observe().nearCode).not.toContain(sentence);
   });
 
+  it("sends a nearer one beside other elements for such a plain input, and nothing else", () => {
+    document.body.innerHTML = `<main><h1>Check your phone</h1><p>Welcome back.</p>
+      <div>We sent a code to your phone. <a href="#">Resend</a>
+      <p>It may take a minute.</p><input type="text" id="code"></div></main>`;
+    expect(sources()).toEqual(["sent", "sent"]);
+    expect(observe().nearCode).toEqual(["We sent a code to your phone."]);
+  });
+
   it("sends no other text beside a plain input that only the judge may name", () => {
     document.body.innerHTML = library("<p>認証アプリの表示をご確認ください。</p>");
     expect(observe().nearCode).toBeUndefined();

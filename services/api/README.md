@@ -313,8 +313,10 @@ a credential:
   secret that [production settings](../../docs/delivery.md#production-settings)
   names. Every listed key is published in the JWKS without `d`, and only
   `signingKeyId` signs. To rotate, add the new key, wait at least 15 minutes,
-  switch `signingKeyId`, and remove the old key after five more minutes. Without
-  valid settings both `/.well-known` routes answer 503 and nothing is signed.
+  switch `signingKeyId`, and remove the old key after five more minutes. That
+  needs a private copy of the current set, since neither GitHub nor Cloudflare
+  shows a stored one. Without valid settings both `/.well-known` routes answer
+  503 and nothing is signed.
 - The `inference_credentials` table holds one row per owner with kind `wif` and
   the identifiers of the owner's own federation rule: `fdrl_…`, the organization
   UUID, `svac_…` and `wrkspc_…`. None is a secret. The owner enters them on the
@@ -505,11 +507,14 @@ with the plan check's code (such as `incompatible-role`).
   generated recipe of the page's origin and path,
   `{ version: 1, id, revision, origin, entry: { path, target } }` with the
   candidate's locator, and returned as `recipe`; an active entry recipe there is
-  returned as is, and a login or chooser recipe there answers `recipe-conflict`,
-  as a form request does when an entry or chooser recipe starts on its path or
-  is its `base`. The retry window, attempt row, spend limits, request log and
-  revocation apply as for a first page; the log row has the entry request's own
-  prompt version and records `{ entry }` with the candidate ID.
+  returned as is. Its ID is made of `entry`, the origin and the path, apart from
+  the form or list of that path, so a login or chooser recipe there does not
+  refuse it; an entry stored under the path's own ID before 2026-12-25 does
+  refuse a form until it is revoked. A form request answers `recipe-conflict`
+  when a chooser recipe starts on its path or an entry is its `base`. The retry
+  window, attempt row, spend limits, request log and revocation apply as for a
+  first page; the log row has the entry request's own prompt version and records
+  `{ entry }` with the candidate ID.
 - `POST /v1/recipes/generate` also takes
   `{ version: 1, observation, slots: [], passkeyOnly: true, signedIn }` for a
   passkey-only start page

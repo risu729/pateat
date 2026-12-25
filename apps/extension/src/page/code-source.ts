@@ -17,9 +17,10 @@ import { buttonText, controlText, renderedText } from "./text";
  * (`fieldLabel`, whose addresses read `[email]`) and placeholder, as the service reads a
  * judged page's (`judgedCodeSource`): Zenn's sentence 「…に確認コードが送信されました。」 is
  * its input's label only (ADR 0092 amendment of 2026-12-18). Only the class leaves this
- * function: the texts are never sent or logged. A login that starts at a code page reads no
- * sentence that stands beside other elements (`statement` false): what such a page says its
- * code approves may stand in the texts left out ({@link codeApprovesOther}).
+ * function: the texts are never sent or logged. A login that starts at a code page reads
+ * neither a sentence that stands beside other elements nor one far from the field
+ * (`statement` false): what such a page says its code approves may stand in the texts left
+ * out ({@link codeApprovesOther}).
  */
 export function codeFieldSource(
   field: HTMLElement,

@@ -209,9 +209,22 @@ The owner decided these on 2026-10-11, following the kogane repository:
   API refuses for a secret the Worker does not hold. While one is unset or names
   no owner, `FumiOffer` answers `not_applicable` and `ManagedBrowser` answers
   503. `LUSTRET_OWNER_ID` is not set yet.
-- Worker secret: `OIDC_SIGNING_KEYS` was set by hand during bootstrap and exists
-  only in the Worker. When it is next replaced, make it a secret of the
-  `production` environment and add it to the release's settings.
+- Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
+  name in the `production` environment, and every release overwrites the
+  Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at
+  06:20 UTC). The environment does not have it yet, so the Worker keeps the
+  value set by hand during bootstrap. That value was not copied, because
+  Cloudflare never shows a stored secret again. Replace it with
+  `mise run --no-deps generate:oidc-key <new kid> | gh secret set OIDC_SIGNING_KEYS --repo risu729/pateat --env production`,
+  and the next release sends it. GitHub does not show a stored secret either, so
+  this command cannot publish the old key beside the new one: after each such
+  replacement Claude may refuse tokens until it reads the new key. The
+  [rotation](../services/api/README.md#claude-credentials) without that gap
+  allows at least 15 minutes for it and needs a private copy of the current set.
+  Do not set the keys on Cloudflare: the next release would overwrite them, and
+  an edit in the dashboard can make `cf` refuse that release. A release fails
+  when neither GitHub nor the Worker has them, because `cloudflare.config.ts`
+  declares them.
 - A new Worker: cf refuses to create one without its declared secrets, so the
   first deploy passes the four declared ones at once with
   `cf deploy --prebuilt --mode production --secrets-file <file>` (JSON) and

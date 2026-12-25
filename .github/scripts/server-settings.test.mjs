@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-test("a release sends the settings that have a variable and leaves out the others", async (context) => {
+test("a release sends the settings that GitHub has and leaves out the others", async (context) => {
   const workflow = await readFile(new URL("../workflows/ci.yml", import.meta.url), "utf8");
   const steps = workflow.split(/^      - /mu);
   const first = (name) => steps.findIndex((step) => step.startsWith(`name: ${name}`));
@@ -14,8 +14,11 @@ test("a release sends the settings that have a variable and leaves out the other
   const collect = steps[position];
   assert.match(collect, /^ {8}id: settings$/mu);
   assert.match(collect, /if: \$\{\{ steps\.source\.outputs\.release == 'true' \}\}/u);
-  const names = [...collect.matchAll(/^ {10}(\w+): \$\{\{ vars\.(\w+) \}\}$/gmu)];
-  for (const [, name, variable] of names) assert.equal(name, variable);
+  const names = [...collect.matchAll(/^ {10}(\w+): \$\{\{ (?:vars|secrets)\.(\w+) \}\}$/gmu)];
+  for (const [, name, source] of names) assert.equal(name, source);
+  // Actions masks only secrets in the public job log.
+  assert.deepEqual(collect.match(/secrets\.\w+/gu), ["secrets.OIDC_SIGNING_KEYS"]);
+  assert(!collect.includes("vars.OIDC_SIGNING_KEYS"));
   const [, script] = /^ {8}run: \|-\n([\s\S]*?)(?=^ {6}\S|$(?![\s\S]))/mu.exec(collect);
   const directory = await mkdtemp(join(tmpdir(), "pateat-settings-"));
   context.after(() => rm(directory, { recursive: true }));
@@ -36,11 +39,17 @@ test("a release sends the settings that have a variable and leaves out the other
     "FUMI_OWNER_ID",
     "LUSTRET_OWNER_ID",
     "OIDC_ISSUER",
+    "OIDC_SIGNING_KEYS",
   ]);
   assert.deepEqual(await run(all), all);
-  // GitHub gives an empty string for a variable that does not exist.
+  // The keys are JSON inside the JSON.
+  const keys = { ...all, OIDC_SIGNING_KEYS: '{"signingKeyId":"k","keys":[{"d":"$HOME"}]}' };
+  assert.deepEqual(await run(keys), keys);
+  // GitHub gives an empty string for a variable or secret that does not exist.
   const { LUSTRET_OWNER_ID: _, ...others } = all;
   assert.deepEqual(await run({ ...all, LUSTRET_OWNER_ID: "" }), others);
+  const { OIDC_SIGNING_KEYS: __, ...settings } = all;
+  assert.deepEqual(await run({ ...all, OIDC_SIGNING_KEYS: "" }), settings);
   assert.deepEqual(await run({}), {});
   const activations = steps.filter((step) =>
     step.startsWith("name: Activate the exact prebuilt server"),
