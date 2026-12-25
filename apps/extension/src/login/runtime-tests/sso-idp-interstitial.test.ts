@@ -18,10 +18,8 @@ const { ssoAdmit } = await import("../runtime/sso/flow");
 const { allowed } = await import("../runtime/plan-2");
 const { dropSsoMappings } = await import("../runtime/sso-scope");
 const { ssoReturnFixture } = await import("./sso-return-fixture");
-const { rp, idp, idpReadings, identities, harness, idpChild, step, click, fill } = ssoReturnFixture(
-  fake,
-  io,
-);
+const { rp, idp, delivery, idpReadings, identities, harness, idpChild, step, click, fill } =
+  ssoReturnFixture(fake, io);
 
 /** The IdP's own login, its password submitted on its sign-in form. */
 async function submitted() {
@@ -262,5 +260,125 @@ describe("an IdP page that changes while it is read before the IdP's own login b
     const again = h.page(idp, "idp-check", "/login", "");
     expect(await ssoAdmit(h.rt, again.ctx)).toEqual({ ok: false, reason: "sso-idp-unreadable" });
     expect(h.work.ended).toBe(true);
+  });
+});
+
+describe("a page the tab replaced while it was admitted", () => {
+  it.each([
+    ["an IdP page", idp, "/stay", "idp:left"],
+    ["an RP page after the IdP", rp, "/home", "rp-return:left"],
+  ])(
+    "ends nothing when %s announces late, with the next page's URL, as that page announces",
+    async (_page, origin, path, detail) => {
+      const h = await harness();
+      h.work.phase = origin === idp ? "at-idp" : "returning-rp";
+      const before = h.work.live;
+      // The tab already shows the next page, whose URL the late announcement is taken with.
+      const late = h.page(origin, "late", path);
+      const get = fake.browser.tabs.get;
+      let next: ReturnType<typeof h.page> | undefined;
+      vi.spyOn(fake.browser.tabs, "get").mockImplementation(async (id: number) => {
+        next ??= h.page(origin, "next", path);
+        return get(id);
+      });
+      const answer = await ssoAdmit(h.rt, late.ctx);
+      vi.mocked(fake.browser.tabs.get).mockRestore();
+      expect(answer).toEqual({ ok: false, reason: "sso-in-progress" });
+      expect(late.ctx.refuse).toHaveBeenCalledWith("sso-in-progress", detail);
+      expect(h.work.ended).toBe(false);
+      expect(h.work.live).toBe(before);
+      // The next page is read as if the late one had never announced.
+      if (origin === idp) {
+        idpReadings.set("next", { kind: "native" });
+        expect(await ssoAdmit(h.rt, next!.ctx)).toBeUndefined();
+        expect(h.work.live).toBe(next!.live);
+      } else {
+        identities.set("next", "match");
+        expect(await ssoAdmit(h.rt, next!.ctx)).toEqual({ ok: false, reason: "sso-completed" });
+      }
+    },
+  );
+  it("ends nothing when an IdP page that already failed once is replaced as it is read", async () => {
+    const { h, risk } = await riskPage();
+    const compute = "/risk/v3.0/authz/pages/compute";
+    vi.mocked(h.rt.fields).mockImplementation(async () => {
+      fake.state.tabUrls[7] = idp + compute + "?txn=2";
+      return undefined as never;
+    });
+    // Its one failure that may wait for a page that only changes its own URL.
+    expect(await ssoAdmit(h.rt, risk.ctx)).toEqual({ ok: false, reason: "sso-in-progress" });
+    const again = h.page(idp, "idp-risk", compute, "?txn=2");
+    let next: ReturnType<typeof h.page> | undefined;
+    vi.mocked(h.rt.fields).mockImplementation(async () => {
+      next = h.page(idp, "idp-next", compute, "?txn=2");
+      return undefined as never;
+    });
+    expect(await ssoAdmit(h.rt, again.ctx)).toEqual({ ok: false, reason: "sso-in-progress" });
+    expect(again.ctx.refuse).toHaveBeenCalledWith("sso-in-progress", "idp:left");
+    expect(next).toBeDefined();
+    expect(h.work.ended).toBe(false);
+  });
+  it.each([
+    ["ends nothing when the next page announced", true],
+    ["ends the flow when the tab is still on the page", false],
+  ])("a finite step that could not be pressed %s", async (_name, replaced) => {
+    const h = await harness();
+    h.work.phase = "at-idp";
+    idpReadings.set("idp-stay", { kind: "continue", target: { by: "id", value: "stay" } });
+    const stay = h.page(idp, "idp-stay", "/stay");
+    const send = delivery.getMockImplementation()!;
+    let prepared = 0;
+    delivery.mockImplementation(async (tabId, message, options) => {
+      if (message["type"] !== "login.sso.prepare") return send(tabId, message, options);
+      prepared++;
+      if (replaced) h.page(idp, "idp-next", "/stay");
+      return undefined;
+    });
+    expect(await ssoAdmit(h.rt, stay.ctx)).toEqual({ ok: false, reason: "sso-in-progress" });
+    expect(prepared).toBe(1);
+    expect(h.work.ended).toBe(!replaced);
+    if (replaced) expect(stay.ctx.refuse).toHaveBeenCalledWith("sso-in-progress", "idp:left");
+    else expect(h.work.endReason).toBe("sso-idp-stopped");
+  });
+  it("keeps no step in flight when the next page announced before its press", async () => {
+    const h = await harness();
+    h.work.phase = "at-idp";
+    const before = h.work.live;
+    idpReadings.set("idp-stay", { kind: "continue", target: { by: "id", value: "stay" } });
+    const stay = h.page(idp, "idp-stay", "/stay");
+    const send = delivery.getMockImplementation()!;
+    const stages: unknown[] = [];
+    delivery.mockImplementation(async (tabId, message, options) => {
+      if (message["type"] === "login.sso.prepare")
+        return { ok: true, url: stay.live.url, destinations: [], handle: "prepared-step" };
+      if (message["type"] !== "login.sso.commit") return send(tabId, message, options);
+      stages.push(h.work.operation?.stage);
+      h.page(idp, "idp-next", "/stay");
+      return undefined;
+    });
+    expect(await ssoAdmit(h.rt, stay.ctx)).toEqual({ ok: false, reason: "sso-in-progress" });
+    expect(stages).toEqual(["intent"]);
+    expect(stay.ctx.refuse).toHaveBeenCalledWith("sso-in-progress", "idp:left");
+    expect(h.work.ended).toBe(false);
+    // An unspent step would keep the person's **Log in now** out (`ssoWaiting`).
+    expect(h.work.operation).toBeUndefined();
+    expect(h.work.live).toBe(before);
+  });
+  it("leaves an RP page that announces again while it is checked to that announcement", async () => {
+    const h = await harness();
+    h.work.phase = "returning-rp";
+    const first = h.page(rp, "rp-home", "/home");
+    const get = fake.browser.tabs.get;
+    let again: ReturnType<typeof h.page> | undefined;
+    vi.spyOn(fake.browser.tabs, "get").mockImplementation(async (id: number) => {
+      again ??= h.page(rp, "rp-home", "/home");
+      return get(id);
+    });
+    const answer = await ssoAdmit(h.rt, first.ctx);
+    vi.mocked(fake.browser.tabs.get).mockRestore();
+    expect(answer).toEqual({ ok: false, reason: "stale-document" });
+    expect(h.work.ended).toBe(false);
+    identities.set("rp-home", "match");
+    expect(await ssoAdmit(h.rt, again!.ctx)).toEqual({ ok: false, reason: "sso-completed" });
   });
 });

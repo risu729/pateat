@@ -7066,8 +7066,9 @@ longer the document's, the login stops reading it and asks it once to announce
 again (`leftDocument`); an IdP document that announces, or is checked, once the
 tab has left it refuses `sso-in-progress` with detail `idp:left` and ends
 nothing, as does one the tab left while it was admitted, as a risk check that
-posts itself on at once, once per document and not when the person closed the
-master password's window
+posts itself on at once, once per document, or each time once the tab's next
+document announced (an RP page whose scope check fails then refuses with
+`rp-return:left`), and not when the person closed the master password's window
 ([ADR 0026, 2026-11-22](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-22-an-idp-page-the-tab-leaves-while-it-is-read-ends-nothing));
 one still the tab's document, whose URL its own routing replaced, is asked once
 to announce again. After the IdP, an RP page that shows neither the sign-in nor
