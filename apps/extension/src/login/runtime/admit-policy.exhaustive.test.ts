@@ -298,6 +298,7 @@ describe("whether the document's time for its next login starts again", () => {
       undefined,
       "vault-unavailable",
       "item-missing",
+      "item-unreadable",
       "account-asked",
       "form-not-ready",
       "paused",
@@ -318,8 +319,8 @@ describe("whether the document's time for its next login starts again", () => {
       ({ old }) => old?.reason === "vault-unavailable",
     ],
     [
-      "on a page whose saved account's item was not in the vault",
-      ({ old }) => old?.reason === "item-missing",
+      "on a page whose saved account's item was not in the vault, or not readable",
+      ({ old }) => old?.reason === "item-missing" || old?.reason === "item-unreadable",
     ],
     [
       "on another path the document moved to in place",
@@ -332,7 +333,7 @@ describe("whether the document's time for its next login starts again", () => {
   ];
 
   it("walks every case, and each rule decides one alone", () => {
-    expect(cases).toHaveLength((1 + 6 * paths.length * 2) * paths.length * 2 * 2);
+    expect(cases).toHaveLength((1 + 7 * paths.length * 2) * paths.length * 2 * 2);
     expect(idle(cases, starts)).toEqual([]);
   });
 

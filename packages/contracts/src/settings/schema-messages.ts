@@ -132,6 +132,11 @@ export const vaultCatalogSchema = v.strictObject({
        */
       lockedUserId: v.optional(identifier),
       snapshotId: v.optional(v.pipe(v.string(), v.uuid())),
+      /**
+       * Items the vault holds that this device cannot read, so `items` leaves them out
+       * (ADR 0006), in lower case: one is not deleted, whatever names it.
+       */
+      unreadableItemIds: v.optional(v.pipe(v.array(identifier), v.maxLength(10_000))),
       /** Items blocked until their custom fields are reviewed, or the vault is synced. */
       quarantinedItemIds: v.optional(identifiers),
       /**

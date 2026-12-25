@@ -151,6 +151,34 @@ export function siteDefaultConnection(
 }
 
 /**
+ * Why a saved site default's item cannot be the account although its vault is open here
+ * (ADR 0025, amendment of 2026-12-25): `gone` when that vault does not hold the item, or
+ * holds it in the trash or archived, and `unreadable` when it holds one this device cannot
+ * read. Undefined for an item that is there, and while the vault cannot tell: another
+ * account's, a locked or unavailable one, or before the first settings sync.
+ */
+export function siteDefaultLost(
+  entry: Pick<SiteDefault, "provider" | "server" | "userId" | "itemId">,
+  catalog: VaultCatalog,
+): "gone" | "unreadable" | undefined {
+  if (catalog.settingsSyncPending) return undefined;
+  const mapped = siteDefaultConnection(entry, catalog);
+  const connection =
+    mapped.ok && catalog.connections.find((candidate) => candidate.id === mapped.connectionId);
+  if (
+    !connection ||
+    !connection.snapshotId ||
+    (connection.state !== undefined &&
+      connection.state !== "ready" &&
+      connection.state !== "review-required")
+  )
+    return undefined;
+  const item = connection.items.find((candidate) => candidate.id === entry.itemId);
+  if (item) return item.inactive ? "gone" : undefined;
+  return connection.unreadableItemIds?.includes(entry.itemId.toLowerCase()) ? "unreadable" : "gone";
+}
+
+/**
  * Pure next-login selection. This never switches a current browser session. An exclusion
  * rule does not refuse it: on a paused site only a popup pick logs in (ADR 0062).
  */

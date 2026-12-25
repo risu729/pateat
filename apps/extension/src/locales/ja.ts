@@ -272,6 +272,8 @@ export const ja = {
     "この保管庫のアイテムでログインする方法がレシピにありません",
   "the vault item saved for this site is not in the vault on this device; choose another account":
     "このサイトに保存したアイテムがこの端末の保管庫にありません。別のアカウントを選んでください",
+  "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account":
+    "このサイトに保存した保管庫のアイテムを読み取れません。Bitwarden で直すか、別のアカウントを選んでください",
   "the site's sign-in link or button was not pressed":
     "サイトのログイン用のリンクやボタンを押しませんでした",
   "the chosen account changed": "選択されたアカウントが変更されました",

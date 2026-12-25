@@ -14,6 +14,7 @@ import type { Readiness } from "./types";
 import type { AdmitStartContext } from "./admit-context";
 import type { UnfitRoute } from "./admit-start-policy";
 import type { PlanScope, StartPlan } from "./admit-plan";
+import { DEFAULT_ITEM_GONE } from "./site-default";
 import type { Runtime } from "./state";
 
 type RefusedPlan = Extract<StartPlan, { ok: false }>;
@@ -120,7 +121,10 @@ export async function refuseStart(
   if (
     !ctx.previous &&
     !ctx.switched &&
-    (("noUriMatch" in plan && plan.noUriMatch) || plan.reason === "item-missing")
+    (("noUriMatch" in plan && plan.noUriMatch) ||
+      plan.reason === "item-missing" ||
+      plan.reason === "item-unreadable" ||
+      ("detail" in plan && plan.detail === DEFAULT_ITEM_GONE))
   )
     retryAfterSync(rt, ctx.live, plan.reason);
   const waits = awaitsRequest && rt.documents.get(ctx.key) === ctx.live;

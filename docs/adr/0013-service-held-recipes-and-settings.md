@@ -154,7 +154,10 @@ A saved account choice selects the item. Without one, when the provider URI
 match finds exactly one eligible item, the attempt uses that item, and the
 choice is saved only after the outcome is `authenticated`. Nothing is saved on
 `credential-rejected` or an unknown outcome. A saved choice wins even if more
-items match later; deleting it restores automatic choice. (Since 2026-10-19 a
+items match later; deleting it restores automatic choice, and since 2026-12-25 a
+saved choice whose item is gone from the vault is passed over
+([ADR 0025](0025-automatic-vault-sync.md#amendment-2026-12-25-a-saved-default-whose-item-is-gone)).
+(Since 2026-10-19 a
 saved binding that lacks a slot of the route is widened by the slots the login
 filled, after `authenticated`; its entries are kept, see the amendment in the
 status above.) Two or more matches still need a manual choice, and so does a
