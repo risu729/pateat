@@ -1,4 +1,4 @@
-import { pageObservationSchema, type LoginMarkerTarget } from "@pateat/contracts";
+import { maskedAttribute, pageObservationSchema, type LoginMarkerTarget } from "@pateat/contracts";
 import { closestAcross, containsAcross, formOf, queryAll, readingPage } from "../page/shadow";
 import { observedPath, redactsPath } from "./path";
 import { tokenSegment } from "./token-segment";
@@ -111,10 +111,12 @@ export function radioGroups(document: Document): (Entry & { target: LoginMarkerT
  * characters, a software keypad or a click layer). Each is located as a signed-in page's
  * field is, by an attribute that holds no email address, long number or token, an
  * `autocomplete` token or its visible name, which, as every text locator of a payment
- * page's description, may hold no number; one without a locator is left out. Inputs that
- * hint at a card (`cardHintInput`) come first: the description is incomplete only when one
- * of them has no locator or is past the 48 candidates it holds, so the judgement refuses
- * it rather than miss the card. A path segment that may carry a token is sent as
+ * page's description, may hold no number. Where that leaves out an input that hints at a
+ * card (`cardHintInput`), every input may keep an attribute with a long number, hidden
+ * before it leaves the device (`cardLocator`). One without a locator is left out. Inputs
+ * that hint at a card come first: the description is incomplete only when one of them has
+ * no locator or is past the 48 candidates it holds, so the judgement refuses it rather
+ * than miss the card. A path segment that may carry a token is sent as
  * `REDACTED_PATH_SEGMENT` (`observedPath`), and an attribute that may be one locates
  * nothing. A document with no such input is still described: a top document whose card
  * inputs are all in frames lists the frames instead.
@@ -142,11 +144,17 @@ function describeCard(document: Document): ObservationResult {
       entry.draft.element instanceof HTMLSelectElement) &&
     cardHintInput(entry.draft.element);
   const fields = [...inputs, ...describeSelects(document)];
+  const attributes = locators(fields, index, tokens, false);
+  // A page that names its card inputs only by numbered attributes names the others beside
+  // them the same way, such as an expiry date's.
+  const numbered = fields.some((entry, at) => !attributes[at] && hinted(entry));
+  const targets = numbered ? locators(fields, index, tokens, true) : attributes;
   let complete = true;
-  const located = fields.flatMap((entry) => {
-    const target = cardLocator(entry.draft.element, index, tokens);
-    if (target) return [{ ...entry, target, hint: hinted(entry) }];
-    if (hinted(entry)) complete = false;
+  const located = fields.flatMap((entry, at) => {
+    const target = targets[at];
+    const hint = hinted(entry);
+    if (target) return [{ ...entry, target, hint }];
+    if (hint) complete = false;
     return [];
   });
   const ranked = [
@@ -171,18 +179,35 @@ function describeCard(document: Document): ObservationResult {
   );
 }
 
+/** Each input's locator (`cardLocator`), in the order given. */
+const locators = (
+  fields: readonly Entry[],
+  index: LocatorIndex,
+  tokens: boolean,
+  numbered: boolean,
+) => fields.map((entry) => cardLocator(entry.draft.element, index, tokens, numbered));
+
 /**
  * A card input's locator, as `extractCardObservation` takes it: `locate`'s, with
  * attributes redacted as a signed-in page's and visible names, but never a text locator
- * that holds a number.
+ * that holds a number. With `numbered`, an input none of those names keeps an `id` or
+ * `name` with a long number in it, as `VC8403-001_RS0001_month` (ADR 0035 amendment of
+ * 2026-12-25): the device fills by it, and the number is hidden before the description
+ * leaves the device (`maskedCardFormRequest`). Never one that holds an address or may be a
+ * token.
  */
 function cardLocator(
   element: HTMLElement,
   index: LocatorIndex,
   tokens: boolean,
+  numbered: boolean,
 ): LoginMarkerTarget | undefined {
   const target = locate(element, index, { redactAttributes: true, labels: true, tokens });
-  return target && !(textLocators.has(target.by) && /\p{Number}/u.test(target.value))
-    ? target
-    : undefined;
+  if (target && !(textLocators.has(target.by) && /\p{Number}/u.test(target.value))) return target;
+  if (!numbered) return undefined;
+  const named = locate(element, index, { tokens: true });
+  if ((named?.by !== "id" && named?.by !== "name") || named.within) return undefined;
+  const masked = maskedAttribute(named.value);
+  const plain = observedText(masked, Number.POSITIVE_INFINITY) === masked && !masked.includes("@");
+  return plain && masked.length <= 120 ? named : undefined;
 }

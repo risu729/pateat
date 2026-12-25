@@ -40,6 +40,37 @@ function setup(
 }
 
 describe("the card judgement service (ADR 0035 amendment of 2026-12-11)", () => {
+  it("hides long numbers in locators, and keeps inputs alike without them apart", async () => {
+    const { cards, judgeCardForm } = setup({
+      kind: "result",
+      result: { version: 1, status: "abstained", reason: "no-card-form" },
+      ...timing,
+    });
+    const inputs = [
+      { by: "id" as const, value: "f-12345678-month" },
+      { by: "id" as const, value: "f-87654321-month" },
+      { by: "name" as const, value: "f-12345678-month" },
+      { by: "id" as const, value: "code-123" },
+    ];
+    const numbered: CardFormRequest = {
+      ...request,
+      observation: {
+        ...request.observation,
+        candidates: inputs.map((target, at) => ({ id: `c${at + 1}`, role: "text", target })),
+      },
+    };
+    await cards.judge(numbered);
+    const sent = judgeCardForm.mock.calls[0]![2];
+    expect(sent.observation.candidates.map(({ id, target }) => [id, target])).toEqual([
+      ["c1", { by: "id", value: "f-[number]-month" }],
+      ["c2", { by: "id", value: "f-[number]-month.2" }],
+      ["c3", { by: "name", value: "f-[number]-month" }],
+      ["c4", { by: "id", value: "code-123" }],
+    ]);
+    // The device keeps its own.
+    expect(numbered.observation.candidates[0]!.target).toEqual(inputs[0]);
+  });
+
   it("sends the document with the connection's credential and keeps its answer", async () => {
     const { cards, judgeCardForm } = setup({
       kind: "result",
