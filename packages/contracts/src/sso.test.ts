@@ -297,6 +297,8 @@ describe("label-only SSO generation requests", () => {
   it("accepts SSO-only pages and repairs through the shared request discriminator", () => {
     const request = { version: 1, kind: "sso", observation, labels: ["Example"] };
     expect(v.is(ssoGenerationRequestSchema, request)).toBe(true);
+    expect(v.is(ssoGenerationRequestSchema, { ...request, unnamed: true })).toBe(true);
+    expect(v.is(ssoGenerationRequestSchema, { ...request, unnamed: false })).toBe(false);
     expect(v.is(generationRequestSchema, request)).toBe(true);
     expect(
       v.is(ssoGenerationRequestSchema, {

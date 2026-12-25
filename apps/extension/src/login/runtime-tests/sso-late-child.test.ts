@@ -529,7 +529,6 @@ describe("actual SSO lifecycle uses browser event delivery", () => {
   it.each([
     ["before the press", { phase: "prepared", form: "url" }],
     ["once at the IdP", { phase: "at-idp", form: "url" }],
-    ["for a bracket-form method", { phase: "entering-idp", form: "bracket" }],
   ] as const)("learns no entry %s", async (_, state) => {
     const h = harness();
     await h.rt.sso.loaded;

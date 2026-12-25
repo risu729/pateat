@@ -46,6 +46,8 @@ import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons } from "./markers";
 import { waitFor } from "./reconcile";
 import { switchLayout, siblingsAt } from "./continuation";
+import { repairMissingStep } from "./repair-run";
+import { heldAfterRepair, noteStepWait } from "./repair-guard";
 import { typeIdentifierFirst } from "./identifier-first";
 import { continueBefore, replaceableClick } from "./continue-before";
 import { pause } from "./session-store";
@@ -262,6 +264,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (!onList && (await typeIdentifierFirst(rt, run))) continue;
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       let miss: AwaitMiss | undefined;
+      noteStepWait(rt, run);
       const waited = await timed(rt, run, "awaitMs", () =>
         waitFor(
           rt,
@@ -298,6 +301,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         // Another layout's step may show where the layouts part (ADR 0060).
         if (await switchLayout(rt, run)) continue;
         if (!current(rt, run) || run.metadata.state !== "ready") return;
+        // So may the layout a repair of the page adds, as for a start page in another
+        // language whose input matched and whose button does not (ADR 0041 amendment of
+        // 2026-12-25).
+        if ((await repairMissingStep(rt, run, miss)) && (await switchLayout(rt, run))) continue;
+        if (!current(rt, run) || run.metadata.state !== "ready") return;
         // A button the page keeps disabled beside a CAPTCHA the person has not solved yet,
         // as Zenn's send button beside Cloudflare Turnstile, is no failed step: the click
         // is sent, the document leaves it to the person, and the login waits for their
@@ -328,6 +336,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // A request the page made while the step waited still decides the route before the
       // first submission, as a chooser login's click on its list is (ADR 0034).
       if (!run.metadata.signInFill && (await switchToPasskey(rt, run))) continue;
+      // On a page sent for repair, neither the step nor a passkey button is pressed once the
+      // person went on themselves (ADR 0041 amendment of 2026-12-25).
+      if (await heldAfterRepair(rt, run)) return;
       // A passkey button the page shows is pressed instead of typing the password or a code
       // (ADR 0036 amendment of 2026-12-25).
       if (await pressPasskeyFirst(rt, run)) continue;
@@ -361,7 +372,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     if (!current(rt, run) || run.metadata.state !== "ready") return;
     // A code sent to the person is offered once: the wait exists before the click that
     // leads to its page (ADR 0092). Without one the code is the person's.
-    if (leadsToSentCode(run, stepIndex)) {
+    const sentCode = leadsToSentCode(run, stepIndex);
+    if (sentCode) {
+      // Nothing is registered for a press that is not made (ADR 0041).
+      if (await heldAfterRepair(rt, run)) return;
       await readOperator(rt, run, await registerSentCode(rt, run));
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       // Its time starts now: a service that does not answer would use all of it up, and the
@@ -370,7 +384,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
         operation =
           nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
-    } else if (mayLeadToFirstCode(run, stepIndex)) awaitFirstCode(rt, run);
+    }
+    // Read last before the intent: the checks since the page was sent for repair took time the
+    // person may have used (ADR 0041 amendment of 2026-12-25).
+    if (await heldAfterRepair(rt, run)) return;
+    if (!sentCode && mayLeadToFirstCode(run, stepIndex)) awaitFirstCode(rt, run);
     const measured: MeasuredNext = { inPlace, siblings };
     delete run.inPlace;
     delete run.siblingsInPlace;

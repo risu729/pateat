@@ -141,7 +141,7 @@ describe("recipe generation contracts", () => {
         signedIn: false,
       }),
     ).toBe(true);
-    // A later step's page names the layout and the step that did not show.
+    // A page after an `advance` names the layout and the first step of that page.
     expect(
       v.is(recipeGenerationRequestSchema, {
         version: 1,

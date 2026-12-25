@@ -206,9 +206,10 @@ describe("a URL-form method's only IdP item", () => {
 // #2052): `SSO` = `[GitHub] …`. Discovery gives the items with that username.
 describe("a bracket-form method's account", () => {
   const github = "https://github.com";
-  const onPage = (seen: number[]) => ({
+  const onPage = (seen: number[], unnamed: number[] = []) => ({
     seen: new Set(seen),
-    absent: new Set<number>(),
+    absent: new Set(unnamed),
+    unnamed: new Set(unnamed),
     noEntry: new Set<number>(),
     passkeyAbsent: true,
   });
@@ -307,5 +308,39 @@ describe("a bracket-form method's account", () => {
     h.source.validate.mockResolvedValue({ ok: false, reason: "field-unreadable" });
     expect((await h.request(shown)).waiting).toBe(true);
     expect(await h.offer()).toMatchObject({ reason: "mapping-required" });
+  });
+  // UNSW's housing portal (#2351): `SSO` = `[Microsoft] …`, and a "Student Login" button.
+  describe("on a page that names no provider", () => {
+    const page = { ...automatic, onPage: onPage([], [1]) };
+    const entra = "https://login.microsoftonline.com";
+    it.each([
+      ["its one origin", [entra], entra],
+      ["one the label does not begin", ["https://login.live.com"], "https://login.live.com"],
+      ["the one the label begins", ["https://portal.example.test", entra], entra],
+    ])("is the only item with the username, at %s", async (_, origins, origin) => {
+      const { h, found } = bracket("Microsoft");
+      found({ account: selected.account, origins });
+      const answer = await (await h.request(page)).result;
+      if (!answer.ok) throw new Error(answer.reason);
+      expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+        ok: true,
+        selection: { kind: "sso", selected: { account: selected.account, origin } },
+      });
+      expect(h.updateSettings).not.toHaveBeenCalled();
+    });
+    it.each([
+      ["two items have the username", [selected.account, other.account], [entra]],
+      ["the label begins two origins", [selected.account], [entra, "https://www.microsoft.com"]],
+      ["it begins none of several", [selected.account], ["https://a.test", "https://b.test"]],
+      ["no item has it", [], []],
+    ])("is none when %s, and the password follows", async (_, accounts, origins) => {
+      const { h, found } = bracket("Microsoft");
+      found(...accounts.map((account) => ({ account, origins })));
+      const answer = await (await h.request(page)).result;
+      if (!answer.ok) throw new Error(answer.reason);
+      expect(await h.controller.consume(answer.choiceId)).toMatchObject({
+        selection: { kind: "native", route: "password" },
+      });
+    });
   });
 });

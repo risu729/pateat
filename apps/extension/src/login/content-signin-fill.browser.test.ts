@@ -74,6 +74,7 @@ async function fill(
     slot = "username",
     value = "fixture@example.com",
     secret = "",
+    signInFill = true,
     step = undefined as Record<string, unknown> | undefined,
     extra = {} as Record<string, unknown>,
   } = {},
@@ -93,7 +94,7 @@ async function fill(
       expiresAt: Date.now() + 60_000,
       document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-fill" },
       stepIndex,
-      signInFill: true,
+      ...(signInFill ? { signInFill } : {}),
       step: step ?? {
         kind: "fill",
         effect: "prepare",
@@ -279,6 +280,57 @@ test("typing in an editable region that is no field leaves the sign-in fields to
   expect(fillUntouched(window, input("username"))).toBe(true);
   expect(await fill("username")).toMatchObject({ ok: true });
   expect(input("username").value).toBe("fixture@example.com");
+});
+
+/** The document's reading of `ids` as inputs that hold what Pateat wrote (`filled`). */
+function filledStates(...ids: string[]) {
+  const token = sent.find((entry) => typeof entry["token"] === "string")?.["token"];
+  let answer: unknown;
+  for (const listener of listeners)
+    listener(
+      {
+        version: 1,
+        token,
+        type: "login.observe",
+        path: observedPath(location.pathname),
+        targets: ids.map((value) => ({ by: "id", value })),
+        require: ids.map(() => "filled"),
+      },
+      { id: "synthetic-extension" },
+      (reply) => {
+        answer = reply;
+      },
+    );
+  return (answer as { targets: string[] }).targets;
+}
+
+test("an observation tells an input a login filled from one edited or hidden since (ADR 0041)", async () => {
+  await install(
+    '<label>Email<input id="username" type="email"></label>' +
+      '<label>Search<input id="other" type="search" value="shown"></label>',
+  );
+  expect(filledStates("username", "other", "gone")).toEqual(["unusable", "unusable", "missing"]);
+  expect(await fill("username")).toMatchObject({ ok: true });
+  // The page's own events and an edit of another input are none of it.
+  input("username").dispatchEvent(new Event("input", { bubbles: true }));
+  await userEvent.type(input("other"), "x");
+  expect(filledStates("username", "other")).toEqual(["unique", "unusable"]);
+  input("username").hidden = true;
+  expect(filledStates("username")).toEqual(["unusable"]);
+  input("username").hidden = false;
+  expect(filledStates("username")).toEqual(["unique"]);
+  await userEvent.type(input("username"), "x");
+  expect(filledStates("username")).toEqual(["unusable"]);
+  // A login's fill over the edit makes the value Pateat's own again.
+  expect(await fill("username", { signInFill: false })).toMatchObject({ ok: true });
+  await userEvent.click(input("other"));
+  expect(filledStates("username")).toEqual(["unique"]);
+  expect(fillUntouched(window, input("username"))).toBe(false);
+  await userEvent.type(input("username"), "x");
+  expect(filledStates("username")).toEqual(["unusable"]);
+  // Nor is an input the page put in its place.
+  document.body.innerHTML = '<input id="username" type="email" value="fixture@example.com">';
+  expect(filledStates("username")).toEqual(["unusable"]);
 });
 
 function fillChange(extra: Record<string, unknown>) {

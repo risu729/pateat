@@ -62,7 +62,7 @@ function otherControl(node: Element, element: Element): boolean {
   const labelsOther = (label: Element) =>
     label instanceof HTMLLabelElement && label.htmlFor !== "" && label.control !== element;
   return (
-    node.matches(controls) ||
+    Element.prototype.matches.call(node, controls) ||
     labelsOther(node) ||
     queryAll(node, controls).length > 0 ||
     queryAll(node, "label[for]").some(labelsOther)

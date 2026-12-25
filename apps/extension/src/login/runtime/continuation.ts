@@ -34,6 +34,7 @@ import { planFor } from "./plan";
 import { probeMode, CONTINUATION_WAIT_MS, CONTINUATION_STABLE_MS } from "./constants";
 import { stopsPastPlan } from "./attempt-state";
 import { switchAfterButton } from "./button-layout";
+import { leftAsFilled } from "./repair-guard";
 
 import type { Runtime } from "./state";
 
@@ -287,6 +288,8 @@ export async function switchLayout(rt: Runtime, run: Execution): Promise<boolean
       document: run.live.document,
     };
     if (transitionLoginAttempt(metadata, event).layout !== sibling.layout) continue;
+    // Its page may have changed while a repair of it was asked for (ADR 0041).
+    if (!inFlight && !(await leftAsFilled(rt, run, sibling.layout))) return false;
     // The recipe is replaced before the record that names its layout is written.
     run.recipe = sibling;
     // The account's choice is saved for the layout the login signs in on.

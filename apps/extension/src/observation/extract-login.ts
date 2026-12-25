@@ -1,4 +1,9 @@
-import type { LoginTarget, ObservedCandidate } from "@pateat/contracts";
+import {
+  loginObservationSchema,
+  type LoginTarget,
+  type ObservedCandidate,
+} from "@pateat/contracts";
+import * as v from "valibot";
 import { autocompleteTokens, findTargets } from "../page/targets";
 import {
   closestAcross,
@@ -24,6 +29,7 @@ import {
 } from "../page/text";
 import type { ObservationGap, ObservationResult, Draft, Found } from "./extract-types";
 import { withGap, observe } from "./extract-observe";
+import { signOnTexts } from "./extract-sign-on-text";
 import { withSplitParts } from "./extract-split";
 import { characterSelects, withCharacterMembers } from "./extract-characters";
 import { fieldLabel } from "./extract-labels";
@@ -200,11 +206,17 @@ function loginFormsOf(
 export function extractLoginObservation(
   document: Document = globalThis.document,
   known: readonly LoginTarget[] = [],
+  /** With the texts that say what its buttons sign in with (ADR 0085, amended 2026-12-25). */
+  signOn = false,
 ): ObservationResult {
-  return readingPage(() => readLogin(document, known));
+  return readingPage(() => readLogin(document, known, signOn));
 }
 
-function readLogin(document: Document, known: readonly LoginTarget[]): ObservationResult {
+function readLogin(
+  document: Document,
+  known: readonly LoginTarget[],
+  signOn: boolean,
+): ObservationResult {
   const location = document.location;
   if (!location) return { ok: false, reason: "unsupported-page" };
   const tokens = redactsPath(location.pathname);
@@ -611,7 +623,8 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   // out, as controls the executor cannot act on (ADR 0091).
   const characters = withCharacterMembers(document, withSplitParts(document, chosen));
   const finalGap = characters.unmarked.size > 0 ? (gap ?? "unsupported-control") : gap;
-  const observed = withGap(observe(document, characters.chosen, finalGap === undefined), finalGap);
+  const page = observe(document, characters.chosen, finalGap === undefined);
+  const observed = withGap(signOn ? withSignOnTexts(page, document) : page, finalGap);
   // `observe` sorted the chosen elements and numbered them in that order.
   const asides = new Set(named.map((entry) => entry.draft.element));
   const aside = characters.chosen.flatMap((entry, at) =>
@@ -621,6 +634,26 @@ function readLogin(document: Document, known: readonly LoginTarget[]): Observati
   return result.ok && finalGap === "unlocated-button" && buttonMiss
     ? { ...result, gapDetail: buttonMiss }
     : result;
+}
+
+/** `page` with the texts that say what its buttons sign in with (`signOnTexts`). */
+function withSignOnTexts(page: ObservationResult, document: Document): ObservationResult {
+  if (!page.ok) return page;
+  const { title, headings = [], candidates } = page.observation;
+  const buttons = candidates.flatMap(({ role, label }) =>
+    role === "button" && label ? [label] : [],
+  );
+  const texts = [title, ...headings, ...candidates.map(({ label }) => label)];
+  const nearButtons = signOnTexts(
+    document,
+    buttons,
+    new Set(texts.flatMap((text) => (text ? [text] : []))),
+  );
+  const extended = v.safeParse(loginObservationSchema, {
+    ...page.observation,
+    ...(nearButtons.length ? { nearButtons } : {}),
+  });
+  return extended.success ? { ...page, observation: extended.output } : page;
 }
 
 /**

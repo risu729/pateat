@@ -609,6 +609,11 @@ describe("pageStatusLines", () => {
       "err",
       "Pateat did not log in: the vault item saved for this site is not in the vault on this device; choose another account.",
     ]);
+    expect(lines({ refused: { reason: "item-unreadable" } })[1]).toEqual([
+      "refused",
+      "err",
+      "Pateat did not log in: Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account.",
+    ]);
     expect(lines({ refused: { reason: "field-unavailable", detail: "x" } })[1]).toEqual([
       "refused",
       "err",

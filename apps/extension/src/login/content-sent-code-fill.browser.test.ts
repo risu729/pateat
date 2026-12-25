@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 import { digitCodePage } from "../page/__fixtures__/digit-code-page";
 import { letterCodePage } from "../page/__fixtures__/letter-code-page";
 import { observedPath } from "../observation/path";
+import { declineTrust } from "../page/trust-choice";
 import { installLoginContent } from "./content";
 
 // The fill of a code sent to the person (ADR 0092), as the document runs it: it types the
@@ -460,5 +461,209 @@ describe("the fill of an authenticator app's code into number inputs nothing las
     });
     expect(answer).toMatchObject({ ok: false, reason: "value-mismatch" });
     expect(values.join("")).toBe("");
+  });
+});
+
+// クロネコメンバーズ' code page (#2327): its button stays disabled until the code is in and the
+// person answered whether to register the browser (ADR 0092 amendment of 2026-12-25).
+describe("a code page that asks whether to know this browser again", () => {
+  const choice = (
+    options = ["登録する", "登録しない"],
+    caption = "端末（ブラウザ）登録",
+    more = "",
+  ) =>
+    `<div><dt><span>${caption}</span> <span>必須</span></dt><dd><div>${options
+      .map((text) => `<label><input type="radio" name="trust" ${more}><span>${text}</span></label>`)
+      .join("")}</div></dd></div>`;
+  const radios = () => [...document.querySelectorAll<HTMLInputElement>("input[type='radio']")];
+  const chosen = () => radios().map((radio) => radio.checked);
+  let events: string[] = [];
+  async function open(asked: string) {
+    document.body.innerHTML = `<main><p>ご登録のメールアドレスにワンタイムパスワードを送信しました。</p>
+      <form><dl><div><dt><span>ワンタイムパスワード入力</span> <span>必須</span></dt>
+      <dd><input id="code" inputmode="numeric" maxlength="6"></dd></div>${asked}</dl>
+      <button id="go" type="button" disabled>送信する</button></form></main>`;
+    events = [];
+    const go = document.querySelector<HTMLButtonElement>("#go")!;
+    const update = () => {
+      go.disabled = $("#code").value.length < 6 || !radios().some((radio) => radio.checked);
+    };
+    for (const input of document.querySelectorAll("input"))
+      input.addEventListener("input", () => {
+        events.push(input.type);
+        update();
+      });
+    uninstall = installLoginContent();
+    await vi.waitFor(() =>
+      expect(sent.some((entry) => typeof entry["token"] === "string")).toBe(true),
+    );
+    expect(await watch()).toEqual({ ok: true });
+  }
+
+  it("declines before the code goes in, so the button takes a click", async () => {
+    await open(choice());
+    expect(await fillCode()).toEqual({ ok: true, mutation: "possible" });
+    expect(chosen()).toEqual([false, true]);
+    expect($("#code").value).toBe("482913");
+    expect(events[0]).toBe("radio");
+    expect(document.querySelector<HTMLButtonElement>("#go")!.disabled).toBe(false);
+    // Pateat's own choice is not the person's typing.
+    expect(typedReports()).toEqual([]);
+  });
+
+  it("declines where styled radio buttons show by their labels alone", async () => {
+    await open(choice(undefined, undefined, `style="display:none"`));
+    expect(await fillCode()).toEqual({ ok: true, mutation: "possible" });
+    expect(chosen()).toEqual([false, true]);
+  });
+
+  it("keeps the person's own choice", async () => {
+    await open(choice());
+    radios()[0]!.click();
+    expect(await fillCode()).toEqual({ ok: true, mutation: "possible" });
+    expect(chosen()).toEqual([true, false]);
+  });
+
+  it.each([
+    ["another choice", choice(undefined, "会員登録")],
+    ["three options", choice(["登録する", "登録しない", "あとで登録する"])],
+    ["a disabled one", choice(undefined, undefined, "disabled")],
+    ["one the page hides", `<div hidden>${choice()}</div>`],
+  ])("leaves %s to the person", async (_, asked) => {
+    await open(asked);
+    await fillCode();
+    expect($("#code").value).toBe("482913");
+    expect(chosen()).not.toContain(true);
+  });
+
+  const pair = (options = ["登録する", "登録しない"], attributes = `name="trust"`) =>
+    options.map((text) => `<label><input type="radio" ${attributes}>${text}</label>`).join("");
+  it.each([
+    [
+      "a radio group its aria-labelledby heads",
+      `<p id="head">端末の登録</p><div role="radiogroup" aria-labelledby="head">${pair()}</div>`,
+    ],
+    ["a heading beside the buttons", `<div><h3>端末の登録</h3><div>${pair()}</div></div>`],
+    [
+      "a note before the buttons",
+      `<div><dt>端末の登録</dt><dd><p>共用の端末では登録しないでください。</p>${pair()}</dd></div>`,
+    ],
+    [
+      "a table's header",
+      `<table><tr><th>端末の登録</th><td><p>選択してください</p>${pair()}</td></tr></table>`,
+    ],
+    ["a legend", `<fieldset><legend>端末の登録</legend>${pair()}</fieldset>`],
+    ["buttons without a name", `<div><h3>端末の登録</h3>${pair(undefined, "")}</div>`],
+    [
+      "options written after the buttons",
+      `<div><h3>端末の登録</h3><input type="radio" name="trust">登録する<br><input type="radio" name="trust"><span>登録しない</span></div>`,
+    ],
+    [
+      "options with a note about mail",
+      `<div><h3>端末の登録</h3>${pair(["登録する<p>次回からメールを送りません</p>", "登録しない<p>次回もメールを送ります</p>"])}</div>`,
+    ],
+    [
+      "labels drawn as rows",
+      `<div><h3>端末の登録</h3>${["登録する", "登録しない"]
+        .map(
+          (text) =>
+            `<label style="display:flex"><input type="radio" name="trust"><div></div><span>${text}</span></label>`,
+        )
+        .join("")}</div>`,
+    ],
+    [
+      "options on source lines of their own",
+      `<div><h3>端末の登録</h3>
+        <input type="radio" name="trust">
+        登録する
+        <input type="radio" name="trust">
+        登録しない
+      </div>`,
+    ],
+    [
+      "options labelled by another element",
+      `<div><h3>端末の登録</h3><input type="radio" name="trust" aria-labelledby="a"><b id="a">登録する</b><input type="radio" name="trust" aria-labelledby="b"><b id="b">登録しない</b></div>`,
+    ],
+    [
+      "options in a list",
+      `<div><dt>端末（ブラウザ）登録 <b>必須</b></dt><dd><p>選択してください</p><ul><li>${pair(["登録する"])}</li><li>${pair(["登録しない"])}</li></ul></dd></div>`,
+    ],
+  ])("declines under %s", async (_, asked) => {
+    await open(asked);
+    expect(await fillCode()).toEqual({ ok: true, mutation: "possible" });
+    expect(chosen()).toEqual([false, true]);
+    expect($("#code").value).toBe("482913");
+  });
+
+  it.each([
+    [
+      "a choice whose own heading is another",
+      `<p>この端末を登録できます。</p><div><h3>会員登録</h3>${pair()}</div>`,
+    ],
+    [
+      "a yes or no",
+      `<div><dt>端末の登録</dt><dd><p>この端末は共用ですか？</p>${pair(["はい", "いいえ"])}</dd></div>`,
+    ],
+    [
+      "a choice disabled for assistive technology",
+      `<div><h3>端末の登録</h3>${pair(undefined, `name="trust" aria-disabled="true"`)}</div>`,
+    ],
+    [
+      "buttons without a name beside another",
+      `<div><h3>端末の登録</h3>${pair(undefined, "")}</div><input type="radio">`,
+    ],
+  ])("leaves %s", async (_, asked) => {
+    await open(asked);
+    await fillCode();
+    expect(chosen()).not.toContain(true);
+  });
+
+  it("declines inside a shadow tree, with the option's text slotted", async () => {
+    await open("");
+    const host = document.querySelector("dl")!.appendChild(document.createElement("div"));
+    host.innerHTML = `<span slot="yes">登録する</span><span slot="no">登録しない</span>`;
+    host.attachShadow({
+      mode: "open",
+    }).innerHTML = `<form><h3>端末の登録</h3><label><input type="radio" name="t"><slot name="yes"></slot></label><label><input type="radio" name="t"><slot name="no"></slot></label><input id="inner"></form>`;
+    const inner = host.shadowRoot!.querySelector<HTMLInputElement>("#inner")!;
+    expect(declineTrust(inner)).toBe(true);
+    expect(
+      [...host.shadowRoot!.querySelectorAll<HTMLInputElement>("[type='radio']")].map(
+        (radio) => radio.checked,
+      ),
+    ).toEqual([false, true]);
+  });
+
+  it("reads beside a form whose controls hide its members", () => {
+    document.body.innerHTML = `<main><form><input name="matches"><input name="previousSibling"></form>
+      <div><h3>端末の登録</h3>${pair()}</div><input id="code"></main>`;
+    expect(declineTrust($("#code"))).toBe(true);
+    document.body.innerHTML = `<main><input id="code"><form role="radiogroup"><input type="hidden" name="getAttribute">端末の登録${pair()}</form></main>`;
+    expect(() => declineTrust($("#code"))).not.toThrow();
+  });
+
+  it("types nothing when the page takes the input away on the choice", async () => {
+    await open(choice());
+    radios()[1]!.addEventListener("change", () => $("#code").remove());
+    expect(await fillCode()).toMatchObject({ detail: "field-changed", mutation: "none" });
+  });
+
+  it("checks the input again a frame after the choice", async () => {
+    await open(choice());
+    // A framework may render the form a frame after the choice.
+    radios()[1]!.addEventListener("change", () =>
+      requestAnimationFrame(() => {
+        $("#code").readOnly = true;
+      }),
+    );
+    expect(await fillCode()).toMatchObject({ detail: "field-changed", mutation: "none" });
+    expect($("#code").value).toBe("");
+  });
+
+  it("chooses nothing when the code is refused", async () => {
+    await open(choice());
+    await userEvent.type($("#code"), "4");
+    expect(await fillCode()).toMatchObject({ detail: "code-typed", mutation: "none" });
+    expect(chosen()).toEqual([false, false]);
   });
 });

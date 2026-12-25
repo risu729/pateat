@@ -156,7 +156,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
   // sign-in entry.
   let submitPath: string | undefined;
   let afterSubmit: string | undefined;
-  // The page's URL names another path of its site: once the offer wait passes without a
+  // The page's URL names a page of its site to return to: once the offer wait passes without a
   // sign-in input, it is offered as a site's sign-in entry, once (ADR 0031).
   let entryWanted = false;
   let entryOffered = false;
@@ -280,7 +280,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     // sign-in input it holds is checked for now (ADR 0070).
     if (!cancelled && showsSignIn()) check();
     // A page that shows no sign-in input by now may list accounts (ADR 0028) or, when
-    // its URL names another path of its site, hold the site's sign-in entry (ADR
+    // its URL names a page of its site to return to, hold the site's sign-in entry (ADR
     // 0031), ask for an account identifier alone (ADR 0016) or show a passkey button (ADR
     // 0053). The page right after a submitted sign-in form offers none of them.
     // A frame that does not show yet offers nothing (ADR 0086).

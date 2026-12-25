@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { domainKey } from "@risu729/recludat-provider";
-import { linkRefusal, namedHosts, namesReturnPath, type OnSite } from "./entry";
+import { linkRefusal, namedHosts, returnTarget, type OnSite } from "./entry";
 
 // Synthetic sites only. The worker compares registrable domains; here the site is every
 // host under `pixiv.example`.
@@ -10,7 +10,7 @@ const page = (query: string, path = "/en/") => new URL(`https://www.pixiv.exampl
 
 describe("the URLs a page's query values name (ADR 0031)", () => {
   it("does not read a word, which resolves to a path of the page", () => {
-    expect(namesReturnPath(page("?lang=en&next=bookmarks"), onSite)).toBe(false);
+    expect(returnTarget(page("?lang=en&next=bookmarks"), onSite)).toBeUndefined();
   });
 
   it.each([
@@ -21,28 +21,41 @@ describe("the URLs a page's query values name (ADR 0031)", () => {
     ["an absolute URL whose host only ends with the site's name", "https://evilpixiv.example/x"],
   ])("lets the URL parser decide where %s leads", (_label, value) => {
     const url = page(`?return_to=${encodeURIComponent(value)}`);
-    expect(namesReturnPath(url, onSite)).toBe(false);
+    expect(returnTarget(url, onSite)).toBeUndefined();
   });
 });
 
-describe("whether a page names a path to return to (ADR 0031)", () => {
+describe("the page of its site a URL names to return to (ADR 0031)", () => {
   it.each([
-    ["a relative path on the site", "?return_to=%2Fbookmark_new_illust.php", true],
+    ["a relative path on the site", "?return_to=%2Fbookmark_new_illust.php", "path"],
     [
       "an absolute URL on another host of the site",
       "?return_to=https://accounts.pixiv.example/settings",
-      true,
+      "path",
     ],
-    ["a scheme-relative URL on the site", "?return_to=%2F%2Faccounts.pixiv.example%2Fx", true],
-    ["several values, one of them a return path", "?lang=en&return_to=%2Fbookmarks", true],
-    ["no query value", "", false],
-    ["the bare top page", "?return_to=%2F", false],
-    ["the page's own path", "?return_to=%2Fen%2F", false],
-    ["an `http:` URL on the site", "?return_to=http://www.pixiv.example/bookmarks", false],
-    ["a `javascript:` URL", "?return_to=javascript:alert(1)", false],
-    ["an unparsable absolute value", "?return_to=https://", false],
+    ["a scheme-relative URL on the site", "?return_to=%2F%2Faccounts.pixiv.example%2Fx", "path"],
+    ["several values, one of them a return path", "?lang=en&return_to=%2Fbookmarks", "path"],
+    ["no query value", "", undefined],
+    ["the top page as an absolute URL", "?ru=https://www.pixiv.example/", "top"],
+    ["the top page of another host of the site", "?ru=https://pixiv.example", "top"],
+    ["the top page with a query of its own", "?ru=https://www.pixiv.example/%3Flang%3Den", "top"],
+    ["another path beside the top page", "?ru=https://pixiv.example/&next=%2Fx", "path"],
+    ["the top page as a path", "?return_to=%2F", undefined],
+    ["the top page as a scheme-relative URL", "?return_to=%2F%2Fpixiv.example%2F", undefined],
+    ["the top page by one reading only", "?ru=https:pixiv.example/", undefined],
+    ["another site's top page", "?ru=https://evil.example/", undefined],
+    ["an `http:` URL of the top page", "?ru=http://www.pixiv.example/", undefined],
+    ["the page's own path", "?return_to=%2Fen%2F", undefined],
+    ["an `http:` URL on the site", "?return_to=http://www.pixiv.example/bookmarks", undefined],
+    ["a `javascript:` URL", "?return_to=javascript:alert(1)", undefined],
+    ["an unparsable absolute value", "?return_to=https://", undefined],
   ])("%s: %s", (_label, query, expected) => {
-    expect(namesReturnPath(page(query), onSite)).toBe(expected);
+    expect(returnTarget(page(query), onSite)).toBe(expected);
+  });
+
+  it("names nothing on the bare top page, where a logout may land", () => {
+    for (const query of ["", "?ru=https://www.pixiv.example/", "?return_to=%2F"])
+      expect(returnTarget(page(query, "/"), onSite)).toBeUndefined();
   });
 });
 
@@ -86,8 +99,8 @@ describe("whether a link may be pressed as an entry (ADR 0031)", () => {
     expect(linkRefusal(href, onSite, http)).toBeUndefined();
     expect(linkRefusal(new URL("https://www.pixiv.example/login"), onSite, http)).toBeUndefined();
     expect(linkRefusal(href, onSite, page(""))).toBe("link-not-https");
-    expect(namesReturnPath(http, onSite)).toBe(true);
-    expect(namesReturnPath(page("?return_to=http://www.pixiv.example/x"), onSite)).toBe(false);
+    expect(returnTarget(http, onSite)).toBe("path");
+    expect(returnTarget(page("?return_to=http://www.pixiv.example/x"), onSite)).toBeUndefined();
   });
 });
 
@@ -116,56 +129,68 @@ describe("query values and links compared by registrable domain (ADR 0031)", () 
       const site = domainKey(url);
       return site !== undefined && domainKey(other) === site;
     };
-  const names = (url: string) => namesReturnPath(new URL(url), sameSiteAs(new URL(url)));
+  const names = (url: string) => returnTarget(new URL(url), sameSiteAs(new URL(url)));
   const top = "https://www.pixiv.example/en/";
   const refusal = (href: string, at = top) => linkRefusal(new URL(href), sameSiteAs(new URL(at)));
 
   it.each([
-    ["a scheme in capitals", "?return_to=HTTPS%3A%2F%2Faccounts.pixiv.example%2Fsettings", true],
-    ["a host in capitals", "?return_to=https%3A%2F%2FACCOUNTS.PIXIV.EXAMPLE%2Fsettings", true],
+    ["a scheme in capitals", "?return_to=HTTPS%3A%2F%2Faccounts.pixiv.example%2Fsettings", "path"],
+    ["a host in capitals", "?return_to=https%3A%2F%2FACCOUNTS.PIXIV.EXAMPLE%2Fsettings", "path"],
     [
       "a port on another host of the site",
       "?return_to=https://accounts.pixiv.example:8443/x",
-      true,
+      "path",
     ],
     [
       "a full-width host the parser folds to the site",
       "?return_to=https://www.ｐｉｘｉｖ.example/x",
-      true,
+      "path",
     ],
-    ["an `http:` scheme in capitals", "?return_to=HTTP%3A%2F%2Fwww.pixiv.example%2Fx", false],
-    ["userinfo that names the site", "?return_to=https://www.pixiv.example@evil.example/x", false],
+    ["an `http:` scheme in capitals", "?return_to=HTTP%3A%2F%2Fwww.pixiv.example%2Fx", undefined],
+    [
+      "userinfo that names the site",
+      "?return_to=https://www.pixiv.example@evil.example/x",
+      undefined,
+    ],
     [
       "userinfo after a backslash",
       "?return_to=https%3A%2F%2Fevil.example%5C%40www.pixiv.example%2Fx",
-      false,
+      undefined,
     ],
-    ["a look-alike host with an accent", "?return_to=https://www.pixív.example/x", false],
-    ["a look-alike host in punycode", "?return_to=https://www.xn--pixv-xpa.example/x", false],
-    ["the site's name as a subdomain", "?return_to=https://pixiv.example.evil.example/x", false],
+    ["a look-alike host with an accent", "?return_to=https://www.pixív.example/x", undefined],
+    ["a look-alike host in punycode", "?return_to=https://www.xn--pixv-xpa.example/x", undefined],
+    [
+      "the site's name as a subdomain",
+      "?return_to=https://pixiv.example.evil.example/x",
+      undefined,
+    ],
     [
       "the site's name in another site's path",
       "?return_to=https://evil.example/pixiv.example",
-      false,
+      undefined,
     ],
-    ["a doubly encoded scheme-relative URL", "?return_to=%252F%252Fevil.example%252Fx", false],
-    ["two slashes and nothing else", "?return_to=%2F%2F", false],
-    ["the top page with a query", "?return_to=%2F%3Fnext%3Dbookmarks", false],
-    ["the top page after a dot segment", "?return_to=%2F.", false],
-    ["the page's own path after a dot segment", "?return_to=%2F.%2Fen%2F", false],
-    ["the page's own path with a fragment", "?return_to=%2Fen%2F%23top", false],
-    ["another site first, then a return path", "?return_to=%2F%2Fevil.example%2Fx&next=%2Fx", true],
-    ["the same parameter twice, the second a return path", "?return_to=%2F&return_to=%2Fx", true],
-    ["only the top page and the page's own path", "?return_to=%2F&next=%2Fen%2F", false],
+    ["a doubly encoded scheme-relative URL", "?return_to=%252F%252Fevil.example%252Fx", undefined],
+    ["two slashes and nothing else", "?return_to=%2F%2F", undefined],
+    ["the top page with a query", "?return_to=%2F%3Fnext%3Dbookmarks", undefined],
+    ["the top page after a dot segment", "?return_to=%2F.", undefined],
+    ["the page's own path after a dot segment", "?return_to=%2F.%2Fen%2F", undefined],
+    ["the page's own path with a fragment", "?return_to=%2Fen%2F%23top", undefined],
+    [
+      "another site first, then a return path",
+      "?return_to=%2F%2Fevil.example%2Fx&next=%2Fx",
+      "path",
+    ],
+    ["the same parameter twice, the second a return path", "?return_to=%2F&return_to=%2Fx", "path"],
+    ["only the top page and the page's own path", "?return_to=%2F&next=%2Fen%2F", undefined],
   ])("a page naming %s: %s", (_label, query, expected) => {
     expect(names(`${top}${query}`)).toBe(expected);
   });
 
   it("compares hosts under a private suffix and IP addresses as separate sites", () => {
-    expect(names("https://alice.github.io/en/?return_to=https://bob.github.io/x")).toBe(false);
-    expect(names("https://alice.github.io/en/?return_to=%2Fx")).toBe(true);
-    expect(names("https://192.0.2.1/en/?return_to=https://192.0.2.2/x")).toBe(false);
-    expect(names("https://192.0.2.1/en/?return_to=%2Fx")).toBe(true);
+    expect(names("https://alice.github.io/en/?return_to=https://bob.github.io/x")).toBeUndefined();
+    expect(names("https://alice.github.io/en/?return_to=%2Fx")).toBe("path");
+    expect(names("https://192.0.2.1/en/?return_to=https://192.0.2.2/x")).toBeUndefined();
+    expect(names("https://192.0.2.1/en/?return_to=%2Fx")).toBe("path");
   });
 
   it.each([
@@ -259,7 +284,7 @@ describe("every reading of a query key or value, as the URL parser makes it (ADR
     ["a scheme in capitals without slashes", "?return_to=HTTPS%3Aevil.example%2Fx"],
   ])("never counts a value that leads to another site on its own: %s", (_label, query) => {
     const at = new URL(`${top}${query}`);
-    expect(namesReturnPath(at, sameSiteAs(at))).toBe(false);
+    expect(returnTarget(at, sameSiteAs(at))).toBeUndefined();
   });
 
   it("lists the hosts every reading of a query key or value names", () => {

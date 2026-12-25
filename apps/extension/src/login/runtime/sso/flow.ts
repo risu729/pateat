@@ -7,6 +7,7 @@ import {
   itemAsksForMasterPassword,
   parseAttemptMetadata,
   normalizeSsoLabel,
+  type SsoEntry,
   type SsoLayout,
   sameLoginTarget,
   sameLoginDocument,
@@ -38,7 +39,7 @@ import {
 import { ssoPress, ssoPressed } from "../sso-effects";
 import { ssoChild, type SsoWork } from "../sso-state";
 import { ssoObservation, inspectSsoTarget, withSignInLinks } from "./entry";
-import { learnSsoEntry } from "./learned-entries";
+import { learnSsoEntry, ssoEntryReaches, ssoEntryReachesOther } from "./learned-entries";
 import { detachChild, pauseNativeChild, releaseChild } from "./child";
 import { SSO_FLOW_MS, reconnectLeft, ssoReturnMoved } from "./moved";
 import { cancelled, returned, signedIn, username } from "./return";
@@ -194,6 +195,12 @@ export async function beginSso(
    * service cannot look, as after its one call per page and window.
    */
   absent = false,
+  /**
+   * Nothing on the page names the method (`OnPage.unnamed`), or the person chose it: the
+   * button of an organisation's single sign-on counts too, by the page's words alone (ADR
+   * 0085, amended 2026-12-25).
+   */
+  unnamed = false,
 ) {
   await rt.sso.loaded;
   if (
@@ -240,6 +247,7 @@ export async function beginSso(
     work.reprompted = true;
     let label = selection.label ?? observed?.label;
     let target = observed?.target;
+    let nameless = false;
     let privatePage: LoginObservation | undefined;
     if (method.form === "url") {
       if (!observed) throw new Error("sso-entry-unresolved");
@@ -287,23 +295,36 @@ export async function beginSso(
           const entry = label && entryFor(layout, label);
           return entry &&
             (method.form !== "url" || (observed && sameLoginTarget(entry.target, observed.target)))
-            ? [{ head, layout, target: entry.target }]
+            ? [{ head, layout, entry }]
             : [];
         }),
       )
       .sort((a, b) => b.layout.createdAt - a.layout.createdAt);
+    /** An entry that shows, but no nameless one that led to another IdP when it was pressed. */
+    const usable = async (entry: SsoEntry) =>
+      !!(await inspectSsoTarget(rt, ctx.live, entry.target)) &&
+      !(
+        entry.unnamed &&
+        (await ssoEntryReachesOther(
+          account.origin,
+          ctx.live.path,
+          entry.target,
+          work.selected.origin,
+        ))
+      );
     for (const match of matches) {
       // oxlint-disable-next-line no-await-in-loop -- one currently observed layout is selected
-      if (await inspectSsoTarget(rt, ctx.live, match.target)) {
+      if (await usable(match.entry)) {
         work.recipe = match.head;
         work.layout = match.layout.key;
-        target = match.target;
+        target = match.entry.target;
+        nameless = match.entry.unnamed === true;
         break;
       }
     }
     if (!work.recipe && label && rt.generation?.generateSso) {
       if (!privatePage) {
-        const page = await ssoObservation(rt, ctx.live);
+        const page = await ssoObservation(rt, ctx.live, unnamed);
         if (!page) throw new Error("sso-observation-unavailable");
         const rp = await username(rt, work, ctx.live, false);
         const idp = await username(rt, work, ctx.live, true);
@@ -323,6 +344,7 @@ export async function beginSso(
         kind: "sso",
         observation: privatePage,
         labels: [label],
+        ...(unnamed ? { unnamed } : {}),
         ...(heads.length === 1
           ? { repair: { recipeId: heads[0]!.id, revision: heads[0]!.revision } }
           : {}),
@@ -333,22 +355,29 @@ export async function beginSso(
           const entry = entryFor(layout, label);
           return entry &&
             (method.form !== "url" || (observed && sameLoginTarget(entry.target, observed.target)))
-            ? [{ layout, target: entry.target }]
+            ? [{ layout, entry }]
             : [];
         })
         .sort((a, b) => b.layout.createdAt - a.layout.createdAt);
       let selected = false;
       for (const candidate of repaired) {
         // oxlint-disable-next-line no-await-in-loop -- only a currently observed repaired layout may execute
-        if (await inspectSsoTarget(rt, ctx.live, candidate.target)) {
+        if (await usable(candidate.entry)) {
           work.recipe = generated.recipe;
           work.layout = candidate.layout.key;
-          target = candidate.target;
+          target = candidate.entry.target;
+          nameless = candidate.entry.unnamed === true;
           selected = true;
           break;
         }
       }
-      if (!selected) throw new Error("sso-entry-missing");
+      // One that names no provider and led to another IdP is as good as none on the page.
+      if (!selected)
+        throw new Error(
+          repaired.length && repaired.every(({ entry }) => entry.unnamed)
+            ? "sso-entry-unresolved"
+            : "sso-entry-missing",
+        );
     }
     if (!target || !work.recipe || !work.layout) throw new Error("sso-entry-unresolved");
     work.parent = parseAttemptMetadata({
@@ -393,6 +422,15 @@ export async function beginSso(
     work.phase = "entering-idp";
     if (method.form === "url")
       work.entry = { path: ctx.live.path, target, ...(observed?.labeled ? { labeled: true } : {}) };
+    // What a nameless button leads to is known only once the tab was seen there.
+    else if (nameless)
+      work.entry = {
+        path: ctx.live.path,
+        target,
+        ...((await ssoEntryReaches(account.origin, ctx.live.path, target, work.selected.origin))
+          ? {}
+          : { labeled: true }),
+      };
     await rt.sso.write();
     if (!(await ssoPress(rt, work, ctx.live, target, "rp-entry")))
       throw new Error(work.stopReason ?? "sso-entry-stopped");
@@ -411,11 +449,10 @@ export async function beginSso(
     work.busy = false;
   }
 }
-/** The URL-form entry this flow pressed and is on its way through, if any. */
-const pressedEntry = (work: SsoWork) =>
-  work.phase === "entering-idp" && work.form === "url" ? work.entry : undefined;
+/** The URL-form or nameless entry this flow pressed and is on its way through, if any. */
+const pressedEntry = (work: SsoWork) => (work.phase === "entering-idp" ? work.entry : undefined);
 /**
- * Records once that the pressed URL-form entry reached the mapped IdP: a later automatic
+ * Records once that the pressed entry reached the mapped IdP: a later automatic
  * press of it on this page is for this IdP only (ADR 0085 amendment of 2026-11-18).
  */
 function learnPressedEntry(work: SsoWork, entry = pressedEntry(work)) {

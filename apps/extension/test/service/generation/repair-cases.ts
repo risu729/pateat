@@ -31,4 +31,11 @@ export function registerRepairCases({
     ).toMatchObject({ outcome: "recipe" });
     expect(h.transport.generateRecipe).toHaveBeenCalledTimes(3);
   });
+
+  it("pulls recipes only, as a settings write would stop the login the page may belong to", async () => {
+    const h = setup();
+    expect(await h.generation.generate(repair)).toMatchObject({ outcome: "recipe" });
+    expect(h.refresh).toHaveBeenCalledOnce();
+    expect(h.sync).not.toHaveBeenCalled();
+  });
 }

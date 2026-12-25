@@ -56,8 +56,9 @@ export type SsoWork = {
   label?: string;
   entryId?: string;
   /**
-   * A URL-form method's pressed RP entry, learned for its IdP once the tab reaches it;
-   * `labeled` when only its label chose it, so it is never learned from an RP return.
+   * A URL-form method's pressed RP entry, or one that names no provider, learned for its
+   * IdP once the tab reaches it; `labeled` when only its label or the page's words chose
+   * it, so it is never learned from an RP return.
    */
   entry?: { path: string; target: LoginTarget; labeled?: true };
   phase: "prepared" | "entering-idp" | "at-idp" | "returning-rp";

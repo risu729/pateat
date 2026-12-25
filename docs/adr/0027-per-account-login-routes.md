@@ -3183,10 +3183,11 @@ A `totp` handler learned on such a page before is no longer entered there. The
 page is judged again, as its kept judgement is keyed by the code's source, and a
 `sent-code` handler is learned beside it.
 
-**Limits.** クロネコメンバーズ keeps 「送信する」 disabled until the person
-chooses whether to register the browser. 国立国会図書館サーチ asks once more in
-a dialog when 「次回から省略する」 or the like is not ticked. Both presses stay
-the person's.
+**Limits.** クロネコメンバーズ keeps 「送信する」 disabled until one chooses
+whether to register the browser; Pateat declines since the
+[ADR 0092 amendment of the same day](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-choice-to-register-this-browser).
+国立国会図書館サーチ asks once more in a dialog when 「次回から省略する」 or the
+like is not ticked. That press stays the person's.
 
 Tested with synthetic pages shaped like the two sites; not yet checked on them.
 The service deploys before the extension, since the earlier contract refuses

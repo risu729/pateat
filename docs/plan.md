@@ -1223,7 +1223,10 @@ Once the fixes have settled:
   ([#909](https://github.com/risu729/pateat/pull/909),
   [#968](https://github.com/risu729/pateat/pull/968)) and the repair
   ([#911](https://github.com/risu729/pateat/pull/911)); covered by local tests
-  only.
+  only. Since 2026-12-25 a login whose page's first step matches and whose later
+  element is missing sends that page and goes on with the answer
+  ([#2333](https://github.com/risu729/pateat/issues/2333)), also covered by
+  local tests only.
 - First among the text work, a review of the wording of Pateat's UI text: the
   popup, the toolbar icon's title, the options page and the in-page prompts. It
   includes the reason line the popup and the icon's title show when another tab

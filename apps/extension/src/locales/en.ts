@@ -270,6 +270,8 @@ export const en = {
     "the recipe has no way to log in with this vault item",
   "the vault item saved for this site is not in the vault on this device; choose another account":
     "the vault item saved for this site is not in the vault on this device; choose another account",
+  "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account":
+    "Pateat cannot read the vault item saved for this site; fix it in Bitwarden or choose another account",
   "the site's sign-in link or button was not pressed":
     "the site's sign-in link or button was not pressed",
   "the chosen account changed": "the chosen account changed",

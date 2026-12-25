@@ -242,7 +242,7 @@ export async function bindingFor(
 > {
   const connection = catalog.connections.find((entry) => entry.id === choice.connectionId);
   const item = connection?.items.find((entry) => entry.id === choice.itemId);
-  if (!connection?.userId || !item) return withoutItem(catalog, connection);
+  if (!connection?.userId || !item) return withoutItem(catalog, connection, choice.itemId);
   const owner = {
     provider: connection.provider,
     server: connection.server,
@@ -490,6 +490,7 @@ export async function planFor(
           return withoutItem(
             catalog,
             catalog.connections.find((entry) => entry.id === chosen.connectionId),
+            chosen.itemId,
           );
         binding = {
           origin: live.document.origin,

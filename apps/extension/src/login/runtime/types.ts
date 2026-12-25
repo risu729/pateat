@@ -10,6 +10,7 @@ import {
   type LoginOperation,
   type LoginChooserRecipe,
   type LoginRecipe,
+  type LoginTarget,
   type PasswordStopMiss,
   type LocalSettings,
   type SavedLoginBinding,
@@ -453,6 +454,25 @@ export type Execution = {
    * against the digest the watch kept.
    */
   codeWatches?: { documentId: string; count: number; armed: boolean };
+  /**
+   * The step whose elements the login last waited for in this document (`noteStepWait`, ADR
+   * 0041 amendment of 2026-12-25): `since` is when its first wait began, on any try, and
+   * `pressed` that the person made a step of their own since. In memory only.
+   */
+  stepWait?: {
+    documentId: string;
+    stepIndex: number;
+    since: number;
+    pressed: boolean;
+    /**
+     * Set once the page was claimed for repair as the step's element was missing
+     * (`repairMissingStep`): the layout it is of, the layouts of the recipe known by then,
+     * and the inputs the login filled on the page before the step (`leftAsFilled`).
+     */
+    repair?: { layout: string; known: string[]; filled: LoginTarget[] };
+    /** Why the login leaves that page, last found, which is logged once. */
+    changed?: "person-step" | "fields-changed";
+  };
   /**
    * That document since said its code field changed: its page is read once more as the
    * tab's next page, though the watch began there, and the next ask compares with the

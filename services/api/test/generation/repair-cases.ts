@@ -182,6 +182,30 @@ export function registerRepairCases({
     ]);
   });
 
+  it("adds a layout for a start page that differs only in its button's language (#2333)", async () => {
+    const device = await owner();
+    const { change, layout } = await storedRecipe(device);
+    // The input keeps its ID, and only the button's text tells the languages apart.
+    const translated = observation("/login", [
+      element("email", "email", "Email"),
+      { id: "go", role: "button", target: { by: "text", value: "Continue" }, label: "Continue" },
+    ]);
+    state.replies.push({ text: plan([["email", "email"]], "go", "advance") });
+    const repaired = await repair(device, translated, { recipeId: change.recipeId, revision: 2 });
+    expect(repaired.body).toMatchObject({ status: "recipe", change: { revision: 3 } });
+    const [stale, added] = layoutsOf(repaired.body);
+    expect(stale).toMatchObject({ key: layout, steps: [{}, {}, {}, {}] });
+    // A login that already filled the input goes on with the new button only while the
+    // steps before it are the same in both layouts (ADR 0060).
+    expect(added!.steps).toHaveLength(2);
+    expect(added!.steps[0]).toEqual(stale!.steps[0]);
+    expect(added!.steps[1]).toMatchObject({
+      kind: "click",
+      target: { by: "text", value: "Continue" },
+      purpose: "advance",
+    });
+  });
+
   it("writes nothing when the model abstains, which still spends the day", async () => {
     const device = await owner();
     const { change } = await storedRecipe(device);

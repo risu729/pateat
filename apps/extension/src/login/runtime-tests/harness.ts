@@ -160,6 +160,10 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       allowedOrigins?: string[];
       uris?: LiveUriMatcher;
       quarantined?: boolean;
+      /** Items the vault holds that this device cannot read (ADR 0006). */
+      unreadable?: string[];
+      /** The item is in the trash or archived, so it carries no detail (ADR 0061). */
+      inactive?: boolean;
       /** Adds a second connection of the same provider account, which shares its policy. */
       duplicateAccount?: boolean;
       /**
@@ -321,11 +325,13 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
               snapshotId: current.current,
               state: "ready",
               ...(live.quarantined ? { quarantinedItemIds: [itemId] } : {}),
+              ...(live.unreadable ? { unreadableItemIds: live.unreadable } : {}),
               groups: [],
               items: [
                 {
                   id: itemId,
                   label: "Synthetic item",
+                  ...(live.inactive ? { inactive: true as const } : {}),
                   ...(live.reprompt ? { reprompt: true as const } : {}),
                   allowedOrigins: live.allowedOrigins ?? [origin],
                   groupIds: [],

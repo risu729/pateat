@@ -49,7 +49,7 @@ const notNearElements = [
   ),
 ].join(", ");
 
-const notNear = `${liveRegions}, ${notNearElements}`;
+export const notNear = `${liveRegions}, ${notNearElements}`;
 
 /** A live region announcing a page's step politely, without a role of its own. */
 const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "marquee", "timer"]
@@ -324,7 +324,7 @@ const textBlockElements = 20;
  * or holds an `excluded` element (an error message the field names) keeps it from being
  * one, so its parts are read one by one and such a part is left out as before.
  */
-function textBlock(element: Element, excluded: readonly Element[]): boolean {
+export function textBlock(element: Element, excluded: readonly Element[]): boolean {
   if (element.childElementCount === 0) return false;
   let count = 0;
   for (const child of element.querySelectorAll("*")) {

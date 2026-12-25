@@ -74,7 +74,12 @@ export function createBrowserFake() {
     /** Overrides `awaited` for one wait when it answers, as a chooser's list does. */
     awaitReply: undefined as
       | undefined
-      | ((readiness: { accounts?: boolean }) => { ok: boolean; reason?: string } | undefined),
+      | ((readiness: {
+          accounts?: boolean;
+        }) =>
+          | { ok: boolean; reason?: string }
+          | undefined
+          | Promise<{ ok: boolean; reason?: string } | undefined>),
     /** Documents that went away with their page; messages to them fail. */
     gone: new Set<string>(),
     /** Frames that show no document anymore; `login.frame.present` to them fails. */
@@ -175,6 +180,8 @@ export function createBrowserFake() {
     refusedCode: new Set<string>(),
     /** The document's answer to `login.code.watch`: its code field's digest now. */
     codeDigest: "0000000000000000" as string | undefined,
+    /** Inputs edited since Pateat's fill: unusable for `filled` (ADR 0041). */
+    edited: new Set<string>(),
     /** Elements that match more than once. */
     ambiguous: new Set<string>(),
     /** The document's answer to the popup's fill of a personal detail (ADR 0061). */
@@ -346,6 +353,7 @@ export function createBrowserFake() {
                     state.hiddenInputs.has(value)) ||
                   (require?.startsWith("described-") === true && state.faint.has(value)) ||
                   (require === "shown-input" && state.codeNamed.has(value)) ||
+                  (require === "filled" && state.edited.has(value)) ||
                   (require === "totp-code" && state.codeSent.has(value)) ||
                   (require === "sent-code" && !state.codeSent.has(value)) ||
                   (require === "chosen-code" && state.appCode.has(value)) ||

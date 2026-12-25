@@ -508,7 +508,7 @@ async function pressAfterCaptcha(
  * Whether the person stepped on their own in the login's document since `seen.since` (ADR
  * 0034), kept in `seen.pressed` once read, as the tab's step may be forgotten meanwhile.
  */
-function personPressed(
+export function personPressed(
   rt: Runtime,
   run: Execution,
   seen: { since: number; pressed: boolean },
