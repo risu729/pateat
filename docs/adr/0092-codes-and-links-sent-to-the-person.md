@@ -1913,9 +1913,12 @@ The rest is an agent's choice within that decision.
   none may speak of a call or a voice, and the page shows no amount anywhere.
 - Such a page shows one button that sends, at most one address or phone number,
   and no radio button, box to tick, list or button with an address on it: it has
-  nothing to choose. A number of 7 to 15 digits or marks counts as a phone
-  number; a longer one is a member's or a card's. This replaces the first
-  known limit of the amendment of 2026-12-24 for such pages.
+  nothing to choose. Nor may a heading ask where the code goes: without a radio
+  button, how the page lets the person choose is not read. A number of 7 to 15
+  digits or marks counts as a phone number, and so does a shorter one that ends
+  in two digits after a mark (`•••34`); a longer one is a member's or a card's.
+  This replaces the first known limit of the amendment of 2026-12-24 for such
+  pages.
 
 The service learns the page after the choice of the mail as an emailed code's
 from a `sent` login only, so a password login's wait keeps taking any channel.

@@ -83,7 +83,7 @@ const asksForValue = (element: Element) =>
   visible(element) &&
   !(element instanceof HTMLInputElement && chosen.has(element.type));
 
-/** A radio button that shows, or one drawn by its label. */
+/** A radio button or box that shows, or one drawn by its label. */
 const offered = (radio: HTMLInputElement) =>
   visible(radio) || [...(radio.labels ?? [])].some((label) => visible(label));
 
@@ -127,7 +127,7 @@ export const asksNothing = (document: Document, only: HTMLElement): boolean =>
 
 /** What a page draws a choice of addresses with, when it uses no radio button. */
 const listed =
-  "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i], input[type='checkbox' i]";
+  "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i], [role='checkbox' i], [role='switch' i]";
 
 /**
  * Whether the page itself says where its one button that sends a code sends it, as V Point's
@@ -145,7 +145,8 @@ function sendsThere(document: Document, only: HTMLElement): boolean {
     controlsThat(document, (text) => destinationsIn(text).size > 0).length === 0 &&
     !queryAll(document, listed).some(
       (element) => element instanceof HTMLElement && visible(element),
-    )
+    ) &&
+    !queryAll<HTMLInputElement>(document, "input[type='checkbox' i]").some(offered)
   );
 }
 
@@ -164,8 +165,8 @@ export function codeDestination(
   | undefined {
   const [only, other] = findTargets(document, target, { links: true });
   if (other !== undefined || !control(only)) return undefined;
-  const asks =
-    asksForCodeDestination(shownHeadings(document), document.title) && says(only, goesOnToCode);
+  const choosing = asksForCodeDestination(shownHeadings(document), document.title);
+  const asks = choosing && says(only, goesOnToCode);
   const sends = sendsThere(document, only);
   if (!asks && !sends) return { miss: "code-task" };
   if (!asksNothing(document, only) || (!asks && showsAnyAmount(document.body)))
@@ -176,7 +177,8 @@ export function codeDestination(
     radios.length > 1 ||
     // Only a page that asks where the code goes says what its radio button chooses.
     (radio !== undefined && !asks) ||
-    (radio === undefined ? !sends : radio.matches(":disabled")) ||
+    // Without one, a page that asks has the person choose in a way not read here.
+    (radio === undefined ? !sends || choosing : radio.matches(":disabled")) ||
     // An address drawn as a script's own radio button is chosen by the person.
     queryAll(document, "[role='radio' i]").some(
       (element) =>

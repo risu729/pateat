@@ -455,6 +455,32 @@ describe("the pages of a sign-in without a password that send a code by email", 
       "code-task",
       { body: sending("<span>q*****2@example.com</span><span>r*****3@example.com</span>") },
     ],
+    [
+      "two short numbers on buttons",
+      "code-task",
+      {
+        body: sending(`<button type="button">•••34</button><button type="button">•••56</button>`),
+      },
+    ],
+    [
+      "two numbers on one line",
+      "code-task",
+      { body: sending("<p>090-****-1234 080-****-5678</p>") },
+    ],
+    [
+      "a box drawn by its label",
+      "code-task",
+      {
+        body: sending(
+          `<input type="checkbox" id="news" checked style="display:none"><label for="news">お知らせを受け取る</label>`,
+        ),
+      },
+    ],
+    [
+      "a heading that has the person choose without a radio button",
+      "code-destinations",
+      { body: `<h1>Choose where to get your verification code</h1>${sending()}` },
+    ],
     ["a box to tick", "code-task", { body: sending(`<label><input type="checkbox">SMS</label>`) }],
     ["a voice call", "code-task", { body: sending("<p>自動音声でコードをお知らせします。</p>") }],
     ["a registration", "code-task", { title: "会員情報の登録", body: sending() }],

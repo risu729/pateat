@@ -139,6 +139,15 @@ describe("the addresses and numbers a page shows", () => {
     ["090-####-1234\n090(1234)5678", 2],
     ["t○○○@example.com\n下4桁 1234", 2],
     ["a***@example.comb***@example.com", 2],
+    ["***34\n***56", 2],
+    ["•• 34\n•• 56", 2],
+    ["*1234\n**5678", 2],
+    ["090-1234-5678 080-1234-5678", 2],
+    ["***-***-1234 ***-***-5678", 2],
+    ["+81 90 1234 5678 +81 80 1234 5678", 2],
+    ["555.123.4567\n090−1234−5678", 2],
+    ["末尾1234\nends with 34", 2],
+    ["4111 1111 1111 1111", 0],
     ["************3456\n0120-123-456\na***@example.com", 1],
   ])("in %j are %i", (text, count) => expect(destinationsIn(text).size).toBe(count));
 });
@@ -224,6 +233,10 @@ describe("a described page", () => {
     "Refund",
     "New phone number",
     "Edit phone number",
+    "ご入会",
+    "パスワードが分からない方",
+    "Unlock your account",
+    "Can't sign in",
   ])("presses nothing on a page for %j", (text) => {
     for (const change of [
       { title: `${text}｜ポイントサイト` },
@@ -242,7 +255,10 @@ describe("a described page", () => {
     ["ご登録の電話番号に電話で認証コードをお送りします"],
     ["We will send a verification code by phone to ***-***-1234."],
     ["We'll send a verification code to your phone.", "You will receive an automated call."],
+    ["お電話いたします。", said],
+    ["Your phone will ring.", said],
     ["認証コードは送信済みです。", said],
+    ["コードをお届けしました。", said],
     ["Your code is on its way.", said],
     ["ご登録のため、メールアドレスに認証コードを送信します"],
   ])("has no code sent where the page says %j", (...near) => {

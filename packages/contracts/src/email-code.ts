@@ -67,7 +67,7 @@ const accountTaskWords =
   /再設定|リセット|忘れ|再発行|会員登録|新規登録|登録(?:の)?(?:ため|用|に必要|お?手続)|(?:口座|アカウント)(?:の)?開設|アカウント(?:の)?(?:作成|登録|削除)|(?:アドレス|番号|端末|デバイス|認証|メール)(?:の|を)?(?:追加|削除|登録(?!され|済|した|いただ|の(?:電話|携帯|メール|アドレス)))|\b(?:reset\w*|forgot\w*|recover(?:y|ing)?|sign(?:ing)? up|register|registration|(?:create|creating|activate|open) (?:an? |your |my )?(?:new )?account|refunds?|send money)\b/iu;
 /** Words that make a title, a heading or a short line name such a task. */
 const headlineTaskWords =
-  /追加|削除|有効(?!期限|期間|時間)|無効|連携|開設|チャージ|交換|手続|登録(?!済|され|した|いただ|の(?:電話|携帯|e ?メール|メール|アドレス))|\b(?:new|edit|create|activate|activation|add|adding|delete|deleting|deletion|remove|removing|close|closing|enroll?|enrollment|turn (?:on|off)|link|unlink)\b/iu;
+  /追加|削除|有効(?!期限|期間|時間)|無効|連携|入会|照会|復旧|解除|分からない|わからない|開設|チャージ|交換|手続|登録(?!済|され|した|いただ|の(?:電話|携帯|e ?メール|メール|アドレス))|\b(?:new|edit|unlock|restore|join|trouble|can t|cannot|create|activate|activation|add|adding|delete|deleting|deletion|remove|removing|close|closing|enroll?|enrollment|turn (?:on|off)|link|unlink)\b/iu;
 /** The longest line that may stand for a heading a page draws without a heading element. */
 const headlineLength = 40;
 const namesOtherTask = (text: string) => {
@@ -92,10 +92,10 @@ const namesSignIn = (text: string) => {
 };
 /** That a code was sent, also in the words `codeSentStatement` does not count. */
 const alreadySent =
-  /(?:送信|送付|発送)(?:を)?(?:済|いたしました|致しました|しました|されました|完了)|送りました|送られました|\b(?:on its way|on the way|(?:has|have|was|were) (?:been )?(?:just )?sent|(?:we|ve|have|already|just) sent|code sent)\b/iu;
+  /(?:送信|送付|発送)(?:を)?(?:済|いたしました|致しました|しました|されました|完了|ずみ)|送りました|(?:お届け|配信)(?:いた)?しました|送られました|\b(?:on its way|on the way|(?:has|have|was|were) (?:been )?(?:just )?sent|(?:we|ve|have|already|just) sent|code (?:re)?sent|in your inbox)\b/iu;
 /** That a code is told in a call. */
 const byCall =
-  /音声|電話(?:で|にて|を(?:お?掛け|お?かけ)|が(?:かか|掛か))|\b(?:calls?|calling|voice|automated|by (?:tele)?phone|via (?:tele)?phone)\b/iu;
+  /音声|架電|発信|電話(?:で|いた|致|します|を差し上げ|にて|を(?:お?掛け|お?かけ)|が(?:かか|掛か))|\b(?:calls?|calling|voice|automated|will ring|phone you|by (?:tele)?phone|via (?:tele)?phone)\b/iu;
 const saysSent = (text: string) =>
   codeSentStatement(text) !== undefined || alreadySent.test(spaced(text));
 
