@@ -639,8 +639,8 @@ export function createContentListener(context: ContentSession) {
     }
     if (command.type === "login.entry.check") {
       // The page after an entry press: checks, again at each change of the page, until a
-      // sign-in input, an input that asks for an account identifier alone (ADR 0016), or a
-      // first step shows.
+      // sign-in input, an input that asks for an account identifier alone (ADR 0016), a
+      // first step or, with `accounts`, a list beside a control for another account shows.
       const { pressed } = command;
       void (async () => {
         const until = Date.now() + command.timeoutMs;
@@ -652,7 +652,8 @@ export function createContentListener(context: ContentSession) {
             identifier === "sole" ||
             (identifier !== undefined && !(pressed && identifierBefore));
           const start = command.starts.some(ready);
-          if (signIn || start || Date.now() >= until) {
+          const chooser = command.accounts && listedAccounts(document)?.other;
+          if (signIn || start || chooser || Date.now() >= until) {
             const list = signIn ? undefined : listedAccounts(document);
             return {
               ok: true,

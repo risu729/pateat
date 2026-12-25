@@ -253,7 +253,7 @@ describe("production login document admission", () => {
           fake.state.pageUrl = loginUrl;
           expect(await h.hello(next, false)).not.toMatchObject({ reason: "entry-blocked" });
           expect(sent("login.entry.check")).toEqual([
-            expect.objectContaining({ starts: [], timeoutMs: 10_000 }),
+            expect.objectContaining({ accounts: true, starts: [], timeoutMs: 20_000 }),
           ]);
           expect(reports("entry")).toHaveLength(1);
           expect(blocks()).toBeUndefined();
@@ -261,6 +261,29 @@ describe("production login document admission", () => {
           // Checked once: the next announcement is not checked again.
           await h.hello(next, false);
           expect(sent("login.entry.check")).toHaveLength(1);
+        });
+        it.each([
+          ["a list by email beside a control for another account", { other: true }, true],
+          ["an email address alone, as a support address", {}, false],
+          ["names beside a control for another account", { names: ["Taro"], other: true }, true],
+          ["names alone", { names: ["Welcome"] }, false],
+        ] as const)("takes %s for a sign-in or not", async (_label, list, passes) => {
+          const { h, reports } = await pressed();
+          fake.state.entry.check = {
+            ok: true,
+            signIn: false,
+            start: false,
+            signUp: false,
+            list,
+          };
+          fake.state.pageUrl = loginUrl;
+          const answer = await h.hello(next, false);
+          if (passes) expect(answer).not.toMatchObject({ reason: "entry-blocked" });
+          else expect(answer).toMatchObject({ reason: "entry-blocked" });
+          expect(reports("entry").slice(1)).toEqual(
+            passes ? [] : [expect.objectContaining({ outcome: "blocked", reason: "no-sign-in" })],
+          );
+          expect(blocks() === undefined).toBe(passes);
         });
         it.each([
           [
@@ -627,7 +650,7 @@ describe("production login document admission", () => {
           vi.useFakeTimers({ shouldAdvanceTime: true });
           const { h, reports } = await pressed();
           // The clock moves past the press's wait and the step wait before any timer runs.
-          vi.setSystemTime(Date.now() + 25_000);
+          vi.setSystemTime(Date.now() + 31_000);
           fake.state.pageUrl = loginUrl;
           expect(await h.hello(next, false)).not.toMatchObject({ reason: "entry-blocked" });
           expect(sent("login.entry.check")).toEqual([]);
@@ -639,7 +662,7 @@ describe("production login document admission", () => {
         it("lets a page on another site that comes too late go on, and settles the press as no-sign-in", async () => {
           vi.useFakeTimers({ shouldAdvanceTime: true });
           const { h, reports } = await pressed();
-          vi.setSystemTime(Date.now() + 25_000);
+          vi.setSystemTime(Date.now() + 31_000);
           const elsewhere = "https://other.example/oauth";
           fake.state.pageUrl = elsewhere;
           expect(await h.hello({ ...next, url: elsewhere }, false)).not.toMatchObject({

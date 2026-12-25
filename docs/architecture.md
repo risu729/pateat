@@ -4285,13 +4285,13 @@ When a cached entry recipe starts on a top document's path, the worker presses
 it once every check passes, cheapest first: the revision is not blocked and
 still cached, the tab's URL still names a page to return to, the tab holds no
 attempt record for the site, nor one of a matching item where that page is only
-the site's top, no other tab's login holds it, the tab pressed no entry in
-the last 10 minutes, the site is not paused, the link's destination is not
-excluded and a vault item matches. The content script then names the target's
-one element, which must be a shown `<a href>` link or an enabled button that
-submits no form, with a box of some size and rendered text, no `target` (its own
-or the `<base target>`) other than `_self` and no `download`; the worker checks
-a link's `href` as above (a button has none) and the checks again, stores the
+the site's top, no other tab's login holds it, the tab pressed no entry in the
+last 10 minutes, the site is not paused, the link's destination is not excluded
+and a vault item matches. The content script then names the target's one
+element, which must be a shown `<a href>` link or an enabled button that submits
+no form, with a box of some size and rendered text, no `target` (its own or the
+`<base target>`) other than `_self` and no `download`; the worker checks a
+link's `href` as above (a button has none) and the checks again, stores the
 press in `chrome.storage.session` (`pateat.login-entry-presses.v1`) and has the
 document click it only if the URL, the element and a link's `href` are
 unchanged. A press the document never answered is not taken as one: it counts
@@ -4300,17 +4300,19 @@ against the tab's limit, but its next page is not checked. The press is no ADR
 pressed document at another URL, is checked before anything else runs on it:
 another site is `left-site`, unless one of the vault items that matched the
 pressed page matches it too (a vault that cannot tell settles the press without
-a block); within `LOGIN_STEP_WAIT_MS` it must show a sign-in input, an input
-that asks for an account identifier alone (ADR 0016) or a ready first step (else
-`no-sign-in`) and no sign-up form, a shown `new-password` input beside another
-password input or two password inputs in one form (else `sign-up`). No next page
-within 10 seconds is `no-sign-in`, or `left-site` when the tab's URL is on such
-a site; a tab on another URL of the site gets the step wait once more. A page
-later than the 10 seconds and the step wait settles the press as `no-sign-in`
-but is not refused itself, and a page whose check got no answer leaves the press
-to that timer, armed again. A failed check blocks the revision for the owner,
-logs `login.entry` as a warning and refuses that page, which is neither
-generated nor logged in to
+a block); within `ENTRY_SIGN_IN_WAIT_MS` (20 seconds) it must show a sign-in
+input, an input that asks for an account identifier alone (ADR 0016), a list of
+accounts beside a control for another one
+([ADR 0031, 2026-12-25](adr/0031-sign-in-entry-pages.md#amendment-2026-12-25-a-slow-sign-in-page-or-a-list-of-accounts-after-the-press))
+or a ready first step (else `no-sign-in`) and no sign-up form, a shown
+`new-password` input beside another password input or two password inputs in one
+form (else `sign-up`). No next page within 10 seconds is `no-sign-in`, or
+`left-site` when the tab's URL is on such a site; a tab on another URL of the
+site gets the step wait once more. A page later than 30 seconds after the press
+settles the press as `no-sign-in` but is not refused itself, and a page
+whose check got no answer leaves the press to that timer, armed again. A failed
+check blocks the revision for the owner, logs `login.entry` as a warning and
+refuses that page, which is neither generated nor logged in to
 ([ADR 0031, amended 2026-11-16](adr/0031-sign-in-entry-pages.md#amendment-2026-11-16-the-block-is-the-owners)).
 The pressed document is asked too, right after the press, whether a sign-in
 opened in place: a sign-in input, an identifier input that did not show before

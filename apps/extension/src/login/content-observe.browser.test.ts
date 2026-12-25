@@ -225,22 +225,74 @@ describe("login.observe's page that shows no text yet (ADR 0026, 2026-11-20)", (
 });
 
 describe("login.entry.check's list of accounts (ADR 0079)", () => {
-  async function check() {
+  async function check(command = {}, elapse: () => Promise<unknown> = async () => undefined) {
     const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
     const answers: Promise<unknown>[] = [];
     for (const listener of listeners)
       answers.push(
         new Promise((resolve) =>
           listener(
-            { version: 1, type: "login.entry.check", token, starts: [], timeoutMs: 0 },
+            { version: 1, type: "login.entry.check", token, starts: [], timeoutMs: 0, ...command },
             { id: "synthetic-extension" },
             resolve,
           ),
         ),
       );
     await vi.advanceTimersByTimeAsync(0);
+    await elapse();
     return Promise.race(answers);
   }
+  it.each([
+    [
+      "by email",
+      `<h1>Pick an account</h1><div role="button" tabindex="0"><div>Syn Thetic</div>
+        <small>synthetic@example.com</small></div>
+        <div role="button" tabindex="0">Use another account</div>`,
+      { other: true },
+    ],
+    [
+      "by names beside a control for another account",
+      `<div><span>taro.yamada</span><button>Continue</button></div>
+        <button>Use another account</button>`,
+      { names: expect.arrayContaining(["taro.yamada"]), other: true },
+    ],
+  ])("ends the wait after an entry press at a list %s", async (_name, html, list) => {
+    document.body.innerHTML = `<h1>Trying to sign you in</h1><button>Cancel</button>`;
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const from = Date.now();
+    const answer = await check({ accounts: true, timeoutMs: 20_000 }, async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+      document.body.innerHTML = html;
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(answer).toEqual({ ok: true, signIn: false, start: false, signUp: false, list });
+    expect(Date.now() - from).toBeLessThan(5000);
+  });
+  it("does not end the wait after an entry press at a support address", async () => {
+    document.body.innerHTML = `<p>Need help? <span>support@site.example</span></p>
+      <button>Back</button>`;
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const answer = await check({ accounts: true, timeoutMs: 20_000 }, async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+      document.body.innerHTML = `<form><input type="password" autocomplete="new-password">
+        <input type="password" autocomplete="new-password"></form>`;
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(answer).toMatchObject({ ok: true, signUp: true });
+  });
+  it("waits after an entry press for a field that shows after 12 seconds", async () => {
+    document.body.innerHTML = `<h1>Trying to sign you in</h1><button>Cancel</button>`;
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const answer = await check({ accounts: true, timeoutMs: 20_000 }, async () => {
+      await vi.advanceTimersByTimeAsync(12_000);
+      document.body.innerHTML = `<input type="email" autocomplete="username webauthn">`;
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(answer).toMatchObject({ ok: true, signIn: true });
+  });
   it("names the list a page without a sign-in input shows beside its passkey button", async () => {
     document.body.innerHTML = `<h1>Welcome back</h1>
       <div><span>taro.yamada</span><button>Continue</button></div>
