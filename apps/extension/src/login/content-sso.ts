@@ -17,6 +17,7 @@ import { extractSignInLinks } from "../observation/extract-sign-in-links";
 import { extractSsoControls } from "../observation/extract-sso-controls";
 import { pageChange } from "../page/page-change";
 import { showsSignUp } from "../page/entry";
+import { checkGapMs } from "./content-dom";
 import { CONFIRM_TEXT_LETTERS, confirmExtraLetters, oneLine } from "./content-sso-confirm";
 import type {
   SsoContentCommand,
@@ -308,6 +309,46 @@ export function readSsoReturn(
     );
   return { ok: true, identity: matched ? "match" : "absent" };
 }
+const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];
+/**
+ * What an IdP page reads as once it stops reading as `unknown`, or after `settleMs`. A page
+ * may show its footer links, a bot check's frame or nothing at all before its script renders
+ * the sign-in form. The person's first press or key in the page ends the wait, as they may
+ * be choosing what the flow cannot (ADR 0026, amendment of 2026-12-25).
+ */
+async function settledSsoIdp(
+  document: Document,
+  username: string,
+  settleMs: number,
+  cancelled: () => boolean,
+): Promise<SsoIdpReading> {
+  const until = Date.now() + settleMs;
+  const acted = new AbortController();
+  const listening = new AbortController();
+  const onAct = (event: Event) => {
+    if (!event.isTrusted) return;
+    if (event instanceof KeyboardEvent && MODIFIER_KEYS.includes(event.key)) return;
+    acted.abort();
+  };
+  for (const type of ["pointerdown", "keydown"])
+    window.addEventListener(type, onAct, { capture: true, signal: listening.signal });
+  try {
+    for (;;) {
+      const readAt = Date.now();
+      const reading = readSsoIdp(document, username);
+      if (reading.kind !== "unknown" || acted.signal.aborted || cancelled() || Date.now() >= until)
+        return reading;
+      // oxlint-disable-next-line no-await-in-loop -- the page is read again after each change
+      await pageChange(document, until, acted.signal);
+      // As the page watch, at most once per `checkGapMs`, whatever a spinner changes.
+      const gap = Math.min(readAt + checkGapMs, until) - Date.now();
+      // oxlint-disable-next-line no-await-in-loop -- see above
+      if (gap > 0) await new Promise((resolve) => void setTimeout(resolve, gap));
+    }
+  } finally {
+    listening.abort();
+  }
+}
 function idpCurrent(document: Document, target: LoginTarget, expected: SsoIdpExpectation): boolean {
   const current = readSsoIdp(document, expected.username);
   return (
@@ -448,7 +489,10 @@ export function createSsoContent(
       return { ok: false, reason: "cancelled" };
     }
     if (command.type === "login.sso.return") return readSsoReturn(document, command.username);
-    if (command.type === "login.sso.idp") return readSsoIdp(document, command.username);
+    if (command.type === "login.sso.idp")
+      return command.settleMs === undefined
+        ? readSsoIdp(document, command.username)
+        : settledSsoIdp(document, command.username, command.settleMs, options.cancelled);
     if (command.type === "login.sso.links")
       return {
         ok: true,

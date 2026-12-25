@@ -27,6 +27,9 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
     if (operation.document.origin !== self.origin || operation.step.path !== pagePath())
       return fail("cancelled", "page-changed");
     context.used.add(operation.operationId);
+    // The answers since an earlier press say nothing about this step.
+    context.responses?.stop();
+    context.responses = undefined;
     const step = operation.step;
     // A sign-in fill is authorized to fill ordinary fields only (ADR 0035).
     if (operation.signInFill && beyondSignInFill(command))

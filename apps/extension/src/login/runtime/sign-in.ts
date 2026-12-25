@@ -39,6 +39,7 @@ import { watchedCode } from "./watched-code";
 import { sentCodeLeft } from "./sent-code";
 import { readField } from "./field-read";
 import { onSentPage } from "./sent-route";
+import { wentOnUnasked } from "./passkey-unasked";
 import type { Runtime } from "./state";
 
 /**
@@ -648,7 +649,11 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     if (held) {
       if (await pressAfterCaptcha(rt, run, seen)) return;
       if (!current(rt, run) || !observing()) return;
-      if (Date.now() >= holdUntil) {
+      const expired = Date.now() >= holdUntil;
+      // The page's passkey button led to no request: on to the password (ADR 0034).
+      if (await wentOnUnasked(rt, run, expired)) return;
+      if (!current(rt, run) || !observing()) return;
+      if (expired) {
         await change(rt, run, {
           type: "OBSERVED",
           result: "challenge",

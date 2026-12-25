@@ -363,9 +363,11 @@ UTC).
 
    If none fits, the login stops with `no-route`. A login on the `passkey` route
    that reaches no signed-in page ends `challenge`; it never falls back to
-   typing the password. The `passkey` route that answers the page's own request
-   on a recipe without a passkey button is the exception
-   ([ADR 0034](0034-answer-page-passkey-requests.md)).
+   typing the password. Two exceptions are in
+   [ADR 0034](0034-answer-page-passkey-requests.md): the `passkey` route that
+   answers the page's own request on a recipe without a passkey button, and a
+   press of the button that led to no passkey request at all
+   ([amendment of 2026-12-25](0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
 
 2. **The start is detected** by watching the first element of every route,
    without reading the vault, as today for one first step.

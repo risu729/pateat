@@ -70,6 +70,12 @@ export const pageRequestSchema = v.variant("type", [
     request: v.unknown(),
   }),
   v.strictObject({ channel: v.literal(PAGE_CHANNEL), type: v.literal("cancel"), id: operationId }),
+  /**
+   * The page asked for a passkey with a request the wrapper leaves to the browser unread, so
+   * a login never takes the page for one that asked for none (ADR 0034 amendment of
+   * 2026-12-25). It names nothing and gets no answer.
+   */
+  v.strictObject({ channel: v.literal(PAGE_CHANNEL), type: v.literal("asked") }),
 ]);
 
 export const runtimeResultSchema = v.variant("kind", [
@@ -144,6 +150,8 @@ export const runtimeMessageSchema = v.variant("type", [
     account: v.optional(v.pipe(v.string(), v.minLength(3), v.maxLength(MAX_ACCOUNT_CHARACTERS))),
   }),
   v.strictObject({ version: v.literal(1), type: v.literal("passkey.cancel"), operationId }),
+  /** The page asked for a passkey, and the request goes to the browser unread (`asked`). */
+  v.strictObject({ version: v.literal(1), type: v.literal("passkey.asked") }),
 ]);
 
 /** A bridged `navigator.credentials.create` request, which the background only checks. */

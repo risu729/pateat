@@ -52,6 +52,7 @@ export type SsoScenario =
   | "instant-refused"
   | "identifier-first"
   | "identifier-first-in-place"
+  | "late-form"
   /** The item holds two providers, and the page shows only the second one's button. */
   | "two-methods";
 export type SsoEvidence = {
@@ -244,12 +245,18 @@ export async function configureSso(
           JSON.stringify(inPlaceBody) +
           ';document.querySelector("#continue").onclick=()=>fetch("/continue-effect",{method:"POST",body:window.syntheticDocumentToken}).then(()=>location.replace("/stay"));}});</script>'
         : "";
-      return respond(
+      const form =
         '<h1>Sign in to Example</h1><form method=POST action="' +
-          action +
-          '"><label>Username<input id=username name=username autocomplete=username></label><label>Password<input id=password name=password type=password autocomplete=current-password></label><button id=login>Log in</button></form>' +
-          inPlace,
-      );
+        action +
+        '"><label>Username<input id=username name=username autocomplete=username></label><label>Password<input id=password name=password type=password autocomplete=current-password></label><button id=login>Log in</button></form>';
+      // A page whose script renders the form after its footer, as id.jreast.co.jp does.
+      if (scenario === "late-form")
+        return respond(
+          "<div id=root></div><footer><a href=/terms>Terms and privacy</a> <a href=/faq>FAQ</a></footer><script>setTimeout(()=>{document.querySelector('#root').innerHTML=" +
+            JSON.stringify(form) +
+            "},1500)</script>",
+        );
+      return respond(form + inPlace);
     }
     if (
       url.origin === origins.idp &&

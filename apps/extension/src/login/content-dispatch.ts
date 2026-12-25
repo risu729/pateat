@@ -38,6 +38,7 @@ import { pageAsksForCode } from "../page/code-step";
 import { saysCodeSent } from "../page/code-page";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
+import { changedSincePress, quietSinceError } from "./content-responses";
 import { acceptsSecret, maskedSecret } from "./inputs";
 import { chooseFor } from "../page/choice-radio";
 import { askedQuestion } from "../page/question";
@@ -259,6 +260,19 @@ export function createContentListener(context: ContentSession) {
       watchSentCode(context, command, respond);
       return false;
     }
+    if (command.type === "login.responses") {
+      const quietMs = quietSinceError(context);
+      respond(
+        context.cancelled
+          ? { ok: false }
+          : {
+              ok: true,
+              ...(quietMs === undefined ? {} : { quietMs }),
+              ...(changedSincePress(context, document) ? { changed: true } : {}),
+            },
+      );
+      return false;
+    }
     if (command.type === "login.title") {
       respond(
         context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
@@ -278,6 +292,7 @@ export function createContentListener(context: ContentSession) {
       if (context.deferredAccount) context.deferredAccount.username = "";
       context.deferredAccount = undefined;
       context.waits.abort();
+      context.responses?.stop();
       context.unwatch();
       context.followConfirmPath(undefined);
       respond({ ok: true });

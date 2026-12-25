@@ -255,12 +255,12 @@ describe("the start page's passkey route (ADR 0027)", () => {
       await until(settled("authenticated"));
       expect(status()![0]).toMatchObject({
         route: "passkey",
+        variant: 0,
         recipeRevision: 2,
         handlers: [{ index: 0, start: 1 }],
         stepCount: 2,
         submissions: 2,
       });
-      expect(status()![0]).not.toHaveProperty("variant");
       expect(service.judge.mock.calls.map((call) => call.slice(0, 4))).toEqual([
         [routed.id, 1, "passkey", webauthnPage.observation],
         [routed.id, 2, "passkey", homePage.observation],

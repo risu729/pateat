@@ -6,6 +6,7 @@ import {
   isDetailSlot,
   type LoginOperation,
 } from "@pateat/contracts";
+import { registrableSite } from "@pateat/contracts/site";
 import { type InPlaceNext } from "../wire";
 import { timed, withholdSpans } from "./spans";
 import { methodUsed } from "./methods";
@@ -13,6 +14,7 @@ import { type Execution } from "./types";
 import { send } from "./attempt";
 import { destinationChosen } from "./sent-code";
 import { codeStep, mayPressKeys, selfSubmitStep } from "./steps";
+import { mayGoUnasked } from "./passkey-unasked";
 import type { StepSecrets } from "./step-values";
 import type { Runtime } from "./state";
 
@@ -149,6 +151,9 @@ export function deliverStep(
       ? run.recipe.handlers?.[ownHandler]?.kind
       : undefined;
   const codeStart = startKind === "sent-code" || startKind === "totp" ? startKind : undefined;
+  const responses = mayGoUnasked(rt, run, operation.stepIndex)
+    ? registrableSite(run.live.document.origin)
+    : undefined;
   const execute = () =>
     send(rt, run.live, {
       type: "login.execute",
@@ -193,6 +198,8 @@ export function deliverStep(
       // just before its effect, in the same task (ADR 0013).
       ...(inPlace ? { next: inPlace } : {}),
       ...(siblingsNext.length ? { siblings: siblingsNext.map(({ next }) => next) } : {}),
+      // The press of the page's passkey button the login may go on from (ADR 0034).
+      ...(responses === undefined ? {} : { responses }),
     });
   // How long a fill took is never recorded: it would tell a value's length (ADR 0012).
   // A software keyboard's presses take long enough that what is left of the login's

@@ -105,6 +105,8 @@ export function createBrowserFake() {
     title: undefined as string | undefined,
     /** The hosts the document's terms and privacy links lead to; unanswered when unset. */
     termsHosts: undefined as { hosts: string[]; doubted: string[] } | undefined,
+    /** What the document says of its scripts' requests since a press; no error when unset. */
+    responses: undefined as undefined | { quietMs?: number; changed?: true },
     /** Whether the document says it has finished loading, with its signs. */
     loaded: true,
     /** `chrome.storage.session`. */
@@ -471,6 +473,7 @@ export function createBrowserFake() {
           return { ok: true, title: state.title };
         if (message["type"] === "login.terms.hosts" && state.termsHosts !== undefined)
           return { ok: true, ...state.termsHosts };
+        if (message["type"] === "login.responses") return { ok: true, ...state.responses };
         if (message["type"] === "login.state")
           return state.signs
             ? {
@@ -536,6 +539,7 @@ export function createBrowserFake() {
         id: windowId,
         focused: !state.unfocused.has(windowId - 100),
       }),
+      onCreated: createBrowserEvent<[{ type?: string }]>(),
       onRemoved: {
         addListener: (listener: (windowId: number) => void) => {
           state.windowRemoved.push(listener);

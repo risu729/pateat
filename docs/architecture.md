@@ -2392,8 +2392,10 @@ After that click the switch to a layout that asks for the account applies as
 above. Otherwise the click needs no binding, and a login on the route that
 reaches no signed-in page is watched as a `password` login is, settling as
 unknown or `challenge` (a rejection is a `challenge` on this route): it never
-falls back to typing the password, and after `authenticated` it saves only the
-site default. On a recipe without that button, a start page that asks for a
+falls back to typing the password once the page asked for a passkey, and after
+`authenticated` it saves only the site default. When the page never asks, the
+login goes on to its recorded `password` variant from the same form, as below.
+On a recipe without that button, a start page that asks for a
 passkey by itself with a `conditional` request gets the same route, whose one
 step answers that request with the login's item; a `password` login switches to
 it before anything is submitted, and a login on a chooser's list
@@ -2899,7 +2901,17 @@ alone, such as a digit counter, are not signs, and a status message never
 refuses the code. While a handler's or the `passkey` route's clicked button, or
 the button of a code the page submitted itself, still shows in that document,
 the page is neither judged nor settled for up to two minutes; then it ends
-`challenge`. A new document of the tab that shows the `passkey` route's button
+`challenge`. The `passkey` route's button whose press led to no passkey request
+ends no login: once an answer of the site to the page's scripts came back with
+an HTTP error after the press and three seconds passed since the last of them,
+or the two minutes ran out, the login goes on to the password variant it
+recorded, or to the SSO method chooser that picked the passkey, if the page
+still shows the same sign-in form without a failure, an unsolved CAPTCHA or a
+new modal dialog, the person did nothing in it and no embedded page, new tab or
+popup window may ask for a passkey
+(`apps/extension/src/login/runtime/passkey-unasked.ts`,
+[ADR 0034 amendment of 2026-12-25](adr/0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
+A new document of the tab that shows the `passkey` route's button
 again ends `challenge` at once, and so does one that shows a handler that
 already ran and no other that qualifies; a handler shown there that still
 qualifies is entered, but none of those beside a `passkey` handler that already
@@ -6883,24 +6895,28 @@ field or frame with an area): it refuses `sso-in-progress` and the flow waits,
 pressing nothing, bounded by its ten minutes (`sso-expired`); only the RP's own
 evidence completes it. An `unknown` page with its own controls at those times,
 an `unsafe` reading, or an `unknown` one after the child ended `blocked`, still
-ends the flow `sso-idp-stop`. A child whose result settled as unknown, or that
-is watched after a challenge, keeps the flow; only a `blocked` child ends it
-(`sso-idp-child-stopped`). The child's `login.attempt` lines are logged on the
-device with `ssoChild`, also its end when the flow detaches it before a finite
-step (`sso-detached`). On the RP return its authority is withdrawn at once and
-its end recorded with the flow's, once, with `sso-released`: `authenticated`
-when the RP showed the sign-in, else as a login whose tab left its origin ends
-from its state (`left-origin`, `unknown-submit`, `challenge` or `interrupted`);
-it is stored released at once, so a worker restart leaves it no hold. A step its
-parent's scope no longer authorizes logs `login.refused` `sso-scope-changed`
-with detail `idp-step`, at info the first time for its document and path, which
-goes to the service as a problem line, and at debug for each repeat there; when
-the tab's URL is no longer the document's, the login stops reading it and asks
-it once to announce again (`leftDocument`); an IdP document that announces, or
-is checked, once the tab has left it refuses `sso-in-progress` with detail
-`idp:left` and ends nothing, as does one the tab left while it was admitted, as
-a risk check that posts itself on at once, once per document and not when the
-person closed the master password's window
+ends the flow `sso-idp-stop`. Before any child began, an `unknown` page is first
+read again for up to 10 seconds (`settleMs`), until it reads as something else
+or the person presses or types something in it, as its script may still render
+the sign-in form; the refusal's detail names the reading (`idp:unknown`). A
+child whose result settled as unknown, or that is watched after a challenge,
+keeps the flow; only a `blocked` child ends it (`sso-idp-child-stopped`). The
+child's `login.attempt` lines are logged on the device with `ssoChild`, also its
+end when the flow detaches it before a finite step (`sso-detached`). On the RP
+return its authority is withdrawn at once and its end recorded with the flow's,
+once, with `sso-released`: `authenticated` when the RP showed the sign-in, else
+as a login whose tab left its origin ends from its state (`left-origin`,
+`unknown-submit`, `challenge` or `interrupted`); it is stored released at once,
+so a worker restart leaves it no hold. A step its parent's scope no longer
+authorizes logs `login.refused` `sso-scope-changed` with detail `idp-step`, at
+info the first time for its document and path, which goes to the service as a
+problem line, and at debug for each repeat there; when the tab's URL is no
+longer the document's, the login stops reading it and asks it once to announce
+again (`leftDocument`); an IdP document that announces, or is checked, once the
+tab has left it refuses `sso-in-progress` with detail `idp:left` and ends
+nothing, as does one the tab left while it was admitted, as a risk check that
+posts itself on at once, once per document and not when the person closed the
+master password's window
 ([ADR 0026, 2026-11-22](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-22-an-idp-page-the-tab-leaves-while-it-is-read-ends-nothing));
 one still the tab's document, whose URL its own routing replaced, is asked once
 to announce again. After the IdP, an RP page that shows neither the sign-in nor

@@ -68,10 +68,12 @@ import { linkOfferMoved } from "./link-offer";
 import { reloginLimited } from "./relogin";
 import {
   passkeyReverification,
+  passkeyAsked,
   passkeyRequested,
   passkeyAnswered,
   conditionalRequest,
 } from "./passkey";
+import { openedElsewhere } from "./passkey-unasked";
 import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
 import { createRuntimeState } from "./state";
@@ -197,6 +199,8 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       documentId?: string,
       named?: boolean,
     ) => passkeyReverification(rt, tabId, siteOrigin, documentId, named),
+    passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean) =>
+      passkeyAsked(rt, tabId, siteOrigin, prompts),
     passkeyRequested: (tabId: number, siteOrigin: string) =>
       passkeyRequested(rt, tabId, siteOrigin),
     passkeyAnswered: (
@@ -498,6 +502,14 @@ function startRuntime(rt: Runtime) {
 
   installSsoLifecycle(rt);
   browser.tabs.onRemoved.addListener((tabId) => forgetTab(rt, tabId, true));
+  // A tab or popup window opened meanwhile may ask for the passkey itself (ADR 0034). Chrome
+  // names no opener for a popup window, so one counts for each tab with a login.
+  browser.tabs.onCreated?.addListener((tab) => {
+    if (tab.openerTabId !== undefined) openedElsewhere(rt, tab.openerTabId);
+  });
+  browser.windows?.onCreated?.addListener((opened) => {
+    if (opened.type === "popup") for (const tabId of rt.attempts.keys()) openedElsewhere(rt, tabId);
+  });
 
   // A top-level navigation ends a pending one-time request at once (ADR 0088). Checked
   // only when the page next reported, a page restored from the back/forward cache with its
