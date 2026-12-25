@@ -95,7 +95,7 @@ export type RecipeChangesResult = (
       /** The page without the changes in `unreadable`. */
       page: SyncRecipeChanges;
       /**
-       * The recipe IDs of active changes whose recipe this build cannot read, as one the
+       * The recipe IDs of active changes this build cannot read, as one with a recipe the
        * service stored with a locator a newer build added; left out of `page`.
        */
       unreadable?: string[];
@@ -113,9 +113,10 @@ const writtenRevision = v.pipe(
   v.maxValue(Number.MAX_SAFE_INTEGER - 1),
 );
 /**
- * Each change read before its recipe: an active change's own fields and the recipe's
- * identity must read and match, so only the recipe's body can be left out; a tombstone is
- * read in full with the page.
+ * Each change read before its recipe: an active change's identity must read and match its
+ * recipe's. Its recipe's body, its entry block and a field a newer service added are read
+ * afterwards, so a change is left out for them, never the page. A tombstone is read in full
+ * with the page.
  */
 const recipeChangesPageSchema = v.strictObject({
   ...syncRecipeChangesSchema.entries,
@@ -123,7 +124,7 @@ const recipeChangesPageSchema = v.strictObject({
     v.array(
       v.union([
         v.pipe(
-          v.strictObject({
+          v.looseObject({
             recipeId: syncRecipeIdSchema,
             revision: writtenRevision,
             state: v.literal("active"),
@@ -141,10 +142,10 @@ const recipeChangesPageSchema = v.strictObject({
   ),
 });
 /**
- * A sync page read change by change: an active change whose recipe this build cannot read,
- * as one stored by a service that is newer than the extension, is left out and named, so
- * the rest of the page and every later page still reach the cache (#959). Undefined when the
- * page itself, a change's own fields or its recipe's identity, or a tombstone does not read.
+ * A sync page read change by change: an active change this build cannot read, as one from a
+ * service that is newer than the extension, is left out and named, so the rest of the page
+ * and every later page still reach the cache (#959). Undefined when the page itself, a
+ * change's or its recipe's identity, or a tombstone does not read.
  */
 function readRecipeChanges(
   body: unknown,

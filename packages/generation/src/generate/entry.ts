@@ -30,6 +30,15 @@ import {
 } from "./policy";
 
 /**
+ * A stored entry recipe as an entry request is answered with it: without its block (ADR
+ * 0031), which only the recipe sync brings.
+ */
+const entryChange = (
+  { recipeId, revision, state }: Extract<SyncRecipeChange, { state: "active" }>,
+  recipe: LoginEntryRecipe,
+) => ({ recipeId, revision, state, recipe });
+
+/**
  * `POST /v1/recipes/generate` without `slots`: an entry request (ADR 0031) for a page
  * without a login form. The model names the link or button that opens the site's login page, which
  * is stored as the entry recipe of the page's origin and path under an ID of its own, beside
@@ -87,7 +96,7 @@ export async function generateEntry(
       // A repair of the revision it names asks the model again, as one per device a day
       // (ADR 0041); any other revision answers as it is.
       if (!repair || current.revision !== repair.revision)
-        return { answer: { version: 1, status: "recipe", change: { ...current, recipe } } };
+        return { answer: { version: 1, status: "recipe", change: entryChange(current, recipe) } };
       return (await backend.hasRecipeByteRoom(MIN_GENERATION_RECIPE_ROOM_BYTES))
         ? { revision: current.revision, repaired: recipe }
         : { answer: unavailable("recipe-limit") };
@@ -142,7 +151,7 @@ export async function generateEntry(
   ) {
     const current = active(await backend.readHead(recipeId));
     return current && "entry" in current.recipe
-      ? { version: 1, status: "recipe", change: { ...current, recipe: current.recipe } }
+      ? { version: 1, status: "recipe", change: entryChange(current, current.recipe) }
       : unavailable("recipe-conflict");
   }
   // A recipe generated again follows its tombstone's revision, a repaired one its own.
@@ -176,6 +185,6 @@ export async function generateEntry(
   await backend.keepLogRevision(call.logId, written.change.revision);
   const change = active(written.change);
   return change && "entry" in change.recipe
-    ? { version: 1, status: "recipe", change: { ...change, recipe: change.recipe } }
+    ? { version: 1, status: "recipe", change: entryChange(change, change.recipe) }
     : unavailable("recipe-conflict");
 }
