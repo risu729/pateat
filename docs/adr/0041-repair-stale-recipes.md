@@ -218,7 +218,8 @@ written as the kind the page is now, as the next revision of the same ID.
   adds it to that layout as its `passkey`, or puts it in place of one on another
   button, and keeps the layout's branches.
 - **Entry.** Only when the press found its link missing on a page whose URL
-  names another path of the site (`namesReturnPath`, checked before the press),
+  names a page of the site to return to (`returnTarget`, checked before the
+  press),
   since a signed-in page drops the link too. The page goes as an entry page,
   which answers the entry's next revision (`POST /v1/recipes/generate` with
   `repair` and no slots), or nothing when the model names the same link. A load

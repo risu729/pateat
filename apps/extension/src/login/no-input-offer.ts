@@ -117,7 +117,7 @@ export const passkeyPageHere = (document: Document): boolean =>
  * a page that shows a passkey button (ADR 0053). A passkey page carries the list and the
  * entry it would otherwise be offered as, so the runtime uses them when no matching item
  * holds a passkey. `undefined` when it offers nothing. `entryWanted` says the page's URL
- * names another path of its site and its entry was not offered yet.
+ * names a page of its site to return to and its entry was not offered yet.
  */
 export type NoInputOffer =
   | { kind: "passkey"; accounts?: ListedAccounts; entry: boolean }

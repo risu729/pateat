@@ -14,6 +14,7 @@ const {
   origin,
   connectionId,
   itemId,
+  otherItemId,
   sender,
   target,
   startsOf,
@@ -629,6 +630,119 @@ describe("production login document admission", () => {
               origin: www,
               outcome: "refused",
               reason: "site-record",
+            });
+          });
+          // As `account.microsoft.com`, whose login is on `live.com`: one item matches both.
+          describe("on another site of the same item", () => {
+            const account = "https://account.portal.example";
+            const accountEntry: LoginEntryRecipe = {
+              ...entryRecipe,
+              origin: account,
+              entry: { ...entryRecipe.entry, path: "/account" },
+            };
+            const top = `${account}/account?ru=${encodeURIComponent(`${account}/`)}`;
+            const other = {
+              candidates: [{ itemId: otherItemId, matches: [{ uriIndex: 0, match: 0 as const }] }],
+            };
+            const deeper = `${account}/account?ru=${encodeURIComponent(`${account}/profile`)}`;
+            const portal = (
+              entries: LoginEntryRecipe[],
+              matched: Parameters<typeof uriMatch>[0] = {},
+            ) => {
+              const context = setup({
+                entries,
+                overrides: saved,
+                uris: async (_connection, url) => ({
+                  ok: true,
+                  data: uriMatch({
+                    targetOrigin: new URL(url).origin,
+                    ...(new URL(url).origin === account ? matched : {}),
+                  }),
+                }),
+              });
+              context.h.recipes.recipe.mockImplementation(async (at, path) =>
+                at === origin && path === "/signin" ? recipe : undefined,
+              );
+              context.h.recipes.starts.mockImplementation(async (at) =>
+                at === origin ? startsOf([recipe.steps[0]!]) : [],
+              );
+              return context;
+            };
+            const signInFirst = async (h: ReturnType<typeof setup>["h"]) => {
+              fake.state.tabUrls[1] = signin;
+              expect(await h.hello({ documentId: "login", url: signin })).toEqual({ ok: true });
+              await vi.waitFor(() =>
+                expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
+                  { state: "authenticated" },
+                ]),
+              );
+            };
+            it.each<[string, string, boolean, Parameters<typeof uriMatch>[0], string?]>([
+              ["presses where only the top page is named", top, false, {}],
+              ["not after a login of the item in the tab", top, true, {}, "site-record"],
+              ["presses then where another path is named", deeper, true, {}],
+              ["presses after a login of another item", top, true, other],
+              ["presses then while the tab switches accounts", top, true, {}, "switching"],
+              [
+                "not after a login of an item the vault cannot tell of now",
+                top,
+                true,
+                { ...other, unavailableItemIds: [itemId] },
+                "site-record",
+              ],
+            ])("%s", async (_label, url, after, matched, end) => {
+              const refusal = end === "switching" ? undefined : end;
+              if (end === "switching")
+                fake.state.session["pateat.login-switch-picks.v1"] = [
+                  {
+                    ...{ tabId: 1, site: "portal.example", incognito: false, connectionId, itemId },
+                    ...{ makeDefault: false, until: Date.now() + 60_000, signedOut: true },
+                  },
+                ];
+              fake.state.entry.inspect = inspected({ url, href: `${account}/login` });
+              const { h, reports } = portal([accountEntry], matched);
+              if (after) await signInFirst(h);
+              fake.state.tabUrls[1] = url;
+              expect(await h.hello({ documentId: "entry", url }, false)).toMatchObject({
+                reason: "entry",
+              });
+              await vi.waitFor(() => expect(reports("entry")).toHaveLength(1));
+              expect(reports("entry")[0]).toMatchObject(
+                refusal
+                  ? { origin: account, outcome: "refused", reason: refusal }
+                  : { origin: account, outcome: "pressed" },
+              );
+              expect(sent("login.entry.press")).toHaveLength(refusal ? 0 : 1);
+            });
+            it.each([
+              ["does not send the page then", top, false],
+              ["sends it then where another path is named", deeper, true],
+            ])("%s", async (_label, url, sends) => {
+              const { h, service, reports } = portal([]);
+              await signInFirst(h);
+              fake.state.pageUrl = url;
+              fake.state.tabUrls[1] = url;
+              const observation = { ...entryPage.observation, origin: account, path: "/account" };
+              fake.state.extracted = { entry: { ok: true, observation } };
+              const from = { documentId: "entry", url };
+              expect(await h.hello(from, false)).toMatchObject({ entry: true });
+              await h.login.handle(
+                {
+                  version: 1,
+                  type: "login.document.ready",
+                  token: "synthetic-token",
+                  entry: { path: "/account" },
+                },
+                sender(from),
+              );
+              if (sends) {
+                await vi.waitFor(() => expect(service.generateEntry).toHaveBeenCalledTimes(1));
+                return;
+              }
+              expect(service.generateEntry).not.toHaveBeenCalled();
+              expect(reports("generation")).toEqual([
+                expect.objectContaining({ outcome: "skipped", reason: "site-record" }),
+              ]);
             });
           });
           it("refuses a press while the site is paused (ADR 0062)", async () => {

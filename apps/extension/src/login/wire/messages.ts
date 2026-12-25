@@ -232,7 +232,7 @@ export const readySchema = v.strictObject({
   /** The page may be sent for generation; announce again with `signIn` once it applies. */
   generate: v.optional(v.literal(true)),
   /**
-   * With `generate`: the page's URL names another path of its site, so it may be sent as a
+   * With `generate`: the page's URL names a page of its site to return to, so it may be sent as a
    * sign-in entry; announce again with `entry` when no sign-in input showed (ADR 0031).
    */
   entry: v.optional(v.literal(true)),
