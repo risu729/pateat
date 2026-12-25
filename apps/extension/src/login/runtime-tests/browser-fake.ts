@@ -40,7 +40,7 @@ export function createBrowserFake() {
      * Which username the value the page set in its account input equals (ADR 0028
      * amendment of 2026-10-23).
      */
-    siteAccount: { ok: false } as { ok: boolean; index?: number },
+    siteAccount: { ok: false } as { ok: boolean; index?: number; spent?: true },
     /**
      * What the page shows for a continuation, when an observation asks (ADR 0018): `true`
      * for a loaded page with a password input other than the asked targets, `false` for

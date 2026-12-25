@@ -378,18 +378,6 @@ describe("production login document admission", () => {
         expect(asked()).toEqual([]);
         expect(fake.state.messages.filter((entry) => entry.type === "login.execute")).toEqual([]);
       });
-      it("asks nothing for a recipe without an account input on the page's path", async () => {
-        fake.state.siteAccount = { ok: true, index: 0 };
-        const h = harness(unsaved, {
-          allowedOrigins: [],
-          uris: async () => ({ ok: true, data: both }),
-          username: true,
-          otherUsername: true,
-        });
-        expect(await h.hello()).toEqual({ ok: false, reason: "account-ambiguous" });
-        expect(asked()).toEqual([]);
-        expect(h.fields).not.toHaveBeenCalled();
-      });
     });
     describe("with a completion that also lists absent elements", () => {
       const learned = parseLoginRecipe({

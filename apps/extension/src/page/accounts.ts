@@ -367,12 +367,6 @@ function focusedElement(document: Document): Element | null {
  * there (#932). A masked address, or two different ones, read as none.
  */
 export function shownPasskeyAccount(document: Document): string | undefined {
-  const outside = (element: Element) => !closestAcross(element, notShownAccount);
-  const editable = (field: Element) =>
-    !(
-      (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
-      (field.readOnly || field.matches(":disabled"))
-    ) && !closestAcross(field, pageChrome);
   if (queryAll(document, typedField).some((field) => rendered(field) && editable(field)))
     return undefined;
   const focused = focusedElement(document);
@@ -384,6 +378,36 @@ export function shownPasskeyAccount(document: Document): string | undefined {
       : forms.length === 1
         ? forms[0]
         : undefined;
+  return oneShownAddress(document, form);
+}
+
+/**
+ * The one unmasked email address a page shows as its account beside `password`, an input the
+ * login is about to fill where it types no identifier (ADR 0028 amendment of 2026-12-25), or
+ * `undefined`: read as {@link shownPasskeyAccount} reads, from the input's own form and the
+ * first headings. An input for text that nobody sees, as the transparent email input of no size
+ * that Microsoft keeps beside its password, is not one the person types in.
+ */
+export function shownPasswordAccount(document: Document, password: Element): string | undefined {
+  if (
+    queryAll(document, typedField).some(
+      (field) => presence(field as HTMLElement) === "visible" && editable(field),
+    )
+  )
+    return undefined;
+  const form = password instanceof HTMLInputElement ? formOf(password) : null;
+  return oneShownAddress(document, form && outside(form) ? form : undefined);
+}
+
+const outside = (element: Element) => !closestAcross(element, notShownAccount);
+const editable = (field: Element) =>
+  !(
+    (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+    (field.readOnly || field.matches(":disabled"))
+  ) && !closestAcross(field, pageChrome);
+
+/** The only email address in the rendered text of `form` and the first headings, unmasked. */
+function oneShownAddress(document: Document, form: Element | undefined): string | undefined {
   const options = { everyElement: true, skip: notShownAccount };
   const read = (root: Element, limit: number) =>
     (renderedText(root, limit, options) ?? "").slice(0, limit);

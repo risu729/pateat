@@ -135,7 +135,7 @@ describe("an SSO-only item among a page's accounts (ADR 0026)", () => {
           undefined,
           false,
           false,
-          [],
+          undefined,
           page.confirm === true,
         ),
       ).toMatchObject({ connectionId: connection.id, itemId: own, source: "match" });

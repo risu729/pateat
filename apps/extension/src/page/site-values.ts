@@ -133,32 +133,28 @@ export function siteValue(window: Window, input: Element): string | undefined {
   return value;
 }
 
+/** Whether nobody typed in the document and Pateat did not act on it, so its text is the page's. */
+export function siteUntouched(window: Window): boolean {
+  return (window as unknown as Holder)[key]?.stopped === false;
+}
+
 /** ASCII case-insensitive equality, as an email username is compared; nothing is trimmed. */
 export function sameAccountValue(left: string, right: string): boolean {
   const fold = (text: string) => text.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
   return left.length === right.length && fold(left) === fold(right);
 }
 
-/**
- * The index of the one username in `usernames` that equals the one value the page set in
- * `inputs`, or `undefined` when the inputs hold no such value, different ones, or it equals
- * no username or several.
- */
-export function siteValueChoice(
-  window: Window,
-  inputs: readonly Element[],
-  usernames: readonly string[],
-): number | undefined {
-  const values = new Set<string>();
-  for (const input of inputs) {
-    const value = siteValue(window, input);
-    if (value === undefined) return undefined;
-    values.add(value);
-  }
-  const [value] = values;
-  if (values.size !== 1 || value === undefined) return undefined;
+/** The index of the one username that equals `value`; `undefined` for none or several. */
+export function matchingUsername(usernames: readonly string[], value: string): number | undefined {
   const found = usernames.flatMap((username, index) =>
     username && sameAccountValue(username, value) ? [index] : [],
   );
   return found.length === 1 ? found[0] : undefined;
+}
+
+/** The one value the page set in every one of `inputs`; `undefined` when one holds none. */
+export function sharedSiteValue(window: Window, inputs: readonly Element[]): string | undefined {
+  const values = new Set(inputs.map((input) => siteValue(window, input)));
+  const [value] = values;
+  return values.size === 1 ? value : undefined;
 }
