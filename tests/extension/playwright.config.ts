@@ -21,5 +21,8 @@ export default defineConfig({
   // shard-reporter.ts replaces the built-in split of `shard` with a round-robin one.
   reporter: [["list"], ["./shard-reporter.ts"]],
   outputDir: "../../test-results/extension",
-  timeout: 30_000,
+  // Both only guard against a hang: beside other work on a busy machine a page can take
+  // several times as long as alone (#2403).
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
 });

@@ -2,8 +2,8 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // CI's Verify job sets PATEAT_SKIP_ORDERS: its `Suites` jobs run the
-    // walks over every order of events (`test:orders`) beside it.
+    // `test:unit` sets PATEAT_SKIP_ORDERS: `test:orders` runs the walks over every order of
+    // events, in CI in a `Suites` job.
     exclude: [
       ...configDefaults.exclude,
       ...(process.env["PATEAT_SKIP_ORDERS"] ? ["src/**/*.orders-*.test.ts"] : []),

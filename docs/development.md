@@ -470,7 +470,8 @@ Focused tasks are available for diagnosis:
 | `mise run probe:login` | Serve the synthetic login site on loopback port 3847 |
 | `mise run probe:passkeys` | Serve the synthetic passkey relying party on loopback port 3848 |
 | `mise run //apps/extension:typecheck` | Check extension source after WXT preparation |
-| `mise run //packages/contracts:test` | Test shared schemas, eligibility and revisioned settings storage |
+| `mise run //packages/contracts:test` | Test shared schemas, eligibility and revisioned settings storage, then walk the login attempts' orders of events |
+| `mise run //packages/contracts:test:unit` | The same without the walks |
 | `mise run //apps/extension:test:login` | Test login executor sources with synthetic vault results |
 | `mise run //apps/extension:test:service` | Test sync service pairing and transport with synthetic responses |
 | `mise run //packages/inference:test` | Score AI role adapters on the synthetic corpus with fake providers and check the real-page corpus |

@@ -256,7 +256,7 @@ export function registerLifecycle({
         await configure(options, id, fixture.origin);
         const page = await context.newPage();
         await page.goto(`${fixture.origin}/slow-button?delay=4000`);
-        await expect(page.locator("#authenticated")).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator("#authenticated")).toBeVisible();
         expect(await clicks(page)).toBe(1);
       });
     } finally {

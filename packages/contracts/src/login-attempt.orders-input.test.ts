@@ -6,7 +6,7 @@ import { walk } from "./__fixtures__/login-orders";
 
 it(
   "keeps an attempt's limits in every order of events: a fill that submits",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk({
       id: "synthetic-input",

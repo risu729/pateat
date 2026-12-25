@@ -26,7 +26,7 @@ const step = {
 
 it(
   "keeps an attempt's limits in every order of events: a passkey button's identifier step",
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   () => {
     const { states, types, failures } = walk(
       button,
