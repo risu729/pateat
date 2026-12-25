@@ -10,7 +10,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createDeviceToken, hashDeviceToken } from "../../src/auth";
 import { writeRecipe } from "../../src/recipe-store";
-import { generatedRecipeId } from "@pateat/generation";
+import { generatedEntryRecipeId, generatedRecipeId } from "@pateat/generation";
 import type { GenerationContext, Device } from "./context";
 
 export function registerRepairCases({
@@ -588,7 +588,7 @@ export function registerRepairCases({
 
     it("repairs an entry recipe's link once a day, and keeps it when the model names it again", async () => {
       const device = await owner();
-      const recipeId = await generatedRecipeId(ORIGIN, "/en/");
+      const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");
       const top = (text: string) =>
         observation("/en/", [
           { id: "c1", role: "link", target: { by: "text", value: "Create account" } },

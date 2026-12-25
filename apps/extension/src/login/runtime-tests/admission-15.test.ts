@@ -224,7 +224,8 @@ describe("production login document admission", () => {
       };
       const sent = (type: string) =>
         (fake.state.messages as Record<string, unknown>[]).filter(
-          (entry) => entry["type"] === type,
+          // The pressed document's own check is `entry-open.test.ts`'s.
+          (entry) => entry["type"] === type && !entry["pressed"],
         );
       const blocks = () => fake.state.storage["pateat.login-entry-blocks.v1"];
       const presses = () => fake.state.session["pateat.login-entry-presses.v1"];
@@ -235,6 +236,7 @@ describe("production login document admission", () => {
           inspect: undefined,
           press: { ok: true },
           check: { ok: true, signIn: true, start: false, signUp: false },
+          pressed: { ok: false },
         };
         fake.state.onPress = undefined;
       });
@@ -307,32 +309,31 @@ describe("production login document admission", () => {
             expect.objectContaining({ outcome: "refused", reason: "target-missing" }),
           ]);
         });
-        it("sends a page that asks for a sign-in now as a form, and nothing for an error status", async () => {
-          fake.state.entry.inspect = inspected({
-            state: "missing",
-            href: undefined,
-            shows: "sign-in",
-          });
-          const { service, h } = setup({ entries: [generatedEntry], repairs: true });
-          fake.state.extracted = {
-            login: page("/", [
-              {
-                id: "c1",
-                role: "password",
-                target: { by: "id", value: "password" },
-                label: "Password",
-              },
-              { id: "c2", role: "button", target: { by: "id", value: "go" }, label: "Sign in" },
-            ]),
-          };
+        it.each([
+          ["a sign-in beside the control", "unique", "sign-in"],
+          ["a sign-in in its place", "missing", "sign-in"],
+          ["a list of accounts in its place", "missing", "accounts"],
+        ])("leaves a page that shows %s by now to its own generation", async (_, state, shows) => {
+          fake.state.reconnects = [];
+          fake.state.entry.inspect = inspected({ state, shows });
+          const { service, h, reports } = setup({ entries: [generatedEntry], repairs: true });
           expect(await h.hello({}, false)).toMatchObject({ reason: "entry" });
-          await vi.waitFor(() => expect(service.generate).toHaveBeenCalledTimes(1));
-          expect(service.generate).toHaveBeenCalledWith(
-            expect.objectContaining({ repair: { recipeId: generatedEntry.id, revision: 2 } }),
-            expect.any(Function),
-          );
+          // The document announces as a new page, whose entry is no longer pressed.
+          await vi.waitFor(() => expect(fake.state.reconnects).toHaveLength(1));
+          expect(await h.hello({}, false)).toEqual({
+            ok: false,
+            reason: "recipe-not-found",
+            starts: [],
+            generate: true,
+          });
+          expect(reports("entry")).toEqual([
+            expect.objectContaining({ outcome: "refused", reason: `${shows}-shown` }),
+          ]);
+          expect(sent("login.entry.press")).toEqual([]);
           expect(service.generateEntry).not.toHaveBeenCalled();
-
+          expect(reports("repair")).toEqual([]);
+        });
+        it("sends nothing for an error status", async () => {
           // A maintenance page answered 503 is never sent.
           fake.state.entry.inspect = inspected({ state: "missing", href: undefined, status: 503 });
           const down = setup({ entries: [generatedEntry], repairs: true });

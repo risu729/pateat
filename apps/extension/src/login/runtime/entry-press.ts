@@ -228,15 +228,21 @@ export async function lateEntry(rt: Runtime, press: EntryPress, extended: boolea
     }
     if (belongs === "unknown") return settleEntry(rt, press, "passed");
   }
-  // A page of the site that has not announced yet, as one still loading, and a tab
-  // without a URL to read get their own wait.
-  if (!extended && (parsed === undefined || (web && url !== press.url))) {
+  // A page of the site that has not announced yet, as one still loading or the pressed one
+  // after the worker restarted, and a tab without a URL to read get their own wait.
+  const announced =
+    rt.documents.get(frameKey({ tabId: press.tabId, frameId: 0 }))?.document.documentId ===
+    press.documentId;
+  if (!extended && (parsed === undefined || (web && (url !== press.url || !announced)))) {
     rt.entryTimers.set(
       press.tabId,
       setTimeout(() => void lateEntry(rt, press, true).catch(() => undefined), LOGIN_STEP_WAIT_MS),
     );
     return;
   }
+  // The pressed document itself may have opened its form without a new URL, as when the
+  // worker restarted before its check answered.
+  if (await checkPressed(rt, press, 0)) return;
   return settleEntry(rt, press, "no-sign-in");
 }
 
@@ -247,6 +253,93 @@ export function armEntryTimer(rt: Runtime, press: EntryPress): void {
     press.tabId,
     setTimeout(() => void lateEntry(rt, press, false).catch(() => undefined), Math.max(0, due)),
   );
+}
+
+/** The key of the pressed document's own check ({@link checkPressed}) among `entryChecks`. */
+const pressedKey = (press: EntryPress) => `${press.tabId} pressed ${press.documentId}`;
+
+/**
+ * Whether the document opened its sign-in in place after its entry was pressed, or shows
+ * one beside or in place of its entry: the entry of its path is not pressed there again, and
+ * the page is taken as any sign-in page (ADR 0031 amendment of 2026-12-25).
+ */
+export function entryPast(rt: Runtime, live: LiveDocument): boolean {
+  const press = rt.entryPresses.get(live.document.tabId);
+  return (
+    live.entryPast === true ||
+    (press?.opened === true && press.documentId === live.document.documentId)
+  );
+}
+
+/** Asks the document to announce as a new page, so what it shows by now is taken up. */
+const announceAgain = (live: LiveDocument) =>
+  browser.tabs
+    .sendMessage(
+      live.document.tabId,
+      { version: 1, type: "login.reconnect", fresh: true },
+      { documentId: live.document.documentId, frameId: live.document.frameId },
+    )
+    .then(
+      () => undefined,
+      () => undefined,
+    );
+
+/**
+ * Asks the pressed document itself whether a sign-in shows without a new URL (ADR 0031
+ * amendment of 2026-12-25), as JetBrains Account's email field after "Continue with email",
+ * waiting for it up to `timeoutMs`, and settles the press by it: `passed`, or `sign-up` for a
+ * sign-up form. A page that shows neither, or left meanwhile, settles nothing: the tab's
+ * next page or the press's timer does. Whether it settled the press.
+ */
+async function checkPressed(rt: Runtime, press: EntryPress, timeoutMs: number): Promise<boolean> {
+  const live = rt.documents.get(frameKey({ tabId: press.tabId, frameId: 0 }));
+  if (live?.document.documentId !== press.documentId) return false;
+  // A handler's button may have shown before the press, so it tells nothing.
+  const starts = (await startsFor(rt, press.origin)).filter((start) => !start.handler);
+  const parsed = v.safeParse(
+    entryCheckResultSchema,
+    await send(rt, live, {
+      type: "login.entry.check",
+      pressed: { url: press.url },
+      starts,
+      timeoutMs,
+    }).catch(() => undefined),
+  );
+  const latest = rt.entryPresses.get(press.tabId);
+  if (!parsed.success || latest?.pressedAt !== press.pressedAt || latest.checked) return false;
+  const { signUp, signIn, start } = parsed.output;
+  if (signUp) await settleEntry(rt, press, "sign-up", live.document);
+  else if (signIn || start) {
+    rt.entryPresses.set(press.tabId, { ...latest, opened: true });
+    await settleEntry(rt, press, "passed");
+    // A stored recipe's first step announces itself; any other form is offered for
+    // generation or repaired as on a new page. Not awaited: that announcement waits here.
+    if (!start) void announceAgain(live);
+  } else return false;
+  return true;
+}
+
+/**
+ * Runs {@link checkPressed} right after the press. Announcements of the pressed page wait for
+ * it, and the press's timer, which came due meanwhile, runs again after it.
+ */
+async function watchPressed(rt: Runtime, press: EntryPress): Promise<void> {
+  const key = pressedKey(press);
+  const check = checkPressed(rt, press, LOGIN_STEP_WAIT_MS).then(
+    () => undefined,
+    () => undefined,
+  );
+  rt.entryChecks.set(key, check);
+  await check;
+  if (rt.entryChecks.get(key) === check) rt.entryChecks.delete(key);
+  const latest = rt.entryPresses.get(press.tabId);
+  if (
+    latest?.pressedAt === press.pressedAt &&
+    !latest.checked &&
+    !rt.entryTimers.has(press.tabId) &&
+    !entryChecked(rt, press.tabId)
+  )
+    armEntryTimer(rt, latest);
 }
 
 /**
@@ -264,7 +357,13 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
   const { tabId, documentId, frameId, origin: pageOrigin } = live.document;
   const press = rt.entryPresses.get(tabId);
   if (frameId !== 0 || live.topUrl !== undefined || !press || press.checked) return;
-  if (documentId === press.documentId && live.url === press.url) return;
+  // The pressed page still showing: its own check says what it opened, run again where the
+  // worker restarted since the press.
+  if (documentId === press.documentId && live.url === press.url) {
+    if (!rt.pressing.has(tabId) && !rt.entryChecks.has(pressedKey(press)))
+      void watchPressed(rt, press).catch(() => undefined);
+    return rt.entryChecks.get(pressedKey(press));
+  }
   const key = documentKey(live.document);
   const running = rt.entryChecks.get(key);
   if (running) return running;
@@ -290,6 +389,11 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
     const parsed = v.safeParse(entryCheckResultSchema, answer);
     if (!parsed.success) return;
     if (parsed.output.signUp) return settleEntry(rt, press, "sign-up", live.document);
+    // The pressed document moved to another URL of its own.
+    const latest = rt.entryPresses.get(tabId);
+    if (documentId === press.documentId && latest?.pressedAt === press.pressedAt)
+      if (parsed.output.signIn || parsed.output.start)
+        rt.entryPresses.set(tabId, { ...latest, opened: true });
     return parsed.output.signIn || parsed.output.start
       ? settleEntry(rt, press, "passed")
       : settleEntry(rt, press, "no-sign-in", live.document);
@@ -365,17 +469,19 @@ export async function vaultMatches(
  * (ADR 0031), cheapest first: its URL no longer names another path of its site; it is the
  * next page after a manual sign-in; the tab holds an attempt record for its site; or no
  * vault item matches. Otherwise the matching items, whose usernames are hidden from the
- * page sent.
+ * page sent. With `opens`, the page is one where a recipe's first step is stored (ADR 0031
+ * amendment of 2026-12-25), whose URL need name no path; its own conditions hold instead.
  */
 export async function entryOfferRefusal(
   rt: Runtime,
   live: LiveDocument,
+  opens = false,
 ): Promise<{ refusal: string } | { matched: VaultMatch }> {
   const site = siteOf(live.document.origin);
   if (site === undefined) return { refusal: "no-return-target" };
   // An account switch's tab goes to the site's login page on purpose (ADR 0063).
   const switching = await switchingTab(rt, live);
-  if (!switching && !namesReturnPath(new URL(live.url), sameSiteAs(live.url)))
+  if (!switching && !opens && !namesReturnPath(new URL(live.url), sameSiteAs(live.url)))
     return { refusal: "no-return-target" };
   // The page right after a sign-in (ADR 0028); the document skips its own next path.
   if (rt.afterSignIn.get(live.document.tabId) === live.document.documentId)
@@ -383,6 +489,14 @@ export async function entryOfferRefusal(
   if (!switching && siteRecorded(rt, live.document.tabId, site)) return { refusal: "site-record" };
   const matched = await vaultMatches(rt, live).catch(() => undefined);
   return matched?.items.length ? { matched } : { refusal: "no-vault-match" };
+}
+
+/** Why the page may not be sent for its entry now, as within its retry window (ADR 0016), if at all. */
+export async function entryClaim(rt: Runtime, live: LiveDocument): Promise<string | undefined> {
+  const held = await rt.generation
+    ?.available(live.document.origin, live.path, undefined, "entry")
+    .catch(() => undefined);
+  return held === true ? undefined : (held ?? "storage-unavailable");
 }
 
 /** Whether the document's tab has an account switch's pick for its site (ADR 0063). */
@@ -538,6 +652,9 @@ export function refuseEntry(
   reportEntry(rt, live.document.tabId, recipe, "refused", reason, repeat ? { repeat } : {});
 }
 
+/** Why a page where a recipe's first step is stored is not taken for an entry now, if at all. */
+export type OpensRefusal = () => Promise<string | undefined>;
+
 /**
  * Why the entry may not be pressed now, from what the worker knows (ADR 0031), cheapest
  * first, or else the vault items that match the page; checked again after the page was
@@ -548,6 +665,7 @@ export async function entryPressRefusal(
   live: LiveDocument,
   recipe: LoginEntryRecipe,
   url: string,
+  opens?: OpensRefusal,
 ): Promise<string | { matched: VaultMatch }> {
   const { tabId, frameId, origin: pageOrigin } = live.document;
   if (frameId !== 0 || live.topUrl !== undefined) return "frame";
@@ -574,8 +692,13 @@ export async function entryPressRefusal(
     return "recipe-changed";
   // An account switch's tab goes to the site's login page on purpose (ADR 0063).
   const switching = await switchingTab(rt, live);
+  // A page where a recipe's first step is stored needs no such path, but conditions of its
+  // own (ADR 0031 amendment of 2026-12-25).
+  const held = await opens?.();
+  if (held) return held;
   // A manual logout that lands on the bare top page is never undone.
-  if (!switching && !namesReturnPath(new URL(url), sameSiteAs(url))) return "no-return-target";
+  if (!switching && !opens && !namesReturnPath(new URL(url), sameSiteAs(url)))
+    return "no-return-target";
   const site = siteOf(pageOrigin);
   if (site === undefined) return "no-site";
   if (!switching && siteRecorded(rt, tabId, site)) return "site-record";
@@ -600,12 +723,14 @@ export async function entryPressRefusal(
  * leading to another site and is on a site that is not excluded; either with rendered
  * text), then the worker's again. The press is
  * stored before the click; it starts no login and holds nothing. Only a press the page
- * answers it clicked is taken as one and has its next page checked.
+ * answers it clicked is taken as one and has its next page checked, or its own page for a
+ * sign-in it opened in place. With `opens`, the page holds a recipe's first step.
  */
 export async function pressEntry(
   rt: Runtime,
   live: LiveDocument,
   recipe: LoginEntryRecipe,
+  opens?: OpensRefusal,
 ): Promise<void> {
   const { tabId, documentId } = live.document;
   const running = rt.pressing.get(tabId);
@@ -631,7 +756,7 @@ export async function pressEntry(
     if (!shown()) return;
     // The tab moved to another origin since the document announced.
     if (!before) return refuseEntry(rt, live, recipe, "page-changed");
-    const early = await entryPressRefusal(rt, live, recipe, before);
+    const early = await entryPressRefusal(rt, live, recipe, before, opens);
     if (typeof early === "string") return refuseEntry(rt, live, recipe, early);
     const inspected = v.safeParse(
       entryInspectResultSchema,
@@ -643,8 +768,21 @@ export async function pressEntry(
     );
     if (!shown()) return;
     if (!inspected.success) return refuseEntry(rt, live, recipe, "no-answer");
-    const { state, refusal, href, url } = inspected.output;
-    if (state === "missing")
+    const { state, refusal, href, url, shows } = inspected.output;
+    // A page that shows a sign-in or a list of accounts now is that page, whatever its entry:
+    // a recipe stored there starts or is repaired by itself, and any other is generated.
+    if (shows) {
+      if (!opens) {
+        const current = rt.documents.get(key);
+        if (current?.path === live.path) {
+          current.entryPast = true;
+          void announceAgain(current);
+        }
+      }
+      return refuseEntry(rt, live, recipe, `${shows}-shown`);
+    }
+    // Without a path to return to in the URL, a signed-in page drops the entry too (ADR 0041).
+    if (state === "missing" && !opens)
       void repairEntry(rt, live, recipe, inspected.output).catch(() => undefined);
     if (state !== "unique") return refuseEntry(rt, live, recipe, `target-${state}`);
     if (refusal) return refuseEntry(rt, live, recipe, refusal);
@@ -656,7 +794,7 @@ export async function pressEntry(
     // The page's own URL, as the content script reads it, must still name the path too.
     if (new URL(url).origin !== live.document.origin)
       return refuseEntry(rt, live, recipe, "page-changed");
-    const late = await entryPressRefusal(rt, live, recipe, url);
+    const late = await entryPressRefusal(rt, live, recipe, url, opens);
     if (typeof late === "string") return refuseEntry(rt, live, recipe, late);
     const snapshot = await rt.settings
       .handle({ version: 1, type: "settings.get" })
@@ -728,6 +866,7 @@ export async function pressEntry(
     }
     reportEntry(rt, tabId, recipe, "pressed");
     armEntryTimer(rt, press);
+    void watchPressed(rt, press).catch(() => undefined);
   } finally {
     if (rt.pressing.get(tabId) === documentId) rt.pressing.delete(tabId);
   }

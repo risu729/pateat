@@ -216,7 +216,8 @@ describe("production login document admission", () => {
       };
       const sent = (type: string) =>
         (fake.state.messages as Record<string, unknown>[]).filter(
-          (entry) => entry["type"] === type,
+          // The pressed document's own check is `entry-open.test.ts`'s.
+          (entry) => entry["type"] === type && !entry["pressed"],
         );
       const blocks = () => fake.state.storage["pateat.login-entry-blocks.v1"];
       const presses = () => fake.state.session["pateat.login-entry-presses.v1"];
@@ -227,6 +228,7 @@ describe("production login document admission", () => {
           inspect: undefined,
           press: { ok: true },
           check: { ok: true, signIn: true, start: false, signUp: false },
+          pressed: { ok: false },
         };
         fake.state.onPress = undefined;
       });
@@ -567,8 +569,12 @@ describe("production login document admission", () => {
             ...(checked ? { checked: true } : {}),
           });
           fake.state.session["pateat.login-entry-presses.v1"] = [press(1, false), press(2, true)];
-          // Both tabs still show the pressed page; no next page announced before the restart.
+          // Both tabs still show the pressed page, which gets the step wait to announce again.
+          vi.useFakeTimers({ shouldAdvanceTime: true });
           const { reports } = setup({ entries: [entryRecipe] });
+          await vi.advanceTimersByTimeAsync(9_000);
+          expect(reports("entry")).toEqual([]);
+          await vi.advanceTimersByTimeAsync(2_000);
           await vi.waitFor(() => expect(reports("entry")).toHaveLength(1));
           expect(reports("entry")).toEqual([
             {

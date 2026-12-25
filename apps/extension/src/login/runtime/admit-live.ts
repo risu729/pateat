@@ -86,5 +86,14 @@ export function nextLive(
     ...(sameDocument && oldLive.path === path && oldLive.entryRefusals
       ? { entryRefusals: oldLive.entryRefusals }
       : {}),
+    ...(sameDocument && oldLive.path === path && oldLive.entryPast
+      ? { entryPast: true as const }
+      : {}),
+    // Kept while the document reports nothing else of this path, as once its entry is stored.
+    ...(shown?.path === path && shown.opens
+      ? { opens: shown.opens }
+      : sameDocument && oldLive.path === path && oldLive.opens && !announcing && !shown
+        ? { opens: oldLive.opens }
+        : {}),
   };
 }

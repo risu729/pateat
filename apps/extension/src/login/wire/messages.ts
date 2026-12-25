@@ -80,7 +80,9 @@ export const helloSchema = v.strictObject({
    * `names`, that it lists none by email but shows these short texts, which may name one,
    * beside a control to sign in with another account (ADR 0028 amendment of 2026-12-24).
    * `passkey` says it shows only a passkey sign-in, with no field to fill (ADR 0049
-   * amendment of 2026-12-25).
+   * amendment of 2026-12-25). `opens` says, before any of that and by itself, that the page
+   * shows no field at all but controls, one of which may open the form (ADR 0031 amendment
+   * of 2026-12-25), and whether one is a passkey sign-in's.
    */
   shown: v.optional(
     v.strictObject({
@@ -92,6 +94,7 @@ export const helloSchema = v.strictObject({
       accounts: v.optional(v.literal(true)),
       names: v.optional(accountNamesSchema),
       passkey: v.optional(v.literal(true)),
+      opens: v.optional(v.strictObject({ passkey: v.optional(v.literal(true)) })),
     }),
   ),
   /**

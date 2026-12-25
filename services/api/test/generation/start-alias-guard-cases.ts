@@ -6,7 +6,7 @@ import {
   type SemanticSlot,
 } from "@pateat/contracts";
 import { env } from "cloudflare:workers";
-import { generateRecipe, generatedRecipeId } from "@pateat/generation";
+import { generateRecipe, generatedEntryRecipeId, generatedRecipeId } from "@pateat/generation";
 import { describe, expect, it } from "vitest";
 import { d1Backend } from "../../src/recipes/backend";
 import type { Device, GenerationContext } from "./context";
@@ -229,18 +229,16 @@ export function registerStartAliasGuardCases({
     expect(await storedHead(device.ownerId, recipeId)).toEqual(before);
   });
 
-  it("answers a conflict for a path an entry recipe starts on under another ID", async () => {
+  it("generates the form of a path that also holds a sign-in entry (ADR 0031 amendment of 2026-12-25)", async () => {
     const device = await owner();
-    await put(device, await generatedRecipeId(ORIGIN, "/student/entry"), {
+    const entryId = await generatedEntryRecipeId(ORIGIN, "/student");
+    await put(device, entryId, {
       entry: { path: "/student", target: { by: "text", value: "Login" } },
     });
+    const before = await storedHead(device.ownerId, entryId);
     state.sent = [];
-    expect(await generate(device, form("/student"))).toEqual({
-      version: 1,
-      status: "unavailable",
-      reason: "recipe-conflict",
-    });
-    expect(state.sent).toEqual([]);
+    await generatesOwn(device, form("/student"));
+    expect(await storedHead(device.ownerId, entryId)).toEqual(before);
   });
 
   it("answers with the recipe another request added the path to during the call", async () => {

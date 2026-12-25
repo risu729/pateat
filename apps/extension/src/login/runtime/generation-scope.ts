@@ -26,6 +26,7 @@ import { catalogItems, generationSlots, offersGenerationField, logCode } from ".
 import { listedBrowserSite, pauseOf } from "./pause";
 import { skipGeneration } from "./generation";
 import { manualPending } from "./manual-scope";
+import { entryPast } from "./entry-press";
 import { confirmPickFor } from "./confirm-pick-scope";
 import { handoffOn } from "./sso/handoff";
 import type { Runtime } from "./state";
@@ -73,7 +74,8 @@ export async function startsFor(rt: Runtime, documentOrigin: string): Promise<Lo
  * Whether this document may be sent for generation once it shows a sign-in input: a
  * page on whose path no cached recipe of its origin starts (several starting
  * there count too), and whose path was not sent within the retry window (ADR 0016). An
- * entry recipe's path counts as a start (ADR 0031); it is added here only, since
+ * entry recipe's path counts as a start (ADR 0031), unless the document shows the sign-in
+ * the entry opens by now (`entryPast`); it is added here only, since
  * `startsFor` leaves out a path several starts share. So does the first page of a recipe
  * generated as `confirm` or `unclear`, which never starts (ADR 0035). A frame inside the
  * page is offered as the tab's page is (ADR 0086): its document is sent only once it shows
@@ -89,7 +91,8 @@ export async function offersGeneration(
   const starts = await rt.recipes.starts(live.document.origin).catch(() => undefined);
   if (starts === undefined || starts.some((start) => start.path === live.path)) return undefined;
   const entries = await rt.recipes.entries(live.document.origin).catch(() => undefined);
-  if (entries === undefined || entries.some((entry) => entry.entry.path === live.path))
+  if (entries === undefined) return undefined;
+  if (entries.some((entry) => entry.entry.path === live.path) && !entryPast(rt, live))
     return undefined;
   const routes = await routesOf(rt, live.document.origin);
   if (
