@@ -57,6 +57,7 @@ import {
   mayLeadToFirstCode,
   registerSentCode,
 } from "./sent-code-register";
+import { readOperator } from "./site-operator";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
 import { applyReply, matchReply, recordReply } from "./step-reply";
@@ -357,7 +358,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     // A code sent to the person is offered once: the wait exists before the click that
     // leads to its page (ADR 0092). Without one the code is the person's.
     if (leadsToSentCode(run, operation.stepIndex)) {
-      await registerSentCode(rt, run);
+      await readOperator(rt, run, await registerSentCode(rt, run));
       if (!current(rt, run) || run.metadata.state !== "ready") return;
     } else if (mayLeadToFirstCode(run, operation.stepIndex)) awaitFirstCode(rt, run);
     const measured: MeasuredNext = { inPlace, siblings };

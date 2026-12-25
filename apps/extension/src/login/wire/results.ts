@@ -314,6 +314,12 @@ export const extractResultSchema = v.variant("ok", [
 ]);
 /** The answer to `login.entry.hosts`. */
 export const entryHostsResultSchema = v.strictObject({ ok: v.literal(true), hosts: hostList });
+/** The answer to `login.terms.hosts`. */
+export const termsHostsResultSchema = v.strictObject({
+  ok: v.literal(true),
+  hosts: hostList,
+  doubted: hostList,
+});
 /**
  * The answer to `login.entry.inspect`: how many elements the target names, and for exactly
  * one, why it may not be pressed apart from where it leads (`refusal`), its `href` and the

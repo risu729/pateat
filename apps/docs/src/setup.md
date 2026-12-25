@@ -275,11 +275,15 @@ settings profile.
 ### Sign-in links
 
 When a site sends you a sign-in link by email and your Pateat service receives
-your mail, Pateat opens a link from the site's own domain by itself. For a link
-from another domain, the toolbar icon shows **✉?** and the popup asks first: it
-names the domain the mail came from. Check that domain before you press **Open
-the sign-in link**; a link somebody else had sent to you could sign you in to
-their account.
+your mail, Pateat opens a link from the site's own domain by itself. It does the
+same for the domain that all of the sign-in page's terms and privacy links lead
+to: `platform.claude.com` links to `anthropic.com` and sends its mail from
+there. A mail provider's domain, such as `gmail.com`, never counts.
+
+For a link from any other domain, the toolbar icon shows **✉?** and the popup
+asks first: it names the domain the mail came from. Check that domain before you
+press **Open the sign-in link**; a link somebody else had sent to you could sign
+you in to their account.
 
 **Always open from this sender** opens the link and, from then on, links for
 that site from that exact domain without asking, on all your devices.

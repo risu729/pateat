@@ -449,6 +449,8 @@ export const commandSchema = v.variant("type", [
   }),
   /** The document's title, which a wait for a code sent to the person sends (ADR 0092). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.title"), token: id }),
+  /** Lists the hosts the page's terms and privacy links lead to (ADR 0092, 2026-12-25). */
+  v.strictObject({ version: v.literal(1), type: v.literal("login.terms.hosts"), token: id }),
   /** Lists the hosts the page's URL and its links name (ADR 0031). */
   v.strictObject({ version: v.literal(1), type: v.literal("login.entry.hosts"), token: id }),
   /**

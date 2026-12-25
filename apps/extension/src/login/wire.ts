@@ -73,6 +73,7 @@ export {
   observationGaps,
   extractResultSchema,
   entryHostsResultSchema,
+  termsHostsResultSchema,
   entryInspectResultSchema,
   entryPressResultSchema,
   logoutClickResultSchema,

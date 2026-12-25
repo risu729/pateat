@@ -33,6 +33,7 @@ import {
 import { listChoice } from "../page/account-list";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryElementRefusal, entryHosts, showsSignUp } from "../page/entry";
+import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { saysCodeSent } from "../page/code-page";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
@@ -262,6 +263,10 @@ export function createContentListener(context: ContentSession) {
       respond(
         context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
       );
+      return false;
+    }
+    if (command.type === "login.terms.hosts") {
+      respond(context.cancelled ? { ok: false } : { ok: true, ...termsHosts(document) });
       return false;
     }
     if (command.type === "login.cancel") {
