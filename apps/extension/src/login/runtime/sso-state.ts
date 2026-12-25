@@ -145,10 +145,10 @@ export type SsoNativeChoice = {
   /** The person picked this route in the popup, rather than the chooser by itself. */
   picked?: true;
   /**
-   * How many saved items hold the username of the SSO method whose button may name no
-   * provider, when they did not leave one to look for the button with. For the log only.
+   * Why the SSO method whose button may name no provider had no account to look for the
+   * button with (`accountMiss`). For the log only.
    */
-  ssoItems?: number;
+  ssoMiss?: string;
   /** The site had refused the item's passkey, so the chooser picked without it. */
   passkeyRefused?: true;
   /** The site refused this password before: only the person's pick logs in with it. */

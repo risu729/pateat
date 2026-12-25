@@ -303,8 +303,19 @@ function oneItem(saved: Saved, label: string, all: readonly Candidate[]) {
   return all.length === 1 ? [...all] : [];
 }
 /** How many saved items the candidates are of. */
-export const itemsOf = (saved: Saved, all: readonly Candidate[]) =>
+const itemsOf = (saved: Saved, all: readonly Candidate[]) =>
   new Set(all.map(({ selected }) => identity(saved, selected.account))).size;
+/**
+ * Why a method whose button may name no provider has no account to look for the button with:
+ * the reason its search or its saved mapping gave, `invalid` for the one account found, or
+ * how many items hold its username when they did not leave one (`items-2`).
+ */
+export function accountMiss(offer: Offer, method: Method): string {
+  if (method.reason && method.reason !== "mapping-required") return method.reason;
+  return named(offer, method).length === 1
+    ? "invalid"
+    : `items-${itemsOf(offer.saved, method.candidates)}`;
+}
 /** What names a method's mapped IdP, `selected`, on the offer's page (`idpNames`). */
 export function mappedIdpNames(offer: Offer, selected: SsoIdpChoice): IdpNames {
   const item = connectionFor(offer.saved, selected.account)?.items.find(

@@ -1409,17 +1409,17 @@ the service finds such a button. The details are the agent's:
   Also for a method the person picks in the popup. The service is asked at most
   as often as before, once per page and window.
 - **The account comes first.** Before anything is pressed, the username after
-  the brackets and the method's label must leave exactly one saved item: of the
-  items with that username, the only one with an origin whose registrable label
-  the method's label begins, as `Microsoft` does of `login.microsoftonline.com`;
-  where the label begins none, the only item, at its one origin. An item of
-  another site with the same username does not matter (corrected later on
-  2026-12-25: at first it stopped the search, as a university account is the
-  username of several of its sites' items). The account is validated as a saved
-  mapping is and never saved. Without exactly one, the service is not asked and
-  the password follows, as before; the device's own log then says how many items
-  have the username (`login.start` `ssoItems`). A saved mapping is used as it
-  is.
+  the brackets and the method's label must leave exactly one saved item and
+  origin: of the items with that username, the only one with an origin whose
+  registrable label the method's label begins, as `Microsoft` does of
+  `login.microsoftonline.com`, and only one such origin; where the label begins
+  none, the only item, at its one origin. Another site's item with the same
+  username does not stop it (corrected later on 2026-12-25: at first it did,
+  though a university account is the username of the items of several of its
+  sites). The account is validated as a saved mapping is and never saved.
+  Without exactly one, the service is not asked and the password follows, as
+  before; the device's own log then says why (`login.start` `ssoMiss`). A saved
+  mapping is used as it is.
 - **What the service gets.** The page's description as before, `unnamed: true`,
   and up to three of the page's sentences that hold the name of one of its
   buttons or speak of an organisation's sign-in (`signOnTexts`), read outside
@@ -1449,11 +1449,18 @@ names per site is a site-specific feature
 **Known limits.** An item with a bracket method and a password on a page that
 names no provider now costs one service call per window before its password is
 used, as one with a saved mapping did. A button that leads to another provider
-ends that login each time, until the person picks another way in the popup.
-Where the IdP is already signed in and shows no page, the first login is not
-recorded as confirmed. Checked with local tests and on the portal's own page as
-shown signed out (its two sentences are the ones sent), not with a real login
-yet.
+ends that login each time, until the person picks another way in the popup. A
+label that begins an unrelated site's name, as `[Apple]` of `applebank.com`,
+picks that site's item when no item of the provider has the username: the button
+is pressed and the login ends at the provider with nothing typed. One item with
+that username whose URIs cannot be compared, as with a Regex rule, still stops
+the search. Where the IdP is already signed in and shows no page, the first
+login is not recorded as confirmed.
+
+Checked with local tests and on the portal's own page as shown signed out (its
+two sentences are the ones sent), not with a real login yet. In the owner's
+Chrome (2026-12-25 12:03 UTC) the service was not asked and the password was
+sent; the search described above is the likely cause, not a confirmed one.
 
 ## Amendment 2026-12-25: a refused password is not sent again
 

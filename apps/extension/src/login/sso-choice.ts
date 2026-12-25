@@ -27,11 +27,11 @@ import {
 } from "./sso-wire";
 import { labeledEntry, labelNamesIdp, signsInWithIdp, type IdpNames } from "./sso-entry-label";
 import {
+  accountMiss,
   candidate,
   candidates,
   hopRefusal,
   identity,
-  itemsOf,
   mappedIdpNames,
   named,
   portable,
@@ -60,8 +60,8 @@ type Receipt = {
   picked?: true;
   /** A hand-off's method (#1847), whose mapping is validated again when consumed. */
   handoff?: number;
-  /** See `SsoNativeChoice.ssoItems`. */
-  ssoItems?: number;
+  /** See `SsoNativeChoice.ssoMiss`. */
+  ssoMiss?: string;
 };
 /** What a receipt keeps beside its selection, for {@link Receipt}. */
 type ReceiptFacts = Omit<Receipt, "offer" | "selection">;
@@ -724,9 +724,7 @@ export function createSsoChoiceController(options: {
         resolve(
           offer,
           { kind: "native", route: "password" },
-          unnamed && !selectedOf(unnamed)
-            ? { ssoItems: itemsOf(offer.saved, unnamed.candidates) }
-            : {},
+          unnamed && !selectedOf(unnamed) ? { ssoMiss: accountMiss(offer, unnamed) } : {},
         );
       }
       return undefined;
@@ -939,7 +937,7 @@ export function createSsoChoiceController(options: {
           account: LoginAccount;
           selection: SsoResolvedChoice;
           picked?: true;
-          ssoItems?: number;
+          ssoMiss?: string;
           /** The entry was chosen by its label alone: the flow learns it only once seen. */
           labeled?: true;
         }
@@ -990,7 +988,7 @@ export function createSsoChoiceController(options: {
         account: offer.input.account,
         selection,
         ...(receipt.picked ? { picked: receipt.picked } : {}),
-        ...(receipt.ssoItems === undefined ? {} : { ssoItems: receipt.ssoItems }),
+        ...(receipt.ssoMiss === undefined ? {} : { ssoMiss: receipt.ssoMiss }),
         ...(receipt.labeled ? { labeled: receipt.labeled } : {}),
       };
     },

@@ -298,7 +298,7 @@ export function reportStart(
   resumedPolicy: PolicyChange | undefined,
   { click, listMiss }: StartedBy,
 ): void {
-  const ssoItems = offeredNative(rt, ctx, metadata)?.ssoItems;
+  const ssoMiss = offeredNative(rt, ctx, metadata)?.ssoMiss;
   if (!ctx.previous)
     report(rt, ctx.document, {
       type: "start",
@@ -321,7 +321,7 @@ export function reportStart(
               : {}),
           }
         : {}),
-      ...(ssoItems === undefined ? {} : { ssoItems }),
+      ...(ssoMiss === undefined ? {} : { ssoMiss }),
       ...(metadata.fillOnly || metadata.signInFill ? { fillOnly: true as const } : {}),
       ...(metadata.signInFill
         ? {

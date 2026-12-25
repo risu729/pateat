@@ -168,11 +168,15 @@ export function labelIsOrigin(label: string, origin: string, pageOrigin: string)
   );
 }
 
-/** Whether a bracket label begins the registrable label of an HTTPS origin, or is all of it. */
+/**
+ * Whether a bracket label begins the registrable label of an HTTPS origin, or is all of it;
+ * never one of a shared suffix, as `[GitHub]` of `https://someone.github.io`.
+ */
 export function labelBeginsOrigin(label: string, origin: string): boolean {
   const name = joinedWords(label);
   return (
     URL.parse(origin)?.protocol === "https:" &&
+    !parse(origin, { allowPrivateDomains: true }).isPrivate &&
     specific([name]) &&
     joinedWords(registrable(origin) ?? "").startsWith(name)
   );
