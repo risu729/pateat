@@ -54,6 +54,13 @@ for another account, not only one that lists accounts by email, is sent as a
 list (sections 1 and 6), unless the site is paused or another tab signed in to
 it within the hour.
 
+Amended on 2026-12-25 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)
+(an agent's change, not confirmed by the owner;
+[#2342](https://github.com/risu729/pateat/issues/2342)): a first step that types
+a password or code and no identifier counts as missing on a form that also asks
+for one, so the page is stale instead of `unusable`.
+
 Related on 2026-11-21:
 [ADR 0089](0089-identifiers-split-over-several-inputs.md)'s fill field for an
 identifier split over several inputs names the first part, which repair reads as
@@ -360,7 +367,9 @@ for repair before the try counts as failed (`repairMissingStep` in
   description. The login's own item must match the page, as for a continuation
   (ADR 0018), since its username is hidden only then; otherwise nothing is sent
   (`no-vault-match`, or `scope-incomplete` when an item could not be checked).
-  This holds for section 4's page too.
+  This holds for section 4's page too, and for the page of a login that ended
+  because its form asks for an identifier it does not type
+  ([ADR 0049 amendment of 2026-12-25](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)).
 - **The login goes on.** The answer is in the recipe cache before the login
   looks for another layout again. A new layout with the same steps before the
   missing one takes over the running login as any layout does where layouts part

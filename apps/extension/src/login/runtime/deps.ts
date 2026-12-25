@@ -64,7 +64,19 @@ export type SettingsRuntime = {
 
 export type LoginRecipeStart = {
   path: string;
+  /** Every route's and variant's first step but those of `alone`. */
   steps: LoginStep[];
+  /**
+   * The first steps of the variants that type a password or code and no account identifier
+   * (`fillsNoIdentifier`): none is a start while its form asks for one (ADR 0049 amendment
+   * of 2026-12-25).
+   */
+  alone?: LoginStep[];
+  /**
+   * The passkey buttons a login of the sign-in form may press there instead (`passkeyInstead`,
+   * ADR 0036 amendment of 2026-12-25).
+   */
+  orPasskey?: LoginReadiness["orPasskey"];
   list?: LoginTarget[];
   /** What the later steps a login may start at when no first step shows wait for (ADR 0049). */
   later?: LoginReadiness[];

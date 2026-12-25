@@ -36,7 +36,7 @@ import {
   type VaultItemMetadata,
 } from "@pateat/contracts";
 import { domainKey } from "@risu729/recludat-provider";
-import { loginReadiness, type InPlaceNext } from "../wire";
+import { firstReadiness, loginReadiness, type InPlaceNext, type LoginReadiness } from "../wire";
 import { type LiveSiteCandidate } from "../../vault/site-candidates";
 import { type AskReason } from "../choice-wire";
 import { type CustomFieldOffer } from "../generation-slots";
@@ -641,6 +641,24 @@ export function markerProof(
       return false;
     },
   };
+}
+
+/**
+ * What the login waits for at `step`, its current one: at the step it started at, one that
+ * types a password or code, and no identifier before the login ends, also waits for a page
+ * that asks for none, as when the page changed since its start was announced or a resumed
+ * login has not filled anything yet (ADR 0049 amendment of 2026-12-25).
+ */
+export function stepReadiness(
+  recipe: LoginRecipe,
+  metadata: LoginAttemptMetadata,
+  step: LoginStep,
+): LoginReadiness {
+  const started = metadata.route === "password" && metadata.stepIndex === (metadata.startStep ?? 0);
+  const rest = started ? (attemptPlan(recipe, metadata) ?? []).slice(metadata.stepIndex) : [];
+  return rest.length > 0 && rest[0]!.handler === undefined
+    ? firstReadiness(rest.flatMap((entry) => (entry.handler === undefined ? [entry.step] : [])))
+    : loginReadiness(step);
 }
 
 /**

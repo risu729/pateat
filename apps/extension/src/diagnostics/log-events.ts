@@ -392,6 +392,9 @@ export const LOG_EVENTS = {
       laterSteps: "count",
       laterPartial: "count",
       laterMiss: "code",
+      // For `first-step-missing`: `identifier` when a first step that types a password and
+      // no identifier showed on a form that also asks for one (ADR 0049).
+      startMiss: "code",
       frame: "flag",
       url: "url",
     },

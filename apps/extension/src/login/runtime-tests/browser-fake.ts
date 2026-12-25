@@ -77,9 +77,9 @@ export function createBrowserFake() {
       | ((readiness: {
           accounts?: boolean;
         }) =>
-          | { ok: boolean; reason?: string }
+          | { ok: boolean; reason?: string; miss?: string }
           | undefined
-          | Promise<{ ok: boolean; reason?: string } | undefined>),
+          | Promise<{ ok: boolean; reason?: string; miss?: string } | undefined>),
     /** Documents that went away with their page; messages to them fail. */
     gone: new Set<string>(),
     /** Frames that show no document anymore; `login.frame.present` to them fails. */

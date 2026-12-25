@@ -440,6 +440,12 @@ export type Execution = {
    * (ADR 0036 amendment of 2026-12-25), so each is read for one once. In memory only.
    */
   passkeyLooked?: string;
+  /**
+   * The document and step where the login looked for a passkey button to press instead and
+   * found none: its step then waits for a form that asks for no identifier it does not type
+   * (ADR 0049 amendment of 2026-12-25). In memory only.
+   */
+  passkeyDeclined?: string;
   /** The `handlerMiss` keys already logged, so each is logged once. In memory only. */
   handlerMisses?: Set<string>;
   /**

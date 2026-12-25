@@ -5,6 +5,7 @@ import {
   findLayoutRecipe,
   isChooserDocument,
   isLoginRecipeDocument,
+  fillsNoIdentifier,
   laterStartSteps,
   handlerStartSteps,
   loginLayoutCandidates,
@@ -13,7 +14,7 @@ import {
   projectionOn,
   projectionStartPath,
   recipeLayouts,
-  recipeStartSteps,
+  startRoutes,
   runsLogin,
   selectLoginRecipe,
   startsOnPath,
@@ -25,13 +26,12 @@ import {
   type LoginLogoutRecipe,
   type LoginRecipe,
   type LoginRecipeDocument,
-  type LoginStep,
   type LoginTarget,
   type SsoRecipeDocument,
   type StoredLoginRecipe,
 } from "@pateat/contracts";
 import type { LoginRecipeStart, LoginRecipes } from "../login/runtime/deps";
-import { handlerReadiness, laterReadiness, loginReadiness } from "../login/wire";
+import { handlerReadiness, laterReadiness, loginReadiness, passkeyInstead } from "../login/wire";
 
 /** The recipes a lookup reads. */
 type Held = { recipes: readonly StoredLoginRecipe[] };
@@ -182,22 +182,26 @@ export function createRecipeLookups(source: RecipeLookupSource): LoginRecipes {
         [recipe.chooser.other, recipe.chooser.continue].filter((target) => target !== undefined),
       ),
     );
+    const routes = [
+      ...layouts.flatMap(startRoutes),
+      ...choosers
+        .map((recipe) => recipe.chooser.afterOther?.steps ?? [])
+        // Only a step that waits for an element: one that needs none would show on the list
+        // as well.
+        .filter(([step]) => step?.path === path && loginReadiness(step).targets.length > 0),
+    ];
+    // Those that type a password and no identifier are refused beside an empty one (ADR 0049).
+    const alone = once(routes.filter(fillsNoIdentifier).map((steps) => steps[0]!));
+    // Beside an identifier the page asks for, such a login may still press a passkey button.
+    const orPasskey = passkeyInstead(
+      layouts.filter((recipe) => startRoutes(recipe).some(fillsNoIdentifier)),
+      path,
+    );
     return {
       path,
-      steps: once([
-        ...layouts.flatMap(recipeStartSteps),
-        ...choosers.flatMap(
-          (recipe): LoginStep[] =>
-            recipe.chooser.afterOther?.steps
-              .slice(0, 1)
-              // Only a step that waits for an element: one that needs none would show on
-              // the list as well.
-              .filter(
-                (step) =>
-                  step.path === recipe.chooser.path && loginReadiness(step).targets.length > 0,
-              ) ?? [],
-        ),
-      ]),
+      steps: once(routes.filter((steps) => !fillsNoIdentifier(steps)).map((steps) => steps[0]!)),
+      ...(alone.length ? { alone } : {}),
+      ...(orPasskey ? { orPasskey } : {}),
       ...(list ? { list: buttons } : {}),
       ...(later.length ? { later } : {}),
       ...(handlers.length ? { handlers } : {}),

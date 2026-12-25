@@ -145,6 +145,12 @@ describe("a passkey button whose press leads to no passkey request", () => {
       "the form went and only the button stayed",
       () => (fake.state.awaitReply = () => ({ ok: false, reason: "timeout" })),
     ],
+    [
+      "the form asks for an identifier the login would not type",
+      () =>
+        (fake.state.awaitReply = (readiness) =>
+          "alone" in readiness ? { ok: false, reason: "timeout", miss: "identifier" } : undefined),
+    ],
     ["a CAPTCHA", () => (fake.state.signs = { ...noSigns, captcha: true, captchaUnsolved: true })],
     [
       "a failure beside the form",

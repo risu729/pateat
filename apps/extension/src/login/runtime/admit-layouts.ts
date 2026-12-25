@@ -1,16 +1,38 @@
 import {
   layoutFirstSteps,
   layoutStartTargets,
-  recipeStartSteps,
   chooserRoute,
+  fillsNoIdentifier,
+  startRoutes,
   type LoginChooserRecipe,
+  type LoginRecipe,
+  type LoginStep,
 } from "@pateat/contracts";
-import { loginReadiness } from "../wire";
+import { firstReadiness, startReadiness } from "../wire";
 import { probeMode } from "./constants";
-import { type Readiness } from "./types";
+import { type LiveDocument, type Readiness } from "./types";
 import { rankedLayouts, listReadiness, showsNow } from "./markers";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
+
+/**
+ * The first steps of `layouts` that type a password or code and no identifier
+ * (`fillsNoIdentifier`) and are no start on the page now, as while its form also asks for an
+ * identifier (ADR 0049 amendment of 2026-12-25). Their elements alone, which rank the
+ * layouts, would show them as starts.
+ */
+async function refusedAlone(
+  rt: Runtime,
+  live: LiveDocument,
+  layouts: readonly LoginRecipe[],
+): Promise<ReadonlySet<LoginStep>> {
+  const refused = new Set<LoginStep>();
+  for (const steps of layouts.flatMap(startRoutes))
+    // oxlint-disable-next-line no-await-in-loop -- few steps, each asked of the page once
+    if (fillsNoIdentifier(steps) && !(await showsNow(rt, live, firstReadiness(steps))))
+      refused.add(steps[0]!);
+  return refused;
+}
 
 /**
  * Chooses what a login on this page starts on, in `ctx`: the recipe's layout, or its list of
@@ -40,12 +62,13 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
       // Nor the form's layouts when the page shows the list's `other` branch's form in its
       // place, as after the person pressed the button for another account, and none of the
       // form's first steps: the branch starts there below (ADR 0028).
-      const branchStart = chooserRoute(list, "other-shown")?.steps[0];
+      const branch = chooserRoute(list, "other-shown")?.steps;
+      const branchReadiness = branch?.length ? firstReadiness(branch) : undefined;
       const branchShows =
         !shows &&
-        branchStart !== undefined &&
-        loginReadiness(branchStart).targets.length > 0 &&
-        (await showsNow(rt, ctx.live, loginReadiness(branchStart)));
+        branchReadiness !== undefined &&
+        branchReadiness.targets.length > 0 &&
+        (await showsNow(rt, ctx.live, branchReadiness));
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       // Every layout of the form counts (ADR 0060), not only the newest.
       const forms = branchShows
@@ -56,8 +79,8 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       let formShows = false;
       /* eslint-disable no-await-in-loop */
-      for (const step of forms.flatMap((form) => recipeStartSteps(form.recipe))) {
-        formShows = await showsNow(rt, ctx.live, loginReadiness(step));
+      for (const readiness of forms.flatMap((form) => startReadiness(form.recipe))) {
+        formShows = await showsNow(rt, ctx.live, readiness);
         if (formShows) break;
       }
       /* eslint-enable no-await-in-loop */
@@ -85,16 +108,26 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     if (candidates.length > 1) {
       ctx.layoutCount = candidates.length;
+      const refused = await refusedAlone(
+        rt,
+        ctx.live,
+        candidates.map((candidate) => candidate.recipe),
+      );
+      if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       const ranked = await rankedLayouts(
         rt,
         ctx.live,
         candidates,
         layoutStartTargets,
-        layoutFirstSteps,
+        (layout) => layoutFirstSteps(layout, refused),
         "login",
       );
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       ctx.layoutChoices = ranked.map(({ recipe: layout }) => ({ recipe: layout }));
+      ctx.layoutsLeft = candidates
+        .filter(({ recipe }) => !ranked.some((entry) => entry.recipe === recipe))
+        .toSorted((left, right) => right.createdAt - left.createdAt)
+        .map(({ recipe }) => ({ recipe }));
       ctx.recipe = ctx.layoutChoices[0]?.recipe ?? ctx.recipe;
     }
   }
@@ -154,7 +187,7 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
 
   const shownRoute = ctx.chooser && chooserRoute(ctx.chooser, "other-shown");
 
-  const shownStart = shownRoute && loginReadiness(shownRoute.steps[0]!);
+  const shownStart = shownRoute && firstReadiness(shownRoute.steps);
 
   if (
     ctx.chooser &&

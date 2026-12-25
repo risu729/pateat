@@ -58,6 +58,12 @@ export type AdmitContext = {
   previous: LoginAttemptMetadata | undefined;
   recipe: LoginRecipe | undefined;
   layoutChoices: LayoutChoice[];
+  /**
+   * The recipe's layouts that fit the page less than `layoutChoices`, newest first: tried
+   * only once one of those is refused on its form (`planStart`, ADR 0049 amendment of
+   * 2026-12-25).
+   */
+  layoutsLeft?: LayoutChoice[];
   layoutCount: number;
   chooser: LoginChooserRecipe | undefined;
   shownOther: boolean;

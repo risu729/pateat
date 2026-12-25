@@ -79,7 +79,7 @@ export function registerCachedLookupCases({
       {
         path: "/login",
         steps: [projected(signin).steps[0]],
-        later: [laterReadiness({ step: projected(signin).steps[1]! })],
+        later: [laterReadiness({ step: projected(signin).steps[1]!, alone: true })],
       },
     ]);
   });

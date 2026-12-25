@@ -27,6 +27,7 @@ import type { LoginContentOptions } from "./content";
 import type { PressResponses } from "./content-responses";
 import { createConfirmPage } from "./content-confirm-page";
 import { createOpensWatch } from "./content-opens";
+import { createValueWatch } from "./content-value-watch";
 import {
   frameUrl,
   pagePath,
@@ -226,6 +227,9 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     if (gap <= 0) void nextFrame().then(run);
     else setTimeout(() => void nextFrame().then(run), gap);
   };
+  // A step that types no identifier starts once its form holds the account (`identifierAsked`),
+  // which a script or the browser may fill in at any time without changing an element.
+  const values = createValueWatch(schedule);
   function clearDecision(): void {
     clearTimeout(offerQuiet);
     offerQuiet = undefined;
@@ -261,6 +265,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     opens.stop();
     observer?.disconnect();
     observer = undefined;
+    values.set(false);
     clearTimeout(timer);
     timer = undefined;
     removeEventListener(ELEMENT_DEFINED, schedule);
@@ -366,6 +371,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
       unwatch();
       return;
     }
+    values.set(starts.some((start) => start.alone));
     if (!observer) {
       observer = new MutationObserver(domChanged);
       observer.observe(document, pageWatch);
@@ -404,6 +410,7 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
         observer.observe(root, pageWatch);
         observedRoots.add(root);
       }
+      values.root(root);
       if (!submitRoots.has(root)) {
         submitRoots.add(root);
         root.addEventListener("submit", onSubmit, {
@@ -562,14 +569,10 @@ export function createContentSession({ probeStatus = false }: LoginContentOption
     passkeyTimed = first.passkey === true;
     shownTimer = setTimeout(() => {
       shownTimer = undefined;
-      if (
-        !observer ||
-        cancelled ||
-        pagePath() !== path ||
-        shown.has(path) ||
-        readingPage(() => starts.some(ready))
-      )
-        return;
+      if (!observer || cancelled || pagePath() !== path || shown.has(path)) return;
+      // A step may be ready with no change of the page's elements and no event, as once a
+      // script sets the account's value alone (`identifierAsked`): it is announced now.
+      if (readingPage(() => starts.some(ready))) return check();
       const seen = readingPage(reportsHere);
       if (!seen || !inTab.shown()) return;
       // A passkey sign-in that took a form's place gets its own wait.
