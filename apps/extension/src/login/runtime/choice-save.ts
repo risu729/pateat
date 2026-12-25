@@ -426,13 +426,18 @@ export async function choose(
     // or shows beside the password a login starts at, for this document and the login it
     // starts only, and is never saved (ADR 0028 amendments of 2026-10-23 and 2026-12-25).
     // It is kept as a pick, which the login's later pages use.
+    const picked = rt.picked.get(live.document.tabId);
     const shown =
       signInPermission(snapshot.snapshot.settings, live).permission === "auto" &&
       place.targets.length + (place.beside?.length ?? 0) > 0 &&
       !live.siteAsked
         ? await siteAccount(rt, snapshot, live, candidates, place)
         : undefined;
-    if (shown) {
+    // An account picked while the page was asked wins, and a document that announced again or
+    // went leaves the choice to its next admission.
+    if (rt.picked.get(live.document.tabId) !== picked)
+      return choose(rt, snapshot, live, asking, paused, fill, place, confirm, resuming);
+    if (shown && rt.documents.get(frameKey(live.document)) === live) {
       const site: PickedAccount = {
         tabId: live.document.tabId,
         origin: live.document.origin,

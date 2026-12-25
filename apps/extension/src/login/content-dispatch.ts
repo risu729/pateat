@@ -47,6 +47,7 @@ import {
   matchingUsername,
   sharedSiteValue,
   siteUntouched,
+  siteValue,
   stopSiteValues,
 } from "../page/site-values";
 import { commandSchema, LOGIN_STEP_WAIT_MS, reconnectSchema } from "./wire";
@@ -54,6 +55,7 @@ import type { ContentSession } from "./content-session";
 import {
   accountQuietMs,
   accountWaitMs,
+  siteAccountWaitMs,
   ready,
   pagePath,
   matches,
@@ -78,6 +80,13 @@ import {
 import { executeNative } from "./content-execute";
 import { codePageDigest } from "../page/code-page";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
+
+/** The input each of `targets` finds, for those that find exactly one. */
+const onlyInputs = (targets: readonly Parameters<typeof matches>[0][]) =>
+  targets.flatMap((target) => {
+    const inputs = matches(target);
+    return inputs.length === 1 ? inputs : [];
+  });
 
 /** Answers the worker's commands for this document. */
 export function createContentListener(context: ContentSession) {
@@ -107,52 +116,46 @@ export function createContentListener(context: ContentSession) {
     { type: "login.site.account" }
   >;
   /**
-   * The value the page set in its account inputs, else the address it shows beside its
-   * password (ADR 0028 amendments of 2026-10-23 and 2026-12-25). That may show after the
-   * password, as Duolingo's does, so it is looked for again once the page is quiet (ADR 0082).
+   * The value the page set in its account inputs (`targets`), else the address it shows beside
+   * its password (ADR 0028 amendments of 2026-10-23 and 2026-12-25). Either may come after the
+   * password, as Duolingo's address does, so a page that names none yet is looked at once more
+   * when it is quiet, within `siteAccountWaitMs` (ADR 0082).
    */
-  async function siteNames(
-    path: string,
-    inputs: Element[],
-    passwords: () => Element[],
-  ): Promise<string | undefined> {
-    const value = sharedSiteValue(window, inputs);
-    if (value !== undefined) return value;
-    const shown = () => {
-      if (context.cancelled || pagePath() !== path || !siteUntouched(window)) return undefined;
-      const [password] = passwords();
-      return password && shownPasswordAccount(document, password);
+  async function siteNames({ path, targets, beside }: SiteAccountCommand) {
+    /** What the page names, or `undefined` while it may still show an address. */
+    const look = (): { named?: string | undefined } | undefined => {
+      if (context.cancelled || pagePath() !== path) return {};
+      const inputs = onlyInputs(targets);
+      // A value the page set decides alone, also where the inputs do not agree on one.
+      if (inputs.some((input) => siteValue(window, input) !== undefined))
+        return inputs.length === targets.length ? { named: sharedSiteValue(window, inputs) } : {};
+      const [password] = onlyInputs(beside ?? []);
+      if (!password || !siteUntouched(window)) return {};
+      const named = shownPasswordAccount(document, password);
+      return named === undefined ? undefined : { named };
     };
-    const first = shown();
-    if (first !== undefined || !passwords().length || !siteUntouched(window)) return first;
-    await settled(document, accountQuietMs, Date.now() + accountWaitMs);
-    return shown();
+    const first = look();
+    if (first) return first.named;
+    await settled(document, accountQuietMs, Date.now() + siteAccountWaitMs);
+    return look()?.named;
   }
   /**
    * Which of the usernames is the one the page names. Answered once per document, once its
    * inputs are there to compare, so a page cannot try one value after another to learn which
    * accounts the vault holds.
    */
-  async function siteAccount({
-    path,
-    targets,
-    beside = [],
-    usernames,
-  }: SiteAccountCommand): Promise<{ ok: boolean; index?: number; spent?: true }> {
-    const found = (wanted: typeof targets) =>
-      wanted.flatMap((target) => {
-        const inputs = matches(target);
-        return inputs.length === 1 ? inputs : [];
-      });
+  async function siteAccount(
+    command: SiteAccountCommand,
+  ): Promise<{ ok: boolean; index?: number; spent?: true }> {
+    const { path, targets, beside = [], usernames } = command;
     try {
       if (!naming) {
         if (context.siteAccountAsked) return { ok: false, spent: true };
         if (context.cancelled || pagePath() !== path) return { ok: false };
-        const inputs = found(targets);
-        const complete = inputs.length > 0 && inputs.length === targets.length;
-        if (!complete && !found(beside).length) return { ok: false };
+        const complete = targets.length > 0 && onlyInputs(targets).length === targets.length;
+        if (!complete && !onlyInputs(beside).length) return { ok: false };
         context.siteAccountAsked = true;
-        naming = siteNames(path, complete ? inputs : [], () => found(beside)).finally(() => {
+        naming = siteNames(command).finally(() => {
           naming = undefined;
         });
       }

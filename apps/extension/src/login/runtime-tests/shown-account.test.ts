@@ -166,6 +166,24 @@ describe("the account a password page shows (ADR 0028 amendment of 2026-12-25)",
     expect(attempts()).toBeUndefined();
   });
 
+  it("logs in once where the page announces again during the wait", async () => {
+    const h = password();
+    let again: Promise<unknown> | undefined;
+    fake.state.onSiteAccount = async () => {
+      if (again) return;
+      again = h.hello();
+      await vi.waitFor(() => expect(asked()).toHaveLength(2));
+    };
+    await h.hello();
+    fake.state.onSiteAccount = undefined;
+    expect(await again).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(attempts()).toMatchObject([
+        { state: "authenticated", account: { itemId: otherItemId } },
+      ]),
+    );
+  });
+
   it("is not read with a saved default, which logs in", async () => {
     await password({ siteDefaults: [liveDefault()] }).hello();
     await vi.waitFor(() => expect(attempts()).toMatchObject([{ account: { itemId } }]));

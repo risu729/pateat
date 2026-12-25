@@ -1017,8 +1017,8 @@ its inputs do not:
   2026-11-17 leaves out. It names an account only when it holds exactly one
   email address, unmasked. Nothing is read while the page shows a field to type
   text in outside its header and navigation.
-- **An input's value first.** Where the recipe has a username input on the path
-  and the page set a value in it, as in a read-only input, that value alone is
+- **An input's value first.** Where the page set a value in a username input the
+  recipe has on the path, as in a read-only input, its inputs alone are
   compared, as before.
 - **Which step.** The step the login starts at decides, not the path: Microsoft
   shows its email and its password page on one path. A step with both inputs
@@ -1027,14 +1027,16 @@ its inputs do not:
   rule ([ADR 0035](0035-page-kinds-per-site.md)), and a login that goes on from
   an earlier page keeps its account.
 - **Only the page's own text.** Once anyone typed in the document or Pateat
-  acted there, no text is read, since a page may show what was typed. Nor is it
-  where the recording of the amendment of 2026-10-23 did not start with the
-  document or ended at its limit of 64 inputs.
+  started a step or a detail fill there, no text is read, since a page may show
+  what was typed. Nor is it where the recording of the amendment of 2026-10-23
+  did not start with the document or ended at its limit of 64 inputs.
 - **When.** At once where the page shows such an address with its password. Else
   it is looked for once more when the page has loaded and its DOM has had no
-  change for a second, at most 5 seconds later
+  change for a second, at most 2 seconds later
   ([ADR 0082](0082-waits-on-signals.md)), as a page may show it after the
-  password; only then does the popup ask.
+  password. The login asks in the popup only then; where one of the items has an
+  SSO method, the popup already offers the choice meanwhile. An account picked
+  there during the wait wins.
 - **Once a document.** The content script answers one such question and nothing
   after that, whichever way it compared, so an email page that already asked it
   leaves none for a password page shown later in the same document.

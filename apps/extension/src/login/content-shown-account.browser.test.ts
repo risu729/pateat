@@ -59,7 +59,7 @@ const page = (shown: string, extra = "") => `<form method="post">
 
 const accounts = ["a@example.com", "b@example.com"];
 /** Asks the page as the background does; `usernames` are the matching items' own. */
-async function ask(usernames = accounts, waits = true): Promise<unknown> {
+async function ask(usernames = accounts, waitMs = 6_000): Promise<unknown> {
   if (!uninstall) {
     uninstall = installLoginContent();
     await vi.advanceTimersByTimeAsync(200);
@@ -83,7 +83,7 @@ async function ask(usernames = accounts, waits = true): Promise<unknown> {
         answer = value;
       },
     );
-  await vi.advanceTimersByTimeAsync(waits ? 6_000 : 0);
+  await vi.advanceTimersByTimeAsync(waitMs);
   return answer;
 }
 
@@ -126,9 +126,33 @@ describe("the address a page shows beside its password (ADR 0028 amendment of 20
     ]);
   });
 
+  it("waits at most 2 seconds for a page that keeps changing", async () => {
+    document.body.innerHTML = page("");
+    const ticks = setInterval(() => document.body.append(document.createElement("i")), 300);
+    expect(await ask(accounts, 2_100)).toEqual({ ok: false, spent: true });
+    clearInterval(ticks);
+  });
+
+  it("takes a value the page sets in its account input during the wait", async () => {
+    document.body.innerHTML = page("");
+    setTimeout(() => {
+      document.querySelector("#i0116")!.setAttribute("value", "b@example.com");
+    }, 300);
+    expect(await ask()).toEqual({ ok: true, index: 1 });
+  });
+
+  it("picks none where someone typed during the wait", async () => {
+    document.body.innerHTML = page("");
+    setTimeout(() => {
+      stopSiteValues(window);
+      document.querySelector("#displayName")!.textContent = "a@example.com";
+    }, 300);
+    expect(await ask()).toEqual({ ok: false, spent: true });
+  });
+
   it("answers an address already shown without a wait", async () => {
     document.body.innerHTML = page("a@example.com");
-    expect(await ask(accounts, false)).toEqual({ ok: true, index: 0 });
+    expect(await ask(accounts, 0)).toEqual({ ok: true, index: 0 });
   });
 
   it("takes the value the page set in its account input before any text", async () => {
