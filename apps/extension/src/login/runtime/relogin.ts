@@ -1,6 +1,7 @@
 import { ssoChild } from "./sso-state";
 import { type LoginAttemptMetadata } from "@pateat/contracts";
 import { browser } from "wxt/browser";
+import { personPick } from "./page-permission";
 import { reloginKey, siteOf } from "./steps";
 import {
   countSignIn as countedSignIn,
@@ -85,7 +86,7 @@ export function countRelogin(
   incognito: boolean,
 ): void {
   if (ssoChild(rt.sso, next)) return;
-  if (!countsAsRelogin(previous, next, rt.picked.get(next.document.tabId)?.attemptId)) return;
+  if (!countsAsRelogin(previous, next, personPick(rt, next.document.tabId)?.attemptId)) return;
   countSignIn(rt, next.account.origin, incognito);
 }
 

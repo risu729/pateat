@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { personPick } from "../page-permission";
 import {
   loginObservationSchema,
   resolvePagePermission,
@@ -377,7 +378,7 @@ export async function offerSso(
   // A passkey Pateat answered this page with, outside a login, is its sign-in: nothing is
   // pressed over it, nor after it when the site did not take it (ADR 0034 rule 6).
   const answered = ctx.manual ? undefined : passkeyAnsweredOn(rt, ctx.live, ctx.document.origin);
-  if (answered && rt.picked.get(ctx.document.tabId)?.documentId !== ctx.document.documentId) {
+  if (answered && personPick(rt, ctx.document.tabId)?.documentId !== ctx.document.documentId) {
     // A step the page's recipe starts at, as a code's, is still the native admission's.
     if (!answered.waits && (ctx.start ?? ctx.handlerStart)) return undefined;
     const refusal = await ctx.refuse(PASSKEY_SIGNED_IN);

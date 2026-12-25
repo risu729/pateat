@@ -41,7 +41,7 @@ import { choiceDefaults } from "./messages";
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
 import { pageUsernames } from "./field-read";
-import { recordFor } from "./hold";
+import { pickInUse, recordFor } from "./hold";
 import { signInPermission } from "./page-permission";
 import { parkedFor, reviewRequests } from "./passkey";
 import { agentAccount } from "./agent-account";
@@ -448,8 +448,8 @@ export async function choose(
         waitedMs: 0,
         site: true,
       };
-      // A running login's pick in the tab stays; this choice then covers this document.
-      if (rt.picked.get(live.document.tabId)?.attemptId === undefined) {
+      // A pick whose login goes on in the tab stays; this choice then covers this document.
+      if (pickInUse(rt, live.document.tabId)?.attemptId === undefined) {
         rt.picked.set(live.document.tabId, site);
         await quietly(rt, () => saveSession(rt));
       }

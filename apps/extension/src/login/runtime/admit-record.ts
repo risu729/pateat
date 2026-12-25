@@ -19,7 +19,7 @@ import { confirmRecipeOn, startsFor } from "./generation-scope";
 import type { Runtime } from "./state";
 import { pageOff, recordedFillShows } from "./sign-in-fill";
 import { probeRecipe } from "../dummy";
-import { explicitlyPicked, pagePermission } from "./page-permission";
+import { explicitlyPicked, pagePermission, personPick } from "./page-permission";
 import { terminal } from "./attempt-state";
 import { codeUnsent, forgetSentCode } from "./sent-code";
 import { dropCodeStart } from "./code-start";
@@ -73,7 +73,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // A paused site's fill that has not ended stops on its next page before any step, as
     // a paused automatic login does (ADR 0062), also one a restarted worker resumes.
     const paused =
-      ctx.paused && !ended && rt.picked.get(ctx.document.tabId)?.attemptId !== recorded.id;
+      ctx.paused && !ended && personPick(rt, ctx.document.tabId)?.attemptId !== recorded.id;
     if (restart || paused) {
       const run = rt.attempts.get(ctx.document.tabId);
       const own = run?.metadata.id === recorded.id ? run : undefined;
@@ -166,8 +166,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
         hasTopUrl: Boolean(ctx.live.topUrl),
         paused: ctx.paused,
         probe: probeMode && ctx.document.origin === rt.vars.origin,
-        pickedAttemptId: rt.picked.get(ctx.document.tabId)?.attemptId,
-        picked: rt.picked.has(ctx.document.tabId),
+        pickedAttemptId: personPick(rt, ctx.document.tabId)?.attemptId,
+        picked: personPick(rt, ctx.document.tabId) !== undefined,
         recordedAt: ((stored) => (stored?.id === ctx.recorded?.id ? stored?.changedAt : undefined))(
           rt.persisted.get(ctx.askKey),
         ),
@@ -265,7 +265,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     dropCodeStart(rt, login);
     const pick = rt.picked.get(tabId);
     const unpicked = pick?.attemptId === login.id && rt.picked.delete(tabId);
-    const marks = startsAgain(login, unpicked, true) ? rt.restarts : rt.stoppedAsks;
+    const marks = startsAgain(login, unpicked && !pick.site, true) ? rt.restarts : rt.stoppedAsks;
     const marked = !marks.has(key);
     marks.add(key);
     try {
@@ -310,7 +310,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // A login watched after a challenge starts again in this page, once (ADR 0027
     // amendment of 2026-12-19); any other the tab asks for. Either must hold after a
     // restart of the worker, so it is stored first.
-    const marks = startsAgain(watchedLogin, unpicked) ? rt.restarts : rt.stoppedAsks;
+    const marks = startsAgain(watchedLogin, unpicked && !pick.site) ? rt.restarts : rt.stoppedAsks;
     const marked = !marks.has(watchedKey);
     marks.add(watchedKey);
     try {
@@ -571,7 +571,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const unpicked = pick?.attemptId === released.id && rt.picked.delete(ctx.document.tabId);
     // A login that ended at a challenge starts again, once (ADR 0027 amendment of
     // 2026-12-19); the tab asks after any other. Either is stored first.
-    const marks = startsAgain(released, unpicked) ? rt.restarts : rt.stoppedAsks;
+    const marks = startsAgain(released, unpicked && !pick.site) ? rt.restarts : rt.stoppedAsks;
     const marked = !marks.has(ctx.askKey);
     marks.add(ctx.askKey);
     try {

@@ -1,5 +1,6 @@
 import type { LoginAttemptMetadata } from "@pateat/contracts";
 import { saveSession } from "./attempt";
+import { personPick } from "./page-permission";
 import { terminal } from "./attempt-state";
 import { CODE_START_HOLD_MS } from "./constants";
 import { quietly } from "./session-store";
@@ -27,8 +28,8 @@ export function codeStartsHeld(rt: Runtime, origin: string, incognito: boolean):
  * account the page itself shows (`site`) is Pateat's own pick, not the person's.
  */
 export function askedByPerson(rt: Runtime, tabId: number, manual: boolean): boolean {
-  const pick = rt.picked.get(tabId);
-  return manual || (pick !== undefined && !pick.site && pick.attemptId === undefined);
+  const pick = personPick(rt, tabId);
+  return manual || (pick !== undefined && pick.attemptId === undefined);
 }
 
 /** Holds the site of a login that starts at a code page, in every tab of its session. */

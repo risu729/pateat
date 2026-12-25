@@ -1268,7 +1268,8 @@ to a failure, and that document is never filled
 ([ADR 0029, amended 2026-11-03](adr/0029-local-sign-in-state.md#amendment-read-the-result-at-once-and-correct-it-2026-11-03)).
 A pick not made the default makes its site ask every time, filling nothing,
 until the browser closes or a default is set
-([ADR 0063](adr/0063-switch-accounts-from-the-popup.md)).
+([ADR 0063](adr/0063-switch-accounts-from-the-popup.md)). A login whose account
+the page itself named (`site-value`) is an automatic one, not a pick.
 The popup's **Log in now** action starts one explicit login with an eligible
 matching account, including a single match, independently of the optional
 **This page** section ([ADR 0088](adr/0088-popup-manual-login.md)). It comes

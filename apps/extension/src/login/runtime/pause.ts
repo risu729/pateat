@@ -1,4 +1,5 @@
 import { cancelSso } from "./sso/flow";
+import { personPick } from "./page-permission";
 import {
   isPasskeyBrowserSite,
   type LoginAttemptMetadata,
@@ -345,7 +346,7 @@ export async function pauseFor(
       if (
         !terminal(run.metadata) &&
         run.metadata.watch === undefined &&
-        rt.picked.get(run.live.document.tabId)?.attemptId !== run.metadata.id &&
+        personPick(rt, run.live.document.tabId)?.attemptId !== run.metadata.id &&
         (run.live.incognito ?? incognito) === incognito &&
         [run.live.url, run.live.topUrl].some(
           (page) => page !== undefined && pauseSite(page) === pauseSite(url),
@@ -383,7 +384,7 @@ export async function endPickedPause(
   live: LiveDocument | undefined,
 ): Promise<void> {
   const { tabId } = metadata.document;
-  const picked = rt.picked.get(tabId);
+  const picked = personPick(rt, tabId);
   if (picked?.attemptId !== metadata.id || picked.manual) return;
   const tab = await browser.tabs.get(tabId).catch(() => undefined);
   const incognito = live?.incognito ?? tab?.incognito;
