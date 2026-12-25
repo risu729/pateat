@@ -1,4 +1,5 @@
 import { SSO_INTERRUPTED_HOLD_MS, type SsoWork } from "../sso-state";
+import { admitAsksAgain, ssoAsksAgain } from "./asks-again";
 import type { AdmitContext } from "../admit-context";
 import type { Runtime } from "../state";
 
@@ -61,5 +62,13 @@ export async function interruptedAdmit(rt: Runtime, ctx: AdmitContext) {
     await rt.sso.write();
     return undefined;
   }
+  // The entry's own page is the site's sign-in; one the tab showed since may ask for the
+  // item's second secret, which is filled at most.
+  if (
+    held.document.documentId !== ctx.document.documentId &&
+    (await ssoAsksAgain(rt, ctx, held)) &&
+    rt.sso.interrupted.get(tabId) === held
+  )
+    return admitAsksAgain(rt, ctx, held);
   return ctx.refuse("sso-interrupted");
 }

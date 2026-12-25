@@ -126,6 +126,10 @@ export async function confirmClassifies(rt: Runtime, ctx: AdmitContext): Promise
 
 const classifiedKey = (live: LiveDocument) => `${documentKey(live.document)} ${live.path}`;
 
+/** Whether the document's page went through {@link verificationClassifies} on its path. */
+export const sentAsVerification = (rt: Runtime, live: LiveDocument) =>
+  rt.ssoClassified.has(classifiedKey(live));
+
 /**
  * Whether the document told its password input on this path before, and that it does so now.
  * The 256 newest are kept, across a restart, as the page then tells it no second time.
@@ -161,6 +165,8 @@ export async function verificationClassifies(
   item: Pick<VaultItemMetadata, "fields">,
   fieldIds: readonly string[],
   observation: LoginObservation | undefined,
+  /** The SSO flow whose own record of the origin is no login of the page (`ssoAsksAgain`). */
+  flowId?: string,
 ): Promise<boolean> {
   if (ctx.manual || ctx.start || ctx.handlerStart || ctx.list || ctx.entryHello) return false;
   if (ctx.signIn?.passkey || !observation?.complete) return false;
@@ -181,7 +187,7 @@ export async function verificationClassifies(
   const told = passwordTold(rt, ctx);
   await rt.confirmFill.loaded;
   const recorded = recordFor(rt, ctx.document.tabId, ctx.document.origin);
-  if (recorded && !hasConfirmAuthentication(rt, recorded)) return false;
+  if (recorded && recorded.id !== flowId && !hasConfirmAuthentication(rt, recorded)) return false;
   const starts = await rt.recipes.starts(ctx.document.origin).catch(() => undefined);
   if (
     !starts ||
@@ -202,7 +208,7 @@ export async function verificationClassifies(
  */
 export async function offerAfterClassified(rt: Runtime, live: LiveDocument): Promise<void> {
   const here = () => rt.documents.get(frameKey(live.document)) === live;
-  if (!here() || !rt.ssoClassified.has(classifiedKey(live))) return;
+  if (!here() || !sentAsVerification(rt, live)) return;
   // A recipe that came of it had the page announce already.
   if ((await offersGeneration(rt, live)) === undefined || !here()) return;
   await browser.tabs

@@ -112,10 +112,21 @@ export function ssoReturnFixture(fake: ReturnType<typeof createBrowserFake>, io:
   const identities = new Map<string, string>();
   /** The documents that show no text yet, as a callback or a portal still rendering. */
   const blanks = new Set<string>();
-  async function harness() {
+  /** With `secret`, the RP item signs in only through the IdP and holds a second password. */
+  async function harness(item: { secret?: string } = {}) {
     const catalog = {
       connections: [connection("rp-vault", rpItem, rp), connection("idp-vault", idpItem, idp)],
     };
+    if (item.secret !== undefined) {
+      const { fields } = catalog.connections[0]!.items[0]!;
+      fields.find((field) => field.id === "login.password")!.empty = true;
+      fields.push({
+        id: "custom." + snapshotId + ".1",
+        label: item.secret,
+        name: item.secret,
+        kind: "hidden",
+      });
+    }
     const settings = createDefaultSettings(catalog);
     for (const value of catalog.connections) setAccountPolicy(settings, value);
     const saved: Extract<SettingsResponse, { ok: true }> = {

@@ -434,7 +434,7 @@ export async function admit(
     }
     const sso = await ssoAdmit(rt, ctx);
     if (sso) return sso;
-    const offeredSso = await offerSso(rt, ctx);
+    const offeredSso = ctx.ssoAsksAgain ? undefined : await offerSso(rt, ctx);
     if (offeredSso) return offeredSso;
   }
   const moved = await endMovedLogin(rt, ctx, frameMoved, current);

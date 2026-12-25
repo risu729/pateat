@@ -39,6 +39,7 @@ import {
 import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import { EXTRACT_READS, EXTRACT_RETRY_MS, probeMode, CHOICE_SAVED } from "./constants";
 import { readUsernames, usernameShape, signedInHint, hideUsernames } from "./markers";
+import { sentAsVerification } from "./confirm-admit";
 import { hiddenReads, customSlots, pausedMeanwhile } from "./generation-scope";
 import { tabAttempt } from "./hold";
 import { DocumentGone } from "./document-gone";
@@ -306,6 +307,16 @@ export async function generateFor(
           ...(manualPending(rt, live) && !base && !repair ? { manual: true as const } : {}),
           ...(passkeyOnly ? { passkeyOnly: true } : {}),
           ...(signedIn === undefined ? {} : { signedIn }),
+          // Its answer is never a sign-in that presses the button (ADR 0035, 2026-12-25).
+          ...(signedIn !== undefined &&
+          !confirmation &&
+          !passkeyOnly &&
+          !repair &&
+          !manualPending(rt, live) &&
+          sentAsVerification(rt, live) &&
+          !slots.some((slot) => slot.id === "password")
+            ? { signsInElsewhere: true as const }
+            : {}),
           slots,
           ...(base && otherBranch ? { base, branch: otherBranch } : {}),
           ...(repair

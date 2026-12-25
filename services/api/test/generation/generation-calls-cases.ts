@@ -82,6 +82,42 @@ export function registerGenerationCallCases({
     ]);
   });
 
+  it("stores a second secret's page as a verification for an item that signs in elsewhere (ADR 0035)", async () => {
+    const device = await owner();
+    state.replies.push({ text: plan([["custom-1", "password"]], "sign-in", "submit") });
+    const response = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: {
+        ...passwordPage,
+        candidates: passwordPage.candidates.map((entry) =>
+          entry.id === "password" ? { ...entry, label: "Second password" } : entry,
+        ),
+      },
+      slots: [
+        { id: "username", kind: "identifier", description: "account username" },
+        {
+          id: "custom-1",
+          kind: "hidden",
+          description: "value of the user's vault field named in fieldName",
+          fieldName: "Second password",
+        },
+      ],
+      signedIn: false,
+      signsInElsewhere: true,
+    });
+    const answer = (await response.json()) as RecipeGenerationResult;
+    if (answer.status !== "recipe") throw new Error(JSON.stringify(answer));
+    expect(route(answer.change.recipe).pageKind).toBe("confirm");
+    // The log keeps what the model answered, and that the device sent the hint.
+    expect(
+      await rows(
+        "SELECT page_kind, json_extract(request, '$.signsInElsewhere') AS elsewhere FROM inference_log WHERE owner_id = ?",
+        device.ownerId,
+      ),
+    ).toEqual([{ page_kind: "sign-in", elsewhere: 1 }]);
+    expect(JSON.stringify(state.sent[0]!.body)).not.toContain("signsInElsewhere");
+  });
+
   it("generates a recipe stored without a page kind again rather than reading it as sign-in (ADR 0035)", async () => {
     const device = await owner();
     state.replies.push({ text: plan([["email", "email"]], "next", "advance") });

@@ -99,7 +99,7 @@ export async function generateRecipe(
   backend: GenerationBackend,
   request: RecipeGenerationRequest,
 ): Promise<RecipeGenerationResult | undefined> {
-  const { slots, base, branch, passkeyOnly, signedIn, repair } = request;
+  const { slots, base, branch, passkeyOnly, signedIn, signsInElsewhere, repair } = request;
   // A later page or a repair of a recipe, described on one of its other start paths, is
   // read on its start path (ADR 0060 amendment of 2026-11-18).
   const continued = base?.recipeId ?? repair?.recipeId;
@@ -141,6 +141,8 @@ export async function generateRecipe(
       ...(passkeyOnly ? { passkeyOnly } : {}),
       // The device's hint for the page's kind, sent to the model as well (ADR 0035).
       ...(signedIn === undefined ? {} : { signedIn }),
+      // Read by the answer's check alone, never by the model (ADR 0035, 2026-12-25).
+      ...(signsInElsewhere ? { signsInElsewhere } : {}),
       observation,
     },
     // A recipe generated again after its revocation has a tombstone but no base: its page
@@ -409,6 +411,7 @@ export async function generateRecipe(
         ...(passwordFilled === undefined ? {} : { passwordFilled }),
         ...(passkeyOnly ? { passkeyOnly } : {}),
         ...(signedIn === undefined ? {} : { signedIn }),
+        ...(signsInElsewhere ? { signsInElsewhere } : {}),
       }),
     // Clef answers a sign-in form first (ADR 0083); a list of accounts, a passkey-only
     // page, a page the device saw signed in, and a start page asked for an item with a

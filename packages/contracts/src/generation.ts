@@ -215,6 +215,12 @@ export const recipeGenerationRequestSchema = v.pipe(
      * `sign-in`.
      */
     signedIn: v.optional(v.boolean()),
+    /**
+     * The page's item signs in only through another site's account and holds no password
+     * (ADR 0035 amendment of 2026-12-25): an answer that fills nothing but the item's custom
+     * fields is stored as a verification, never as a sign-in that would press the button.
+     */
+    signsInElsewhere: v.optional(v.literal(true)),
     /** An explicit popup request may retry its first page without the automatic 10-minute cooldown. */
     manual: v.optional(v.literal(true)),
     repair: v.optional(
@@ -245,6 +251,15 @@ export const recipeGenerationRequestSchema = v.pipe(
         request.observation.accounts === undefined &&
         request.repair?.layout === undefined),
     "A recipe's first page that lists no accounts, and only it, carries signedIn",
+  ),
+  v.check(
+    (request) =>
+      !request.signsInElsewhere ||
+      (request.signedIn !== undefined &&
+        !request.passkeyOnly &&
+        !request.repair &&
+        !request.slots.some((slot) => slot.id === "password")),
+    "Only a recipe's first page of an item without a password carries signsInElsewhere",
   ),
   // A list of accounts (ADR 0028) is sent without slots or value shapes, since nothing of
   // the vault helps answer it (owner 2026-10-23 11:48 UTC); a passkey-only page fills

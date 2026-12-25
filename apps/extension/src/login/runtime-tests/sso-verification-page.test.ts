@@ -220,6 +220,11 @@ describe("a second password's page on an SSO item's site (#2262)", () => {
     expect(await s.announce({})).toMatchObject({ ok: false, generate: true });
     expect(await s.announce()).toMatchObject({ ok: false, reason: "generating" });
     await vi.waitFor(() => expect(s.generation.generate).toHaveBeenCalledTimes(1));
+    // An answer that fills the custom field alone never becomes a sign-in's recipe.
+    expect(s.generation.generate.mock.calls[0]![0]).toMatchObject({
+      signedIn: false,
+      signsInElsewhere: true,
+    });
     expect(await s.offer()).toBeUndefined();
     // An announcement meanwhile, as another tab's or a reload's, waits with the offer: only
     // a recipe has it announce again.
@@ -355,4 +360,121 @@ describe("a second password's page on an SSO item's site (#2262)", () => {
       expect(executes()).toEqual([]);
     },
   );
+
+  it.each([
+    ["its step", { start: { path: "/confirm" } }],
+    ["its input", { signIn: { path: "/confirm" } }],
+    ["both", { start: { path: "/confirm" }, signIn: { path: "/confirm" } }],
+  ])("is never submitted by a sign-in's recipe that came of it, told %s", async (_, told) => {
+    const signIn = { ...verification(), pageKind: "sign-in" as const };
+    const s = setup({ starts: [{ path: "/confirm", steps: [target("password")] }] as never });
+    s.h.recipes.recipe.mockResolvedValue(signIn);
+    s.h.recipes.routes.mockResolvedValue([signIn]);
+    void s.announce(told);
+    await s.waits();
+    void s.announce(told);
+    await s.waits();
+    await settled(s.h);
+    expect(executes()).toEqual([]);
+    expect(prepared).toEqual([]);
+  });
+
+  describe("reached by an SSO flow of the tab, which proves no sign-in there", () => {
+    /** The flow's journal and its own ended record of the site, as `cancelSso` leaves them. */
+    async function flowEnded(documentId = "sign-in-document") {
+      const { original: records } = await authenticated();
+      const [record] = records as Record<string, unknown>[];
+      const document = { ...(record!["document"] as object), documentId };
+      const id = "synthetic-flow";
+      fake.state.session = {
+        "pateat.sso-intents.v1": [
+          {
+            id,
+            document,
+            account: record!["account"],
+            idp: { connectionId, itemId: otherItemId, origin: idp },
+            method: 1,
+            sourceEvidence: "E".repeat(43),
+            phase: "returning-rp",
+            at: Date.now(),
+          },
+        ],
+      };
+      fake.state.storage = {
+        [attemptKey]: [{ ...record, id, document, state: "blocked", outcome: "cancelled" }],
+      };
+      // The tab is open, and its page has not announced to the restarted worker yet.
+      fake.state.openTabs = [1];
+    }
+    /** The worker has asked the tab's page, which this test announces by itself, already. */
+    const started = async (options?: Parameters<typeof setup>[0]) => {
+      const s = setup(options);
+      const { onReconnect } = fake.state;
+      fake.state.onReconnect = undefined;
+      await s.h.login.active();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fake.state.onReconnect = onReconnect;
+      return s;
+    };
+
+    it("is sent as such a page, and filled once it came back as a verification", async () => {
+      await flowEnded();
+      const s = await started();
+      expect(await s.announce()).toMatchObject({ reason: "generating" });
+      await vi.waitFor(() => expect(s.generation.generate).toHaveBeenCalledTimes(1));
+      expect(s.generation.generate.mock.calls[0]![0]).toMatchObject({ signsInElsewhere: true });
+      // The login that made the fixture's record ran here before.
+      const before = executes().length;
+      s.h.recipes.routes.mockResolvedValue([verification()]);
+      await s.announce();
+      await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+      await settled(s.h);
+      expect(executes()).toHaveLength(before + 1);
+      expect(prepared).toEqual([]);
+    });
+
+    it("still waits for the person on any other page of the site", async () => {
+      await flowEnded();
+      const entry = {
+        id: "acme",
+        role: "button",
+        target: target("acme"),
+        label: "Sign in with Acme",
+      };
+      const s = await started({
+        candidates: [
+          { id: "u", role: "username", target: target("username") },
+          field,
+          press,
+          entry,
+        ],
+      });
+      expect(await s.announce()).toMatchObject({ ok: false, reason: "sso-interrupted" });
+      expect(await s.offer()).toBeUndefined();
+      expect(prepared).toEqual([]);
+      expect(s.generation.generate).not.toHaveBeenCalled();
+    });
+
+    it("presses no entry the page shows beside the secret", async () => {
+      await flowEnded();
+      const entry = {
+        id: "acme",
+        role: "button",
+        target: target("acme"),
+        label: "Sign in with Acme",
+      };
+      const s = await started({ candidates: [field, press, entry] });
+      await s.announce();
+      await settled(s.h);
+      expect(await s.offer()).toBeUndefined();
+      expect(prepared).toEqual([]);
+    });
+
+    it("keeps the hold on the page whose entry the flow pressed", async () => {
+      await flowEnded("confirmation-document");
+      const s = await started();
+      expect(await s.announce()).toMatchObject({ ok: false, reason: "sso-interrupted" });
+      expect(s.generation.generate).not.toHaveBeenCalled();
+    });
+  });
 });
