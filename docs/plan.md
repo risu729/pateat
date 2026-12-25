@@ -294,7 +294,10 @@ files rather than in this repository.
   [#1799](https://github.com/risu729/pateat/issues/1799), where Google's
   security key registration failed after Pateat's re-authentication: only a
   `conditional` registration is refused; any other goes to the browser as
-  `modal`.
+  `modal`. Amended 2026-12-25: a password login counts from the credential it
+  sent, because Wise registers before its page moves on
+  ([ADR 0007](adr/0007-existing-passkey-assertions.md#amendment-a-registration-before-the-login-is-confirmed-2026-12-25);
+  local tests only, still to check on Wise).
 - Redact the account's own username from every page observation sent to the
   service (generation, its continuation after an `advance` step, and the judge):
   each matching item's username of three or more characters is hidden as

@@ -115,7 +115,10 @@ Amended on 2026-11-24 by the owner's choice at 01:32 UTC, after
 [#1799](https://github.com/risu729/pateat/issues/1799): only a `conditional`
 registration, Chrome's automatic passkey upgrade, can be refused after a
 sign-in; a modal one goes to the browser (see the dated amendment below;
-implemented, unit tests only).
+implemented, unit tests only). Amended on 2026-12-25 by the owner's choice at
+14:58 UTC: a login counts for that refusal from the credential it sent, before
+it is confirmed signed in (see the dated amendment below; implemented, local
+tests only).
 Amended for the managed backend on 2026-12-20 by
 [ADR 0093](0093-recludat-managed-vault.md).
 
@@ -571,3 +574,52 @@ A managed extension requests a complete assertion from Recludat. The Vault signs
 with the stored key. The same RP, credential and presence policy applies. The
 managed path never opens the master password chooser. See
 [ADR 0093](0093-recludat-managed-vault.md).
+
+## Amendment: a registration before the login is confirmed (2026-12-25)
+
+On 2026-12-25 around 14:52 UTC the official Bitwarden extension opened its "Save
+passkey" window ("A passkey already exists for this application.") in the
+owner's Chrome on a Wise login that Pateat did with the password
+(`login_timings`: `route` and `used` `password`). Wise's public login script,
+read the same day, shows why "Registration after a sign-in" did not help: once
+the login succeeds, on `/login` itself, it awaits a
+`navigator.credentials.create` with `mediation: "conditional"` if the server
+says the account may enrol, ignores a `NotAllowedError`, and only then goes to
+the home page. A login counted as a sign-in only once it was confirmed
+`authenticated`, which on such a page comes after the registration, so the
+request was most likely handed on as `not-signed-in`. That is inferred from the
+script; the local `passkey.create` line of that login was not read. A passkey
+login was never affected, because the returned assertion is recorded at once.
+
+The owner chose on 2026-12-25 at 14:58 UTC, of refusing on every site, refusing
+on Wise alone and leaving it, that Pateat refuses such a registration on every
+site. A login now also counts from each step that may have sent the site a
+credential Pateat typed: a submit, any later step with an effect once the
+password is in, and a fill its page may submit by itself (a code or a PIN pad).
+The record is marked `sent` until the login is confirmed, and `passkey.create`
+logs `unconfirmed` for a check that rests on it. An identity provider's own
+login inside an SSO flow counts for the provider's site in the same way, and
+keeps the mark, because such a login is never recorded as a sign-in. Not
+counted: a login that only fills, a step that asks for a passkey, and the `sent`
+route's press, which submits the address alone. The other conditions are
+unchanged: only a `conditional` request, in the same tab, within five minutes,
+for an RP ID that covers the login's origin, that lists a passkey of the vault.
+
+This changes the amendment of 2026-10-14 in part: a login that sent a credential
+and never got confirmed can now lead to a refusal. When that amendment was
+written, a refusal also hit registrations the person started; since 2026-11-24
+it reaches only Chrome's automatic upgrade to a passkey the vault already holds,
+so nothing the person asked for is lost.
+
+What a site can newly see is a quick `NotAllowedError` between the submit and
+the confirmation, also after a wrong password. It could learn this way whether
+the vault holds a credential ID of its own RP ID, as it already can after a
+confirmed sign-in.
+
+Not chosen: refusing every `conditional` registration that lists a vault passkey
+without a login of Pateat's, which would also cover logins done by hand but
+would let a page recognise a signed-out visitor by credential IDs; and a rule
+for `wise.com` ([ADR 0033](0033-no-site-specific-features.md)). Not covered: a
+registration a site starts before the login is confirmed when Pateat typed no
+credential there, as after a login through an identity provider or a mailed
+sign-in link. Neither has been seen.

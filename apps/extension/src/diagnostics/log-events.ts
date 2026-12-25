@@ -663,6 +663,7 @@ export const LOG_EVENTS = {
       excludeCredentials: "count",
       listed: "flag",
       sinceSignIn: "count",
+      unconfirmed: "flag",
     },
   },
   // A payment page's card judgement (ADR 0035 amendment of 2026-12-11): one line per

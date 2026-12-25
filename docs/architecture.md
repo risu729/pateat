@@ -3179,7 +3179,8 @@ model abstained or the service answered `already-judged`, `judged-signed-in`,
 `judgement-limit`, `daily-limit` or `monthly-limit`. Only the `signed-in`
 verdict or `unclear` with `judged-signed-in` is confirmed (and `optional`,
 above); other undecided completions carry `unconfirmed: true`, save no pending
-account choice and note no sign-in for passkey registration refusal. They show
+account choice and note no sign-in for passkey registration refusal beyond the
+credential they sent (ADR 0007 amendment of 2026-12-25). They show
 the yellow unsettled badge and the popup says the login could not be confirmed.
 Automation still stops, the site is released to other tabs and later logout
 detection is unchanged
@@ -5816,19 +5817,20 @@ kind of registration
 A top document's public-key registration with a non-empty `excludeCredentials`
 is checked by the background; every other one goes to the browser at once. The
 background keeps, per tab in session storage, Pateat's latest sign-ins: each
-assertion it returned (origin and RP ID) and each login that reached signed in
-on any route (origin), at most four per tab for the latest 64 tabs, forgotten
-when the tab closes and moved to the new tab ID when Chrome discards the tab
-(ADR 0021 D). Only a `conditional` request, Chrome's automatic passkey upgrade,
-can be refused; any other one, such as a security key the person adds from
-account settings, goes to the browser as `modal` (amended 2026-11-24,
-[#1799](https://github.com/risu729/pateat/issues/1799)). Within five minutes of
-such a sign-in to the request's RP ID in that tab, a conditional request whose
-`excludeCredentials` lists a passkey Pateat could sign with there, found by the
-same lookup a sign-in uses, is refused with `NotAllowedError`, as Chrome answers
-when its own prompt is dismissed. Anything else, including a locked vault or a
-failed lookup, hands the request on. It never writes to the vault and is not
-passkey registration.
+assertion it returned (origin and RP ID), each login that reached signed in on
+any route (origin) and each step of a login that may have sent a credential
+(origin, marked `sent`; amended 2026-12-25), at most four per tab for the latest
+64 tabs, forgotten when the tab closes and moved to the new tab ID when Chrome
+discards the tab (ADR 0021 D). Only a `conditional` request, Chrome's automatic
+passkey upgrade, can be refused; any other one, such as a security key the
+person adds from account settings, goes to the browser as `modal` (amended
+2026-11-24, [#1799](https://github.com/risu729/pateat/issues/1799)). Within five
+minutes of such a sign-in to the request's RP ID in that tab, a conditional
+request whose `excludeCredentials` lists a passkey Pateat could sign with there,
+found by the same lookup a sign-in uses, is refused with `NotAllowedError`, as
+Chrome answers when its own prompt is dismissed. Anything else, including a
+locked vault or a failed lookup, hands the request on. It never writes to the
+vault and is not passkey registration.
 
 While a login is running, a request from its tab and top-level origin is
 answered with that login's own vault item only, never the site default or the
@@ -5930,7 +5932,10 @@ answers it where the browser's own handling would differ.
 - **Registration refusal.** A Pateat login on `https://example.com` does not
   count as a sign-in for a registration whose RP ID is `login.example.com`,
   because that RP ID does not cover the login's origin; such a registration is
-  handed on.
+  handed on. So is one a site starts before a login through an identity provider
+  or a mailed sign-in link is confirmed, or more than five minutes after the
+  last credential Pateat sent, as when the person approves the login on a phone
+  late.
 
 ## Minimal service
 

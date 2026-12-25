@@ -15,6 +15,8 @@ const recordSchema = v.strictObject({
   origin: v.pipe(v.string(), v.minLength(1), v.maxLength(2048)),
   rpId: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(253))),
   at: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  /** Pateat only sent a credential there; whether it signed in is not known yet. */
+  sent: v.optional(v.literal(true)),
 });
 const storedSchema = v.pipe(
   v.array(
@@ -26,13 +28,22 @@ const storedSchema = v.pipe(
   v.maxLength(MAX_TABS),
 );
 
-/** Where and when Pateat signed a tab in: a login's origin, or a passkey's origin and RP ID. */
+/**
+ * Where and when Pateat signed a tab in, or sent a credential to do so: a login's origin, or a
+ * passkey's origin and RP ID.
+ */
 export type SignInRecord = v.InferOutput<typeof recordSchema>;
 
 /** Pateat's own sign-ins per tab, which a site's passkey registration may follow (ADR 0007). */
 export interface SignIns {
-  /** Records a sign-in now; a storage failure only loses it. */
-  add(tabId: number, record: { readonly origin: string; readonly rpId?: string }): Promise<void>;
+  /**
+   * Records a sign-in, or a credential sent for one (`sent`), now, in place of the tab's
+   * earlier record of that origin and RP ID; a storage failure only loses it.
+   */
+  add(
+    tabId: number,
+    record: { readonly origin: string; readonly rpId?: string; readonly sent?: true },
+  ): Promise<void>;
   /** The tab's latest sign-ins, oldest first; none when storage failed. */
   list(tabId: number): Promise<readonly SignInRecord[]>;
   /** Moves a tab's records to the new ID Chrome gave the tab when it replaced it. */
@@ -40,9 +51,9 @@ export interface SignIns {
 }
 
 /**
- * Remembers, per tab, where Pateat last signed in: a login that reached signed in on any
- * route, and each passkey assertion it returned. A closed tab is forgotten, and only the
- * latest few tabs and records are kept.
+ * Remembers, per tab, where Pateat last signed in: a login that sent a credential or reached
+ * signed in on any route, and each passkey assertion it returned. A closed tab is forgotten,
+ * and only the latest few tabs and records are kept.
  */
 export function createSignIns(
   storage: SessionItem,
@@ -75,9 +86,14 @@ export function createSignIns(
     void forget();
   });
   return {
-    async add(tabId, { origin, rpId }) {
+    async add(tabId, { origin, rpId, sent }) {
       await loaded;
-      const record: SignInRecord = { origin, ...(rpId === undefined ? {} : { rpId }), at: now() };
+      const record: SignInRecord = {
+        origin,
+        ...(rpId === undefined ? {} : { rpId }),
+        at: now(),
+        ...(sent ? { sent } : {}),
+      };
       if (!v.is(recordSchema, record)) return;
       const records = [
         ...(tabs.get(tabId) ?? []).filter(

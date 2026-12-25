@@ -1633,20 +1633,23 @@ holds:
   delegate `reason`: `browser-site` (the page's hostname is one whose passkey
   requests go to the browser), `modal` (the request is not `conditional`, so the
   page started it in a prompt and Pateat never refuses it), `not-signed-in` (no
-  Pateat sign-in to that RP ID in the tab), `expired` (the latest one was more
-  than five minutes ago), `not-listed` (no listed credential is a passkey Pateat
-  could sign with there), `vault-incomplete` (none is, but a connection or item
-  could not be searched, as when the vault is locked), `not-configured` (the
-  hostname is one Pateat does not run on, or the settings could not be read),
-  `vault-unavailable` (the sign-in records or the lookup failed) or `timeout`
-  (the lookup took too long), `invalid-request`, `invalid-origin`,
-  `invalid-rp-id`, `rp-id-mismatch` or `busy`;
+  Pateat sign-in to that RP ID, or credential sent for one, in the tab),
+  `expired` (the latest one was more than five minutes ago), `not-listed` (no
+  listed credential is a passkey Pateat could sign with there),
+  `vault-incomplete` (none is, but a connection or item could not be searched,
+  as when the vault is locked), `not-configured` (the hostname is one Pateat
+  does not run on, or the settings could not be read), `vault-unavailable` (the
+  sign-in records or the lookup failed) or `timeout` (the lookup took too long),
+  `invalid-request`, `invalid-origin`, `invalid-rp-id`, `rp-id-mismatch` or
+  `busy`;
 - `rpId` once it is valid for the origin, and `excludeCredentials`: how many
   credentials the site listed;
 - `mediation`: `conditional` (Chrome's automatic passkey upgrade) or `other`,
   when the request names one;
 - `sinceSignIn`: whole seconds since Pateat's latest sign-in to that RP ID in
-  the tab, when there was one;
+  the tab, or the credential it last sent there, when there was one;
+- `unconfirmed`: that latest record is a credential sent, by a login not yet
+  known to have signed in;
 - `listed`, once the listed credentials were checked: whether one is such a
   passkey.
 

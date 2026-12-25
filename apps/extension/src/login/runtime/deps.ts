@@ -433,6 +433,12 @@ export type LoginRuntimeOptions = {
    */
   signedIn?: (tabId: number, origin: string) => void;
   /**
+   * Told of each origin of a login just before a step that may send the site a credential, as
+   * the site may start a passkey registration before the login is known to be signed in
+   * (ADR 0007 amendment of 2026-12-25). Never changes the login.
+   */
+  credentialSent?: (tabId: number, origin: string) => void;
+  /**
    * Automatic vault sync (ADR 0025). Each page announcement starts a due check and
    * holds vault replacement off while it is handled; a page that may start a login
    * first waits briefly for a running check.

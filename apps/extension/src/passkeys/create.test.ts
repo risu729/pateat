@@ -113,6 +113,22 @@ describe("passkey create check (ADR 0007)", () => {
     });
   });
 
+  it("declines after a credential was only sent, and says so in the report", async () => {
+    // Wise registers after the password, before its page moves on (2026-12-25).
+    const check = handler(
+      source(),
+      signedIn({ at: NOW - 200_000 }, { at: NOW - 2_000, sent: true }),
+    );
+    expect(await check.handle(create(request()), sender())).toEqual({ kind: "decline" });
+    expect(check.report.mock.calls[0]![0]).toMatchObject({ sinceSignIn: 2, unconfirmed: true });
+    const confirmed = handler(
+      source(),
+      signedIn({ at: NOW - 2_000, sent: true }, { at: NOW - 1_000, rpId: "example.com" }),
+    );
+    expect(await confirmed.handle(create(request()), sender())).toEqual({ kind: "decline" });
+    expect(confirmed.report.mock.calls[0]![0]).not.toHaveProperty("unconfirmed");
+  });
+
   it.each([undefined, "optional", "required"])(
     "hands a modal registration (mediation %s) on right after a sign-in, without reading the vault",
     async (mediation) => {

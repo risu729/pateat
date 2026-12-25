@@ -101,6 +101,7 @@ import { routedHere, describedHere, changedHere, terminal, idle } from "./attemp
 import { drive } from "./run-steps";
 import { withholdSpans } from "./spans";
 import { frameKey, choiceKey, mayPressKeys } from "./steps";
+import { noteCredentialSent } from "./credential-sent";
 import { ready } from "./generation";
 import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
 import { allowed } from "./plan-2";
@@ -549,10 +550,9 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       return false;
     // How long the presses take would tell the value's length (ADR 0067).
     withholdSpans(rt, found.run.metadata.id);
-    rt.keypadPresses.set(found.run.metadata.id, {
-      operationId: found.operation.operationId,
-      stepIndex: found.operation.stepIndex,
-    });
+    const { operationId, stepIndex } = found.operation;
+    rt.keypadPresses.set(found.run.metadata.id, { operationId, stepIndex });
+    noteCredentialSent(rt, found.run, found.operation, { stepIndex });
     return true;
   }
   // The characters of a secret at the positions the page names now (ADR 0091): once per
