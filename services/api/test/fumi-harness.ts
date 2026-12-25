@@ -192,7 +192,12 @@ const ai = {
   },
 };
 
-export const bindings = env as unknown as { AI?: unknown; FUMI_OWNER_ID?: string };
+export const bindings = env as unknown as {
+  AI?: unknown;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  FUMI_OWNER_ID?: string;
+  FUMI_WORKER_ID?: string;
+};
 
 /** Answers the models locally for the calling test file's tests (`fakes`). */
 export function useFakeModels() {
