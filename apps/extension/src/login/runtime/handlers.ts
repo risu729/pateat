@@ -208,9 +208,21 @@ export async function enterHandler(
   // person (ADR 0092 amendment of 2026-12-24).
   const watching = run.metadata.state === "watching";
   const watchedKinds = watchedCodeKinds(rt, run);
+  // A sent code's page that now asks for an authenticator app's code in the same input is the
+  // next page, not that handler's shown again.
+  const leftCodes = new Set<number>();
+  for (const { index } of run.metadata.handlers)
+    if (
+      run.recipe.handlers?.[index]?.path === path &&
+      // oxlint-disable-next-line no-await-in-loop -- a login enters a few handlers at most
+      (await sentCodeLeftForApp(rt, run, index))
+    )
+      leftCodes.add(index);
+  if (!current(rt, run)) return true;
   const entries = (run.recipe.handlers ?? []).flatMap((handler, index) => {
     if (
       handler.path !== path ||
+      leftCodes.has(index) ||
       (watching &&
         (!watchedKinds.has(handler.kind) ||
           run.metadata.handlers.some((entered) => entered.index === index))) ||
@@ -707,6 +719,24 @@ export async function enterHandler(
   }
   await change(rt, run, event);
   return true;
+}
+
+/**
+ * Whether the page took the sent code of this login's handler `index` and now asks for an
+ * authenticator app's code on the same path, in an empty input found as that handler's, as
+ * Vercel's one input takes the mailed code and then the app's (ADR 0027 amendment of
+ * 2026-12-25, #2292). The page's words tell the two apart. One that says a code was refused is
+ * still that handler's page, whatever other code it offers to take.
+ */
+export async function sentCodeLeftForApp(
+  rt: Runtime,
+  run: Execution,
+  index: number,
+): Promise<boolean> {
+  const handler = run.recipe.handlers?.[index];
+  if (handler?.kind !== "sent-code") return false;
+  const observed = await observe(rt, run, [handler.field], ["next-app-code"]);
+  return observed?.path === handler.path && observed.targets[0] === "unique";
 }
 
 /** Dot-joined check codes cut to whole codes within the log's 64 characters. */

@@ -171,6 +171,8 @@ export function createBrowserFake() {
      * `watched-totp-code` (ADR 0027 amendment of 2026-11-17).
      */
     appCode: new Set<string>(),
+    /** Code fields whose page says that a code was refused: none usable for `next-app-code`. */
+    refusedCode: new Set<string>(),
     /** The document's answer to `login.code.watch`: its code field's digest now. */
     codeDigest: "0000000000000000" as string | undefined,
     /** Elements that match more than once. */
@@ -348,7 +350,9 @@ export function createBrowserFake() {
                   (require === "sent-code" && !state.codeSent.has(value)) ||
                   (require === "chosen-code" && state.appCode.has(value)) ||
                   (require === "code-destination" && !state.destinations.has(value)) ||
-                  (require === "watched-totp-code" && !state.appCode.has(value))
+                  (require === "watched-totp-code" && !state.appCode.has(value)) ||
+                  (require === "next-app-code" &&
+                    (!state.appCode.has(value) || state.refusedCode.has(value)))
                 ? "unusable"
                 : "unique";
         /** Why a target has its state, as the content script explains it for the log. */

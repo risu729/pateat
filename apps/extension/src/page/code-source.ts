@@ -6,7 +6,7 @@ import {
   nearCodeTexts,
 } from "../observation/extract-near-text";
 import { queryAll } from "./shadow";
-import { buttonText, controlText, renderedText } from "./text";
+import { buttonText, controlText, modalOf, renderedText } from "./text";
 
 /**
  * Where the code `field` takes comes from, as its page's words say (`codeSourceOf`, ADR
@@ -43,6 +43,26 @@ function codeFieldTexts(field: HTMLElement, options: { statement?: boolean }): s
     ...(placeholder ? [placeholder] : []),
   ];
   return [...nearCodeTexts(field, (text) => text, { ...options, said }), ...said];
+}
+
+/** Words, per language, that say a code was refused. A language is added here, never a site. */
+const refusedWords =
+  /\b(?:incorrect|invalid|wrong|expired|mismatch|unrecogni[sz]ed|failed|try again|unable to|already (?:been )?used|too many|(?:not|no longer|isn['']?t|wasn['']?t) (?:(?:a|the) )?(?:correct|valid|right|recogni[sz]ed)|(?:doesn['']?t|didn['']?t|does not|did not|do not|don['']?t) (?:match|work)|(?:couldn['']?t|could not|can['']?t|cannot) (?:be )?(?:verif|confirm|recogni[sz]e))|誤り|誤って|間違|違います|異なり|正しくあり|正しくない|無効|一致し(?:ない|ません)|期限が?切れ|期限を過ぎ|失敗|できませんでした|もう一度|再度/iu;
+/** How much of the page a refusal is looked for in. */
+const refusalLimit = 20_000;
+
+/**
+ * Whether the page of a code `field` says that a code was refused: the field is marked invalid,
+ * or any text of the page, or of the open dialog around the field, says so, wherever the page
+ * writes it. Words that only advise what to do when a code does not work count too. Only this
+ * flag leaves the function.
+ */
+export function codeRefused(field: HTMLInputElement): boolean {
+  const around = modalOf(field) ?? field.ownerDocument.body;
+  return (
+    field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true" ||
+    refusedWords.test((renderedText(around, refusalLimit) ?? "").normalize("NFKC"))
+  );
 }
 
 /**

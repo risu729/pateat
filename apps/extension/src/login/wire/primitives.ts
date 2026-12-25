@@ -68,7 +68,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * authenticator app as where its code comes from (`codeSourceOf` is `authenticator`): a
  * `totp` handler's code field entered while the login is watched, so a page the person
  * may still be typing a code into, or one that does not say, is left to them (same
- * amendment). `sent-code` takes an empty writable input whose page's words say its code was
+ * amendment). `next-app-code` takes the same input only where the page says of no code that
+ * it was refused (`codeRefused`): the page after a sent code's, in the input that took it (ADR
+ * 0027 amendment of 2026-12-25). `sent-code` takes an empty writable input whose page's words say its code was
  * sent, and `chosen-code` one whose page names no authenticator app, in a login that chose
  * on the page before where its code goes (`destinationChosen`, ADR 0092 and its amendment of
  * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
@@ -94,6 +96,7 @@ export const targetRequirementSchema = v.picklist([
   "authenticator-choice",
   "totp-code",
   "watched-totp-code",
+  "next-app-code",
   "sent-code",
   "chosen-code",
   "code-destination",
