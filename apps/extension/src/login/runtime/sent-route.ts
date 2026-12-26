@@ -6,6 +6,7 @@ import {
 } from "@pateat/contracts";
 import { loginUsernameFieldId } from "../vault";
 import type { AdmitStartContext } from "./admit-context";
+import { stopsPastPlan } from "./attempt-state";
 import { inOwnStepDocument } from "./sign-in";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
@@ -65,7 +66,9 @@ export const addressWaiting = (
 /**
  * Whether the login opens a sign-in link the site mails after its press (ADR 0092): one on the
  * `sent` route, or, in the tab's own page, one whose `password` route types the username alone
- * and runs from its start to its end, whatever the item holds (amendment of 2026-12-25).
+ * and runs from its start to its end, whatever the item holds (amendment of 2026-12-25). A
+ * stop just past the plan's last step, as for an item with a passkey and no password, cuts
+ * none of its steps (amendment of 2026-12-26).
  */
 export function followsSentLink({ recipe, metadata }: Pick<Execution, "recipe" | "metadata">) {
   return (
@@ -73,7 +76,7 @@ export function followsSentLink({ recipe, metadata }: Pick<Execution, "recipe" |
     (metadata.route === "password" &&
       typesUsernameAlone(recipe) &&
       metadata.startStep === undefined &&
-      metadata.stopAt === undefined &&
+      (metadata.stopAt === undefined || stopsPastPlan(metadata)) &&
       metadata.fillOnly !== true &&
       metadata.signInFill !== true &&
       metadata.ssoHandoff !== true &&

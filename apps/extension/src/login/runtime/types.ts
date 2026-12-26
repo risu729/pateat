@@ -377,8 +377,9 @@ export type Execution = {
   qualified?: { operationId: string; path: string; since: number };
   /**
    * Since when this document, loaded, has looked like a known link page on `path` and shown no
-   * password input, in a login that may type one (ADR 0092 amendment of 2026-12-25). Kept in
-   * memory only.
+   * password input, in a login that may type one (ADR 0092 amendment of 2026-12-25), nor, in
+   * one whose stop lies just past its plan, a passkey request (amendment of 2026-12-26). Kept
+   * in memory only.
    */
   linkPage?: { documentId: string; path: string; since: number };
   /**

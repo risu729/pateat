@@ -145,6 +145,10 @@ Amended on 2026-12-26 (by an agent): a page of a mailed link with a code input
 the judge does not name stays a `link` page; see
 [the amendment of 2026-12-24](#amendment-2026-12-24-a-link-page-that-also-takes-a-code).
 
+Amended on 2026-12-26 (by an agent): a login of an item with a passkey and no
+password also opens the mailed link; see
+[the amendment below](#amendment-2026-12-26-a-mailed-link-for-an-item-with-a-passkey-alone).
+
 Amended on 2026-12-26 by
 [ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-26-a-tel-input-longer-than-a-code)
 (by an agent): a tel input with a `maxlength` over 10 is treated as one without
@@ -2148,7 +2152,9 @@ and ends with a press (`typesUsernameAlone`), without an alternative or a
 It holds only in the tab's own page and for a login that runs its route from the
 first step to the end: not one that only fills, that starts at a later page,
 that stops before a password, that hands off to a site's SSO or that started at
-an account list.
+an account list. (Since 2026-12-26 a stop
+[just past the route's last step](#amendment-2026-12-26-a-mailed-link-for-an-item-with-a-passkey-alone)
+does not keep it out.)
 
 - **A password page on the link page's path.** A link page has no element, so a
   page that replaced the address with a password on the same path looks like it.
@@ -2629,3 +2635,49 @@ How it is built is an agent's choice:
   stands beside it, and a code then goes to neither: fumi notifies the person.
 
 Tested with synthetic pages, unit tests only; not yet checked on a real site.
+
+## Amendment 2026-12-26: a mailed link for an item with a passkey alone
+
+**Problem.** claude.ai's login page
+([#2486](https://github.com/risu729/pateat/issues/2486)) asks for the email
+address alone and then says that a link was mailed. The owner's item for it
+holds a passkey and no password. Such an item never takes the `sent` route, and
+its `password` route has a stop before the missing password
+([ADR 0036](0036-passkey-after-the-identifier.md)), here just past the route's
+last step. The amendment above left out every login with a stop. So on
+2026-12-26 between 21:25 and 21:44 UTC, in Lustret, four logins ended
+`challenge` on the page that says the link was sent. The recipe knew that page
+since the second, and the link lay in a mail nobody opened.
+
+**Decision** (by an agent). A stop just past the route's last step
+(`stopsPastPlan`) cuts none of its steps: the login submits what the `sent`
+route submits. So it follows a mailed link as a login of an item with a password
+does, under the same conditions and checks. A stop at a step of the route still
+keeps the login out.
+
+- **The stop comes first where the page is its.** A page on the link page's path
+  may be the password page or ask for a passkey by itself. Such a login enters
+  the link page only once the page has loaded and for a second shown neither a
+  password input nor a passkey request: one made since the press, one parked
+  since before it on the path the page still shows, or one answered since.
+  Otherwise it goes to its stop, which answers a parked request with the item's
+  passkey. A waiting conditional request of a path the page left does not count,
+  as the stop hands it on
+  ([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-request-its-page-moved-away-from-2026-11-17)).
+- **A prompt the person dismissed** still counts as made, so the login then ends
+  at its stop and the link is the person's to open.
+- **After that second** a passkey request on the link page is not answered by
+  the login. Before this change the login still judged the page then and went to
+  its stop, so a page that took up to about 13 seconds to ask was answered.
+- **After the link opened** the account's name in a page's header still does not
+  prove the sign-in, as for every login with such a stop: the page that says the
+  link was sent may name it too. A learned marker or the judge does.
+- **Any stop past the route's last step** qualifies, also that of a login that
+  went on after its recipe's passkey button
+  ([ADR 0060](0060-recipe-layouts.md)), whose item may hold a password.
+- As for an item with a password, a login whose recipe knows only the link page
+  waits for a link alone, so a code sent before the page shows is the person's.
+- The item still never takes the `sent` route: its passkey comes first wherever
+  the page asks for one.
+
+Tested with synthetic pages, unit tests only; not yet checked on claude.ai.

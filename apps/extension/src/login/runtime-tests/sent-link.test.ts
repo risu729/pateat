@@ -343,6 +343,264 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     });
   }, 10_000);
 
+  // An item with a passkey and no password: its login's stop lies just past the plan's last
+  // step (ADR 0036), as claude.ai's (https://github.com/risu729/pateat/issues/2486).
+  describe("on the password route for an item with a passkey and no password", () => {
+    const passkeyItem = {
+      passkeys: vi.fn(async () => ({ passkey: true, discoverable: false })),
+    };
+    const { completion: _completion, ...open } = recipe;
+    const advancing = parseLoginRecipe({
+      ...open,
+      steps: [steps[0], { ...steps[1], purpose: "advance" }],
+      handlers: [{ kind: "link", path: "/signin" }],
+    });
+    /** Continue shows the next page in place, on the link page's path. */
+    const pressShows = (show: () => void) => {
+      fake.state.signs = noSigns;
+      fake.state.onExecute = async (message) => {
+        if ((message["operation"] as { step: { kind: string } }).step.kind !== "click") return;
+        show();
+      };
+    };
+
+    it("opens the link", async () => {
+      pressShows(() => (fake.state.present = new Set(["resend"])));
+      const waits = codeWaits();
+      const { h, report } = signIn(waits, passkeyItem);
+      h.recipes.recipe.mockResolvedValue(advancing);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
+        timeout: 6_000,
+      });
+      expect(status()).toMatchObject([{ route: "password", stopAt: 2, state: "watching" }]);
+      expect(waits.pressedAtRegister).toEqual([0]);
+      expect(waits.registerCodeWait).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ channel: "email", kind: "link" }),
+      );
+      expect(waitReports(report)).toEqual([
+        ["registered", undefined],
+        ["link", undefined],
+        ["opened", "via-site"],
+      ]);
+      expect(presses()).toBe(1);
+    }, 10_000);
+
+    it("opens the link of the first login too, which learns the page", async () => {
+      pressShows(() => {
+        fake.state.present = new Set(["resend"]);
+        const candidates = [
+          { id: "c1", role: "button", target: target("resend"), label: "Try again" },
+        ];
+        fake.state.extracted = {
+          "signed-in": {
+            ok: true,
+            observation: {
+              version: 1,
+              origin,
+              path: "/signin",
+              language: "en",
+              complete: true,
+              headings: ["Check your email"],
+              candidates,
+            },
+          },
+        };
+      });
+      const { handlers: _handlers, ...first } = advancing;
+      const learned = parseLoginRecipe({ ...advancing, revision: 2 });
+      const judge = vi.fn<LoginGeneration["judge"]>(async () => ({
+        verdict: "challenge",
+        recipe: learned,
+      }));
+      const generation = {
+        available: vi.fn<LoginGeneration["available"]>(async () => "sent"),
+        generate: vi.fn<LoginGeneration["generate"]>(async () => ({
+          outcome: "skipped",
+          reason: "sent",
+        })),
+        generateEntry: vi.fn<LoginGeneration["generateEntry"]>(),
+        judge,
+        slotFields: vi.fn<LoginGeneration["slotFields"]>(async () => undefined),
+      };
+      const waits = codeWaits();
+      const { h, report } = signIn(waits, { ...passkeyItem, generation });
+      h.recipes.recipe.mockResolvedValue(parseLoginRecipe(first));
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
+        timeout: 12_000,
+      });
+      expect(judge).toHaveBeenCalledOnce();
+      expect(status()).toMatchObject([{ route: "password", state: "watching", recipeRevision: 2 }]);
+      expect(waitReports(report)).toContainEqual(["opened", "via-site"]);
+    }, 20_000);
+
+    it("goes to its stop on a password page on that path, and opens nothing", async () => {
+      pressShows(() => {
+        fake.state.present = new Set(["password", "login"]);
+        fake.state.signIn = true;
+        fake.state.signs = { ...noSigns, password: true };
+      });
+      const waits = codeWaits();
+      const { h, report } = signIn(waits, passkeyItem);
+      h.recipes.recipe.mockResolvedValue(advancing);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+        timeout: 15_000,
+      });
+      await vi.waitFor(() => expect(waits.removeCodeWait).toHaveBeenCalledOnce());
+      expect(status()).toMatchObject([{ stepIndex: 2, stopAt: 2, outcome: "challenge" }]);
+      expect(waitReports(report)).not.toContainEqual(["link", undefined]);
+      expect(fake.state.tabUpdates).toEqual([]);
+    }, 20_000);
+
+    type Harness = ReturnType<typeof signIn>["h"];
+    /** The page's own conditional request, and what became of it. */
+    const ask = (h: Harness, documentId = "synthetic-document") => {
+      const asked: { decision?: unknown } = {};
+      void h.login
+        .conditionalRequest({
+          tabId: 1,
+          origin,
+          documentId,
+          signal: new AbortController().signal,
+        })
+        .then((decision) => (asked.decision = decision));
+      return asked;
+    };
+    const showSent = () => (fake.state.present = new Set(["resend"]));
+
+    it.each([
+      ["before the press", undefined],
+      ["at once", 0],
+      ["after a moment", 500],
+      ["just before the second is over", 950],
+    ])(
+      "answers a passkey request the page makes %s, and opens nothing",
+      async (_, after) => {
+        let asked: ReturnType<typeof ask> | undefined;
+        const { h, report } = signIn(codeWaits(), passkeyItem);
+        pressShows(() => {
+          showSent();
+          if (after === undefined) return;
+          if (after) setTimeout(() => (asked = ask(h)), after);
+          else asked = ask(h);
+        });
+        h.recipes.recipe.mockResolvedValue(advancing);
+        if (after === undefined) asked = ask(h);
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(asked?.decision).toMatchObject({ kind: "answer" }), {
+          timeout: 15_000,
+        });
+        expect(waitReports(report)).not.toContainEqual(["link", undefined]);
+        expect(fake.state.tabUpdates).toEqual([]);
+      },
+      20_000,
+    );
+
+    it("opens nothing while a passkey prompt of the page is open, and counts its answer", async () => {
+      const waits = codeWaits();
+      const { h } = signIn(waits, passkeyItem);
+      pressShows(() => {
+        showSent();
+        setTimeout(() => h.login.passkeyRequested(1, origin), 100);
+        setTimeout(() => h.login.passkeyAnswered(1, origin, "login.example"), 2_500);
+      });
+      h.recipes.recipe.mockResolvedValue(advancing);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(
+        () => expect(status()).toMatchObject([{ stepIndex: 2, stopAt: 2, submissions: 2 }]),
+        { timeout: 8_000 },
+      );
+      expect(fake.state.tabUpdates).toEqual([]);
+    }, 15_000);
+
+    it("answers the page's request after a worker restart too", async () => {
+      pressShows(showSent);
+      const first = signIn(codeWaits(), passkeyItem);
+      first.h.recipes.recipe.mockResolvedValue(advancing);
+      expect(await first.h.hello()).toEqual({ ok: true });
+      let pressed: Record<string, unknown> | undefined;
+      await vi.waitFor(
+        () => {
+          pressed = status()?.find((entry) => entry["state"] === "awaiting-result");
+          expect(pressed).toMatchObject({ stepIndex: 1, operationKind: "click" });
+        },
+        { timeout: 6_000, interval: 5 },
+      );
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "watching" }]), {
+        timeout: 6_000,
+      });
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(1));
+      fake.state.tabUpdates = [];
+      fake.state.tabUrls = {};
+      fake.state.storage["pateat.login-attempts.v5"] = [{ ...pressed, changedAt: Date.now() }];
+      const query = fake.browser.tabs.query;
+      fake.browser.tabs.query = async () => [{ id: 1 }] as never;
+      try {
+        const { h } = signIn(codeWaits(), passkeyItem);
+        h.recipes.recipe.mockResolvedValue(advancing);
+        const asked = ask(h);
+        void h.hello({}, false);
+        await vi.waitFor(() => expect(asked.decision).toMatchObject({ kind: "answer" }), {
+          timeout: 15_000,
+        });
+        expect(fake.state.tabUpdates).toEqual([]);
+      } finally {
+        fake.browser.tabs.query = query;
+      }
+    }, 30_000);
+
+    // The login's stop hands on a request of a path the page left (ADR 0034).
+    it.each([
+      ["before the press", false],
+      ["after it", true],
+    ])(
+      "opens the link on a page that left the path of the request it made %s",
+      async (_, late) => {
+        const { h, report } = signIn(codeWaits(), passkeyItem);
+        pressShows(() => {
+          if (late) ask(h);
+          fake.state.observedPath = "/check";
+          fake.state.pageUrl = `${origin}/check`;
+          showSent();
+        });
+        h.recipes.recipe.mockResolvedValue(
+          parseLoginRecipe({ ...advancing, handlers: [{ kind: "link", path: "/check" }] }),
+        );
+        if (!late) ask(h);
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
+          timeout: 8_000,
+        });
+        expect(waitReports(report)).toContainEqual(["opened", "via-site"]);
+      },
+      15_000,
+    );
+
+    // As for any login that stops before a missing password (ADR 0036).
+    it("is not signed in by the account's name on a page after the link", async () => {
+      pressShows(showSent);
+      const { h } = signIn(codeWaits(), passkeyItem);
+      h.recipes.recipe.mockResolvedValue(advancing);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(1), { timeout: 6_000 });
+      fake.state.tabUrls = {};
+      fake.state.present = new Set();
+      fake.state.messages = [];
+      await h.hello({ documentId: "reloaded-document" }, false);
+      await vi.waitFor(
+        () =>
+          expect(fake.state.messages.filter((entry) => entry.type === "login.state")).not.toEqual(
+            [],
+          ),
+        { timeout: 6_000 },
+      );
+      for (const entry of fake.state.messages) expect(entry).not.toHaveProperty("account");
+      expect(status()).toMatchObject([{ state: "watching" }]);
+    }, 15_000);
+  });
+
   // Another account of the site, asked for its password in place on the link page's path.
   it.each([
     ["at once", 0, true],

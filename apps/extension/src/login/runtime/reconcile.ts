@@ -32,7 +32,7 @@ import {
 import { ssoChild } from "./sso-state";
 import { inPlaceNext, stepTargets, markerProof } from "./steps";
 import { sampleSignedIn, notJudged, learn } from "./judge";
-import { refusedAnswer, parkedFor, bridgeAnswer } from "./passkey";
+import { refusedAnswer, parkedOn, bridgeAnswer } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
 import { enterHandler, sentCodeLeftForApp } from "./handlers";
@@ -159,7 +159,8 @@ export const unproven = (
  * a passkey answer, so the page is neither judged nor settled yet. A login with a stop
  * goes on at most to it (ADR 0036). The page after the final `advance` before a stop just
  * past the plan's last step takes the login to that stop at once when it asks for a
- * passkey (`asksPasskey`); otherwise it is continued as any login's page, or judged once
+ * passkey (`asksPasskey`); a page known to say that a sign-in link was mailed ends it
+ * `challenge` instead (ADR 0092). Otherwise it is continued as any login's page, or judged once
  * the step's wait ran out, and the login goes on to its stop when neither moved it on.
  * Returns `pressed` once it answered the page's stay-signed-in question instead of judging
  * it (ADR 0065 amendment of 2026-11-22).
@@ -453,7 +454,11 @@ export async function reconcile(
     }
     // The page after the final advance before a stop just past the plan's last step that
     // asks for a passkey takes the login to that stop at once (ADR 0036).
-    if (advancingToStop(run.metadata) && asksPasskey(rt, run) && (await toStop(rt, run)))
+    if (
+      advancingToStop(run.metadata) &&
+      asksPasskey(rt, run, observed.path) &&
+      (await toStop(rt, run))
+    )
       return undefined;
     if (!choseByPassword) {
       continued = await continueOn(rt, run);
@@ -596,11 +601,12 @@ export async function reconcile(
 /**
  * Whether the page after the final `advance` before a stop just past the plan's last step
  * asked for a passkey after that step (ADR 0036): its document's request waits, having
- * come after the step, or the passkey bridge answered one since it.
+ * come after the step on the `path` the page shows, or the passkey bridge answered one since
+ * it. The stop hands a request of a path the page left on, so that one does not count.
  */
-export function asksPasskey(rt: Runtime, run: Execution): boolean {
+export function asksPasskey(rt: Runtime, run: Execution, path: string): boolean {
   const effect = rt.effects.get(run.live.document.tabId);
-  const parked = parkedFor(rt, run.live.document);
+  const parked = parkedOn(rt, run.live.document, path);
   return (
     bridgeAnswer(rt, run) !== undefined ||
     (parked !== undefined && effect?.attemptId === run.metadata.id && parked.since >= effect.at)
