@@ -98,6 +98,9 @@ arrived earlier is the person's that time"; see
 On a route that submits nothing, its last step that advances takes that click's
 place, as
 [another amendment](#amendment-2026-12-25-a-route-that-submits-nothing) says.
+Since 2026-12-26 (owner, 09:21 UTC) the wait starts at the login's first click
+that goes to the site; see
+[the amendment below](#amendment-2026-12-26-a-login-waits-from-its-first-click).
 
 Amended on 2026-12-25 (asked for by the owner, 06:23 UTC, conditions chosen by
 an agent, [#2049](https://github.com/risu729/pateat/issues/2049)): a sign-in
@@ -258,8 +261,8 @@ route's last click that submits, such as the password's, or its last one that
 goes on when it submits nothing
 ([amendment of 2026-12-25](#amendment-2026-12-25-a-route-that-submits-nothing)).
 Before a recipe knows such a page, it is registered
-beside the last click that submits, without holding the click
-([amendment of 2026-12-25](#amendment-2026-12-25-the-first-code-page-of-a-site)).
+beside the login's first click that goes to the site, without holding the click
+([amendment of 2026-12-26](#amendment-2026-12-26-a-login-waits-from-its-first-click)).
 
 ### Matching
 
@@ -1696,6 +1699,10 @@ first login.
 
 ## Amendment 2026-12-25: a route that submits nothing
 
+Which click a wait stands beside when the recipe knows no code page is replaced
+by
+[the amendment of 2026-12-26](#amendment-2026-12-26-a-login-waits-from-its-first-click).
+
 **Problem.** Vercel's stored route types the address and presses "Continue with
 Email" ([#2292](https://github.com/risu729/pateat/issues/2292)). The recipe
 holds that press as an `advance`, since a password page could have followed, and
@@ -2528,3 +2535,62 @@ and a page after a login may show again long after its code.
 
 Tested with synthetic pages and offers only; not yet checked on JAL. How long
 fumi takes from receiving a mail to offering it was not measured.
+
+## Amendment 2026-12-26: a login waits from its first click
+
+**Problem.** The owner's login on `chatgpt.com`
+([#1670](https://github.com/risu729/pateat/issues/1670)) typed the address and
+pressed "Continue", which the recipe holds as an `advance`. The mail with the
+code reached fumi at 09:14:26 UTC on 2026-12-26. The judge named the code page,
+a dialog on the same page, at 09:14:36, and only then was the wait registered.
+fumi's one offer had found none, and the code was not typed. The amendment on
+[a route that submits nothing](#amendment-2026-12-25-a-route-that-submits-nothing)
+had left such a click without a wait, as most lead to a password page.
+
+**Decision** (owner, 09:21 UTC, on being told the cause):
+
+> If waiting for this gets in the way of fumi's rules on whether to notify, that
+> becomes slow and is a problem. So how about this: during a login, wait on the
+> long side even without knowing from the page whether a mail is needed, and
+> answer at once what comes outside a login and has nothing to do with one?
+
+How it is built is an agent's choice:
+
+- **From the first click on.** A login of the `password` route registers its
+  wait beside the first of its own steps that goes to the site, submitting or
+  only advancing, whatever page the recipe expects next: a password page, a code
+  page it knows, or none. A click on a list of accounts counts. It is the wait
+  of [the first code page](#amendment-2026-12-25-the-first-code-page-of-a-site)
+  in every other way: the click does not wait for it, the person does not see it
+  until a page asks for the code, it ends with its login, at most four stand at
+  once and none beside another wait of the site. One a login, unless its
+  registration failed: a later click then tries again.
+- **A known code page takes it over** just before the click that leads there,
+  which still waits for a registration under way. So a code mailed after an
+  earlier click is found too, a limit of the amendment on a route that submits
+  nothing.
+- **Not longer than fumi waits.** fumi waits at most 5,000 ms for an answer, and
+  here the page was known only 10 seconds after the mail, so holding the answer
+  until then would not have helped. A wait that stands before the mail comes
+  needs no holding.
+- **Outside a login** nothing changes: with no wait an offer is answered at
+  once, without a model.
+- As before not in a login that only fills, a sign-in fill or an SSO hand-off.
+  Nor where the recipe follows a mailed link, whose wait stands before its own
+  click.
+
+**Costs, accepted.**
+
+- The two requests of a login without a code page, and the page's title, now
+  also go out for a login that ends without a submitting click, such as one that
+  goes on with a passkey after the address.
+- While a login runs, mail and SMS with a code that name no site reach the model
+  check, which delays fumi's answer by up to 3,500 ms.
+- When a login moves to another origin after the click it ends, and so does its
+  wait. A code taken before that is not typed: fumi does not notify the person
+  of it, and Pateat's popup says that a code came.
+- A site that mails one code after the address and another after the password
+  gives the wait two, which leaves the page to the person. No such site is
+  known.
+
+Tested with synthetic pages, unit tests only; not yet checked on a real site.

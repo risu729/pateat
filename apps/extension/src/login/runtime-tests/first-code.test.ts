@@ -251,10 +251,9 @@ describe("the first code page of a site (ADR 0092)", () => {
     ]);
   });
 
-  it("does so after a click that only goes on and that the recipe says sends a code (#2292)", async () => {
-    fake.state.present = new Set(["username", "login"]);
-    const press = { path: "/signin", target: target("login") };
-    const address = parseLoginRecipe({
+  // ChatGPT mails a code after "Continue" below the address (issue #1670).
+  const onlyAddress = (parts: object = {}) =>
+    parseLoginRecipe({
       ...before,
       slots: ["username"],
       steps: [
@@ -264,17 +263,63 @@ describe("the first code page of a site (ADR 0092)", () => {
           fields: [{ slot: "username", target: target("username") }],
           effect: "prepare",
         },
-        { kind: "click", ...press, purpose: "advance" },
+        { kind: "click", path: "/signin", target: target("login"), purpose: "advance" },
       ],
-      sent: press,
+      ...parts,
     });
+
+  it("does so after a click that only goes on", async () => {
+    fake.state.present = new Set(["username", "login"]);
     const waits = codeWaits();
-    const run = login(waits, verify, address);
+    const run = login(waits, verify, onlyAddress());
     expect(await run.h.hello()).toEqual({ ok: true });
     await run.reach("authenticated");
     expect(waits.clicksAtRegister).toEqual([[]]);
     expect(typedCodes()).toEqual(["482913"]);
     expect(run.waitReports()[0]).toEqual(["registered", "first"]);
+  });
+
+  describe("where the recipe expects the password's page after the address", () => {
+    const password = {
+      slots: ["username", "password"],
+      steps: [
+        ...onlyAddress().steps,
+        {
+          kind: "fill",
+          path: "/password",
+          fields: [{ slot: "password", target: target("password") }],
+          effect: "prepare",
+        },
+        { kind: "click", path: "/password", target: target("send"), purpose: "submit" },
+      ],
+      maxSubmissions: 2,
+    };
+    const passwordPage = () => pageAt("/password", ["password", "send"]);
+    const afterAddress = (then: () => void) => () =>
+      clicks().includes("send") ? then() : passwordPage();
+    beforeEach(() => {
+      fake.state.present = new Set(["username", "login"]);
+    });
+
+    it("waits from the first click on, once a login", async () => {
+      const waits = codeWaits();
+      const run = login(waits, afterAddress(verify), onlyAddress(password));
+      expect(await run.h.hello()).toEqual({ ok: true });
+      await run.reach("authenticated");
+      expect(waits.clicksAtRegister).toEqual([[]]);
+      expect(typedCodes()).toEqual(["482913"]);
+      expect(clicks()).toEqual(["login", "send", "confirm"]);
+    });
+
+    it("keeps that wait for a code page the recipe knows", async () => {
+      const waits = codeWaits();
+      const known = onlyAddress({ ...password, handlers: [sentCode] });
+      const run = login(waits, afterAddress(verify), known);
+      expect(await run.h.hello()).toEqual({ ok: true });
+      await run.reach("authenticated");
+      expect(waits.clicksAtRegister).toEqual([[]]);
+      expect(typedCodes()).toEqual(["482913"]);
+    });
   });
 
   it("does so when the code page is a new document", async () => {

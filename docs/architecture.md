@@ -2746,12 +2746,11 @@ sign-in fill or an SSO hand-off, registers its wait for the code on the paired
 service just before the route's last submitting step, or its last that advances
 when none submits (`apps/extension/src/login/runtime/sent-code-register.ts`),
 with the page's title read then, or when the handler is chosen if none was
-registered. A `password` login whose recipe has neither a `sent-code` nor a
-`code-destination` handler, nor a `link` page the login follows (below),
-registers one beside that step (one that only
-advances must be the recipe's `sent` button), which does not wait for it, for a
-code page not known yet (`awaitFirstCode`,
-[ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-the-first-code-page-of-a-site)):
+registered. Every `password` login that is not one of those three registers one
+already beside its first own step that goes to the site, submitting or only
+advancing, whatever page the recipe expects next, unless its recipe waits for a
+link (below). That step does not wait for it (`awaitFirstCode`,
+[ADR 0092 amendment of 2026-12-26](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-26-a-login-waits-from-its-first-click)):
 at most four at once, not shown until a code page takes it over. Without one (no
 paired service, no registrable site, a refusal) the handler is not entered
 (`no-code-wait`). The handler's fill asks the content script to watch the code

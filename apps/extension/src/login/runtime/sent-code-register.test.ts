@@ -63,8 +63,10 @@ describe("a wait for the first code page", () => {
   const indexes = (login: never) =>
     steps.flatMap((_, at) => (mayLeadToFirstCode(login, at) ? [at] : []));
 
-  it("is asked for beside the last click that submits only", () => {
-    expect(indexes(run())).toEqual([3]);
+  it("is asked for beside each of the login's clicks that go to the site", () => {
+    expect(indexes(run())).toEqual([1, 3]);
+    // The password's steps never run for an item without one.
+    expect(indexes(run({ stopAt: 2 }))).toEqual([1]);
   });
 
   it.each([{ fillOnly: true }, { signInFill: true }, { ssoHandoff: true }, { route: "sent" }])(
@@ -77,35 +79,20 @@ describe("a wait for the first code page", () => {
   it.each([
     { kind: "sent-code", path: "/verify", field: id("code"), channel: "sms" },
     { kind: "code-destination", path: "/address", target: id("send"), channel: "email" },
-  ])("is not asked for where the recipe knows a $kind page", (handler) => {
+  ])("comes before the last click where the recipe knows a $kind page", (handler) => {
     const login = run({}, [handler]);
-    expect(indexes(login)).toEqual([]);
-    expect(leadsToSentCode(login, 3)).toBe(true);
+    expect([1, 3].map((at) => leadsToSentCode(login, at))).toEqual([false, true]);
+    // The site may send its code after the address already.
+    expect(indexes(login)).toContain(1);
   });
 
-  // Vercel's "Continue with Email" below the address alone (issue #2292).
-  describe("on a route that submits nothing", () => {
+  it("comes before the last click that goes on where none submits (#2292)", () => {
+    const { metadata } = run() as { metadata: object };
     const address = { slots: ["username"], steps: steps.slice(0, 2), maxSubmissions: 1 };
-    const send = { path: "/signin", target: id("next") };
-    const login = (parts: object, handlers?: object[]) => {
-      const { metadata } = run() as { metadata: object };
-      return { recipe: recipe(handlers, { ...address, ...parts }), metadata } as never;
-    };
-
-    it("is asked for beside its last click only where the recipe says that one sends", () => {
-      expect(indexes(login({ sent: send }))).toEqual([1]);
-      expect(indexes(login({}))).toEqual([]);
-      expect(indexes(login({ sent: { ...send, target: id("other") } }))).toEqual([]);
-    });
-
-    it("comes before its last click where the recipe knows a code page", () => {
-      const known = login({}, [smsPage]);
-      expect([0, 1].map((at) => leadsToSentCode(known, at))).toEqual([false, true]);
-      // An earlier click of a route that submits is not the last one.
-      expect(leadsToSentCode(run({}, [smsPage]), 1)).toBe(false);
-      // It is when the login stops before the password, which its item lacks.
-      expect(leadsToSentCode(run({ stopAt: 2 }, [smsPage]), 1)).toBe(true);
-    });
+    const known = { recipe: recipe([smsPage], address), metadata } as never;
+    expect([0, 1].map((at) => leadsToSentCode(known, at))).toEqual([false, true]);
+    // It is when the login stops before the password, which its item lacks.
+    expect(leadsToSentCode(run({ stopAt: 2 }, [smsPage]), 1)).toBe(true);
   });
 
   const registered = (first: Map<string, { done: Promise<unknown> }>) =>
