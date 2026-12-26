@@ -755,8 +755,10 @@ set to the ordinary login runtime. It supplies what the local vault does:
 - [`sso`](../apps/extension/src/vault/recludat-sso.ts) reads the `SSO` fields
   and usernames that a sign-in through an identity provider compares. These
   reads have no page to check.
-- `usernames` reads the usernames of the accounts that match a page together,
-  also before a login starts. The runtime uses it where it chooses an account by
+- `usernames` reads the usernames of several accounts together for one page,
+  also before a login starts. The runtime chose the accounts, so the source does
+  not match them with the page again. One can be a login's own account on a page
+  its item does not match. The runtime uses it where it chooses an account by
   what the page shows: a value the page set in its username input, the address
   it shows beside a password alone, a chooser's list and a verification page. It
   also hides them from a page that it sends for a recipe or a judgement. When
@@ -866,10 +868,6 @@ These cases are not done yet:
   detail gets it from the login item's own custom fields, such as the answer to
   a secret question, but never from an identity, a card or a secure note. A card
   fill finds no card.
-- A page is sent for neither a recipe nor a judgement while the username of an
-  account that does not match the page's own URL would have to be hidden from
-  it. This happens when an item matches only a frame of the page, or when a
-  login ends on a page that its own item does not match.
 - No automatic test runs the build in Lustret's container. In a local trial on
   2026-12-23, the CRX of a
   [release dry run](https://github.com/risu729/pateat/actions/runs/51458888275)

@@ -10,7 +10,7 @@ import { matchLoginUris } from "../crypto/uri-candidates";
 import type { RegexRunner } from "../crypto/regex";
 import { needsRelatedOrigins } from "../passkeys/related-origins";
 import { findLiveSiteCandidates } from "./site-candidates";
-import type { AdmittedCatalogs, RecludatContext } from "./recludat-catalog";
+import type { AdmittedCatalogs, RecludatContext, RecludatItem } from "./recludat-catalog";
 
 export type FieldIntent = { kind: "field"; slot: string; code: boolean };
 type FieldGrant = { kind: "field"; slot: string; expected: LocalFieldValue["kind"] };
@@ -37,26 +37,42 @@ function fieldGrant(
   };
 }
 
-/** The username grants of the items with a passkey for an RP ID, which need no saved URI. */
-export function passkeyUsernames(
+/**
+ * The username grants of the items that `wanted` takes and the settings allow. The caller
+ * chose the items, by a saved URI, a passkey or the login they belong to, so none is
+ * matched with the page here, as the local vault does not either.
+ */
+export function usernameGrants(
   { byId, catalog }: AdmittedCatalogs,
-  { settings, destination }: RecludatContext,
+  { settings }: RecludatContext,
+  wanted: (connectionId: string, item: RecludatItem) => boolean,
+) {
+  const intent: FieldIntent = { kind: "field", slot: "login.username", code: false };
+  return [...byId.values()].flatMap(({ snapshot, logins }) =>
+    logins.flatMap((item) => {
+      const { connectionId, snapshotId } = snapshot;
+      if (!wanted(connectionId, item)) return [];
+      const use = getItemEligibility(settings, catalog, connectionId, item.id);
+      if (!use.eligible) return [];
+      const grant = fieldGrant(use.item, use.fieldIds, intent, snapshotId);
+      return [{ connectionId, id: item.id, grant }];
+    }),
+  );
+}
+
+/** The username grants of the items with a passkey for an RP ID. */
+export function passkeyUsernames(
+  sources: AdmittedCatalogs,
+  context: RecludatContext,
   rpId: string,
 ) {
   // The passkey runtime admits another site's RP ID only when that RP lists the page.
+  const { destination } = context;
   if (!resolveRpId(destination, rpId).ok && !needsRelatedOrigins(destination, rpId))
     throw new Error("unavailable");
-  const intent: FieldIntent = { kind: "field", slot: "login.username", code: false };
-  const entries = [...byId.values()].flatMap(({ snapshot, logins }) =>
-    logins.flatMap(({ id, credentials }) => {
-      if (!credentials.some((credential) => credential.rpId === rpId)) return [];
-      const { connectionId, snapshotId } = snapshot;
-      const use = getItemEligibility(settings, catalog, connectionId, id);
-      if (!use.eligible) return [];
-      return [{ connectionId, id, grant: fieldGrant(use.item, use.fieldIds, intent, snapshotId) }];
-    }),
+  return usernameGrants(sources, context, (_, { credentials }) =>
+    credentials.some((credential) => credential.rpId === rpId),
   );
-  return { entries };
 }
 
 export async function fieldChoices(

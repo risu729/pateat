@@ -487,8 +487,7 @@ export async function frameLeftInPlace(rt: Runtime, tab: { id?: number | undefin
 /**
  * The username of a login's own account, for the E2 comparison on `live`, the page its tab
  * moved to (ADR 0022), read with the settings the login was authorized with. `undefined`
- * when the settings changed since, or the item has no username or it cannot be read; a
- * vault that is not local reads it only while the item matches that page.
+ * when the settings changed since, or the item has no username or it cannot be read.
  */
 export async function moveUsername(
   rt: Runtime,

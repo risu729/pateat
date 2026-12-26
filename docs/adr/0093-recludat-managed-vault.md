@@ -295,6 +295,26 @@ went to the browser, which has no passkey. An agent chose these details:
   for the page's origin, so a false list would give an extension that lies
   nothing it could not get by naming the RP's own origin.
 
+### Amendment: Usernames on pages an item does not match (2026-12-26)
+
+The extension compared or hid a username only while its item matched the page's
+URL. Ordinary Chrome has no such limit. In Lustret's browser a login could end
+on another host of the site that its item did not match, after a step such as an
+identifier's "Next". It was then neither recognized by the username that the
+page shows nor sent for a judgement. A frame was not sent for a recipe when
+another item matched only the frame. The owner's choice of 2026-12-23, that both
+browsers do the same, covers this too. An agent chose these details:
+
+- The login runtime alone chooses whose username it reads, by the same rules in
+  both browsers. The vault source no longer matches those items with the page.
+  It still checks the launch, the registration, the settings, the exact catalog
+  and that the page stays the same.
+- The username of a login's own account can now reach the content script of a
+  page on another origin of the same site, for the same comparison as in
+  ordinary Chrome. That of an item that matches only a frame's URL can reach
+  that frame's content script. No password or code is released this way.
+- Recludat never knew the page of such a read, so nothing changes there.
+
 ### Amendment: Catalog reuse (2026-12-20)
 
 The owner approved reuse at 20:02 UTC ("Yes, that sounds good.").

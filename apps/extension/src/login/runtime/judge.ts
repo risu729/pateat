@@ -80,9 +80,7 @@ export function notJudged(
  * The usernames hidden from a judged page: those of the items that match it, as for a
  * page sent for generation, and the login's own account's even when it does not match
  * the page's URL, with the shape of the login's own (`usernameShape`) for the judge's
- * slots, so it is read once. `undefined` when one cannot be read. A remote vault reads no
- * username of an item that does not match the page, so a login that ends on such a page is
- * not judged with it.
+ * slots, so it is read once. `undefined` when one cannot be read.
  */
 export async function judgedUsernames(
   rt: Runtime,
