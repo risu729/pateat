@@ -245,7 +245,25 @@ export type HandlerStart = {
   step: LoginStep;
   /** A code handler's button, clicked after the fill. */
   button?: LoginTarget;
+  /** The `passkey` handler's button is a step's too ({@link pressesStepButton}). */
+  stepButton?: true;
 };
+/**
+ * Whether a `passkey` handler presses a button that a step of the `password` route clicks on
+ * the same path, as 「ログイン」 on JAL's passkey page and on its page for the member number
+ * (ADR 0049 amendment of 2026-12-26). The button alone does not tell the two pages apart, so
+ * such a handler is entered and pressed only on a page that reads as the one it was learned on.
+ */
+export const pressesStepButton = (recipe: LoginRecipe, handler: LoginHandler): boolean =>
+  handler.kind === "passkey" &&
+  passwordVariants(recipe).some((variant) =>
+    variant.steps.some(
+      (step) =>
+        step.kind === "click" &&
+        step.path === handler.path &&
+        sameLoginTarget(step.target, handler.target),
+    ),
+  );
 /**
  * The handlers a new login may start at when the page shows one of them and none of the
  * origin's recipes' first or later steps: `passkey` handlers (ADR 0049 amendment of
@@ -267,7 +285,15 @@ export function handlerStartSteps(recipe: LoginRecipe): HandlerStart[] {
       return [];
     const button =
       handler.kind === "totp" || handler.kind === "sent-code" ? handler.target : undefined;
-    return [{ handler: index, kind: handler.kind, step, ...(button ? { button } : {}) }];
+    return [
+      {
+        handler: index,
+        kind: handler.kind,
+        step,
+        ...(button ? { button } : {}),
+        ...(pressesStepButton(recipe, handler) ? { stepButton: true as const } : {}),
+      },
+    ];
   });
 }
 /**

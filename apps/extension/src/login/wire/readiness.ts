@@ -56,6 +56,12 @@ export const loginReadinessSchema = v.strictObject({
    * other text input shows and the page shows no amount.
    */
   handler: v.optional(v.picklist(START_HANDLER_KINDS)),
+  /**
+   * A `passkey` handler's button that a step of its recipe clicks on the same path too: ready
+   * only on a page whose heading names the passkey sign-in (`passkey-heading-button`, ADR 0049
+   * amendment of 2026-12-26).
+   */
+  stepButton: v.optional(v.literal(true)),
   /** A code handler's button, shown but maybe disabled until the code is in. */
   button: v.optional(loginTargetSchema),
   /**
@@ -135,8 +141,14 @@ export function handlerReadiness({
   kind,
   step,
   button,
-}: Pick<HandlerStart, "kind" | "step" | "button">): LoginReadiness {
-  return { ...loginReadiness(step), handler: kind, ...(button ? { button } : {}) };
+  stepButton,
+}: Pick<HandlerStart, "kind" | "step" | "button" | "stepButton">): LoginReadiness {
+  return {
+    ...loginReadiness(step),
+    handler: kind,
+    ...(button ? { button } : {}),
+    ...(stepButton ? { stepButton } : {}),
+  };
 }
 /**
  * Whether a fill of `slot` types the account's sign-in itself, its username or password,

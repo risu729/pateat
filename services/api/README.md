@@ -582,8 +582,10 @@ with the plan check's code (such as `incompatible-role`).
   none, passes `addHandler` too (a field and button of the page, the field not
   one a route fills or another handler's, the button not a field the route
   fills, the `passkey` route's button, a switch, rejection, completion or other
-  handler target) and is stored as a `totp` handler; a code sent to the person
-  by email or SMS is stored as a `sent-code` handler
+  handler target, but for a `passkey` handler with a step's button,
+  [ADR 0049](../../docs/adr/0049-start-at-a-later-step.md#amendment-2026-12-26-a-passkey-page-whose-button-the-form-also-has))
+  and is stored as a `totp` handler; a code sent to the person by email or SMS
+  is stored as a `sent-code` handler
   ([ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md)) under
   the same checks, but from 4 one-digit inputs on, and one from another source
   stores nothing. A page that takes the code itself and sends it only once its

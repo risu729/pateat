@@ -39,6 +39,7 @@ import { followsSentLink } from "./sent-route";
 import { passkeyPressed } from "./methods";
 import {
   learnSecondFactorPasskey,
+  passkeyRequirement,
   passkeyUnnamed,
   prefersPasskey,
   stillOnList,
@@ -434,7 +435,7 @@ export async function enterHandler(
                             : handler.kind === "passkey"
                               ? // Not a bare "Continue" or "ログイン" beside a field to type in
                                 // (ADR 0036 amendment of 2026-12-25).
-                                (["passkey-button"] as const)
+                                [passkeyRequirement(run.recipe, handler)]
                               : (["shown"] as const)),
           // A link page needs the route's inputs hidden or gone: one that still shows, only
           // disabled while the site answers the press, is the sign-in page (ADR 0092

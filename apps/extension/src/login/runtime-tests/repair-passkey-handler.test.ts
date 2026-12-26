@@ -251,6 +251,43 @@ describe("a start page's passkey button learned as a handler (ADR 0049 amendment
     expect(generate).not.toHaveBeenCalled();
   });
 
+  describe("whose button the recipe's own step clicks too (ADR 0049 amendment of 2026-12-26)", () => {
+    const learned = parseLoginRecipe({
+      ...generated,
+      handlers: [{ kind: "passkey", path: "/signin", target: target("login") }],
+    });
+    /** The button shows on either page; only the document tells which one it is. */
+    const showing = (passkey: boolean) => {
+      const run = setup({ passkeyItems: passkeyItems() });
+      run.h.recipes.recipe.mockResolvedValue(learned);
+      fake.state.present = new Set(["login"]);
+      fake.state.awaitReply = () => ({ ok: passkey });
+      onTestFinished(() => {
+        fake.state.present = undefined;
+        fake.state.awaitReply = undefined;
+      });
+      return run;
+    };
+
+    it("is not sent again once the recipe has its handler", async () => {
+      const { generate, passkeyHello, repairLog } = showing(true);
+      fake.state.extracted = { "passkey-heading": passkeyPage };
+      await passkeyHello("learned");
+      await vi.waitFor(() =>
+        expect(repairLog()).toMatchObject([{ outcome: "skipped", reason: "handler" }]),
+      );
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it("keeps no list from its repair where only the button shows", async () => {
+      const { generate, listHello } = showing(false);
+      fake.state.extracted = { accounts: listPage };
+      await listHello("list");
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(1));
+      expect(generate.mock.calls[0]![0]).not.toHaveProperty("passkeyOnly");
+    });
+  });
+
   describe("on Log in now", () => {
     async function pressed(live: Parameters<typeof setup>[0]) {
       realTime();

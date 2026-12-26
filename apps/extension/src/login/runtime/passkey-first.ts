@@ -1,8 +1,11 @@
 import {
   attemptPlan,
   mayPressPasskey,
+  pressesStepButton,
   sameLoginTarget,
+  type LoginHandler,
   type LoginMarkerTarget,
+  type LoginRecipe,
   type LoginStep,
 } from "@pateat/contracts";
 import { passkeyInstead, type LoginReadiness } from "../wire";
@@ -31,6 +34,17 @@ export const prefersPasskey = (rt: Runtime, run: Execution): boolean =>
 
 /** How long a login waits for the recipe's passkey button once its step's elements show. */
 const LATE_BUTTON_MS = 1000;
+
+/**
+ * How the page shows a `passkey` handler's button before it is entered: not as a bare
+ * "Continue" beside a field to type in, and for one a step of the recipe clicks on the same
+ * path too only on a page whose heading names the passkey sign-in, so neither before nor after
+ * that step's click on its own page (ADR 0049 amendment of 2026-12-26).
+ */
+export const passkeyRequirement = (recipe: LoginRecipe, handler: LoginHandler) =>
+  pressesStepButton(recipe, handler)
+    ? ("passkey-heading-button" as const)
+    : ("passkey-button" as const);
 
 /** Whether the recipe has a `passkey` handler on `path`. */
 const knownOn = (run: Execution, path: string) =>
@@ -174,9 +188,10 @@ export async function pressPasskeyFirst(rt: Runtime, run: Execution): Promise<bo
     instead: true as const,
   };
   if (knownOn(run, step.path)) {
-    const targets = (run.recipe.handlers ?? []).flatMap((handler) =>
-      handler.kind === "passkey" && handler.path === step.path ? [handler.target] : [],
+    const handlers = (run.recipe.handlers ?? []).flatMap((handler) =>
+      handler.kind === "passkey" && handler.path === step.path ? [handler] : [],
     );
+    const targets = handlers.map((handler) => handler.target);
     const read = () =>
       observe(
         rt,
@@ -184,7 +199,7 @@ export async function pressPasskeyFirst(rt: Runtime, run: Execution): Promise<bo
         [...targets, ...targets],
         [
           ...targets.map(() => "clickable" as const),
-          ...targets.map(() => "passkey-button" as const),
+          ...handlers.map((handler) => passkeyRequirement(run.recipe, handler)),
         ],
       );
     let page = await read();

@@ -295,7 +295,17 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   if (readiness.later && credentialInputs(readiness.targets).identifier) return "identifier";
   // A `passkey` handler starts no login while the page shows a field to type text in, as
   // a code page beside its Verify button does (ADR 0049 amendment of 2026-12-19).
-  if (readiness.handler === "passkey") return typesText() ? "text-input" : undefined;
+  // One whose button also takes the recipe's own form a step on starts one only on a page
+  // that reads as the passkey's (amendment of 2026-12-26).
+  if (readiness.handler === "passkey") {
+    if (typesText()) return "text-input";
+    return readiness.stepButton &&
+      readiness.targets.some(
+        (target) => targetState(document, target, "passkey-heading-button") !== "unique",
+      )
+      ? "target"
+      : undefined;
+  }
   if (readiness.handler) return codeStartMiss(readiness, readiness.handler);
   const miss = readiness.absent && passwordAloneMiss(readiness.targets, readiness.absent);
   if (miss || !readiness.alone) return miss;

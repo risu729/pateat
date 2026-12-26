@@ -18,6 +18,7 @@ import {
   namesAuthenticatorChoice,
   namesPasswordChoice,
   passwordVariants,
+  pressesStepButton,
   identifierOnlyButton,
   recipeHasRoute,
   refillsLoginSlot,
@@ -571,7 +572,9 @@ export function addHandler(
   // A page that asks for a sent code and one that asks for an authenticator app's may share
   // a path and an input, as Luma's dialog does (ADR 0027 amendment of 2026-11-17): the
   // words around the field tell them apart when they are entered (ADR 0092), so a
-  // `totp` and a `sent-code` handler may name the same field and button.
+  // `totp` and a `sent-code` handler may name the same field and button. So may one and a
+  // `passkey` handler with a step's button, entered only on a page without a field (ADR 0049
+  // amendment of 2026-12-26).
   const codeKinds = ["totp", "sent-code"];
   const others = [
     ...(base.accountSwitch ? [base.accountSwitch] : []),
@@ -579,7 +582,12 @@ export function addHandler(
     ...(base.completion ?? []).map((marker) => marker.target),
     ...(codeKinds.includes(handler.kind)
       ? (base.handlers ?? [])
-          .filter((entry) => entry.path === page.path && !codeKinds.includes(entry.kind))
+          .filter(
+            (entry) =>
+              entry.path === page.path &&
+              !codeKinds.includes(entry.kind) &&
+              !pressesStepButton(base, entry),
+          )
           .flatMap(handlerTargets)
       : handlerElements(base, page.path)),
   ];
