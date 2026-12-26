@@ -14,6 +14,7 @@ import {
   isTotpCode,
   judgedCodeInput,
   loginObservationSchema,
+  soleJudgedInput,
   type ObservedCandidate,
 } from "./observation";
 
@@ -507,6 +508,40 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     expect(judgedCodeInput({ ...tel, autocomplete: "tel" })).toBe(false);
     // A plain text input this long is still none, as a search box's.
     expect(judgedCodeInput({ ...tel, role: "text" })).toBe(false);
+  });
+
+  it("takes a tel input longer than a code for the phone number's beside another field", () => {
+    const input = (id: string, over: Partial<ObservedCandidate>) =>
+      ({
+        id,
+        role: "tel",
+        target: { by: "id", value: id },
+        group: "f1",
+        ...over,
+      }) as ObservedCandidate;
+    const button = input("send", { role: "button", label: "Sign in" });
+    const phone = input("phone", { label: "Mobile number", maxLength: 11 });
+    for (const code of [
+      input("code", { role: "text", maxLength: 6 }),
+      input("code", { role: "text" }),
+      input("code", { role: "number" }),
+      input("code", {}),
+    ])
+      for (const candidates of [
+        [phone, code, button],
+        [code, phone, button],
+      ]) {
+        const asks = page(candidates, []);
+        expect(isTotpCode(asks, code, button)).toBe(true);
+        expect(isTotpCode(asks, phone, button)).toBe(false);
+        expect(firstCodeField(asks) ?? soleJudgedInput(asks)).toBe(code);
+      }
+    // Two as long are a number's parts, or say nothing; another form's search box says nothing.
+    const other = input("phone-2", { maxLength: 11 });
+    expect(isTotpCode(page([phone, other, button], []), phone, button)).toBe(false);
+    expect(firstCodeField(page([phone, other, button], []))).toBeUndefined();
+    const search = input("search", { role: "text", group: "f2" });
+    expect(firstCodeField(page([search, phone, button], []))).toBe(phone);
   });
 
   it("prefers a code field the rules take on their own", () => {

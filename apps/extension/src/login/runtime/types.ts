@@ -405,6 +405,11 @@ export type Execution = {
    * amendment of 2026-12-26), so its result is read once the run ends.
    */
   passkeyTaken?: true;
+  /**
+   * The step whose recorded press the page did before it was sent, when and where: it counts
+   * as sent once the running steps get to it.
+   */
+  passkeyPress?: { stepIndex: number; documentId: string; at: number };
   /** Ends the wait for the current step's elements, once the page did the step. */
   endStepWait?: () => void;
   /**

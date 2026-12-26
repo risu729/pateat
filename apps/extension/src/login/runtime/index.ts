@@ -237,7 +237,7 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
     ) => {
       passkeyAnswered(rt, tabId, siteOrigin, rpId, item, facts);
       // A failure to save the step ends that login elsewhere; the answer stays as it is.
-      void passkeyAnsweredStep(rt, tabId).catch(() => undefined);
+      void passkeyAnsweredStep(rt, tabId, siteOrigin).catch(() => undefined);
     },
     conditionalRequest: (input: {
       tabId: number;

@@ -63,7 +63,11 @@ export const splitCodeLength = (inputs: readonly ObservedCandidate[]): number =>
  * ({@link judgedCodeInput}), whatever text inputs it shows, as Zenn's
  * `<input type="tel" placeholder="1234-5678">` (ADR 0092 amendment of 2026-12-18): its
  * texts are carried too, while of a text input's only one that states that a code was sent
- * is ({@link soleJudgedInput}), as a page's only text input is as often a search box. Undefined on a page with none of these.
+ * is ({@link soleJudgedInput}), as a page's only text input is as often a search box. A tel
+ * input longer than a code, as Amazon's, counts only on a page without another tel input
+ * the judge may name and in a form without another input it may, as it is the phone
+ * number's beside one (ADR 0027 amendment of 2026-12-26). Undefined on a page with none of
+ * these.
  */
 export function firstCodeField(page: {
   candidates: ObservedCandidate[];
@@ -71,10 +75,21 @@ export function firstCodeField(page: {
   const tels = page.candidates.filter(
     (candidate) => candidate.role === "tel" && judgedCodeInput(candidate),
   );
+  const plain = tels.filter((tel) => !longTel(tel));
+  const [tel, second] = plain.length > 0 ? plain : tels;
+  const alone =
+    tel !== undefined &&
+    second === undefined &&
+    !(
+      longTel(tel) &&
+      page.candidates.some(
+        (other) => other !== tel && other.group === tel.group && judgedCodeInput(other),
+      )
+    );
   return (
     page.candidates.find(isCodeField) ??
     page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate) ??
-    (tels.length === 1 ? tels[0] : undefined)
+    (alone ? tel : undefined)
   );
 }
 
@@ -130,6 +145,10 @@ export function judgedCodeInput(candidate: ObservedCandidate): boolean {
   );
 }
 
+/** A tel input that takes more than a code, as Amazon's code field and many a phone number's. */
+const longTel = (candidate: ObservedCandidate) =>
+  candidate.role === "tel" && (candidate.maxLength ?? 0) > 10;
+
 /** Labels of a one-time code beyond {@link codeWords}, which a card's or an order's may be too. */
 const codeLabel =
   /\b(?:security\s+codes?|passcodes?)\b|セキュリティ\s*コード|確認\s*番号|認証\s*キー/iu;
@@ -138,11 +157,15 @@ const codeLabel =
  * The page's only input that {@link judgedCodeInput} takes, or the only one of several whose
  * label or placeholder names a one-time code, as 国立国会図書館サーチ's 「認証コード」 beside
  * its header's search box; else undefined, as on a page with a search box and a name field.
+ * A tel input longer than a code is left out beside any other, as the phone number's (ADR
+ * 0027 amendment of 2026-12-26).
  */
 export function soleJudgedInput(page: {
   candidates: ObservedCandidate[];
 }): ObservedCandidate | undefined {
-  const judged = page.candidates.filter(judgedCodeInput);
+  const all = page.candidates.filter(judgedCodeInput);
+  const plain = all.filter((candidate) => !longTel(candidate));
+  const judged = plain.length > 0 ? plain : all;
   if (judged.length === 1) return judged[0];
   const named = judged.filter(({ label, placeholder }) => {
     const text = `${label ?? ""} ${placeholder ?? ""}`
@@ -201,14 +224,16 @@ export function totpCodeRefusal(
   } else {
     if (field.maxLength !== undefined && field.maxLength < 6) return "code-too-short";
     // A field taken only as the judge named it counts the inputs taken so as code inputs
-    // too.
+    // too, but a tel input longer than a code only beside another: next to any other field
+    // it is as often the phone number's (ADR 0027 amendment of 2026-12-26).
     const judged = !isCodeField(field);
+    const long = longTel(field);
     if (
       page.candidates.some(
         (other) =>
           other !== field &&
           other.group === field.group &&
-          (isCodeField(other) || (judged && judgedCodeInput(other))),
+          (isCodeField(other) || (judged && judgedCodeInput(other) && (long || !longTel(other)))),
       )
     )
       return "several-code-fields";

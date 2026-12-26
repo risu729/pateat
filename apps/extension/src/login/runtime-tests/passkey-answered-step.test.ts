@@ -44,11 +44,11 @@ describe("a passkey button whose page asks by itself", () => {
   const own = { connectionId, itemId };
   const status = () =>
     (fake.state.storage["pateat.login-attempts.v5"] as Record<string, unknown>[] | undefined)?.[0];
-  const presses = () =>
+  const presses = (button: string = key.value) =>
     fake.state.messages.filter((entry) => {
       const step = (entry as unknown as { operation?: { step: LoginStep } }).operation?.step;
       return entry.type === "login.execute" && step?.kind === "click" && "value" in step.target
-        ? step.target.value === key.value
+        ? step.target.value === button
         : false;
     }).length;
   const waiting = () =>
@@ -71,7 +71,9 @@ describe("a passkey button whose page asks by itself", () => {
     slotFields: vi.fn<LoginGeneration["slotFields"]>(async () => undefined),
   });
   /** A login that sent the user name, on the page that keeps its passkey button disabled. */
-  async function onClaim(options: { before?: (h: ReturnType<typeof harness>) => void } = {}) {
+  async function onClaim(
+    options: { before?: (h: ReturnType<typeof harness>) => void; recipe?: typeof known } = {},
+  ) {
     const generation = service();
     let shown = false;
     // The button shows until the login waits for it, and the wait ends when the test enables it or its time runs out.
@@ -91,7 +93,7 @@ describe("a passkey button whose page asks by itself", () => {
       {},
       { passkeys: vi.fn(async () => ({ passkey: true, discoverable: false })), generation },
     );
-    h.recipes.recipe.mockResolvedValue(known);
+    h.recipes.recipe.mockResolvedValue(options.recipe ?? known);
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as { step: LoginStep };
       if (step.kind !== "click" || fake.state.observedPath === "/claim") return;
@@ -185,6 +187,62 @@ describe("a passkey button whose page asks by itself", () => {
     fake.state.present = new Set(["logout"]);
     await until(() => status()?.["state"] === "authenticated");
     expect(presses()).toBe(0);
+  });
+
+  it("knows a recorded press as made where the page leaves at once", async () => {
+    const { h, generation } = await onClaim();
+    await until(waiting);
+    const check = h.store.handle.getMockImplementation()!;
+    let left = false;
+    h.store.handle.mockImplementation(async () => {
+      if (status()?.["state"] === "submit-intent" && !left) {
+        left = true;
+        h.login.passkeyRequested(1, origin);
+        answer(h);
+        fake.state.observedPath = "/home";
+        fake.state.present = new Set();
+        fake.state.signs = {
+          password: false,
+          code: false,
+          captcha: false,
+          invalid: false,
+          alert: false,
+          username: true,
+        };
+        await h.hello({ documentId: "home-document", url: `${origin}/home` }, false);
+      }
+      return check();
+    });
+    fake.state.disabled = new Set();
+    await until(() => left);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(presses()).toBe(0);
+    expect(status()).toMatchObject({ state: "authenticated" });
+    expect(generation.judge).not.toHaveBeenCalled();
+  });
+
+  it("presses the second passkey button of a document whose first press was answered", async () => {
+    const second = target("use-security-key");
+    const { h } = await onClaim({
+      recipe: parseLoginRecipe({
+        ...recipe,
+        completion: [{ target: target("logout") }],
+        handlers: [
+          { kind: "passkey", path: "/claim", target: key },
+          { kind: "passkey", path: "/verify", target: second },
+        ],
+      }),
+    });
+    await until(waiting);
+    fake.state.onExecute = async () => {
+      if (fake.state.observedPath !== "/claim") return;
+      answer(h);
+      fake.state.observedPath = "/verify";
+      fake.state.present = new Set([second.value]);
+    };
+    fake.state.disabled = new Set();
+    await until(() => presses(second.value) === 1);
+    expect(presses()).toBe(1);
   });
 
   it.each([

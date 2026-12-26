@@ -372,6 +372,8 @@ export function registerSignedInCandidates({
       `<input placeholder="Search">`,
       `<input type="text" autocomplete="off">`,
       `<input type="tel"><input type="tel">`,
+      // One longer than a code is as often a phone number's (ADR 0027 amendment of 2026-12-26).
+      `<input type="tel" maxlength="20">`,
       // A password change form, as S2 reads it (JP BANKカードWEB's optional password
       // change page, 2026-10-12: `unlocated-field`; which field it was is inferred).
       `<input type="password"><input type="password"><input type="password">`,

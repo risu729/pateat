@@ -730,14 +730,18 @@ gave the same log.
 2. **Only the login's own answer in its own document counts**: signed with the
    login's item, given to the document the login stands in, and after the
    login's last effect step. An answer that came before the login got to the
-   button counts too. Any other answer leaves the login waiting for the button.
+   button counts too. One answer serves one button: what a press asked for is
+   that press's answer, so a second passkey button of the same document is
+   pressed, or waits for a request the page makes while the login stands at it.
+   Any other answer leaves the login waiting for the button.
 3. **At once.** The step is recorded as the answer goes back, not when the wait
    for the button ends, since the page may leave right after it.
 4. **The button is never pressed after it**, also when the page enables it
    again. That page is the person's after the hold, as after a press that led
    nowhere, since a passkey that was refused leads to no other try.
 5. **A press recorded but not sent yet**, as while the vault is read for it, is
-   not sent either, and counts as sent.
+   not sent either, and counts as sent. The page may leave before the vault
+   answers, so the login knows at once that its page has its passkey.
 
 The `passkey` route of a recipe without a button (rule 3 of the decision above)
 and a login at its stop
