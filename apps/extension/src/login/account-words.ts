@@ -169,3 +169,48 @@ export function asksAccountDigits({
   if (says(otherEnds, labels) || says(otherNumbers, labels)) return false;
   return saysAccount(labels) || !says(otherEnds, texts);
 }
+
+/** 記号番号, the number in a ゆうちょ passbook, said in a name or a text. */
+const symbolNumber = "記号 ?[の・と]? ?番号";
+const saysSymbolNumber = new RegExp(symbolNumber, "u");
+/** 口座番号, or an account number in English, in a name that says an account's number. */
+const saysPlainNumber = /口座 ?の? ?番号|(?<![a-z])(?:account|acct|a\/c)/u;
+/** The last four digits of the number said right before, also with a note in brackets. */
+const itsEnd = String.raw`(?:[(\[【][^)\]】]{0,40}[)\]】])?[の:,、(\[【]*${lastFour}`;
+/** Asks for the 記号番号's: nothing follows but how to enter them, as a refusal might. */
+const symbolEnd = new RegExp(
+  String.raw`${symbolNumber}${itsEnd}(?:$|[ )\]】]|を(?:半角)?(?:数字)?で?(?:ご|お)?入力(?:$|[ )\]】]|して(?!は|も)|(?:くだ|下)さい))`,
+  "u",
+);
+const plainEnd = new RegExp(`(?:口座|通帳)の?番号${itsEnd}`, "u");
+/** Words that offer a choice between two numbers, or say how the one for transfers is made. */
+const otherNumber =
+  /または|又は|もしくは|若しくは|あるいは|或いは|いずれ|どちら|でも|振込|振り込|変換|他行|他の?金融機関|(?:7|七)桁|除|省[いくか]|含[めま]/u;
+
+/**
+ * Whether an input's texts ask for the end of an account's 記号番号, not of its 口座番号. A
+ * row's text runs its heading and the explanation below it together, parted by a space, so a
+ * heading that asks for the 口座番号's does not count against an explanation after it.
+ */
+function asksSymbolEnd(texts: readonly string[]): boolean {
+  if (says(otherNumber, texts)) return false;
+  return sentencesOf(texts).some((sentence) => {
+    if (!plainEnd.test(words(sentence))) return symbolEnd.test(words(sentence));
+    const parts = sentence.split(" ");
+    const at = parts.findIndex((part) => symbolEnd.test(part));
+    return at >= 0 && !parts.slice(at).some((part) => plainEnd.test(part));
+  });
+}
+
+/**
+ * Whether the account number that a custom field's `name` says ({@link namesAccountNumber})
+ * may be the one the input's `texts` ask for. One account can have two that end differently:
+ * the 記号番号 of its passbook, and the 口座番号 for transfers from other banks. A field named
+ * only for the 口座番号 does not fit texts that ask for the 記号番号. Every other field fits:
+ * a page that says 口座番号 may mean either.
+ */
+export function fitsAccountNumber(name: string | null, texts: readonly string[]): boolean {
+  const own = nameWords(name ?? "");
+  if (!saysPlainNumber.test(own) || saysSymbolNumber.test(own)) return true;
+  return !asksSymbolEnd(texts);
+}

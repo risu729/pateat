@@ -16,7 +16,8 @@ const { account, asks, asksAccount } = await import("./card-verify-fixture");
 // ADR 0035 amendment of 2026-12-25: which vault item gives the last four digits of the bank
 // account a card is paid from. Synthetic items; every number is made up.
 
-const TEXTS = ["お支払い口座の口座番号下[number]桁", "みどり銀行口座の記号番号の下[number]桁"];
+const TEXTS = ["お支払い口座の口座番号下[number]桁", "みどり銀行の口座番号の下[number]桁"];
+const SYMBOL_TEXTS = [TEXTS[0]!, "みどり銀行口座の記号番号の下[number]桁"];
 
 const field = (
   name: string | null,
@@ -91,7 +92,28 @@ describe("the vault field that gives the digits", () => {
       field("番号（みどり記号番号）", { id: "custom.1", kind: "text" }),
       field("記号", { id: "custom.2" }),
     ];
-    expect(source([bank({ fields })])).toMatchObject({ fieldId: "custom.1" });
+    expect(source([bank({ fields })], { texts: SYMBOL_TEXTS })).toMatchObject({
+      fieldId: "custom.1",
+    });
+  });
+
+  it("is the passbook number where the text asks for it, of an item with both", () => {
+    // The fields of an item that holds a branch, its 口座番号 and the passbook's two numbers.
+    const fields = [
+      field("支店", { id: "custom.0", kind: "text" }),
+      field("口座番号", { id: "custom.1", kind: "text" }),
+      field("記号", { id: "custom.2" }),
+      field("番号（みどり記号番号）", { id: "custom.3" }),
+      field("口座", { id: "custom.4", kind: "text" }),
+    ];
+    expect(source([bank({ fields })], { texts: SYMBOL_TEXTS })).toMatchObject({
+      fieldId: "custom.3",
+    });
+    // A text that says 口座番号 may mean either, so neither is taken.
+    expect(source([bank({ fields })])).toBe("several-fields");
+    // The other kind alone ends in other digits.
+    expect(source([bank()], { texts: SYMBOL_TEXTS })).toBe("no-field");
+    expect(source([bank({ fields: [fields[3]!] })])).toMatchObject({ fieldId: "custom.3" });
   });
 
   it.each([
@@ -150,7 +172,7 @@ describe("the vault field that gives the digits", () => {
     [
       "two account numbers",
       "several-fields",
-      [bank({ fields: [field("口座番号"), field("記号番号", { id: "custom.1" })] })],
+      [bank({ fields: [field("口座番号"), field("普通口座番号", { id: "custom.1" })] })],
       {},
     ],
     [
@@ -175,7 +197,7 @@ describe("the vault field that gives the digits, by the item policy (ADR 0023)",
   };
   const two = [
     field("口座番号"),
-    field("記号番号", { id: "custom.1" }),
+    field("普通口座番号", { id: "custom.1" }),
     field("備考", { id: "custom.2" }),
   ];
   const source = (change: Change, items = [bank(reviewed)]) => {

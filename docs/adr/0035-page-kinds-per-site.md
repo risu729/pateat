@@ -3792,13 +3792,15 @@ tab's login only; where no login is known, nothing is filled there.
   counts. Where that cannot be told, it does not count.
 - Exactly one item must match, with exactly one text or hidden custom field
   whose whole name says it is an account number (`namesAccountNumber` in
-  `account-words.ts`). The name must be 番号 alone, or one phrase for such a
-  number (口座番号, 記号番号, 通帳番号, "account number", "account no.",
-  "account #"). Beside it only a few harmless words may stand (銀行, ゆうちょ,
-  普通, 通常, 総合, 当座, 貯金, 預金, 口座, 通帳, "bank", "savings", "checking",
-  "passbook"), and the item's own name. A note in brackets may hold only the
-  same words. Any other word refuses the field, so a name such as 番号（取引用）
-  must be changed by the person first.
+  `account-words.ts`), of the kind the text asks for (amended
+  [2026-12-26](#amendment-2026-12-26-an-item-with-both-of-an-accounts-numbers)).
+  The name must be 番号 alone, or one phrase for such a number (口座番号,
+  記号番号, 通帳番号, "account number", "account no.", "account #"). Beside it
+  only a few harmless words may stand (銀行, ゆうちょ, 普通, 通常, 総合, 当座,
+  貯金, 預金, 口座, 通帳, "bank", "savings", "checking", "passbook"), and the
+  item's own name. A note in brackets may hold only the same words. Any other
+  word refuses the field, so a name such as 番号（取引用） must be changed by
+  the person first.
 - An item in the trash, excluded, not selected, waiting for a review or with
   Bitwarden's re-prompt counts as a match, since the page may mean it, but it is
   never read. So does an excluded field. The item policy of
@@ -3832,11 +3834,9 @@ tab's login only; where no login is known, nothing is filled there.
   one, as the owner's rule is about the vault's items.
 - An item named otherwise than the page writes the bank, such as ゆうちょ for
   ゆうちょ銀行, gives nothing.
-- An item whose only account field holds the seven-digit number for transfers
-  from other banks gives the end of that one, though the page may mean the
-  記号番号's.
-- Tested on synthetic pages only, one of them laid out as the page above. Not
-  yet checked on the site's own form.
+- Tested on synthetic pages only, one of them laid out as the page above. The
+  site's own form: see
+  [2026-12-26](#amendment-2026-12-26-an-item-with-both-of-an-accounts-numbers).
 
 ## Amendment 2026-12-25: a code page no login came before
 
@@ -3928,3 +3928,34 @@ change of the code. The input's locator is the label `[number]`, its masked
 placeholder `1234`. A disabled input in a hidden row has the same placeholder,
 but only shown inputs count, so the locator finds one input, at the fill too. If
 the hidden row showed, the locator would find two and nothing would be typed.
+
+## Amendment 2026-12-26: an item with both of an account's numbers
+
+An agent's choice, not confirmed by the owner; implemented, local tests only. It
+applies the owner's rule of
+[2026-12-25](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+to one more kind of item.
+
+On the card issuer's real page the expiry date and the security code went in,
+and the account's digits did not (2026-12-26 10:31 UTC,
+[#2383](https://github.com/risu729/pateat/issues/2383)). The bank's item has two
+fields for its account's number: 口座番号, which other banks pay into, and 番号
+with the note that it is the 記号番号 of the passbook. Two fields gave nothing.
+They end in different digits, so either one would not do.
+
+- Where a sentence of the input's texts asks for the 記号番号's last four
+  digits, a field named only for the 口座番号 does not count
+  (`fitsAccountNumber` in `account-words.ts`). A name that says both numbers or
+  neither, such as 番号 alone or 通帳番号, still does.
+- A heading that asks for the 口座番号's digits does not change that: this page
+  has one, and explains below it that the 記号番号's are meant.
+- Everything else leaves both kinds, as before: a text that says only 口座番号,
+  which may mean either, a sentence that excludes or refuses one of the two, a
+  choice between them (または, でも), words of a transfer (振込, 変換, 除く),
+  記号 and 番号 written apart, and 通帳番号.
+- One field must be left. So an item with both kinds gives nothing where the
+  page's words are not clear, and an item that holds only the 口座番号 gives
+  nothing where the page asks for the 記号番号.
+
+A limit: where the words are not clear, an item with one field gives the end of
+that one, though the page may mean the other number.

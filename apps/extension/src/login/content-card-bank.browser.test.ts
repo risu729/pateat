@@ -4,7 +4,7 @@ import * as v from "valibot";
 import { extractCardObservation } from "../observation/extract-card";
 import { ownInputTexts } from "../observation/input-texts";
 import { findTargets } from "../page/targets";
-import { asksAccountDigits } from "./account-words";
+import { asksAccountDigits, fitsAccountNumber } from "./account-words";
 import { bankNameStands } from "./bank-name";
 import type { CardFillInput } from "./card-fill-wire";
 import { installCardFillContent } from "./content-card-fill";
@@ -98,6 +98,9 @@ describe("a paying account's input that only a placeholder and a numbered id nam
     expect(read).toMatchObject(ownInputTexts(element("debitAcctNo")));
     expect(asksAccountDigits(read)).toBe(true);
     expect(bankNameStands("ゆうちょ銀行", read.texts)).toBe(true);
+    // The row's heading says 口座番号, but its explanation means the passbook's number.
+    expect(fitsAccountNumber("番号（ゆうちょ記号番号）", read.texts)).toBe(true);
+    expect(fitsAccountNumber("口座番号", read.texts)).toBe(false);
     // The example's numbers stay in the page.
     expect(read.texts.join("\n")).not.toMatch(/11960|12345671|5671/u);
   });

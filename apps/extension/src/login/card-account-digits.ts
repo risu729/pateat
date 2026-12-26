@@ -5,7 +5,7 @@ import {
   type VaultItemMetadata,
 } from "@pateat/contracts";
 import * as v from "valibot";
-import { asksAccountDigits, namesAccountNumber } from "./account-words";
+import { asksAccountDigits, fitsAccountNumber, namesAccountNumber } from "./account-words";
 import { bankNameStands } from "./bank-name";
 import { cardAccountAnswerSchema } from "./card-fill-wire";
 import { judgedTop, type CardTabState } from "./card-form-state";
@@ -32,6 +32,7 @@ export type AccountDigitsMiss =
   | "not-usable"
   | "reprompt"
   | "locked"
+  /** No field of the item is named for an account number, or only for the other kind. */
   | "no-field"
   | "several-fields"
   /** The field could not be read, or holds no account number. */
@@ -46,18 +47,20 @@ export type AccountDigitsSource = {
   label: string;
 };
 
-const accountFields = (item: VaultItemMetadata) =>
+const accountFields = (item: VaultItemMetadata, texts: readonly string[]) =>
   item.fields.filter(
     (field) =>
       field.id.startsWith("custom.") &&
       (field.kind === "text" || field.kind === "hidden") &&
-      namesAccountNumber(field.name, item.label),
+      namesAccountNumber(field.name, item.label) &&
+      fitsAccountNumber(field.name, texts),
   );
 
 /**
  * The one field of the vault account `connectionId` that gives the digits the input with
  * `texts` asks for: in the only item whose name stands in them (`bankNameStands`), the only
- * custom field whose name says it is an account number. An item Pateat may not use counts
+ * custom field whose name says it is an account number of the kind they ask for
+ * (`fitsAccountNumber`). An item Pateat may not use counts
  * there too, as the page may mean it, and gives nothing: one in the trash or archive, one
  * the item policy leaves out (ADR 0023), or one with Bitwarden's re-prompt.
  */
@@ -77,7 +80,7 @@ export function accountDigitsSource(
   if (item.inactive || connection.quarantinedItemIds?.includes(item.id) || !eligibility.eligible)
     return "not-usable";
   if (item.reprompt) return "reprompt";
-  const [field, ...more] = accountFields(item);
+  const [field, ...more] = accountFields(item, texts);
   if (!field) return "no-field";
   if (more.length) return "several-fields";
   if (!eligibility.fieldIds.includes(field.id)) return "not-usable";
