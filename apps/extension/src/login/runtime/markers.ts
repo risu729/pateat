@@ -662,10 +662,10 @@ export function usernameShape(
 }
 
 /**
- * Reads the given usernames of the items that match `live`'s page, for the username's shape
- * and for hiding them from the page sent to the service, and never for anything else: they
- * are never sent or logged. An empty username does not count. `undefined` when one cannot
- * be read, so the page is not sent: a username that was not read cannot be hidden.
+ * Reads the given usernames for `live`'s page, for the username's shape and for hiding them
+ * from the page sent to the service: they are never sent there or logged. An empty username
+ * does not count. `undefined` when one cannot be read, so the page is not sent: a username
+ * that was not read cannot be hidden.
  */
 export async function readUsernames(
   rt: Runtime,
