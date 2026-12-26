@@ -7,6 +7,8 @@ import { frameKey, recordKey } from "./steps";
 const calls = vi.hoisted(() => ({
   reconnect: vi.fn(async () => ({ ok: true })),
   forget: vi.fn(async (_rt: unknown, _key: string) => undefined),
+  /** Whether the page is a verification page, which offers **Fill** (ADR 0035). */
+  verification: vi.fn(async () => false),
 }));
 vi.mock("wxt/browser", () => ({
   browser: {
@@ -20,6 +22,10 @@ vi.mock("./choice-save", () => ({
   siteCandidates: async () => ({ candidates: [{ connectionId: "connection", itemId: "item" }] }),
 }));
 vi.mock("./choice", () => ({ clearChoice: () => undefined }));
+vi.mock("./confirm-pick", async (original) => ({
+  ...(await original<typeof import("./confirm-pick")>()),
+  confirmFillPage: calls.verification,
+}));
 vi.mock("./session-store", () => ({ forget: calls.forget }));
 const { manualOffer, manualStart } = await import("./manual");
 const { endManual } = await import("./manual-scope");
@@ -206,6 +212,95 @@ describe("manual retry versus a settled scheduler", () => {
     expect(oldEffect).not.toHaveBeenCalled();
     expect(old.metadata.state).toBe("reconciling");
     expect(rt.attempts.has(1)).toBe(false);
+  });
+});
+
+/** A login that stopped at a `challenge` and only waits for the person (ADR 0027). */
+function watched(tabId: number): Execution {
+  const run = settled(tabId);
+  run.metadata.state = "watching";
+  run.metadata.outcome = "challenge";
+  delete run.metadata.settled;
+  run.metadata.watch = { since: Date.now(), documentId: "old", pages: 0 };
+  return run;
+}
+
+describe("a pick over a login that waits for the person", () => {
+  function waiting(tabId: number) {
+    const { rt } = harness();
+    Object.assign(rt, { passkeyPages: new Map(), movedCodes: new Map() });
+    const old = watched(tabId);
+    rt.attempts.set(tabId, old);
+    rt.persisted.set(recordKey(tabId, origin), old.metadata);
+    return { rt, old };
+  }
+
+  it("replaces the tab's own watched login", async () => {
+    const { rt } = waiting(1);
+    const pick = await request(rt);
+    expect(await manualStart(rt, pick)).toMatchObject({ ok: true, state: "evaluating" });
+    expect(rt.attempts.has(1)).toBe(false);
+    expect(rt.persisted.has(recordKey(1, origin))).toBe(false);
+    expect(calls.reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves another tab's watched login, which still holds the site", async () => {
+    const { rt, old } = waiting(2);
+    expect(await manualOffer(rt, 1)).toMatchObject({ targets: [], reason: "origin-busy" });
+    expect(rt.attempts.get(2)).toBe(old);
+  });
+
+  it.each([
+    "a sent code",
+    "a page to type a code that came",
+    "a later page",
+    "a passkey",
+    "a code on another origin",
+    "a look",
+  ])("is refused while the login waits for %s", async (what) => {
+    const { rt, old } = waiting(1);
+    const { id } = old.metadata;
+    const entry = { attemptId: id } as never;
+    if (what === "a sent code")
+      rt.sentCodes.set(id, { tabId: 1, handle: { expires: Date.now() + 60_000 } } as never);
+    if (what === "a page to type a code that came")
+      rt.sentCodes.set(id, {
+        tabId: 1,
+        arrived: true,
+        kept: true,
+        handle: { expires: Date.now() + 60_000 },
+      } as never);
+    if (what === "a later page") rt.continuations.set(id, {} as never);
+    if (what === "a passkey") rt.passkeyPages.set(1, entry);
+    if (what === "a code on another origin") rt.movedCodes.set(1, entry);
+    if (what === "a look") old.running = true;
+    expect(await manualOffer(rt, 1)).toMatchObject({ targets: [], reason: "login-running" });
+  });
+
+  it("offers no Fill on a verification page meanwhile, whose press would be refused", async () => {
+    const { rt } = waiting(1);
+    calls.verification.mockResolvedValueOnce(true);
+    expect(await manualOffer(rt, 1)).toMatchObject({ targets: [], reason: "login-running" });
+    rt.attempts.clear();
+    rt.persisted.clear();
+    calls.verification.mockResolvedValueOnce(true);
+    expect(await manualOffer(rt, 1)).toMatchObject({ targets: [{ fill: true }] });
+  });
+
+  it.each([
+    ["has passed", { handle: { expires: Date.now() - 60 * 60_000 } }],
+    ["was stopped", { stopped: true, handle: { expires: Date.now() + 60_000 } }],
+    // As for another address, or no longer readable: nothing is left to wait for or stop.
+    [
+      "brought a link that was not opened",
+      { arrived: true, link: true, handle: { expires: Date.now() + 60_000 } },
+    ],
+    // Registered before any page asked for a code, so the person sees no wait to stop.
+    ["is for no page yet", { first: true, handle: { expires: Date.now() + 60_000 } }],
+  ])("is offered while the code's wait %s", async (_label, wait) => {
+    const { rt, old } = waiting(1);
+    rt.sentCodes.set(old.metadata.id, { tabId: 1, ...wait } as never);
+    expect(await request(rt)).toMatchObject({ itemId: "item" });
   });
 });
 

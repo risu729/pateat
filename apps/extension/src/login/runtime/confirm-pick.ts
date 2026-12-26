@@ -54,7 +54,7 @@ export async function confirmFillPage(
 }
 
 /** What holds the tab from a press: any login, account switch or other fill there. */
-function fillRefusal(rt: Runtime, live: LiveDocument): string | undefined {
+export function fillRefusal(rt: Runtime, live: LiveDocument): string | undefined {
   const { tabId } = live.document;
   const running = tabAttempt(rt, tabId);
   const flow = rt.sso.flows.get(tabId);
