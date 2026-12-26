@@ -23,6 +23,7 @@ import { countIdentifierStart, identifierStart, identifierStartsLimited } from "
 import { quietly } from "./session-store";
 import { codeAwaitsClick, autoSubmitted } from "./steps";
 import { unsentCode } from "./sent-code";
+import { undeliveredFill } from "./undelivered-fill";
 import { saveSession, reportAttempt, report, startTiming } from "./attempt";
 import { addSpan, openSpans } from "./spans";
 import { openMethods } from "./methods";
@@ -90,7 +91,15 @@ export function resumeAttempt(
   { snapshot }: PlanScope,
 ): { metadata: LoginAttemptMetadata; policy: PolicyChange | undefined } {
   let resumedPolicy: PolicyChange | undefined;
-  let resumed = recoverLoginAttempt(unsentCode(rt, ctx.recipe, previous, ctx.document));
+  let resumed = recoverLoginAttempt(
+    previous.document.documentId === ctx.document.documentId
+      ? previous
+      : undeliveredFill(
+          rt,
+          rt.attempts.get(ctx.document.tabId),
+          unsentCode(rt, ctx.recipe, previous, ctx.document),
+        ),
+  );
   // The page left the document a TOTP code was filled into before its click, as a code
   // input that submits on its last digit does: the page submitted the code itself, and it
   // is never filled again (ADR 0027). So did a software keyboard's page once a key was

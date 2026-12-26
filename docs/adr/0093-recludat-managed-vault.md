@@ -421,12 +421,12 @@ An agent chose these details:
   reads while both wait. A login that already has its values reads the metadata
   once more before it types them, and then waits for one other value at most,
   and for the passkey requests that came before it.
+- A passkey request that ends while its read waits leaves the queue.
 - An authenticator app's code is the last value that a step reads, after a
   password in the same form and the username that the page is compared with. A
   code that is 15 seconds old by the time of the last check is not typed. The
-  fill is tried again with a new one. This and the last point hold in every
+  fill is tried again with a new one. This and the next two points hold in every
   build.
-- A passkey request that ends while its read waits leaves the queue.
 - The 15 seconds of a step's operation start again after the check that follows
   its intent. The click that submits a typed one-time code is the exception, as
   before ([ADR 0027](0027-per-account-login-routes.md)). When that check

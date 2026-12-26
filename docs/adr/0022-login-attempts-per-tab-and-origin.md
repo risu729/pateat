@@ -729,6 +729,46 @@ the press of its button, which this does not change.
 Tested with unit tests of the attempt and of the runtime on synthetic pages; not
 tried on the site.
 
+## Amendment 2026-12-26: a page reloaded before its fill
+
+**Problem** ([#2486](https://github.com/risu729/pateat/issues/2486)). In
+Lustret's browser a login first reads the vault, which takes seconds. An agent
+saw an empty form and reloaded the page meanwhile. The fill's intent was on
+record already, so the login took it for one that the page may have submitted.
+It watched the new page and typed nothing there. My Digital Connect fills the
+user ID and the password in one step, which the
+[amendment above](#amendment-2026-12-25-a-page-reloaded-during-its-first-fill)
+leaves out.
+
+**Decision** (an agent's choice): when a new document of the tab replaces the
+page before the fill was sent to it, the fill ends as one that changed nothing.
+So does a fill for which the browser finds no page any more, as when the values
+come while the new page still loads.
+The login tries the step again in the new document, also one with a password,
+because no value reached a page. It uses one of the login's two retries.
+
+The login watches the new page as before in these cases:
+
+- Both retries are used, as on a page that keeps reloading. A first step with
+  only the account's name can still be filled once more, by the amendment of
+  2026-12-25.
+- The person sent a sign-in form of the site themselves since the login started.
+  The site may have refused what they typed, and a second password could lock
+  the account. A button outside a form, or one that does not submit, is not
+  noticed, so the new page is filled then.
+- The login is in a frame. A form that the person sends there is not noticed.
+- An earlier step of the login was on the same page. The new page does not have
+  what that step did.
+- The step fills a one-time code. The person may have typed the code
+  themselves meanwhile, and the page may have taken it
+  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)).
+- The fill itself moves the page on, without a button.
+- The browser's worker restarted in between, so it does not know whether the
+  fill was sent.
+- The page is reloaded between the fill and the press of its button.
+
+Tested with unit tests of the runtime on synthetic pages; not tried on the site.
+
 ## Amendment 2026-12-25: an authenticator app's code on another origin of the site
 
 **Problem** ([#2423](https://github.com/risu729/pateat/issues/2423)). Docker's
