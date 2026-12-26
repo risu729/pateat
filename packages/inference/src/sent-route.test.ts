@@ -262,6 +262,47 @@ describe("the judge's link answer (ADR 0092, delivery 8)", () => {
       );
     });
 
+    // The judge's answer for claude.ai (#2486): link alone, on a page with a code input.
+    it("keeps link when the answer leaves the page's only code input out", async () => {
+      const marked = element("code", "text", "Enter verification code", {
+        autocomplete: "one-time-code",
+        inputMode: "numeric",
+        group: "form-1",
+      });
+      const said = async (nearCode: string[], candidates = [marked, verify]) =>
+        judge({ decision: "challenge", link: true })({
+          observation: { ...openLink, candidates, nearCode },
+          loginPaths: ["/login"],
+        });
+      expect(await said(["To continue, click the link sent to", ...words])).toEqual(
+        expect.objectContaining({ status: "ok", value: { decision: "challenge", link: true } }),
+      );
+      // Its label alone names the code's input too, and a second input drops the link.
+      const labelled = element("code", "text", "Verification code", {
+        maxLength: 6,
+        inputMode: "numeric",
+        group: "form-1",
+      });
+      expect(await said(words, [labelled, verify])).toMatchObject({ value: { link: true } });
+      expect(await said(words, [marked, element("email", "email", "Email"), verify])).toMatchObject(
+        { value: { linkDropped: "input" } },
+      );
+      for (const sent of [
+        "We sent a verification code to your email.",
+        "Enter the code we emailed you, or open the link.",
+        "リンクを開くか、送信した確認コードを入力してください。確認コードを送信しました",
+        // No text speaks of the link's code, so the code may be a mailed one.
+        "Enter the 6-digit code from your email",
+        "Verification code sent",
+        "To continue, click the link sent to",
+      ])
+        // oxlint-disable-next-line no-await-in-loop -- Each answer is judged on its own.
+        expect(await said([sent])).toMatchObject({
+          status: "ok",
+          value: { decision: "challenge", linkDropped: "input" },
+        });
+    });
+
     it("keeps link beside such a code split into one input per digit, whichever is named", async () => {
       const boxes = [1, 2, 3, 4, 5, 6].map((digit) =>
         element(`box-${digit}`, "text", `Digit ${digit}`, {
@@ -307,7 +348,11 @@ describe("the judge's link answer (ADR 0092, delivery 8)", () => {
     );
 
     it.each<[string, Candidate[], Record<string, unknown>]>([
-      ["the code input is not named", [code, verify], {}],
+      [
+        "the page's plain input is not named",
+        [element("code", "text", "Code", { group: "form-1" }), verify],
+        {},
+      ],
       [
         "the named input takes no code",
         [element("email", "email", "Email"), verify],
