@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LocalSettings } from "@pateat/contracts";
 import type { AgentChoice, AgentNotice } from "../../vault/managed-accounts";
+import type { LoginGeneration } from "../runtime/deps";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 const { createRecludatLogin } = await import("../../vault/recludat-login");
@@ -17,7 +18,11 @@ const { fixture, loginItem, recorded, typed, reset, closeTab } = createManagedFi
 const password = `synthetic ${connectionId} login.password`;
 
 describe("the account an agent names", () => {
-  beforeEach(reset);
+  beforeEach(() => {
+    reset();
+    fake.state.pageUrl = `${origin}/signin`;
+    fake.state.extracted = {};
+  });
   afterEach(closeTab);
   const id = (index: number) => `80000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
   const items = (count: number, from = 1) =>
@@ -33,13 +38,14 @@ describe("the account an agent names", () => {
     accounts: readonly string[],
     overrides: Partial<LocalSettings> = {},
     left = items(3),
+    generation?: LoginGeneration,
   ) {
     const named = vi.fn(async () => accounts);
     const told: (AgentNotice | undefined)[] = [];
     const tell = vi.fn(async (_tab: number, notice: AgentNotice | undefined) => {
       told.push(notice);
     });
-    const h = fixture({ siteDefaults: [], bindings: [], ...overrides }, [left, []], undefined, {
+    const h = fixture({ siteDefaults: [], bindings: [], ...overrides }, [left, []], generation, {
       named,
       tell,
     });
@@ -258,6 +264,121 @@ describe("the account an agent names", () => {
     const h = agentFixture([]);
     await vi.waitFor(() => expect(h.tell).toHaveBeenCalledExactlyOnceWith(1, undefined));
     fake.state.openTabs = undefined;
+  });
+
+  it("still says why a login failed after a worker restart, until the page is left", async () => {
+    fake.state.executeReply = { ok: false, reason: "value-mismatch" };
+    const before = agentFixture([id(2)]);
+    await before.hello();
+    await vi.waitFor(() => expect(before.told.at(-1)).toMatchObject({ state: "failed" }));
+    const failed = before.told.at(-1);
+    await vi.waitFor(() =>
+      expect(fake.state.session["pateat.login-agent-progress.v1"]).toMatchObject([
+        { tabId: 1, state: "failed" },
+      ]),
+    );
+    fake.state.executeReply = undefined;
+    fake.state.openTabs = [1];
+    const after = agentFixture([id(2)]);
+    await vi.waitFor(() => expect(after.told).toEqual([failed]));
+    await after.hello();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(after.told).toEqual([failed]);
+    for (const listener of fake.state.updated) listener(1, { url: `${origin}/home` });
+    await vi.waitFor(() => expect(after.told.at(-1)).toBeUndefined());
+    await vi.waitFor(() =>
+      expect(fake.state.session["pateat.login-agent-progress.v1"]).toEqual([]),
+    );
+    fake.state.openTabs = undefined;
+  });
+
+  it("says that a login failed whose switch to the named account could not be clicked", async () => {
+    const h = agentFixture([id(2)]);
+    fake.state.executeReply = { ok: false, reason: "wrong-account", switchable: true };
+    fake.state.switchReply = { ok: false };
+    await h.hello();
+    await vi.waitFor(() =>
+      expect(h.told.at(-1)).toEqual({ site, state: "failed", reason: "wrong-account" }),
+    );
+    fake.state.executeReply = undefined;
+    fake.state.switchReply = { ok: true };
+  });
+
+  /** Pages without a recipe, for which the model is `available`. */
+  function modelFixture(available: LoginGeneration["available"]) {
+    type Outcome = Awaited<ReturnType<LoginGeneration["generate"]>>;
+    const answers: ((outcome: Outcome) => void)[] = [];
+    const h = agentFixture([id(1)], {}, items(1), {
+      available,
+      generate: async (_page, sent) => {
+        sent?.();
+        return new Promise((resolve) => {
+          answers.push(resolve);
+        });
+      },
+      generateEntry: vi.fn<LoginGeneration["generateEntry"]>(),
+      judge: vi.fn<LoginGeneration["judge"]>(),
+      slotFields: async () => undefined,
+    });
+    h.recipes.recipe.mockResolvedValue(undefined);
+    h.recipes.starts.mockResolvedValue([]);
+    const show = (path: string) => {
+      const target = (value: string) => ({ by: "id", value });
+      fake.state.pageUrl = `${origin}${path}`;
+      fake.state.extracted = {
+        login: {
+          ok: true,
+          observation: {
+            version: 1,
+            origin,
+            path,
+            language: "en",
+            complete: true,
+            headings: ["Sign in"],
+            candidates: [
+              { id: "c1", role: "email", target: target("user"), autocomplete: "username" },
+              { id: "c2", role: "password", target: target("password") },
+              { id: "c3", role: "button", target: target("login"), label: "Sign in" },
+            ],
+          },
+        },
+      };
+      return h.login.handle(
+        {
+          version: 1,
+          type: "login.document.ready",
+          token: "synthetic-token",
+          signIn: { path },
+        },
+        tools.sender({ documentId: path }),
+      );
+    };
+    return { ...h, answers, show };
+  }
+
+  it("says that a sign-in page was sent to the model before, but not of other pages", async () => {
+    const h = modelFixture(async () => "sent");
+    await h.hello({ documentId: "home" }, false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.told.filter(Boolean)).toEqual([]);
+    await h.show("/signin");
+    const reason = "generation-sent";
+    await vi.waitFor(() => expect(h.told.at(-1)).toEqual({ site, state: "not_started", reason }));
+  });
+
+  it("takes no answer of the model about the page before", async () => {
+    const h = modelFixture(async () => true);
+    await h.show("/one");
+    await vi.waitFor(() => expect(h.answers).toHaveLength(1));
+    await h.show("/two");
+    await vi.waitFor(() => expect(h.answers).toHaveLength(2));
+    const refused = { outcome: "abstained", reason: "insufficient-evidence" } as const;
+    h.answers[0]!(refused);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.told.at(-1)).toEqual({ site, state: "running" });
+    h.answers[1]!(refused);
+    const reason = "generation-abstained:insufficient-evidence";
+    await vi.waitFor(() => expect(h.told.at(-1)).toEqual({ site, state: "not_started", reason }));
   });
 
   it("fills no default into a tab that asks where several accounts match", async () => {

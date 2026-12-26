@@ -41,6 +41,7 @@ import { ssoPageAllowed } from "../sso-scope";
 import { markTabMoved, reannounceMoved } from "../sso-choices";
 import type { Saved } from "../../sso-choice-model";
 import type { AdmitContext } from "../admit-context";
+import type { PendingChoice } from "../session-schemas";
 import type { Runtime } from "../state";
 import type { LiveDocument, Readiness } from "../types";
 
@@ -234,7 +235,11 @@ export async function offerSso(
     askFor(rt, ctx.document.tabId, ctx.document.origin) ||
     reloginLimited(rt, ctx.document.origin, ctx.incognito === true) ||
     (await asksEveryTime(rt, ctx.document.origin, ctx.incognito === true, saved));
-  const chosen = await choose(rt, saved, ctx.live, asking ? "account-asked" : undefined);
+  let chosen = await choose(rt, saved, ctx.live, asking ? "account-asked" : undefined);
+  // Several accounts for the agent of a managed browser to choose from (ADR 0093), on a page
+  // that shows no form: whether it shows an identity provider's button is told below, with
+  // the first of them that has an SSO method.
+  let several: PendingChoice["candidates"] | undefined;
   // The choice of a password the site refused (ADR 0085) ends once another account is
   // chosen, as in the popup; until then the login's own admission asks.
   const refusedChoice = rt.sso.native.get(ctx.document.tabId);
@@ -263,7 +268,18 @@ export async function offerSso(
     const goesOn = rt.options.agentAccounts && movedAccount(rt, ctx.live, candidates);
     if (candidates.length && useful && !goesOn)
       offerChoice(rt, ctx.document, candidates, chosen.ask ? "stopped-login" : undefined);
-    return undefined;
+    const probed =
+      rt.options.agentAccounts &&
+      !useful &&
+      !goesOn &&
+      !ctx.manual &&
+      chosen.reason === "account-ambiguous" &&
+      ctx.document.frameId === 0
+        ? candidates.find(({ connectionId, itemId }) => ssoItem(saved, connectionId, itemId))
+        : undefined;
+    if (!probed) return undefined;
+    several = candidates;
+    chosen = { ...probed, saved: false, source: "match" };
   }
   const eligible = ssoItem(saved, chosen.connectionId, chosen.itemId);
   if (!eligible) return undefined;
@@ -510,6 +526,7 @@ export async function offerSso(
     rt.ssoChoices.invalidateTab(ctx.document.tabId, "entry-absent");
     return undefined;
   }
+  if (several && !result.ok && result.reason !== "page-changed") return undefined;
   if (ctx.manual && !manualAuthorizationCurrent(rt, ctx.live, ctx.manual))
     return ctx.refuse("manual-request-ended");
   // An unanswered offer's line names why it waited (`waited`), as `entry-required`, and
@@ -538,6 +555,14 @@ export async function offerSso(
     const refusal = await ctx.refuse("sso-choice-withdrawn");
     reannounceMoved(rt, ctx);
     return refusal;
+  }
+  if (several) {
+    if (receipt.selection.kind !== "sso") return undefined;
+    const { entryId, source } = receipt.selection;
+    const { number } = source.method;
+    if (entryId !== undefined || onPage?.seen.has(number) || onPage?.unnamed.has(number))
+      offerChoice(rt, ctx.document, several);
+    return undefined;
   }
   // An SSO sign-in of this account failed in the tab: no other method follows it by itself.
   // A native route goes on to the page's admission, which refuses only one that signs in.

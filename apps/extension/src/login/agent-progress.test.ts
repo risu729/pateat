@@ -98,6 +98,11 @@ describe("what the agent is told of a login", () => {
       attempt({ ssoChild: true, state: "authenticated" }),
       running,
     ],
+    [
+      "an identity provider's sign-in whose tab closed",
+      attempt({ state: "blocked", outcome: "cancelled", reason: "sso-tab-closed" }),
+      undefined,
+    ],
     ["a refused frame beside it", refused("no-route"), undefined],
     ["a page asked about beside it", generation("sent"), undefined],
   ])("reads %s", (_name, report, next) => {
@@ -161,6 +166,11 @@ describe("what the agent is told of a page where no login runs", () => {
       "a page not sent for want of an item",
       generation("skipped", "no-vault-match", { detail: "no-item" }),
       notStarted("no-vault-match:no-item"),
+    ],
+    [
+      "a page with only a passkey button that no item answers",
+      generation("skipped", "no-vault-match", { detail: "no-passkey" }),
+      undefined,
     ],
     ["a page not sent for another reason", generation("skipped", "after-sign-in"), undefined],
     [

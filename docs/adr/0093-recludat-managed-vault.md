@@ -383,6 +383,10 @@ An agent chose these details:
   default where several items match.
 - An identity provider's own login says only that it waits for a person. The
   site's sign-in says how both ended.
+- On a page that shows no sign-in form but an identity provider's button that
+  the login would press, several matching items stop the login too.
+- Why a login failed or never started outlives a restart of the service worker,
+  as the page does not say it again.
 - A passkey request without a login still uses the default. Such a request
   comes from the agent's own click.
 - A result that nobody can tell is no failure. The agent sees the page. A

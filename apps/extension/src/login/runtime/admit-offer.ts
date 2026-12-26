@@ -7,6 +7,7 @@ import {
   generateEntryFor,
   switchingTab,
 } from "./entry-press";
+import { agentPageHeld } from "./agent-account";
 import { publish } from "./attempt";
 import { type Readiness, type GenerationMiss } from "./types";
 import { listReadiness, showsNow, listedNames } from "./markers";
@@ -107,8 +108,10 @@ export async function offerPage(
     offer = false;
   }
   // Only a page that was sent is held, so the log says why it is not sent again.
-  if (availability === "sending" || availability === "sent")
+  if (availability === "sending" || availability === "sent") {
     skipGeneration(rt, ctx.live, availability);
+    if (plainSignIn(ctx)) agentPageHeld(rt, ctx.document, availability);
+  }
   // Without the service no page is sent; logged at debug level, as every page is.
   if (availability === "not-connected") skipGeneration(rt, ctx.live, availability);
   const plain = plainSignIn(ctx);

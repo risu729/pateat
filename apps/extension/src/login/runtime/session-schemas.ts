@@ -53,6 +53,12 @@ export const REJECTED_ASKS_KEY = "session:pateat.login-rejected-asks.v1";
 export const ASK_FILLS_KEY = "session:pateat.login-ask-fills.v1";
 
 /**
+ * Why the login of each tab failed or never started, for the agent of a managed browser
+ * (ADR 0093), whose page does not say it again after a worker restart.
+ */
+export const AGENT_PROGRESS_KEY = "session:pateat.login-agent-progress.v1";
+
+/**
  * When automatic logins of a registrable site ended `authenticated`, by site and incognito,
  * so a site that keeps logging out again is not logged in over and over (ADR 0062).
  */
@@ -145,6 +151,16 @@ export const OPENED_TABS_KEY = "session:pateat.login-opened-tabs.v1";
 export const OPENED_JUDGED_KEY = "session:pateat.login-opened-judged.v1";
 
 export const tabIdSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
+
+/** An entry of `AGENT_PROGRESS_KEY`: a login that runs reports again by itself. */
+export const agentProgressSchema = v.strictObject({
+  tabId: tabIdSchema,
+  state: v.picklist(["failed", "not_started"]),
+  reason: v.string(),
+  site: v.string(),
+  /** The top document that was shown then. */
+  page: v.optional(v.string()),
+});
 
 export const revisionSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
 

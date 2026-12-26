@@ -304,6 +304,7 @@ describe("production login document admission", () => {
         expect(await pick(h)).toEqual({ ok: true });
         expect(fake.state.session).toEqual({
           "pateat.login-accounts-moved.v1": [],
+          "pateat.login-agent-progress.v1": [],
           "pateat.login-binding-reviews.v1": [],
           "pateat.login-picks.v1": [
             {
@@ -351,6 +352,7 @@ describe("production login document admission", () => {
         await vi.waitFor(() =>
           expect(fake.state.session).toEqual({
             "pateat.login-accounts-moved.v1": [],
+            "pateat.login-agent-progress.v1": [],
             "pateat.login-binding-reviews.v1": [],
             "pateat.login-code-starts.v1": [],
             "pateat.login-identifier-starts.v1": [],

@@ -39,7 +39,10 @@ const SILENT_DETAILS = new Set([
   "logged-in",
 ]);
 
-/** Why a page with a sign-in form was not sent to the model, where only that explains it. */
+/**
+ * Why a page with a sign-in form was not sent to the model, where only that explains it. A
+ * page with only a passkey button (`no-passkey`) shows no form.
+ */
 const UNSENT = new Set(["no-vault-match", "vault-unavailable"]);
 
 /**
@@ -72,6 +75,8 @@ function afterAttempt(
   before: TabProgress | undefined,
   report: Report<"attempt">,
 ): TabProgress | null | undefined {
+  // The tab is gone, and what it said was withdrawn with it.
+  if (report.reason === "sso-tab-closed") return undefined;
   // An identity provider's own login says only what it waits for: its parent, which ends
   // with it, says how the sign-in ended.
   if (report.ssoChild)
@@ -97,7 +102,7 @@ function afterGeneration(
   const { outcome, reason } = report;
   if (outcome === "sent") return { state: "running", asking: true };
   if (outcome === "skipped")
-    return !report.page && UNSENT.has(reason ?? "")
+    return !report.page && UNSENT.has(reason ?? "") && report.detail !== "no-passkey"
       ? { state: "not_started", reason: code(reason!, report.detail) }
       : undefined;
   // The answer about a page that the tab has left since.

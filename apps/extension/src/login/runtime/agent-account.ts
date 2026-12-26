@@ -14,10 +14,12 @@ import {
 } from "../../vault/managed-accounts";
 import { nextProgress, pageProgress, type TabProgress } from "../agent-progress";
 import type { PageUsernameRead } from "../vault";
+import { saveSession } from "./attempt";
 import { siteCandidates } from "./choice-save";
 import { pageUsernames } from "./field-read";
 import type { PendingChoice } from "./session-schemas";
 import { frameKey } from "./steps";
+import { quietly } from "./session-store";
 import type { LoginReport } from "./report";
 import { savedDefault } from "./site-default";
 import { ssoChild } from "./sso-state";
@@ -146,7 +148,7 @@ async function tellProgress(rt: Runtime, tabId: number, agent: AgentAccounts): P
   const told = toldOf(rt, tabId, rt.documents.get(frameKey({ tabId, frameId: 0 })));
   let notice: AgentNotice | undefined;
   if (progress) {
-    const { asking: _asking, page: _page, ...rest } = progress;
+    const { asking: _asking, asked: _asked, page: _page, ...rest } = progress;
     notice = rest;
   }
   // The host may still hold what an earlier worker told it, so the first one always goes.
@@ -196,26 +198,63 @@ export async function tellAgent(rt: Runtime, tabId: number): Promise<void> {
   }
 }
 
-function setProgress(rt: Runtime, tabId: number, origin: string, next: TabProgress | null): void {
-  const top = rt.documents.get(frameKey({ tabId, frameId: 0 }));
-  if (next)
-    rt.agentProgress.set(tabId, {
-      ...next,
-      site: new URL(origin).hostname,
-      page: top?.document.documentId,
-    });
+/** What a restarted worker could not learn again: why a login failed or never started. */
+export const agentProgressKept = (rt: Runtime) =>
+  [...rt.agentProgress].flatMap(([tabId, { state, reason, site, page }]) =>
+    state === "running" ? [] : [{ tabId, state, reason, site, ...(page ? { page } : {}) }],
+  );
+
+/** Changes what is known of the tab's sign-in, and keeps what a restart would lose. */
+function keepProgress(
+  rt: Runtime,
+  tabId: number,
+  next: (TabProgress & { site: string; page: string | undefined }) | undefined,
+): void {
+  const before = rt.agentProgress.get(tabId);
+  if (next) rt.agentProgress.set(tabId, next);
   else rt.agentProgress.delete(tabId);
+  if ((before && before.state !== "running") || (next && next.state !== "running"))
+    void rt.vars.sessionLoaded.then(() => quietly(rt, () => saveSession(rt)));
+}
+
+function setProgress(
+  rt: Runtime,
+  tabId: number,
+  origin: string,
+  next: TabProgress | null,
+  asked?: string,
+): void {
+  const top = rt.documents.get(frameKey({ tabId, frameId: 0 }));
+  keepProgress(
+    rt,
+    tabId,
+    next
+      ? {
+          ...next,
+          site: new URL(origin).hostname,
+          page: top?.document.documentId,
+          ...(next.asking && asked ? { asked } : {}),
+        }
+      : undefined,
+  );
   void tellAgent(rt, tabId);
 }
 
-/** Reads a log report for how the tab's sign-in goes, as the badge does (ADR 0038). */
-export function reportToAgent(rt: Runtime, value: LoginReport): void {
+/**
+ * Reads a log report about `documentId` for how the tab's sign-in goes, as the badge does
+ * (ADR 0038).
+ */
+export function reportToAgent(rt: Runtime, value: LoginReport, documentId?: string): void {
   if (!rt.options.agentAccounts) return;
   const { tabId } = value;
   // The offered choice says why the page was refused.
   if (value.type === "refused" && rt.pending.has(tabId)) return;
-  const next = nextProgress(rt.agentProgress.get(tabId), value);
-  if (next !== undefined) setProgress(rt, tabId, value.origin, next);
+  const before = rt.agentProgress.get(tabId);
+  // The model's answer about a page that the tab showed before the one it is asked about now.
+  const answers = value.type === "generation" && value.outcome !== "sent";
+  if (answers && before?.asking && before.asked !== documentId) return;
+  const next = nextProgress(before, value);
+  if (next !== undefined) setProgress(rt, tabId, value.origin, next, documentId);
 }
 
 /** Tells the agent of a sign-in form or an error page that answered the tab's login. */
@@ -234,10 +273,33 @@ export function pageToAgent(
   if (next !== undefined) setProgress(rt, tabId, origin, next);
 }
 
+/** Tells the agent that a login which had ended otherwise failed after all. */
+export function agentLoginFailed(
+  rt: Runtime,
+  { tabId, origin }: LoginDocument,
+  reason: string,
+): void {
+  if (rt.options.agentAccounts) setProgress(rt, tabId, origin, { state: "failed", reason });
+}
+
+/**
+ * Tells the agent that a page with a sign-in form waits for the model's answer about an
+ * earlier one like it (`sending`), or that the model answered without a recipe (`sent`).
+ */
+export function agentPageHeld(
+  rt: Runtime,
+  { tabId, origin }: LoginDocument,
+  hold: "sending" | "sent",
+): void {
+  if (!rt.options.agentAccounts || rt.agentProgress.has(tabId)) return;
+  setProgress(rt, tabId, origin, { state: "not_started", reason: `generation-${hold}` });
+}
+
 /** Drops what a page said of the tab's sign-in, once left. A login goes on over its pages. */
 export function dropAgentPage(rt: Runtime, tabId: number): void {
   const progress = rt.agentProgress.get(tabId);
-  if (progress?.state !== "running" || progress.asking) rt.agentProgress.delete(tabId);
+  if (progress && (progress.state !== "running" || progress.asking))
+    keepProgress(rt, tabId, undefined);
 }
 
 /** A new top document of the tab says itself how its sign-in goes, also on the same path. */
@@ -249,8 +311,8 @@ export function agentPageShown(rt: Runtime, { document }: LiveDocument): void {
 }
 
 /**
- * Withdraws what an earlier worker told of the open tabs, unless this one knows more by now:
- * a page that shows no sign-in any more would not say so.
+ * Tells of the open tabs what an earlier worker kept, and withdraws what else it told: a page
+ * that shows no sign-in any more would not say so.
  */
 export async function tellOpenTabs(rt: Runtime): Promise<void> {
   if (!rt.options.agentAccounts) return;
@@ -267,7 +329,7 @@ export function agentSsoStarted(rt: Runtime, { tabId, origin }: LoginDocument): 
 /** Withdraws everything about a tab that is gone. */
 export function forgetAgentTab(rt: Runtime, tabId: number): void {
   if (!rt.options.agentAccounts) return;
-  rt.agentProgress.delete(tabId);
+  keepProgress(rt, tabId, undefined);
   void tellAgent(rt, tabId).finally(() => rt.agentTold.delete(tabId));
 }
 
