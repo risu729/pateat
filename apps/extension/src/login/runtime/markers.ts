@@ -608,6 +608,21 @@ export const listReadiness = (_rt: Runtime, chooser: LoginChooserRecipe): LoginR
 });
 
 /**
+ * What shows that the list of `choosers`, the layouts of one list, is still there while the
+ * page also shows the form of one of its branches (ADR 0028 amendment of 2026-12-26): a button
+ * for another account, or an account listed by email. A `continue` button does not count: its
+ * words, as "Log in", may name a button of the site's sidebar while the list is hidden behind
+ * the form's dialog.
+ */
+export const listBesideForm = (
+  rt: Runtime,
+  ...choosers: readonly [LoginChooserRecipe, ...LoginChooserRecipe[]]
+): LoginReadiness => ({
+  ...listReadiness(rt, choosers[0]),
+  targets: [...new Set(choosers)].flatMap(({ chooser }) => chooser.other ?? []),
+});
+
+/**
  * What a new login on a chooser's list clicks for its account (ADR 0028), as the
  * document decides it now without clicking; when nothing fits, what the list showed
  * (`ListMiss`, for the log); `unreadable` when the account's username cannot be read,

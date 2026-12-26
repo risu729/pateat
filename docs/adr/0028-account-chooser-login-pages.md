@@ -86,6 +86,12 @@ tests only): with several matching items and no default,
 [the account of the login that moved the tab](#amendment-2026-12-26-the-account-of-the-login-that-moved-the-tab)
 to another origin goes on in the login that starts there.
 
+Amended on 2026-12-26 (an agent's choice, not confirmed by the owner, local
+tests only):
+[a branch's form in front of a hidden list](#amendment-2026-12-26-the-form-in-front-of-a-hidden-list)
+is filled although a button elsewhere has the words of the list's `continue`
+button.
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -1142,7 +1148,8 @@ list; the site then refuses it. As for any first step, a signed-in marker the
 page shows does not keep the login from starting, nor does another recipe's
 later step on the same path. Several list layouts are ranked by their buttons
 and the page's language, and only the first one's branch is started, as for
-`other-shown`.
+`other-shown` (since 2026-12-26, that of
+[the layout whose form shows](#amendment-2026-12-26-the-form-in-front-of-a-hidden-list)).
 
 Checked in the owner's Chrome on 2026-12-25 at 17:52 UTC: "Sign On" opened the
 same page after a sign-out from Microsoft, and the login was `authenticated`
@@ -1323,3 +1330,42 @@ does the item win over a saved default, which is the person's own choice for
 that site; a default for another account is then stopped by the page's account.
 
 Tested with synthetic pages only; not yet checked on OpenAI.
+
+## Amendment 2026-12-26: the form in front of a hidden list
+
+An agent's choice, not confirmed by the owner, for
+[#1670](https://github.com/risu729/pateat/issues/1670). On 2026-12-26 at 12:55
+UTC "Log in to another account" had been pressed by hand on `chatgpt.com`,
+which opened the dialog "Log in or sign up" with its e-mail field and hid the
+list behind it. The owner then picked the other account in the popup. That login
+ended `account-not-listed` with nothing typed, although the dialog's form is the
+stored `afterOther` branch.
+
+A list counts as shown when one of its two buttons or an account listed by email
+shows, and it goes before a branch's form ([execution](#execution)). The list's
+`continue` button is named by its text "Log in", which the sidebar's own "Log
+in" button has too. So the hidden list counted as shown, and nothing on it could
+be clicked.
+
+Now, while the page shows the first step of one of the list's branches, the list
+counts as shown only by its `other` button or by an account listed by email, no
+longer by its `continue` button. Without either, the login starts on the form
+(`other-shown`). Where the list has several layouts
+([ADR 0060](0060-recipe-layouts.md)), any layout's `other` button counts as the
+list, and a login on the form takes the best ranked layout whose branch's form
+shows, then the newest.
+
+Known limits:
+
+- Where no branch's form shows, the sidebar's button still counts as the list.
+  So a dialog whose form is not stored as the list's `other` branch yet is not
+  sent for generation while that button shows; the branch is learned after
+  Pateat's own click on `other`.
+- A list of names that are no email addresses, whose `other` button does not
+  show, now gives way to a branch's form beside it. The login then types the
+  account into the form.
+- A recipe that also holds the form as a layout of its own starts on that
+  layout, as on a page without the list. It may first have to learn the page for
+  the mailed code, though the branch knows it.
+
+Tested with synthetic pages only; not yet checked on ChatGPT.
