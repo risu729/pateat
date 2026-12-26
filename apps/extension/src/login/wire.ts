@@ -80,6 +80,7 @@ export {
   AWAIT_MISSES,
   type AwaitMiss,
   awaitResultSchema,
+  codeGoneResultSchema,
   observationGaps,
   extractResultSchema,
   entryHostsResultSchema,

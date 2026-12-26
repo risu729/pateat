@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { codeApprovesOther, codeMovesMoney } from "./code-source";
-import { confirmCodeField, pressSendsCode } from "./confirm-code";
+import { confirmCodeField, pressSendsCode, showsCodeField, showsTypedCode } from "./confirm-code";
 
 // Runs in Chromium (vitest browser mode) so layout and computed styles decide what shows.
 afterEach(() => {
@@ -50,6 +50,223 @@ describe("the code field of a page after the login", () => {
     expect(
       page(`${said}<label>認証コード <input id="code" type="number"></label>${quantity}`)?.input.id,
     ).toBe("code");
+  });
+
+  // SBI Securities' page has this input beside this sentence (2026-12-25).
+  const mailed = `<p>ご登録いただいているEメールアドレス宛に認証コードを記載したメールをお送りいたしました。
+    入力欄に認証コードをご入力のうえ、「閲覧」ボタンを押下してください。</p>`;
+  const plain = `<input type="text" name="authCode">`;
+  const mail = `<input type="text" name="mailCode">`;
+  const row = (header: string, input: string) =>
+    `<table><tr><th>${header}</th><td>${input}</td></tr></table>`;
+  it("is SBI Securities' input as its page has it, outside any form", () => {
+    document.title = "口座管理｜SBI証券";
+    document.body.innerHTML = `<header><form><input type="text" id="brand-search-text" name="i_stock_sec" placeholder="銘柄・銘柄コード"><input type="submit" value="株価検索"></form>
+      <form><input type="text" id="site-search" placeholder="キーワード"></form></header><div id="main">
+      <h1>内部者（インサイダー）登録のお手続きのお願い</h1>${mailed}
+      <table><tr><td>認証コード ：</td><td class="mbody"><input type="text" id="authCode" name="authCode" maxlength="6"></td></tr></table>
+      <input type="button" name="authcodebtn" value="閲覧" disabled><input type="button" value="戻る"></div>`;
+    const found = confirmCodeField(document);
+    expect(found?.input.id).toBe("authCode");
+    expect({ sent: found?.sent, money: found?.money }).toEqual({ sent: true, money: false });
+  });
+
+  it.each([
+    ["its name alone", plain],
+    ["its name, though a label asks for digits", `<label>半角数字 ${plain}</label>`],
+    ["its name, though its label says how it came", `<label>Eメールの認証コード ${plain}</label>`],
+    ["its ID alone", `<input type="text" id="verification_code" maxlength="8">`],
+    ["its row's header", row("認証コード", `<input type="text" name="field1">`)],
+    ["its row's header and its name", row("認証コード", plain)],
+    ["its name, with room for more", `<input type="text" name="authCode" maxlength="20">`],
+    ["its label, with room for more", `<label>認証コード <input maxlength="12"></label>`],
+    [
+      "its name, with room for more numbers",
+      `<input type="tel" inputmode="numeric" name="authCode" maxlength="12">`,
+    ],
+    ["its name, with room for four", `<input type="text" name="authCode" maxlength="4">`],
+    [
+      "its definition's term",
+      `<dl><dt>認証コード</dt><dd><input type="text" name="field1"></dd></dl>`,
+    ],
+  ])("is an input the page names a code's by %s", (_, inner) => {
+    const field = page(`${mailed}${inner}`, { heading: "お客さま情報", button: "閲覧" });
+    expect(field).toMatchObject({ sent: true, money: false });
+    expect(field?.input).toBe(document.querySelector("input"));
+    expect(showsCodeField(document)).toBe(true);
+    expect(showsTypedCode(document)).toBe(false);
+    field!.input.value = "482913";
+    expect(confirmCodeField(document)).toBeUndefined();
+    expect(showsCodeField(document)).toBe(true);
+    expect(showsTypedCode(document)).toBe(true);
+  });
+
+  it.each([
+    ["an input nothing names", `${mailed}<input type="text" name="field1">`],
+    ["one its label names something else", `${mailed}<label>会員番号 ${plain}</label>`],
+    ["one its row's header names something else", `${mailed}${row("会員番号", plain)}`],
+    ["one of a postal code", `${mailed}${row("郵便番号", mail)}`],
+    ["one of a ZIP code", `${mailed}<label>ZIP code ${mail}</label>`],
+    ["one that only its name says takes a mail's code", `${mailed}${mail}`],
+    ["one of a coupon", `${mailed}<label>クーポンコード ${plain}</label>`],
+    ["one of an invitation", `${mailed}<label>招待コード ${plain}</label>`],
+    [
+      "one of a booking",
+      `${mailed}<label>Booking reference <input type="text" name="confirmationCode"></label>`,
+    ],
+    [
+      "one whose hint names something else",
+      `${mailed}<input type="text" name="authCode" placeholder="会員番号">`,
+    ],
+    [
+      "one whose header names something else than its label",
+      `${mailed}${row("会員番号", `<label>半角 ${plain}</label>`)}`,
+    ],
+    [
+      "a short number whose header names something else",
+      `${mailed}${row("郵便番号", `<input type="tel" maxlength="7" name="field1">`)}`,
+    ],
+    ...["画像認証", "合言葉", "乱数表", "マイナンバー", "フリガナ", "金額", "数量"].flatMap(
+      (text) => [
+        [`one its label calls ${text}`, `${mailed}<label>${text} ${plain}</label>`],
+        [
+          `a short number its row's header calls ${text}`,
+          `${mailed}${row(text, `<input type="tel" name="authCode" maxlength="6">`)}`,
+        ],
+      ],
+    ),
+    ["one its label names something unknown", `${mailed}<label>企業コード ${plain}</label>`],
+    ["one too short for a code", `${mailed}<input type="text" name="authCode" maxlength="3">`],
+    ["one that takes the code's address", `${mailed}<input type="text" name="authCodeMail">`],
+    ["one marked as another value's", `${mailed}<input name="authCode" autocomplete="email">`],
+    ["a password's", `${mailed}<input type="password" name="authCode">`],
+    ["one on a page that names no code", `<p>コードを入力してください。</p>${plain}`],
+    ["one for an app's code", `<p>認証アプリに表示されたコードを入力してください。</p>${plain}`],
+  ])("is not %s", (_, inner) => {
+    expect(page(inner)).toBeUndefined();
+  });
+
+  const verify = `<input name="verifyCode" maxlength="6">`;
+  const picture = "<p>画像に表示されている認証コードを入力してください。</p>";
+  it.each([
+    ["the page's words", `${picture}<div><img alt=""><span>*</span></div><div>${verify}</div>`],
+    [
+      "the page's words in English",
+      `<p>Enter the verification code shown in the image.</p><div>${verify}</div>`,
+    ],
+    ["the page's words, for a number", `${picture}<div><input type="tel" maxlength="6"></div>`],
+    [
+      "the page's words, beside a label",
+      `${picture}<hr><div><label>認証コード ${verify}</label></div>`,
+    ],
+    [
+      "the page's words, broken over lines",
+      `<p>画像に表示されている認証コードを<br>入力してください。</p><div>${verify}</div>`,
+    ],
+    [
+      "the page's heading",
+      `<h2>画像認証</h2><p>認証コードを入力してください。</p><div>${verify}</div>`,
+    ],
+    ["its own label, on a page that sent one", `${said}<label>画像の認証コード ${verify}</label>`],
+    [
+      "the text beside it, on a page that sent one",
+      `${said}<table><tr><td>画像に表示されている認証コード</td><td>${verify}</td></tr></table>`,
+    ],
+    [
+      "its description, on a page that sent one",
+      `${said}<div><input name="verifyCode" maxlength="6" aria-describedby="d"></div><p id="d">Characters shown in the picture</p>`,
+    ],
+    ["its name, on a page that sent one", `${said}<input name="captchaVerifyCode">`],
+  ])("is none for a picture's characters by %s", (_, inner) => {
+    expect(page(inner)).toBeUndefined();
+    expect(showsCodeField(document)).toBe(false);
+    // The mailed code's field beside it is the one.
+    expect(page(`${inner}${said}${code}`)?.input.id).toBe("code");
+  });
+
+  it("is a sent code's field on a page that also speaks of a picture", () => {
+    expect(page(`<p>画像認証が完了しました。</p>${mailed}<div>${plain}</div>`)?.input.name).toBe(
+      "authCode",
+    );
+    expect(page(`${picture}${code}`)?.input.id).toBe("code");
+  });
+
+  it.each([
+    "<footer>画像・文字等の無断転載を禁じます</footer>",
+    "<footer>All text and images © Example</footer>",
+    "<p>登録番号 第123号</p><p>画像はイメージです。</p>",
+  ])("is a labelled one on a page that says %s", (note) => {
+    const asked = "<p>メールに記載の認証コードを入力してください。</p>";
+    expect(page(`${asked}<label>認証コード ${verify}</label>${note}`)?.input.name).toBe(
+      "verifyCode",
+    );
+  });
+
+  it.each([
+    "Access code",
+    "2FA code",
+    "Phone code",
+    "ログインコード",
+    "確認用コード",
+    "電話認証番号",
+    "携帯認証コード",
+    "トークン",
+    "G-",
+  ])("is a numeric one named a code's that its label calls %s", (label) => {
+    const otp = `<label>${label} <input name="otp" inputmode="numeric" maxlength="6"></label>`;
+    expect(page(`<p>Enter the verification code we emailed you.</p>${otp}`)?.input.name).toBe(
+      "otp",
+    );
+  });
+
+  it.each(["quantity", "stockCode"])("is not shown by an unrelated number named %s", (name) => {
+    const other = `<input type="tel" name="${name}" maxlength="5">`;
+    expect(page(other, { heading: "カート", button: "次へ" })).toBeUndefined();
+    expect(showsCodeField(document)).toBe(false);
+  });
+
+  it("is a short number beside a code's words, though its name says a phone's", () => {
+    expect(page(`${mailed}<input type="tel" name="phoneCode" maxlength="6">`)?.input.name).toBe(
+      "phoneCode",
+    );
+  });
+
+  const stock = `<input type="tel" maxlength="4" name="stockCode">`;
+  const short = `<input type="tel" maxlength="4" name="q">`;
+  it.each([
+    ["in a search of its own", `<form>${stock}</form>`, ""],
+    ["whose name says something else, in no form", stock, ""],
+    ["that nothing names, in another form", `<form>${short}</form>`, ""],
+    [
+      "whose label names something else, in the same form",
+      "",
+      `<label>銘柄コード <input type="tel" maxlength="4" name="q"></label>`,
+    ],
+  ])("is the named input beside a short number %s", (_, before, beside) => {
+    page(`${mailed}${plain}${beside}`);
+    document.body.insertAdjacentHTML("afterbegin", before);
+    expect(confirmCodeField(document)?.input.name).toBe("authCode");
+    // So with one the page marks as a code's.
+    page(`${mailed}${code}${beside}`);
+    document.body.insertAdjacentHTML("afterbegin", before);
+    expect(confirmCodeField(document)?.input.id).toBe("code");
+  });
+
+  it.each([
+    ["in the same form", "", short],
+    ["in a form that says a code was sent", `<form>${said}${short}</form>`, ""],
+    ["named a code's in another form", `<form>${plain}</form>`, ""],
+  ])("is nothing beside another that may be the code's, %s", (_, before, beside) => {
+    page(`${mailed}${plain}${beside}`);
+    document.body.insertAdjacentHTML("afterbegin", before);
+    expect(confirmCodeField(document)).toBeUndefined();
+    expect(showsCodeField(document)).toBe(true);
+  });
+
+  it("is the marked input where another is only named", () => {
+    expect(page(`${mailed}${code}`)?.input.id).toBe("code");
+    document.querySelector("form")!.insertAdjacentHTML("afterend", `<form>${plain}</form>`);
+    expect(confirmCodeField(document)?.input.id).toBe("code");
   });
 
   const expiry = `<label>有効期限 <select id="month"><option value="">月</option><option>01</option></select>

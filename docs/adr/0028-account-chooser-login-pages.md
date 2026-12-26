@@ -64,11 +64,18 @@ Amended on 2026-12-24 (owner, 18:02 UTC, "Press it after the AI checks"):
 is sent as a list too, and a part of the page is no list entry.
 
 Amended on 2026-12-25 (owner, 11:59 UTC, "Decide by the address shown",
-implemented, local tests only): with several matching items and no default,
+implemented, seen in the owner's Chrome on 2026-12-25): with several matching
+items and no default,
 [the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
 picks the item whose username equals it. For the same page, where its path holds
 a list, a login also starts at
 [the password page after an account's entry](#amendment-2026-12-25-the-password-page-after-an-accounts-entry-shown-alone).
+
+Amended on 2026-12-25 (owner, 14:57 UTC, "Press it by itself when there is only
+one", implemented, local tests only): with several matching items and no
+default, [a list of one account](#amendment-2026-12-25-a-list-of-one-account)
+picks the item whose username equals it. Before, the popup asked (04:45 UTC
+decision of 2026-10-12).
 
 Amended on 2026-12-25 (an agent's choice):
 [a label with words stands for its button without words](#amendment-2026-12-25-a-row-whose-button-has-no-words),
@@ -1130,7 +1137,75 @@ list; the site then refuses it. As for any first step, a signed-in marker the
 page shows does not keep the login from starting, nor does another recipe's
 later step on the same path. Several list layouts are ranked by their buttons
 and the page's language, and only the first one's branch is started, as for
-`other-shown`. Checked with local tests, not in the owner's Chrome yet.
+`other-shown`.
+
+Checked in the owner's Chrome on 2026-12-25 at 17:52 UTC: "Sign On" opened the
+same page after a sign-out from Microsoft, and the login was `authenticated`
+with no time spent by a person.
+
+## Amendment 2026-12-25: a list of one account
+
+Owner (risu), 2026-12-25 at 14:57 UTC, asked whether Pateat should press by
+itself when Microsoft's "Pick an account" lists only the university account:
+"Press it by itself when there is only one", told that it will also press when
+they want to sign in with another account. Context:
+[#2351](https://github.com/risu729/pateat/issues/2351): at 14:50 UTC, after a
+sign-out, "Sign On" on `my.unsw.edu.au` opened that list with one account and
+"Use another account". Three items matched, none was the site default, and the
+login was refused `account-ambiguous`.
+
+When several items match and none is the site default, on a site that is not
+paused, is set to log in and in a tab that does not ask, a new login on a list
+in the tab's own page asks the content script which matching item's username
+equals the only account the list shows:
+
+- **One account in total.** The list shows exactly one address, unmasked, in a
+  row or beside its button. None is named when it also shows:
+  - a masked one, one the vault does not hold, or the same address again, as a
+    work and a personal account of one address;
+  - another address in any control, also one that cannot be clicked, as a
+    disabled button, or one that cannot be read. A link to write mail does not
+    count, but a short text with an address near a button does, as "Help:
+    <help@uni.example>";
+  - a row built like the address's own without a readable address, as a phone
+    number, a plain username or a display name. Only a row whose every word
+    belongs to an action, as "Use another account" or 「アカウントを追加」, is
+    no account. Those words are known in English and Japanese; in another
+    language the action counts as a row, and the popup asks.
+- **A quiet page.** The list is read once the page has loaded and its DOM has
+  had no change for a second, as a row may come later. A page that still changes
+  after 2 seconds names none ([ADR 0082](0082-waits-on-signals.md)), nor does
+  one the person clicks in meanwhile. So the popup may offer its choice up to 2
+  seconds later than before.
+- **Its row only.** The login presses the row or its `continue` button, or the
+  passkey button beside the list where the item can use it
+  ([ADR 0079](0079-passkey-button-beside-an-account-list.md)). When the row is
+  gone by then, or the item cannot log in, as without a password, nothing is
+  pressed, not even the button for another account, and the popup lists the
+  matching items. An SSO method saved on the item is not used here, as on the
+  password page.
+- The limits of
+  [the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
+  hold here too: nothing is read once anyone typed or Pateat acted in the
+  document, a document is compared once, at most 32 items are, nothing is saved,
+  logged or sent, and the login is an automatic one. `login.start` names it
+  `account` `site-value` with `list` `entry` or `continue`.
+
+Accepted with it: the provider's list names an account the browser remembers,
+not the one the person wants at the site they came from. If they wanted another
+one, that site may be signed in to, or a new account made there, with the listed
+one, where the provider asks for no password or consent. Going back to the list
+in the same tab starts a login with that account again, until the guard against
+repeated logins stops it
+([ADR 0062](0062-log-in-again-after-a-logout.md)); a pause or a site default
+prevents both. Three kinds of further accounts are not noticed: those behind a
+"Show more accounts" control; those shown by a name or phone number alone, in a
+row built differently from the address's own or on a list whose addresses stand
+beside their buttons; and an address that is plain text outside any control and
+in a row built differently.
+
+Not done: taking the item that also matches the site the tab came from, which
+would tell more about what the person wants.
 
 ## Amendment 2026-12-25: a row whose button has no words
 

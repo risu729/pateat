@@ -590,7 +590,9 @@ export function judgedPage(recipe: LoginRecipe) {
  * branch its click led to, as the service's records and requests name them; `undefined` for
  * a recipe without layouts, as the probe build's.
  */
-export function branchOf(metadata: LoginAttemptMetadata): string | undefined {
+export function branchOf(
+  metadata: Pick<LoginAttemptMetadata, "layout" | "chooser">,
+): string | undefined {
   return metadata.layout === undefined
     ? undefined
     : recipeBranch(
@@ -775,6 +777,8 @@ export interface AccountPlace {
   readonly targets: readonly LoginFieldTarget[];
   /** The password inputs beside which the page shows it as text (`passwordStart`). */
   readonly beside?: readonly LoginFieldTarget[];
+  /** The page is a chooser's list: the only account it lists counts instead. */
+  readonly list?: boolean;
 }
 
 /**

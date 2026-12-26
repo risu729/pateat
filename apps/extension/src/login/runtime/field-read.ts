@@ -8,7 +8,8 @@ import type { Runtime } from "./state";
 
 type Page = Omit<LoginFieldPage, "attemptId">;
 
-function pageOf(rt: Runtime, live: LiveDocument): Page | undefined {
+/** The page a remote source checks a read of `live`'s document against, while it is known. */
+export function pageOf(rt: Runtime, live: LiveDocument): Page | undefined {
   const { document, url, topUrl, incognito } = live;
   const top =
     document.frameId === 0
@@ -40,12 +41,13 @@ export function readField(
 }
 
 /**
- * The login usernames of accounts that match `live`'s page, for a comparison with what the
- * page shows or for hiding them from it, in the order of `reads`; `undefined` for one that
- * cannot be read. The local vault's are read one at a time, each only once the caller asks for
- * it. A remote source reads all of them together while `wanted`. When that read fails, or the
- * caller still compares once a login's operation would have expired, this throws a
- * `RemoteReadError`: a connection may have been revoked, so the caller compares nothing more.
+ * The login usernames of the accounts in `reads`, for a comparison with what `live`'s page
+ * shows or for hiding them from it, in that order; `undefined` for one that cannot be read.
+ * The caller chose them, so none is matched with the page again. The local vault's are read
+ * one at a time, each only once the caller asks for it. A remote source reads all of them
+ * together while `wanted`. When that read fails, or the caller still compares once a login's
+ * operation would have expired, this throws a `RemoteReadError`: a connection may have been
+ * revoked, so the caller compares nothing more.
  */
 export async function* pageUsernames(
   rt: Runtime,

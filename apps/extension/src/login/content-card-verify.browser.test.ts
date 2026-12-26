@@ -250,6 +250,86 @@ describe("a card verification form filled by itself", () => {
   });
 });
 
+describe("the paying bank account's last four digits beside them", () => {
+  const account: CardFillInput = { field: "account-last-4", target: byId("bank") };
+  const page = (bank: string) =>
+    `<form>${fields}<table><tr><th>お支払い口座の口座番号下4桁</th><td>${bank}
+      <p>みどり銀行口座の記号番号の下4桁を入力してください。</p></td></tr></table>
+      <button>次へ</button></form>`;
+  const ask = (target: CardFillInput["target"]) =>
+    new Promise((resolve) =>
+      listeners.at(-1)!(
+        { version: 1, type: "card.account", target },
+        { id: "synthetic-extension" },
+        resolve,
+      ),
+    );
+
+  it.each(["auto", "person"] as const)("are filled with them (%s)", async (mode) => {
+    document.body.innerHTML = page(`<input id="bank" maxlength="4">`);
+    const { result } = await install(window, TOP).fill([...inputs, account], mode);
+    expect(result).toEqual({ ok: true });
+    expect(["exp", "cvc", "bank"].map((id) => value(window, id))).toEqual(["04/31", "123", "6543"]);
+    expect(pressed).toEqual([]);
+  });
+
+  it.each([
+    ["takes a whole number", `<input id="bank" maxlength="8">`],
+    ["is a password", `<input id="bank" type="password" maxlength="4">`],
+    ["is a select", `<select id="bank"><option>6543</option></select>`],
+  ])("are filled in no input that %s", async (_name, html) => {
+    document.body.innerHTML = page(html);
+    const { result } = await install(window, TOP).fill([...inputs, account], "person");
+    expect(result).toMatchObject({ ok: false });
+    // The others stay empty too.
+    expect([value(window, "exp"), value(window, "cvc")]).toEqual(["", ""]);
+    expect(sent).toEqual([]);
+  });
+
+  it("are filled by themselves over nothing the page holds", async () => {
+    document.body.innerHTML = page(`<input id="bank" maxlength="4" value="0000">`);
+    const { result } = await install(window, TOP).fill([...inputs, account], "auto");
+    expect(result).toMatchObject({ ok: false });
+    expect(["exp", "cvc", "bank"].map((id) => value(window, id))).toEqual(["", "", "0000"]);
+  });
+
+  it("are no payment form's, whose command names no such input", async () => {
+    document.body.innerHTML = page(`<input id="bank" maxlength="4">`);
+    install(window, TOP);
+    const command = {
+      version: 1,
+      type: "card.fill.document",
+      fillId: crypto.randomUUID(),
+      origin: TOP,
+      path: "/checkout",
+      expiresAt: Date.now() + 15_000,
+      form: "payment",
+      inputs: [...inputs, account],
+    };
+    expect(listeners.at(-1)!(command, { id: "synthetic-extension" }, vi.fn())).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it("have the page say the text of their own input, and of no other", async () => {
+    const named = page(`<input id="bank" maxlength="4">`);
+    document.body.innerHTML = named;
+    install(window, TOP);
+    const { ok, labels, texts } = (await ask(byId("bank"))) as {
+      ok: boolean;
+      labels: string[];
+      texts: string[];
+    };
+    expect(ok).toBe(true);
+    expect(labels).toEqual(["お支払い口座の口座番号下4桁"]);
+    expect(texts.join("\n")).toContain("みどり銀行口座");
+    expect(await ask(byId("missing"))).toEqual({ ok: true, labels: [], texts: [] });
+    document.body.innerHTML = `${named}<input name="two"><input name="two">`;
+    expect(await ask({ by: "name", value: "two" })).toEqual({ ok: true, labels: [], texts: [] });
+    document.body.innerHTML = page(`<input id="bank" maxlength="4" readonly>`);
+    expect(await ask(byId("bank"))).toEqual({ ok: true, labels: [], texts: [] });
+  });
+});
+
 describe("whether a password input is the card's security code", () => {
   it("compares the elements the locators find, whatever their kind", async () => {
     document.body.innerHTML = `<form><input id="exp">

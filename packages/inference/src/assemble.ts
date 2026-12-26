@@ -14,6 +14,7 @@ import {
   loginRecipeSchema,
   loginStepEffect,
   MAX_COMPLETION_MARKERS,
+  movedCodeAt,
   namesAuthenticatorChoice,
   namesPasswordChoice,
   passwordVariants,
@@ -32,6 +33,7 @@ import {
   type LoginStep,
   type LoginMarkerTarget,
   type LoginTarget,
+  type MovedCode,
   type PageKind,
 } from "@pateat/contracts";
 import { loginMoveFits } from "@pateat/contracts/site";
@@ -278,6 +280,7 @@ export function recipeElements(base: LoginRecipe): LoginMarkerTarget[] {
     ...(base.passkey ? [base.passkey.target] : []),
     ...(base.sent ? [base.sent.target] : []),
     ...(base.handlers ?? []).flatMap(handlerTargets),
+    ...(base.movedCodes ?? []).flatMap(movedCodeTargets),
     // A login page that shows the switch or the rejection must not read as signed in.
     ...(base.accountSwitch ? [base.accountSwitch] : []),
     ...(base.rejection ? [base.rejection] : []),
@@ -327,7 +330,9 @@ export function addCompletion(
   const loginElements = [
     ...(moved ? [] : routeTargets(base, page.path)),
     ...routeFillTargets(base, "password"),
-    ...(moved ? [] : handlerElements(base, page.path)),
+    ...(moved
+      ? movedCodeTargets(movedCodeAt(base, page.origin, page.path))
+      : handlerElements(base, page.path)),
     ...(!moved && base.rejection ? [base.rejection] : []),
   ];
   if (
@@ -363,6 +368,84 @@ export function addCompletion(
     ],
   });
   return recipe.success
+    ? { ok: true, recipe: recipe.output }
+    : { ok: false, reason: "invalid-recipe" };
+}
+
+/** A moved code page's code input and button (ADR 0022). */
+const movedCodeTargets = (code: MovedCode | undefined): LoginTarget[] =>
+  code ? [code.field, ...(code.target ? [code.target] : [])] : [];
+
+/**
+ * Adds the code page a login's tab moved to on another origin of the recipe's site to the
+ * recipe in its next revision (ADR 0022 amendment of 2026-12-25), with the checks of a
+ * `totp` handler's field and button. The page's own origin and path hold it, so the recipe's
+ * elements on its own origin are not compared, but its markers of that origin are: a page
+ * whose code form a marker names would read as signed in. A page the recipe has already keeps
+ * its place, with the new input and button once it no longer shows both of the old ones, or
+ * once the judge names a button where none was kept.
+ */
+export function addMovedCode(
+  base: LoginRecipe,
+  page: Pick<LoginObservation, "origin" | "path" | "candidates">,
+  code: { field: LoginFieldTarget; target?: LoginTarget | undefined },
+): { ok: true; recipe: LoginRecipe } | { ok: false; reason: HandlerRejection } {
+  if (
+    page.origin === base.origin ||
+    !page.origin.startsWith("https://") ||
+    !loginMoveFits(base.origin, page.origin, false)
+  )
+    return { ok: false, reason: "origin-mismatch" };
+  const { field: named, target } = code;
+  const field = page.candidates.find(
+    (candidate) =>
+      (fillRoles as readonly string[]).includes(candidate.role) &&
+      sameTarget(candidate.target, named),
+  );
+  const button =
+    target &&
+    page.candidates.find(
+      (candidate) =>
+        candidate.role === "button" && !candidate.overlaid && sameTarget(candidate.target, target),
+    );
+  if (!field || (target && !button)) return { ok: false, reason: "not-on-page" };
+  const known = movedCodeAt(base, page.origin, page.path);
+  if (
+    known &&
+    // One kept without a button takes the one the page needs by now.
+    (known.target || !target) &&
+    movedCodeTargets(known).every((element) =>
+      page.candidates.some((candidate) => sameTarget(candidate.target, element)),
+    )
+  )
+    return { ok: false, reason: "duplicate" };
+  if (!isTotpCode(page, field, button)) return { ok: false, reason: "not-code-field" };
+  const markers = (base.completion ?? [])
+    .filter((marker) => marker.origin === page.origin)
+    .map((marker) => marker.target);
+  if (
+    markers.some((marker) =>
+      [...(splitCodeInputs(page, field) ?? [field]), ...(button ? [button] : [])].some((own) =>
+        sameTarget(marker, own.target),
+      ),
+    )
+  )
+    return { ok: false, reason: "step-target" };
+  const learned: MovedCode = {
+    origin: page.origin,
+    path: page.path,
+    field: named,
+    ...(target ? { target } : {}),
+  };
+  const codes = base.movedCodes ?? [];
+  const recipe = v.safeParse(loginRecipeSchema, {
+    ...base,
+    revision: base.revision + 1,
+    movedCodes: known
+      ? codes.map((entry) => (entry === known ? learned : entry))
+      : [...codes, learned],
+  });
+  return recipe.success && extendsRecipe(base, recipe.output)
     ? { ok: true, recipe: recipe.output }
     : { ok: false, reason: "invalid-recipe" };
 }

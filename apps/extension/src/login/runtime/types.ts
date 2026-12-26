@@ -209,6 +209,11 @@ export type LiveDocument = {
    * (ADR 0022), did not find the sign-in complete, for the log.
    */
   moveMiss?: MoveMiss;
+  /**
+   * With `moveMiss` `sign-in-shown`: the page showed a code input, and neither a password
+   * input nor a CAPTCHA (ADR 0022 amendment of 2026-12-25).
+   */
+  asksCode?: boolean;
   /** Probe build only: how many observations of the page a login got back, for its status. */
   observations?: number;
   /**

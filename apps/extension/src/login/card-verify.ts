@@ -6,13 +6,17 @@ import type { CardFillAuto, CardFillHeld } from "./card-fill";
 import {
   cardFillChangedSchema,
   cardFillSubmittedSchema,
+  cardPickedBySchema,
   cardUnlinkRequestSchema,
   type CardFillRequest,
   type CardFillResponse,
+  type CardPickedBy,
   type CardRemembered,
   type CardUnlinkResponse,
 } from "./card-fill-wire";
 import type { CardFillLine } from "./card-deliver";
+import { cardPageSchema } from "./card-form-wire";
+import { asksNoCard, type CardPicker } from "./card-pick";
 import { CARD_PAGE_MAX, cardStatePage, judgedTop, type CardTabState } from "./card-form-state";
 import type { DetailOwner } from "./details";
 
@@ -22,7 +26,10 @@ import type { DetailOwner } from "./details";
 // chooses the card once in the popup; from then on the two values go in by themselves,
 // the card's number is never read and nothing is pressed. The choice is ADR 0061's detail
 // links, by page origin and login item, so two logins of one issuer keep a card each.
-// What is kept here is only which documents were filled and what became of them.
+// What is kept here is only which documents were filled and what became of them. Where the
+// person chose none yet, a card is chosen by its name (`card-pick.ts`, second amendment of
+// that day), and is kept as the login's once the site took its values. Such a guess is made
+// at most twice before one is kept, and ends for good once the site asks again.
 
 /** Each tab's last fills of card verification forms, until the browser closes. */
 export const CARD_VERIFIES_KEY = "session:pateat.card-verifies.v1";
@@ -47,6 +54,8 @@ export type CardAccount = {
   label: string;
   /** The one card both links name, when the device may use it and the site did not refuse it. */
   linked?: Card | undefined;
+  /** A link for either value is saved, or its removal not written yet, usable or not. */
+  chosen?: true;
 };
 
 /** What the login's runtime knows and keeps for a card verification form (`card-account.ts`). */
@@ -55,8 +64,15 @@ export type CardLogin = {
   account(tabId: number, page: string): Promise<CardAccount | undefined>;
   /** Whether no login, confirmation fill, account switch or press of the person holds the tab. */
   free(tabId: number, documentId: string, account: CardAccount): boolean;
-  /** Keeps `itemId` as the owner's card for both details. */
-  link(owner: DetailOwner, itemId: string): Promise<"saved" | "unchanged" | "busy" | "failed">;
+  /**
+   * Keeps `itemId` as the owner's card for both details. A `guessed` one is written only
+   * while the owner has no card link at the time of the write, else it is `taken`.
+   */
+  link(
+    owner: DetailOwner,
+    itemId: string,
+    guessed?: true,
+  ): Promise<"saved" | "unchanged" | "busy" | "failed" | "taken">;
   /**
    * Forgets the owner's card: at once and also when the write fails when the site `refused`
    * it, and then only while the links still name `itemId`.
@@ -72,7 +88,11 @@ export type CardVerifyView = {
   login?: string;
   linked?: Card;
   filled?: true;
+  /** With `filled`: the item that gave the paying bank account's last four digits, if any. */
+  account?: Card;
   refused?: true;
+  /** What chose `linked` when the person did not. */
+  picked?: CardPickedBy;
 };
 
 /** What a fill of a card verification form asks and tells (`card-fill.ts`). */
@@ -88,12 +108,16 @@ export type CardVerifyHooks = {
     page: string;
     fillId: string;
     card: Card;
+    account?: Card | undefined;
     auto: boolean;
+    /** What chose the card, when no person did. */
+    by?: CardPickedBy | undefined;
   }): Promise<boolean>;
   /**
    * The document is about to be given the values: from here on they count as sent for the
    * page's site and login, as no page need show that it sends them. False when that could
-   * not be kept for an automatic fill, which then gives none.
+   * not be kept for an automatic fill, which then gives none, and when a guess has no try
+   * left or it could not be written.
    */
   granted(fill: { tabId: number; fillId: string; auto: boolean }): Promise<boolean>;
   /** The page kept the values: until then nothing says that they are in it. */
@@ -117,6 +141,8 @@ const entrySchema = v.strictObject({
   page: pageSchema,
   fillId: v.pipe(v.string(), v.uuid()),
   card: v.strictObject({ connectionId: id, itemId: id }),
+  /** The item that gave the paying bank account's last four digits (`card-account-digits.ts`). */
+  account: v.optional(v.strictObject({ connectionId: id, itemId: id })),
   /** Whose links the fill's card is of, once known. */
   owner: v.optional(v.pick(detailLinkSchema, ["origin", "provider", "server", "userId", "itemId"])),
   /**
@@ -128,6 +154,8 @@ const entrySchema = v.strictObject({
     v.strictObject({
       documents: v.pipe(v.array(id), v.maxLength(SINCE_LIMIT)),
       pages: v.pipe(v.array(pageSchema), v.maxLength(SINCE_LIMIT)),
+      /** The tab's URL is the filled page's again, after one of `pages`. */
+      back: v.optional(v.literal(true)),
     }),
   ),
   /** The values went in and stayed; a page that changed meanwhile has them taken back. */
@@ -143,6 +171,10 @@ const entrySchema = v.strictObject({
    * new choice, as in another tab once the vault's card was corrected, and stays.
    */
   forgotten: v.optional(v.literal(true)),
+  /** What chose the card when the person did not, until they choose or stop one. */
+  picked: v.optional(cardPickedBySchema),
+  /** The card was no link of the login: giving its values takes one of the guess's tries. */
+  guess: v.optional(v.literal(true)),
   /** Documents and paths of the tab that were filled, the latest last. */
   tried: v.pipe(v.array(v.string()), v.maxLength(TRIED_LIMIT)),
   /**
@@ -183,8 +215,12 @@ export function createCardVerify(options: {
   state(tabId: number, documentId?: string): Promise<CardTabState | undefined>;
   fill(request: CardFillRequest, marker: CardFillAuto): Promise<CardFillResponse | CardFillHeld>;
   report(line: CardFillLine): void;
+  /** Chooses a card where the person chose none for the login (`card-pick.ts`). */
+  pick?: CardPicker;
+  /** Asks the tab's top document whether it shows a card hint, answered by `card.page`. */
+  ask?(tabId: number): Promise<unknown>;
 }) {
-  const { login } = options;
+  const { login, pick } = options;
   const tabs = new Map<number, Entry>();
   const loaded = (async () => {
     const stored: unknown = await options.store.getValue().catch(() => undefined);
@@ -218,15 +254,61 @@ export function createCardVerify(options: {
 
   /** Each tab's automatic work, one after another. */
   const work = new Map<number, Promise<void>>();
+  const queued = (tabId: number, job: () => Promise<void>): Promise<void> => {
+    const run = (work.get(tabId) ?? Promise.resolve())
+      .then(job)
+      .catch(() => undefined)
+      .finally(() => {
+        if (work.get(tabId) === run) work.delete(tabId);
+      });
+    work.set(tabId, run);
+    return run;
+  };
+
+  /**
+   * The next page `page` of the tab asks for no card: the site took the values, so a card
+   * chosen without the person becomes the login's, unless one was kept, stopped or refused
+   * for it meanwhile. That it is a guess is kept before the link, so a wrong one is never
+   * taken for the person's choice. A write that failed, as while a login runs, is made at a
+   * later page.
+   */
+  async function keepPicked(tabId: number, page: string | undefined): Promise<void> {
+    const entry = tabs.get(tabId);
+    const owner = entry?.owner;
+    if (!pick || !entry?.picked || !entry.guess || !entry.submitted || !owner) return;
+    if (!page || siteOf(page) !== siteOf(entry.page)) return;
+    const now = await login.account(tabId, entry.page);
+    if (!now || now.linked || now.chosen || !sameDetailOwner(now.owner, owner)) return;
+    const { itemId } = entry.card;
+    if (!(await pick.mark(owner, itemId, entry.picked))) return;
+    if (tabs.get(tabId) !== entry || !entry.submitted) return;
+    const written = await login.link(owner, itemId, true);
+    // A card kept meanwhile, as by a sync, is no guess of this device.
+    if (written === "taken") await pick.close(owner);
+    if (written !== "saved") return;
+    await pick.linked(owner, itemId);
+    if (entry.refused) await login.unlink(owner, { itemId });
+  }
+
+  /** The person chose or stopped a card for the login: no card it has counts as a guess. */
+  async function endGuess(owner: DetailOwner): Promise<boolean> {
+    for (const entry of tabs.values())
+      if (entry.owner && sameDetailOwner(entry.owner, owner)) delete entry.picked;
+    await saveQuietly();
+    return (await pick?.close(owner)) ?? true;
+  }
 
   /** Removes the links of the entry's refused card for `owner`, once. */
   async function unlinkRefused(entry: Entry, owner: DetailOwner): Promise<void> {
+    // Ends the choice first; a guess stays one until its links are gone.
+    await pick?.linked(owner);
     if (entry.forgotten) return;
     const written = await login
       .unlink(owner, { itemId: entry.card.itemId })
       .catch(() => "failed" as const);
     if (written !== "saved" && written !== "unchanged") return;
     entry.forgotten = true;
+    await pick?.close(owner);
     await saveQuietly();
   }
 
@@ -281,17 +363,25 @@ export function createCardVerify(options: {
    * same document does on the next path. After another page between, as a page that says
    * the request is being processed, an error page or one a single-page site moved on to, it
    * says nothing for sure: the card stays, and only the person fills the form (`wasSent`).
-   * So it does without a submission seen, which may be a reload.
+   * So it does without a submission seen, which may be a reload. A guess has less to say for
+   * it: once submitted, the login's form coming back in the tab refuses it, whatever page
+   * was between.
    */
   async function readRefusal(entry: Entry, state: CardTabState): Promise<void> {
     const { since, submitted } = entry;
-    if (
-      !since ||
-      !submitted ||
-      (entry.documentId === state.top.documentId && entry.page === state.top.page)
-    )
-      return;
     const { documentId, page } = state.top;
+    if (!since || !submitted) return;
+    if (entry.documentId === documentId && entry.page === page && !(entry.picked && since.back))
+      return;
+    if (entry.picked) {
+      if (siteOf(entry.page) !== siteOf(page)) return;
+      const { owner } = entry;
+      const now = await login.account(entry.tabId, page);
+      // The form of another login of the site, once that is known, says nothing of this
+      // one's card; where none is known, the guess is refused to be safe.
+      if (now && owner && !sameDetailOwner({ ...now.owner, origin: owner.origin }, owner)) return;
+      return refuse(entry, "asked-again");
+    }
     const between =
       entry.documentId === documentId
         ? since.pages.some((shown) => shown !== page)
@@ -308,21 +398,26 @@ export function createCardVerify(options: {
     if (refusedBefore?.refused && !refusedBefore.owner) await forget(refusedBefore);
     const state = await options.state(tabId);
     const documentId = state?.top.documentId;
-    if (!state?.verifies || state.pending || state.blocked !== undefined || !documentId) return;
     const entry = tabs.get(tabId);
+    if (state && documentId !== entry?.documentId && asksNoCard(state))
+      await keepPicked(tabId, state.top.page);
+    if (!state?.verifies || state.pending || state.blocked !== undefined || !documentId) return;
     if (entry) await readRefusal(entry, state);
     if (entry?.tried.includes(triedKey(documentId, state.top.page))) return;
     if (judgedTop(state)?.purpose !== "verification") return;
     const { page } = state.top;
     const account = await login.account(tabId, page);
-    if (!account?.linked || !login.free(tabId, documentId, account)) return;
+    if (!account || !login.free(tabId, documentId, account)) return;
     const { linked } = account;
+    // A card kept for the login once is the person's to change, also where it is gone since.
+    if (linked || account.chosen) await pick?.linked(account.owner, linked?.itemId);
+    if (!linked && account.chosen) return;
     // The write that forgets a refused card may have failed, as before a worker restart.
     const last = tabs.get(tabId);
     if (
       last?.refused &&
       !last.forgotten &&
-      last.card.itemId === linked.itemId &&
+      last.card.itemId === linked?.itemId &&
       last.owner &&
       sameDetailOwner(last.owner, account.owner)
     ) {
@@ -330,17 +425,23 @@ export function createCardVerify(options: {
       return;
     }
     if (last && wasSent(last, page, account.owner.itemId)) return;
+    const { by, ...card } = linked
+      ? { ...linked, by: undefined }
+      : ((await pick?.choose(tabId, state, account)) ?? { by: undefined });
+    if (!("itemId" in card)) return;
     await options.fill(
-      { tabId, documentId, ...linked },
+      { tabId, documentId, ...card },
       {
         via: "auto",
+        by,
         async current() {
           const now = await login.account(tabId, page);
           return (
             now?.loginId === account.loginId &&
             sameDetailOwner(now.owner, account.owner) &&
-            now.linked?.connectionId === linked.connectionId &&
-            now.linked.itemId === linked.itemId &&
+            now.linked?.connectionId === linked?.connectionId &&
+            now.linked?.itemId === linked?.itemId &&
+            (by === undefined || (!now.chosen && (await pick!.open(now.owner)))) &&
             login.free(tabId, documentId, now)
           );
         },
@@ -355,30 +456,49 @@ export function createCardVerify(options: {
       const account = await login.account(tabId, page);
       const entry = tabs.get(tabId);
       const here = entry?.documentId === documentId && entry?.page === page;
-      const linked = account?.linked;
-      return {
-        ...(account ? { login: account.label } : {}),
-        ...(linked ? { linked } : {}),
-        ...(linked &&
+      // A card chosen without the person counts as the login's while its values are here.
+      const filled =
         here &&
         // Once the page moved on, the form it shows again holds no value of the card.
         entry.filled &&
         entry.since &&
-        !entry.since.pages.length &&
-        entry.card.itemId === linked.itemId
-          ? { filled: true as const }
+        !entry.since.pages.length;
+      const linked =
+        account?.linked ??
+        (account &&
+        filled &&
+        entry.picked &&
+        entry.owner &&
+        sameDetailOwner(entry.owner, account.owner)
+          ? entry.card
+          : undefined);
+      return {
+        ...(account ? { login: account.label } : {}),
+        ...(linked ? { linked } : {}),
+        ...(linked && filled && entry.card.itemId === linked.itemId
+          ? {
+              filled: true as const,
+              ...(entry.picked ? { picked: entry.picked } : {}),
+              ...(entry.account ? { account: entry.account } : {}),
+            }
           : {}),
         ...(!linked && entry?.refused && siteOf(entry.page) === siteOf(page)
           ? { refused: true as const }
           : {}),
       };
     },
-    async begin({ tabId, documentId, page, fillId, card, auto }) {
+    async begin({ tabId, documentId, page, fillId, card, account: digits, auto, by }) {
       await loaded;
       const before = tabs.get(tabId);
       const key = triedKey(documentId, page);
       if (auto && before?.tried.includes(key)) return false;
       const account = await login.account(tabId, page).catch(() => undefined);
+      // A linked card this device once guessed is still one: the person never chose it.
+      const picked =
+        by ??
+        (auto && account?.linked?.itemId === card.itemId
+          ? await pick?.guessed(account.owner, card.itemId)
+          : undefined);
       // Re-inserted, so the tab filled longest ago stays first.
       tabs.delete(tabId);
       tabs.set(tabId, {
@@ -387,7 +507,10 @@ export function createCardVerify(options: {
         page,
         fillId,
         card,
+        ...(digits ? { account: digits } : {}),
         ...(account ? { owner: account.owner } : {}),
+        ...(picked ? { picked } : {}),
+        ...(by ? { guess: true as const } : {}),
         tried: [...(before?.tried ?? []).filter((tried) => tried !== key), key].slice(-TRIED_LIMIT),
         sent: before?.sent ?? [],
       });
@@ -400,6 +523,8 @@ export function createCardVerify(options: {
     async granted({ tabId, fillId, auto }) {
       const entry = tabs.get(tabId);
       if (entry?.fillId !== fillId) return !auto;
+      if (entry.guess && !(entry.owner && (await pick?.take(entry.owner, entry.card.itemId))))
+        return false;
       entry.since = { documents: [], pages: [] };
       markSent(entry);
       return save().then(
@@ -414,8 +539,10 @@ export function createCardVerify(options: {
       await saveQuietly();
     },
     async remember({ tabId, state, fillId, card, payment }) {
-      if (payment || judgedTop(state)?.purpose !== "verification") return "payment-page";
       const account = await login.account(tabId, state.top.page);
+      // The person chose: from here on no card is chosen for them, whatever is kept.
+      if (account) await endGuess(account.owner);
+      if (payment || judgedTop(state)?.purpose !== "verification") return "payment-page";
       if (!account) return "no-login";
       if (account.connectionId !== card.connectionId) return "other-account";
       const latest = tabs.get(tabId);
@@ -456,22 +583,12 @@ export function createCardVerify(options: {
      * one and everything allows it: called when a look at the page ends, when a login of
      * the tab is confirmed and when a confirmation fill of it ends.
      */
-    fillLinkedCard(tabId: number): Promise<void> {
-      const run = (work.get(tabId) ?? Promise.resolve())
-        .then(() => fillLinked(tabId))
-        .catch(() => undefined)
-        .finally(() => {
-          if (work.get(tabId) === run) work.delete(tabId);
-        });
-      work.set(tabId, run);
-      return run;
-    },
+    fillLinkedCard: (tabId: number): Promise<void> => queued(tabId, () => fillLinked(tabId)),
     /**
      * The `card` area's messages about these forms: a filled document's
      * `card.fill.submitted`, `card.fill.left`, `card.fill.edited` and `card.fill.refused`,
-     * and the popup's `card.unlink`; undefined for any other, also for `card.fill.changed`,
-     * which it only reads. The caller checks the sender is of the right
-     * kind.
+     * and the popup's `card.unlink`; undefined for any other, also for `card.fill.changed`
+     * and `card.page`, which it only reads. The caller checks the sender is of the right kind.
      */
     async handle(
       request: unknown,
@@ -491,6 +608,7 @@ export function createCardVerify(options: {
         } else if (told.output.type === "card.fill.left") {
           if (entry.submitted) entry.left = true;
           await saveQuietly();
+          await queued(entry.tabId, () => keepPicked(entry.tabId, entry.page));
         } else if (told.output.type === "card.fill.edited") {
           // What the site answers from here on is about the person's own values.
           endWatch(entry);
@@ -509,17 +627,29 @@ export function createCardVerify(options: {
         }
         return undefined;
       }
+      const page = v.safeParse(cardPageSchema, request);
+      if (page.success) {
+        const tabId = sender.tab?.id;
+        // The answer of a document that came after the submission: it shows no card hint.
+        if (tabId !== undefined && page.output.asked && !page.output.hint && sender.frameId === 0) {
+          await loaded;
+          if (tabs.get(tabId)?.since?.documents.includes(sender.documentId ?? ""))
+            void queued(tabId, () => keepPicked(tabId, cardStatePage(sender.tab?.url)));
+        }
+        return undefined;
+      }
       const unlink = v.safeParse(cardUnlinkRequestSchema, request);
       if (!unlink.success) return undefined;
       const { tabId, documentId } = unlink.output;
       const state = await options.state(tabId, documentId);
       const account = state?.verifies ? await login.account(tabId, state.top.page) : undefined;
       if (!account) return { handled: true, answer: { ok: false, reason: "page-changed" } };
+      const closed = await endGuess(account.owner);
       const written = await login.unlink(account.owner);
       return {
         handled: true,
         answer:
-          written === "saved" || written === "unchanged"
+          closed && (written === "saved" || written === "unchanged")
             ? { ok: true }
             : { ok: false, reason: "unavailable" },
       };
@@ -542,22 +672,23 @@ export function createCardVerify(options: {
         return;
       shown.push(documentId);
       await saveQuietly();
+      if (entry.picked && entry.guess && entry.submitted)
+        await options.ask?.(tabId).catch(() => undefined);
     },
     /** The tab's URL moved to `url`: counted as `documentShown` does, by its origin and path. */
     async navigated(tabId: number, url: string): Promise<void> {
       const page = cardStatePage(url)?.slice(0, CARD_PAGE_MAX);
       await loaded;
       const entry = tabs.get(tabId);
-      const shown = entry?.since?.pages;
-      if (
-        !page ||
-        !shown ||
-        page === entry.page ||
-        shown.includes(page) ||
-        shown.length >= SINCE_LIMIT
-      )
-        return;
-      shown.push(page);
+      const since = entry?.since;
+      if (!page || !since) return;
+      const back = page === entry.page && since.pages.length > 0;
+      const known = page === entry.page || since.pages.includes(page);
+      const added = !known && since.pages.length < SINCE_LIMIT;
+      if (!added && back === (since.back ?? false)) return;
+      if (added) since.pages.push(page);
+      if (back) since.back = true;
+      else delete since.back;
       await saveQuietly();
     },
     /** The tab closed: what was filled in it goes with it. */

@@ -28,8 +28,15 @@ Their check in a real Chrome on the page of
 [amendment of 2026-12-25](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
 has the card chosen once for a login fill the expiry date and security code a
 card issuer asks for after the login, by itself; it is built, with synthetic
-tests only. Deliveries 2 and 3 conservatively leave code inputs and software
-keyboards to the person;
+tests only. Where the person chose none,
+[a later amendment of that day](#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)
+has the card chosen by its item's name, or by the AI from the names; it is
+built, with synthetic tests only.
+[A further one](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+adds the last four digits of the bank account the card is paid from, built and
+tested the same way.
+Deliveries 2 and 3 conservatively leave code
+inputs and software keyboards to the person;
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
 has Pateat type a mailed or texted code after the login. Delivery 3's session
 scope and conservative input limits are recorded below. Amends
@@ -130,6 +137,10 @@ Amended on 2026-12-25 by the owner (12:08 UTC,
 code sent by email or SMS that a page asks for after the login is typed in
 automatically and nothing is pressed; on a page that reads as a transfer or an
 order it waits for the popup's **Fill the code**. Implemented; local tests only.
+Amended the same day (an agent's choice, not confirmed by the owner,
+[below](#amendment-2026-12-25-a-code-page-no-login-came-before)): a code page
+that this rule does not take, as no login came before it, may be learned so that
+a login starts there.
 
 Date: 2026-10-12
 
@@ -1945,7 +1956,7 @@ the page is. The popup's section and its **Fill** read that state
   memory by tab and document ID while the tab shows the same page (at most 32
   documents a tab), and a blocked state of the same top document keeps the
   documents and frames the tab's state had, but is never `complete`.
-- The device keeps judgements in `pateat.card-forms.v2` (`storage.local`,
+- The device keeps judgements in `pateat.card-forms.v3` (`storage.local`,
   trusted contexts only; `apps/extension/src/login/card-form-cache.ts`), one per
   origin, path (as the description carries it, token segments as `[id]`) and
   kind of document (`top` or `frame`), at most 200, the oldest stored going
@@ -3000,8 +3011,9 @@ Status: decided by the owner on 2026-12-25 (12:08 UTC, decision card "how far
 Pateat handles a mailed or texted code that a page asks for after the login",
 option "Fill only, automatically": "The code goes in automatically and no button
 is pressed. A page that reads as a transfer or an order waits for the popup's
-Fill."). Implemented; local tests with synthetic pages and codes only, not
-checked on a real site. Amends
+Fill."). Implemented; the first check on a real site typed nothing and changed
+the rules [below](#after-the-first-check-of-a-code-after-the-login-2026-12-25),
+which local tests with synthetic pages cover. Amends
 [ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-wait-that-belongs-to-no-login),
 whose waits belonged to logins only.
 
@@ -3045,15 +3057,17 @@ before it came, so the wait starts as early as something says so:
   typed code a form's submit button counts only when its text asks for a code
   (`asksForCodeLabel`), as 「認証コードを再送する」 does, since 「コードを送信」
   may send the typed one;
-- beside the first press, or Enter, on a page that led to a code page before;
+- beside the first press, or Enter, on a page that led to a code page before, or
+  on a verification page
+  ([below](#after-the-first-check-of-a-code-after-the-login-2026-12-25));
 - when a code field shows whose page says the code was sent.
 
 After a press the page need not say that the code was sent, but its words or its
 input must still name a one-time code. The press itself is the person's: Pateat
 neither holds nor makes it. The badge and the popup show the wait once the field
-shows. For the second case the device keeps the origin and the redacted path of
-the pages that led to a code page, at most 100, with no button or text, and none
-of a private window.
+shows. The device keeps the origin and the redacted path of each page that led
+to a code page, at most 100, with no button or text, and none of a private
+window.
 
 **When it ends.** The code is in, the person types into the field or presses
 **Stop waiting**, the wait expires, the field's document is replaced or its path
@@ -3073,8 +3087,8 @@ the tab closes. One wait stands per site in the browser: a press in another tab
 takes it over, but the first press of a leading page only while no page asks for
 its code and none came; a field that merely shows does not. None starts while a
 login of the site waits or registers its wait. A worker that restarts loses the
-wait and a code already given to it; the page then reports its field again,
-which may start a new one.
+wait and a code already given to it, of which it leaves a notice; the page then
+reports its field again, which may start a new one.
 
 **The fill.** The page, account and settings are read again. A code sent to
 another address than the item's username, or an item whose username cannot be
@@ -3111,7 +3125,8 @@ refuses.
 **Limits.**
 
 - The first visit can lose the race when no button names sending a code, as
-  「確認し手続きへ進む」 does not: the code may come before its page shows.
+  「確認し手続きへ進む」 does not, and the page is no verification page: the
+  code may come before its page shows.
 - An amount shown for another reason counts as money, and words of money in an
   image, a frame or another language are missed.
 - A code that the site sends for something else while the wait stands can be
@@ -3121,6 +3136,137 @@ refuses.
   document shows the code's field with neither a signed-in marker nor a
   `confirm` recipe on its path, as the account is found anew there: that code is
   the person's.
+
+### After the first check of a code after the login (2026-12-25)
+
+SBI Securities asks for the trading password on `/repww011` and, at the press of
+「次へ」, answers on the same path with a page that asks for a mailed code: one
+`<input type="text" name="authCode">` without `autocomplete`, and
+「閲覧」. In the owner's Chrome (14:43 UTC, `e6566fc5`) the password went in and
+the code's field stayed empty. The log had only the verification's
+`confirm-fill` and `confirm-fill-stopped` for the code's page.
+
+A test of that order of events shows that the stopped fill keeps no code from
+being typed. Reading the page's shape found these gaps instead:
+
+- An input counted only by its `autocomplete`, its numeric kind with a length,
+  its own label or its placeholder. This one has none of the first two, and
+  without a label or placeholder of its own it was no code's field at all.
+- 「次へ」 names no code, so a wait could start only once the field showed. A
+  code mailed at the press may arrive before that, and is then given to no wait.
+- The page that led to the code was not remembered, since it has the path of the
+  code's page.
+
+Decision (agent, 2026-12-25, so that the owner's rule above is reached; not
+confirmed by the owner):
+
+- Where the page marks no input as a code's, a text, tel or number input that it
+  only names one counts too: by the text that labels it by layout, as the header
+  of its table row, or by its `name` or `id` (`namedAsCode` in
+  `packages/contracts/src/code-step.ts`). No such input counts where any text
+  that labels it, by itself, by layout or as its placeholder, names something
+  else (`namesOtherValue`): a member number, a postal or ZIP code, a coupon, an
+  invitation or a booking. By its `name` or `id` alone it counts only where each
+  such text names a one-time code, or says no more than the code's format or how
+  it came, as 「半角数字」 (`allowsCode`); any other label refuses it, known or
+  not. A short numeric input counted before, and only a label that names another
+  value refuses it. A `mailCode` alone names no code, as it may be a
+  postal one. As before, the page's words must name a one-time code, only a page
+  that says the code was sent starts a wait, and an authenticator app's field
+  never counts. Only a page after the login is read so, not a login's own code
+  page.
+- An input for the characters of a picture, as a CAPTCHA's
+  「画像に表示されている認証コード」, takes no code, whatever its label or name:
+  where a text that labels it, its description or its name says so, or where a
+  sentence of the page asks for them and the page does not say that a code
+  was sent. One marked
+  `one-time-code` counts as before.
+- A short numeric input whose name says something else, as `quantity`, is a
+  code's field only beside words of a code.
+- Beside a field that is marked or named, a short numeric input that nothing
+  names is ignored where it is clearly another's: its name says so, as
+  `stockCode`, or it stands in another form with no word of a code near it, as a
+  search in the page's header. Any other one still makes the page ambiguous, and
+  nothing is typed.
+- The first press that sends a verification page's form on starts a hidden wait,
+  as on a page that led to a code page before. A verification page has a
+  `confirm` or `unclear` recipe on its path: it is a check after the login, and
+  a site may add a mailed code as its next one. The press is on the recipe's own
+  button, also where that is a link, on a submit button of the form that holds
+  the recipe's fields, or Enter there. A button that goes back, cancels, closes
+  or signs out (`goesBackLabel`) starts none, here or on a page that led to a
+  code before; there any other button counts, also where the page has such a
+  recipe.
+- A page is remembered as leading to the code page also on the same path, unless
+  it showed a code's field itself, as the code's page before a reload did.
+- A page on a verification recipe's path that shows none of the recipe's fields
+  but showed a code's field is the code's page: its fill ends without a status
+  or a log row, where it said that it stopped. A page that shows one of the
+  recipe's fields is the verification page as before, also beside a code's
+  field, and the popup's **Fill** still says that nothing went in.
+
+Not chosen: starting no fill on such a page, because what it shows is known only
+once it is drawn, and the two do not hinder each other.
+
+**The declared length.** A text or tel input that is marked or named as a code's
+counts with any `maxlength` from 4 up, also 12 or 20, and without one
+(`takesConfirmCode`): what an input is called says more than its limit, and the
+page's words are still needed. An input that is only numeric counts as a login's
+code page reads it: with a `maxlength` of up to 10, or as a `type="number"`,
+which has none. A numeric one with `maxlength="12"` that nothing names takes no
+code. Whether the site's field declares a length was not read. Not yet checked
+on the site again.
+
+**What a wait of a first press costs, and when it ends.** Most verification
+pages are followed by no code. While such a wait (`confirm-known`) stands, the
+service gives it any code that comes for the site, and gives it once: a code the
+person asked for elsewhere, as on another device, would go to a wait nobody
+sees. So it ends as `no-field` once the person went on by themselves past a page
+without a code's field: they press a button or a link, or Enter, on such a page
+(`settled`, said once for each path), and the tab then shows the next one. The
+page itself does not end it. That a page loaded, shows a link and shows no field
+is no sign, as a page drawn by a script shows its header first and its field
+later, and no event tells that it is done. So a wait stays, up to its expiry, on
+the first later page while the person stays there. These do not count: a page
+that a script or a `<meta http-equiv="refresh">` sends on, as nobody pressed
+anything on it, or a press beside such a `refresh`; and the verification page
+shown again, or another page whose press may lead to a code. The bound of the
+third later page holds beside this, and alone for a wait beside a press that
+names sending a code, which does say that one comes.
+
+A code that was given to a wait which then ends unseen leaves the notice that
+any ended wait leaves. That holds for a wait that a stopped worker left too:
+each live wait's site, channel and kind are kept with its ID in
+`chrome.storage.session`, and the next worker, which removes them from the
+service, keeps a notice where the service answers that it had given a code. A
+code that was handed over is recorded as read before anything can type it, and
+is never told of: the next worker cannot know whether it was typed.
+
+**A press the worker does not expect yet.** A page may go on the moment its
+button is pressed, before the worker answered its announcement. The top document
+therefore listens from its content script's start and reports a press that names
+sending a code at once. The worker takes it once the document's admission
+recorded it, or, when the tab showed the next page meanwhile, by what the
+browser named as the sender and the document's announcement. Every rule of
+"Where" and "Whose code" still holds for the pressed page, the tab must still
+show the same site, and the page that asks for the code is checked on its own
+before anything is typed. In a frame nothing is reported.
+
+Limits of these rules:
+
+- On the first later page the wait takes any code that comes for the site until
+  the person goes on or it expires, and through the next page too where they
+  leave by the address bar. They learn of such a code only by the notice.
+- A page in between on which the person presses something, and whose next page
+  asks for a code, ends the wait. That code is then the person's, unless its
+  page starts a wait in time; the next visit starts one at the page in between.
+- A worker that stops after a code came and before it was typed, as while the
+  code waits for **Fill the code**, leaves no notice of it.
+- A CAPTCHA that no words or name tell, only its picture, is not noticed.
+- The content script runs once the document is idle. A press before that is not
+  heard, and the wait starts only when the field shows.
+- The first press on a verification page needs the worker's answer, which names
+  the recipe's targets; one before it starts no wait.
 
 ## Amendment 2026-12-25: the card chosen once fills a card verification form
 
@@ -3206,7 +3352,9 @@ Later the section says "Filled from {card}" with that card chosen. Another card
 and **Fill** replace both links, unless that card cannot be kept: then the card
 kept before stays, and the line says so ("Pateat keeps {card} for next time:
 ..."). **Stop filling automatically**, or for a card with a re-prompt
-**Stop choosing this card**, removes them. Default cards have no part in this,
+**Stop choosing this card**, removes them. Default cards have no part in this
+([amended later that day](#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai):
+the site's default card is the first an automatic choice looks at),
 and the card shortcut opens the popup (`verification`).
 
 ### The automatic fill
@@ -3222,7 +3370,10 @@ ends (`apps/extension/src/login/card-verify.ts`).
   `fill`, `personal-details` not `off`, a site that is allowed and neither
   excluded nor paused, and no private window that automatic login is off in.
 - The command names an expiry date and a security code only: its schema admits
-  no other field, and the worker never reads `card.number` for this form.
+  no other field, and the worker never reads `card.number` for this form. Since
+  a
+  [later amendment](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+  it may also name the input for a bank account's last four digits.
 - All or nothing: a value in any input, or a select whose first choice was
   changed, stops it (`not-empty`), and so does a card input that the judgement
   did not name (`other-input`).
@@ -3302,8 +3453,10 @@ the popup then asks for the card once more.
 line with the outcome `refused` and the reason `asked-again` or `in-place`. They
 stay on the device and never hold a value, a card's name or an account.
 
-Left out: a bank account's last four digits, which some of these pages ask for
-too.
+A bank account's last four digits, which some of these pages ask for too, were
+left out here; a
+[later amendment](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
+adds them.
 
 ## Amendment 2026-12-25: an input that a gradient mask fades at its end
 
@@ -3346,3 +3499,352 @@ above came from it.
 
 Tested with synthetic pages in Chromium; the mask is the one in the site's
 public stylesheet. Not yet checked on the site's own form.
+
+## Amendment 2026-12-25: a card form whose inputs only numbered ids name
+
+**Problem.** On JP BANK CARD's page that checks the card before a change
+([#2383](https://github.com/risu729/pateat/issues/2383)) Pateat offered no card.
+Its inputs are named only by ids such as `vp-view-VC8403-001_RS0001_month`. A
+payment page's description used no `id` or `name` with four or more digits in a
+row, as an account number may be in one, so the expiry date's and the security
+code's inputs were left out, and the service refused the page as incomplete
+(`incomplete-observation`, 2026-12-25 17:40:45 UTC, build `268d754`). The same
+form asks for 「お支払い口座の口座番号下4桁」, and the local payment check read
+支払 in it, so an automatic fill would have stopped there too.
+
+**Decision** (by an agent, not confirmed by the owner; synthetic pages only).
+
+- Where nothing else names an input that hints at a card, that input and the
+  others nothing else names keep such an `id` or `name` on the device, which
+  fills by it. Never one that holds an address or may be a token. On any other
+  page such an input is left out as before: its number may change with every
+  load, and each would call for a new judgement. A page that renumbers the card
+  input itself on every load does call for one each time, within the limits of
+  the kept judgements (8 per path an hour).
+- Before the request leaves the device, each run of four or more digits in an
+  `id` or `name` is replaced by `[number]` (`maskedCardFormRequest` in
+  `packages/contracts/src/card-form.ts`), also when the device calls the model
+  with its own key. Two inputs alike once hidden get `.2`, `.3` and so on. The
+  answer names inputs by their number in the description, so nothing else
+  changes. The device's kept judgements hold the locators as they are.
+- The number of the account a card is paid from (お支払い口座の口座番号, as one
+  run of text) names no payment. Any other 支払 on the page still does, such as
+  お支払い口座から引き落とします.
+
+Not changed: the other descriptions of a page after a login, whose fields with
+such ids stay left out.
+
+## Amendment 2026-12-25: a card chosen by its name or by the AI
+
+**Problem.** The person had to choose the card once in the popup before a
+[card verification form](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
+filled by itself, although the names usually say which card it is
+([#2383](https://github.com/risu729/pateat/issues/2383)).
+
+**Decision** (owner, 2026-12-25 17:46 UTC, on a decision card: "Let the AI
+choose too when no name matches"). The first card is decided on the device by
+name: the login item "JP BANKカードWEB" on `www.jp-bank-card.jp` uses the card
+item "JP BANK ALente (Visa)". When the names decide nothing, the card items'
+names are sent to the AI, which chooses, and the names stay in the request log
+for a year. The person is asked in the popup only when neither decides.
+
+This is an exception to the rule that no vault item's name goes to a model
+([ADR 0061](0061-personal-details-during-a-login.md#amendment-2026-12-25-item-names-sent-to-choose-a-card),
+[ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-25-item-names-sent-to-choose-a-card)),
+and holds for this question alone. Everything below was chosen by an agent, not
+confirmed by the owner.
+
+### When a card is chosen without the person
+
+Only for a form the automatic fill would fill if a card were kept, with every
+one of its checks. No card is chosen for a login item and page origin once a
+card was kept for them, the site refused one, the person pressed
+**Stop filling automatically**, or they filled one themselves; not even after
+that card's links are gone. Nor is one once a chosen card's values were given
+there twice ([below](#how-often-a-guess-is-made)). The device keeps that
+(`pateat.card-picks.v1` in `storage.local`, by a SHA-256 digest of the origin
+and the login item, the newest 1,000). Another device learns it from the links
+it sees, so a stop made elsewhere before this device ever saw a link is not
+known here.
+
+The first of these that applies decides, among the cards of the login item's
+vault account:
+
+1. **The site's default card**, set by the person. One that cannot be filled
+   now, or is of another vault account, decides that none is chosen. The default
+   for all sites has no part, since it says nothing of the issuer.
+2. **The name**, on the device (`namedCards` in
+   `apps/extension/src/login/card-name.ts`).
+3. **The AI**.
+
+A card can be filled when it is active, allowed by the item and field limits,
+not quarantined, asks for no master password, and has an expiry date and a
+security code. While the vault is locked none is chosen.
+
+### The name
+
+A phrase counts when the page's host and the login item's name both hold it. The
+card item whose name holds it too is the one, when it is the only one.
+
+- Texts are compared in NFKC and lower case, in whole words. A word ends where
+  the script changes, so "JP BANKカードWEB" is `jp`, `bank`, `カード` and `web`.
+  Words written as one on one side match words written apart on the other.
+- Words that name no company end a phrase: such as card, web, net, online,
+  member, カード, 会員 and ログイン. A few say too little alone but count beside
+  another word: such as bank, JP, 銀行 and a card's grade (gold, ゴールド). Both
+  are short lists per language and name no site.
+- Only the longest shared phrases count: with "zentora bank" shared, a card of
+  another bank or another card named Zentora is no match.
+- A phrase made only of card network names (Visa, Mastercard, JCB, American
+  Express, Diners Club, Discover, UnionPay, 銀聯 and their Japanese spellings)
+  and grades (gold, platinum) decides nothing, as many issuers' cards hold one:
+  "My JCB" on `my.jcb.co.jp` names no card "楽天カード JCB". A part of such a
+  name, as "american", is a word that says too little alone.
+- A card whose name says another kind of company than the host and the login
+  item's name do may be a sister company's, so it decides nothing: "Rakuten Bank
+  デビット" for the login "Rakuten", and "Rakuten Card" where the host or the
+  login names the bank. The kinds are a
+  bank, a trust, a Japanese credit union (such as 信用金庫), securities,
+  insurance, finance and pay, by short lists in English and Japanese
+  (`companies`), also at the end of a longer word
+  (信託銀行). "JP BANK ALente (Visa)" stays the card of "JP BANKカードWEB",
+  which holds BANK too.
+- The host is read without its public suffix, and an internationalized one in
+  its own script. The page's title, headings and text are never read, since a
+  page could steer the choice with them.
+- A card that cannot be filled now still counts as a match, so an ambiguous name
+  decides nothing. If any match is such a card, nothing is filled and the AI is
+  not asked. This leaves out a match that may be a sister company's.
+
+### The question to the AI
+
+Asked when no card, or more than one that can be filled, matches by name, and
+when a match may be a sister company's.
+
+- **What is sent** (`POST /v1/card-choices`): the page's origin, of which the
+  model is told the host, the login item's name, and the names of the cards that
+  can be filled, as `c1`, `c2` and so on in the order of their names. No path,
+  title or text of the page, and no card's number, brand, last digits or item
+  ID. In every name each run of four or more digits becomes `[number]` and each
+  email address `[email]` (`maskedItemName`), on the device; the service refuses
+  a request that shows either.
+- **When it may be sent**: under the conditions of the card judgement: an https
+  page of an allowed site that is neither excluded nor paused, **Other
+  personal-detail forms** not off, no private window that automatic login is off
+  in, and a paired service or the device's own key.
+- **The answer** is one of the IDs or an abstention: `ambiguous` when two fit
+  equally, `no-match` when none clearly is of that issuer, also when there is
+  only one card, `unsafe-instructions` when a name tries to instruct it. Names
+  are untrusted data to the prompt. The service and the device both refuse an ID
+  that was not sent, and a choice between two cards whose names read the same
+  counts as an abstention.
+- **How often**: the device keeps the answer, also an abstention, by a digest of
+  the login item, the origin, the names as sent and their items, so the same
+  question is asked once. A question that got no answer is asked again only for
+  another document or path, also after Chrome stopped the worker: the document
+  and path are kept before it is asked (`pateat.card-choice-asks.v1` in
+  `storage.session`, by digest, the newest 256). More than 100 cards are not
+  asked about.
+- It has a model role of its own, `card-choice`, on the three paths of the card
+  judgement, and counts toward the same 1,000 requests a UTC day
+  ([ADR 0018](0018-recipe-generation-route.md#amendment-2026-12-24-ten-times-the-daily-limits)).
+  Its request log rows hold the names as they were sent and the path `/`, are
+  deleted after a year as every row is, and at once by **Delete all**.
+
+### What happens with the card
+
+- It is filled as a kept card is. Until the site took it, it is not kept for the
+  login: it becomes the two links only once the person's submission was seen and
+  the tab's next page of the site shows no card input, or the filled page itself
+  moved on without the form. The next top document is asked once (`card.ask`)
+  whether it shows a hint of one. Links that cannot be written then, as while a
+  login runs, are written at a later page of the tab.
+- The links are written only while the login has no card link at the time of the
+  write, so they never replace a choice that a sync brought meanwhile.
+- The popup says what chose the card: "Filled from {card}, chosen because its
+  name matches this login.", "..., chosen by AI from your cards' names." or
+  "..., your default for this site.", each followed by "To use another card
+  here, choose it and press Fill." It says so at later visits too, as the device
+  keeps that the links came from a guess, until the person fills a card by hand
+  or stops it there. The mark is written before the links and stays on this
+  device, so another device shows the card as chosen by the person. No badge or
+  tooltip is shown, as for every automatic fill.
+- `card.fill` lines name what chose the card (`by`: `site-default`, `name` or
+  `ai`). `picked` and `not-picked` lines tell how a question ended and why no
+  card was chosen. They stay on the device and hold no name.
+
+### How often a guess is made
+
+A chosen card may be wrong, and each wrong submission counts at the issuer, so a
+guess is held to more than a card the person chose:
+
+- **Two tries in all.** Right before the page gets the values, the device writes
+  down that this card is tried for the login item and the origin
+  (`pateat.card-picks.v1`). Where that cannot be written, the page gets nothing.
+  Until a guess is kept as the links, at most two tries are made there,
+  whichever card, tab or browser session. After them only the popup fills, until
+  the person chooses. Check and write are one step in the worker, so two tabs
+  never take the same try.
+- **The form coming back refuses it.** Once its submission was seen, the login's
+  form in the same tab counts as a refusal, also after any page between and on
+  the path of the filled document itself. The links saved from it are removed,
+  the choice ends there for good and the popup asks. This holds at later visits
+  too, while the links count as a guess. A form of another login of the site
+  says nothing, nor does one that comes back without a submission seen, which
+  may be a reload. A card the person chose stays under
+  [the earlier rule](#the-automatic-fill): a page between leaves it in doubt,
+  and the card stays.
+- **Stop filling automatically** ends the choice there for good too.
+
+Known limits: a site that took a guess and asks once more in the same tab counts
+as refusing it, and the person chooses the card once. A guess kept after an
+error page without the form is filled again at a later visit in another tab;
+only that visit's own refusal, or the person, ends it. A page that takes its
+values back uses up a try. Two tabs may make the two tries at the same time, and
+each device counts its own. Two cards of one issuer whose names do not differ in
+that issuer's words go to the AI, which should abstain.
+
+Not chosen: matching the card's brand, last digits or an issuer list, because a
+brand names no issuer and the list would be made of site names.
+
+Tested with synthetic pages, names and answers only; no model was asked, and it
+is not yet checked on the issuer's page.
+
+## Amendment 2026-12-25: the last four digits of the bank account a card is paid from
+
+**Problem.** JP BANK CARD's page that checks the card
+([#2383](https://github.com/risu729/pateat/issues/2383)) asks, beside the expiry
+date and the security code, for 「お支払い口座の口座番号下4桁」, and says under
+the input that it means the ゆうちょ銀行 account. The vault holds that number in
+a custom field of the bank's own login item, which is another site's.
+
+**Decision** (owner, 2026-12-25 17:46 UTC, on a decision card, choosing
+"Automatic when the bank name matches"). When the input's own explanation names
+a bank and exactly one vault item has that name, the last four digits of its
+account number are filled without asking. No other digit is given to the page.
+This is the one exception to decision 13 of
+[ADR 0061](0061-personal-details-during-a-login.md), for this detail only.
+
+Everything below was chosen by an agent and is not confirmed by the owner.
+
+### Which input
+
+- The card judgement gets one more detail, `account-last-4`: one plain input
+  (`text`, `tel` or `number`) that declares a `maxlength` of 4 or none, never
+  split. A longer one may take the whole number.
+- An answer whose `account-last-4` fails a check (a password or longer input,
+  two inputs, another `autocomplete`, an input of another detail or form) loses
+  that detail alone, and the expiry date and code are filled as before. The
+  service's request log says which check dropped it (`accountDropped`).
+- It counts only in a document whose `purpose` is `verification`, beside the
+  expiry date or the security code and no other card detail
+  (`accountDigitsAsked` in `packages/contracts/src/card-form.ts`). Named
+  anywhere else, as on a payment form or alone, it is dropped in the same way
+  (`not-asked`). The result's schema refuses it there, and a payment form's fill
+  command cannot name it.
+- A card verification form may ask for it once. A page without it is judged and
+  filled as before. The answer's schema is strict on both sides, so the service
+  and the extension are released together, and the kept judgements move to
+  `pateat.card-forms.v3`, so pages are judged once more.
+
+### Which vault item
+
+The device decides this without a model (`accountDigitsSource` in
+`apps/extension/src/login/card-account-digits.ts`), in the vault account of the
+tab's login only; where no login is known, nothing is filled there.
+
+- The page's document reads the text that belongs to the input itself
+  (`ownInputTexts` in `apps/extension/src/observation/input-texts.ts`): the
+  label, `title` and description the page ties to it, and its own table row,
+  list item, or definition with its term and that term's other definitions, when
+  that holds no other field, hidden ones included. While that holds, the row
+  around the table or list the input is in counts too, as the real page's
+  nesting is not known, but not the other entries inside it. Without such a row
+  it is the largest element at most three levels up that holds only this field,
+  or the one further up that also holds its `<label>`. A button in the row is no
+  field, and its text does not count; a link's does, as it may be the bank's
+  name. The page's title, headings, announcements, another input's row and a
+  text that only stands near it never count. The text stays on the device.
+- Before any item is looked for, the device checks by itself that the input asks
+  for such digits (`asksAccountDigits` in
+  `apps/extension/src/login/account-words.ts`), as the model may be wrong. One
+  of its texts must ask for exactly the last four of an account's number in one
+  run of words, as 口座番号下4桁, 記号番号の末尾四桁 or "last 4 digits of your
+  bank account", and not show them. Where the input has a label or its row a
+  heading, one of these must ask for those digits too, and what is left of each
+  without such words must name no other number, digits, date or secret:
+  引き落とし金額, 会員番号下4桁, 暗証番号, 口座番号の上4桁 and
+  口座名義人の電話番号 are refused. When that label does not name an account
+  itself, no explanation may ask for the end of another number. Else the input
+  stays empty (`other-number`), also in the rare case where a label only denies
+  the other number.
+- An item is the bank's when its whole name stands in that text
+  (`bankNameStands` in `apps/extension/src/login/bank-name.ts`), compared in
+  NFKC without spaces or case. A name inside a longer one does not count, as
+  三井住友 in 三井住友信託銀行, nor does one in a sentence that excludes it
+  (以外, ません, "not"). A name of fewer than three letters, or of generic words
+  alone such as 銀行, お客様, 給与口座, メインバンク or "Joint account", never
+  counts. Where that cannot be told, it does not count.
+- Exactly one item must match, with exactly one text or hidden custom field
+  whose whole name says it is an account number (`namesAccountNumber` in
+  `account-words.ts`). The name must be 番号 alone, or one phrase for such a
+  number (口座番号, 記号番号, 通帳番号, "account number", "account no.",
+  "account #"). Beside it only a few harmless words may stand (銀行, ゆうちょ,
+  普通, 通常, 総合, 当座, 貯金, 預金, 口座, 通帳, "bank", "savings", "checking",
+  "passbook"), and the item's own name. A note in brackets may hold only the
+  same words. Any other word refuses the field, so a name such as 番号（取引用）
+  must be changed by the person first.
+- An item in the trash, excluded, not selected, waiting for a review or with
+  Bitwarden's re-prompt counts as a match, since the page may mean it, but it is
+  never read. So does an excluded field. The item policy of
+  [ADR 0023](0023-synced-vault-policy.md) applies as everywhere.
+- The value must be digits alone, with spaces or hyphens between them at most,
+  and at least five, so that four are never the whole number. Only the last four
+  leave the function that reads it.
+
+### The fill
+
+- The digits go in with the expiry date and the security code, by themselves and
+  at the popup's **Fill**, under the same checks, and are taken back with them.
+  Before any value is given, the worker asks the page for the input's text again
+  and stops the fill when the text, the login or the vault would now give
+  another answer.
+- Where no item gives them, the other two still go in and the input stays empty.
+- The popup names the item only once its digits are in the page. Before that its
+  field has not been read, so the popup lists the detail alone, or says that the
+  person must enter the digits when no item can give them. The `card.fill` line
+  says `bank`: `filled`, or the reason as a code. It names no item and holds no
+  digit.
+- Nothing is kept as a link: the item is looked for each time. The tab's record
+  of its last fill holds the item's ID, so that the popup can name it.
+- When the site asks again after a submission, the card is forgotten as before,
+  also where the bank digits were the wrong value: the page does not say which
+  one it refused.
+
+### Limits
+
+- A text that names several banks of which the vault holds only one takes that
+  one, as the owner's rule is about the vault's items.
+- An item named otherwise than the page writes the bank, such as ゆうちょ for
+  ゆうちょ銀行, gives nothing.
+- An item whose only account field holds the seven-digit number for transfers
+  from other banks gives the end of that one, though the page may mean the
+  記号番号's.
+- Tested on synthetic pages only, one of them laid out as the page above. Not
+  yet checked on the site's own form.
+
+## Amendment 2026-12-25: a code page no login came before
+
+An agent's choice, not confirmed by the owner; implemented, local tests only.
+
+The rule for
+[a code sent to the person after the login](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+takes no page for which "Whose code" finds no account, as JAL's code page in a
+tab where Pateat logged in nowhere
+([#2063](https://github.com/risu729/pateat/issues/2063)). Such a page is now
+learned, and a login starts there and submits the code, when
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-code-page-learned-when-it-opens)
+allows it. A page for which an account is found stays this rule's, which presses
+nothing. The document reports an authenticator app's field too, but only as a
+page a login may start at; this rule still never fills one. The wait of a page
+being learned stands beside this rule's waits, one per site.

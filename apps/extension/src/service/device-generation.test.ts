@@ -488,7 +488,7 @@ describe("generation on a device without a pairing (ADR 0040)", () => {
       promptVersion: "v2",
       codeSource: "",
     };
-    const stale = { expired: 1_000, versions: ["v2"] };
+    const stale = { expired: 1_000, unanswered: 0, versions: ["v2"] };
     const inputs = "a1";
     expect(await backend.recordJudgement({ ...key, revision: 1 }, 500, stale, inputs)).toBe(true);
     expect(
@@ -775,7 +775,8 @@ describe("the device's model calls (ADR 0040)", () => {
       promptVersion: "v2",
       codeSource: "",
     };
-    await backend.recordJudgement(key, 2_000, { expired: 1_000, versions: ["v2"] }, "a1");
+    const stale = { expired: 1_000, unanswered: 0, versions: ["v2"] };
+    await backend.recordJudgement(key, 2_000, stale, "a1");
     await backend.keepVerdict(key, "rejected");
     await backend.forget();
     expect(await backend.judgement(key)).toBeUndefined();

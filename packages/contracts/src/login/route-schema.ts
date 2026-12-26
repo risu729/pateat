@@ -18,6 +18,7 @@ import {
   type loginRouteSchema,
 } from "./targets";
 import { detailFieldSchema, detailFieldInputs } from "./details";
+import { movedCodesOffOrigin, movedCodesSchema } from "./moved-codes";
 
 /**
  * A branch on the page that appears after an effect step (ADR 0027), entered when its
@@ -436,6 +437,8 @@ const routeEntries = {
       v.check((handlers) => unique(handlers.map(handlerKey)), "Duplicate handlers"),
     ),
   ),
+  /** Code pages the tab moves to on other origins of the site (ADR 0022). */
+  movedCodes: v.optional(movedCodesSchema),
   // Counts route steps only; an entered handler adds its own effects to the attempt.
   maxSubmissions: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)),
 };
@@ -904,6 +907,10 @@ export const loginRecipeSchema = v.pipe(
   v.check(
     (recipe) => markersOffOrigin(recipe.origin, recipe),
     "Completion marker names the recipe's own origin",
+  ),
+  v.check(
+    (recipe) => movedCodesOffOrigin(recipe.origin, recipe),
+    "Moved code page is of the recipe's own origin",
   ),
 );
 const layoutObject = v.strictObject({

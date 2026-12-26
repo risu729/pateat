@@ -18,6 +18,9 @@ Its item fact, route order, custom-field offers and model input are amended on
 ([amendment](#amendment-2026-11-07-one-item-for-password-and-sso)). How the 20
 judgements a recipe has a UTC day are counted is amended on 2026-12-24
 ([amendment](#amendment-2026-12-24-every-judge-request-counts-toward-the-days-20)).
+That the model never gets an item's name has one exception since 2026-12-25
+(owner, 17:46 UTC,
+[amendment](#amendment-2026-12-25-item-names-sent-to-choose-a-card)).
 Amends
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) (which item answers a
@@ -278,6 +281,13 @@ Amended on 2026-12-25 (chosen by an agent, see
 that states that a code was sent is read, and sent to the judge, from farther
 away than the six parents of the code's field.
 
+Amended on 2026-12-25 by
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site)
+(owner, 14:29 UTC; implemented): right after the password, a page on another
+origin of the site that asks for the authenticator app's code gets it, kept in
+the recipe's `movedCodes` and not as a `totp` handler, which stays bound to the
+recipe's own origin.
+
 Date: 2026-10-11
 
 ## Context
@@ -512,7 +522,9 @@ These rules work from any account, in any order.
 - Custom-field names allowed for automatic fill, with positions, and the shapes
   above.
 - Never: values, item names, item or account IDs, and the facts (password, TOTP,
-  passkey or SSO present).
+  passkey or SSO present). One question that is no part of a login holds item
+  names since 2026-12-25
+  ([amendment](#amendment-2026-12-25-item-names-sent-to-choose-a-card)).
 
 ### Implementation choices
 
@@ -2628,6 +2640,8 @@ Decision:
   input is also a search box or a name field on many signed-in pages; S3 would
   keep those pages from completing on evidence. The judge's answer, with the
   page's words, is what names it a code field.
+  _Since 2026-12-25 one whose own label or placeholder names a one-time code is
+  S3 ([ADR 0029](0029-local-sign-in-state.md))._
 - A code page that the document swaps in place without a new document is
   reported by the document's code watch (`login.code.watch`) only for a code
   field `isCodeField` takes, so such a swap with only a plain text code input is
@@ -3417,3 +3431,12 @@ extension's fill rule (`acceptsSecret`) takes the same inputs. It holds for a
   page dropped before is judged again.
 
 Tested with synthetic pages; not yet checked on Qiita.
+
+## Amendment 2026-12-25: item names sent to choose a card
+
+Decided by the owner (2026-12-25 17:46 UTC, "Let the AI choose too when no name
+matches"). [What the model receives](#what-the-model-receives) still holds for
+every request that generates or judges a recipe. One other request, which
+chooses the card for a card verification form, holds the names of the login item
+and of the account's card items, with long numbers and email addresses hidden:
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai).

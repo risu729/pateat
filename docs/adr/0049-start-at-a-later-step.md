@@ -66,7 +66,16 @@ at a first step as at a later one. Amended on 2026-12-25 (an agent's choice, not
 confirmed by the owner; local tests only): on a page whose words or amount keep
 a login from starting at a code handler, a code sent to the person is typed by
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
-instead, which presses nothing.
+instead, which presses nothing. Amended on 2026-12-25 (an agent's choice, not
+confirmed by the owner; local tests only) by
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site):
+a login that types its code on another origin of the site holds the site's code
+pages as rule 6 of the 2026-12-24 amendment does, and a first step that types an
+authenticator app's code alone is held too. Amended on 2026-12-25 (an agent's
+choice within the owner's decision of 2026-12-24, not confirmed by the owner;
+[#2063](https://github.com/risu729/pateat/issues/2063); local tests only):
+[a code page the recipe does not know yet is learned when it opens](#amendment-2026-12-25-a-code-page-learned-when-it-opens),
+and the login starts there at once.
 
 Date: 2026-10-18
 
@@ -562,15 +571,17 @@ the 2026-12-19 amendment hold, with these differences:
    input shows, a search box included.
 2. **Pages that ask for more than a sign-in.** The page shows no amount anywhere
    (`pageShowsAmount`: a digit beside a currency's sign, code or name, or soon
-   after a word for an amount, in its text or in a shown control's value; a
-   code that is an English word too, as `TRY`, `ALL` or `TOP`, counts only
-   before a number with decimals or groups of digits), not
-   only in the code's form, since a payment's amount may stand above the form
-   that takes its code. Nor do its title, headings, the texts at the code field
-   or the button say that the code approves something other than a sign-in
-   (`codeApprovesOther`: words of a transfer, payment, order, application,
-   withdrawal, incoming payment, refund, direct debit or sale, or of a changed,
-   deleted or closed account). Nor does a login start on a path a
+   after a word for an amount, in its text or in a shown control's value; a code
+   that is an English word too, as `TRY`, `ALL` or `TOP`, counts only before a
+   number with decimals or groups of digits), not only in the code's form, since
+   a payment's amount may stand above the form that takes its code. Nor do its
+   title, headings, the texts at the code field or the button say that the code
+   approves something other than a sign-in (`codeApprovesOther`: words of a
+   transfer, payment, order, application, withdrawal, incoming payment, refund,
+   direct debit or sale, or of a changed, deleted or closed account; _since
+   2026-12-25 also words that open, register, link or authorize something,
+   export data, confirm a booking or set up an authenticator,
+   [below](#what-else-a-code-may-do)_). Nor does a login start on a path a
    `confirm` recipe starts on ([ADR 0035](0035-page-kinds-per-site.md)). Points
    1 and 2 are read again just before the code goes in, and the page's other
    text inputs, words and amounts once more before the button is pressed
@@ -604,14 +615,18 @@ the 2026-12-19 amendment hold, with these differences:
    person starts the 10 minutes again. That holds for one that signed in too,
    stricter than the card said: a site that asks a signed-in member for a code
    looks signed in all the while, so a refused code could be read as a sign-in
-   and be submitted again.
-   One that ended while it still waited for its first code, as after a reload,
-   submitted nothing and holds nothing, unless the person had started it while
-   the site was held: the page starts again once (ADR 0092 amendment of
-   2026-12-24). The hold is read again as the login starts, so of
-   two tabs opened together one starts. The hold outlives a stopped worker. A
-   login the person asks for in the popup is not held, and neither is one that
-   starts at a first step or a `passkey` handler.
+   and be submitted again. One that ended while it still waited for its first
+   code, as after a reload, submitted nothing and holds nothing, unless the
+   person had started it while the site was held: the page starts again once
+   (ADR 0092 amendment of 2026-12-24). The hold is read again as the login
+   starts, so of two tabs opened together one starts. The hold outlives a
+   stopped worker. A login the person asks for in the popup is not held, and
+   neither is one that starts at a first step or a `passkey` handler. _Since
+   2026-12-25 a first step that types an authenticator app's code alone is held,
+   unless the login first presses an account of the page's list, and a login
+   that types its code on another origin of the site holds the site for 10
+   minutes from then
+   ([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site))._
 7. **After a finished login.** In the tab of a finished login a code page counts
    as a logout only when that login ended `authenticated`, confirmed, in another
    document; after a rejected or unconfirmed one the page is the person's.
@@ -639,7 +654,9 @@ Consequences:
   model is called by the start.
 - Known limit: a mail that reaches the service before the wait exists is not
   taken, as fumi offers a mail once. JAL's came 29 seconds after its page showed
-  in the one case logged.
+  in the one case logged. _In a second case it came within 5 seconds; since
+  2026-12-25 a mail received before the wait but offered after it is taken
+  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-code-sent-before-its-wait))._
 - Known limit: a digits-only username is not compared on a code page, whose
   masked numbers are mostly the phone the code went to, so such an account is
   the site's default or only match.
@@ -882,3 +899,170 @@ a later step (stops forms with a CAPTCHA or an optional field that start today);
 only ranking the layouts differently (the page has no better layout before the
 repair); not recording a rejection where no identifier was typed (the password
 would still be sent).
+
+## Amendment 2026-12-25: a code page learned when it opens
+
+Status: an agent's choice within the owner's decision of 2026-12-24 (14:59 UTC)
+that Pateat fills in and submits the code of a page that opens directly; not
+confirmed by the owner. Implemented; local tests with synthetic pages only, not
+checked on a real site.
+
+Context: the
+[amendment of 2026-12-24](#amendment-2026-12-24-a-start-at-a-code-handler)
+starts a login only at a handler the recipe already has. On 2026-12-25 JAL's
+recipe had been learned afresh a few hours before, with the member number's page
+alone ([#2063](https://github.com/risu729/pateat/issues/2063)). A signed-in
+member's press at 19:16:01 UTC showed the mailed code's page by 19:16:04, fumi
+received the mail at 19:16:05.7, and Pateat only logged `login.refused`
+`not-started` with `first-step-missing`. A handler was learned only while a
+login ran, and none can run there without the handler, so the page would have
+stayed the person's on every visit.
+
+Decision: a page that a login would start at if its `sent-code` or `totp`
+handler were known is sent to the judge, with a question of its own. The service
+stores the handler, the document announces itself again, and the login starts by
+rules 1 to 8 of the 2026-12-24 amendment, with its refusals and its 10 minutes
+unchanged.
+
+1. **Which page.** The top document shows one empty code field, and rules 1 and
+   2 of that amendment hold for it apart from the handler's button, which nobody
+   knows yet. So nothing is asked where the page shows an amount, words of
+   something other than a sign-in, or another text input. The device reads this
+   before anything is sent (`codeStartKind`), and refuses the purposes under
+   "What else a code may do" below.
+2. **Which recipe.** The one login recipe with a step on the page's path, or
+   else the origin's only one. With several, or with a `confirm` or `unclear`
+   recipe on the path, nothing is asked: the handler could go to the wrong one.
+3. **When not.** Nothing is asked when no login could start: the site is held or
+   at its limit of logins, asks which account to use every time, or shows a step
+   a login starts at; no single item is the one a new login would use, or it
+   makes no code for `totp`; no paired service is there for `sent-code`; a login
+   of the origin is on record in the tab; or, for `totp`, the page shows a
+   signed-in marker of any of the origin's recipes or those cannot be read, as
+   the start itself would be refused (`signedInMiss`). Nor where the page's
+   words say that its code does something else than sign in
+   ([below](#what-else-a-code-may-do)). A page whose code
+   [the rule for a page after a login](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+   takes stays that rule's, which fills the code and presses nothing: that is
+   the owner's later decision, and such a page is known to come after a login.
+4. **How often.** Once per document and path, for one tab of a site at a time
+   for a mailed code. The request goes through the existing judge route, with
+   its models, limits and request log. Its question and its kept judgements are
+   its own ([below](#the-question-to-the-judge)), so a page judged before in
+   this way costs nothing. The page is described as a login's code page is, with
+   the username hidden; when the username cannot be read, nothing is sent.
+5. **The mailed code's wait** is registered as soon as the page shows, before
+   the judge is asked, and the login that starts takes it over
+   ([ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-code-sent-before-its-wait)).
+6. **The person comes first.** When they type into the field, leave the page or
+   pause the site before the answer, no login starts. The page is not sent for
+   recipe generation while it is being learned.
+7. **When it does not work.** The judge says no, fails or names a handler that
+   the page does not show; the recipes cannot be read again; the start is
+   refused. The wait then ends and the page is the person's. The worker asks the
+   document to answer `login.reconnect` only once it asks for no start any more
+   (`settle`): right after its announcement when it finds nothing to start at,
+   else once the start was answered or the document gave up asking again. A wait
+   that no login took over by then ends as `not-started`. No timer is involved.
+
+`login.document.code-field` says with `start` which kind of handler a login
+could start at. The log has `recipe.judge` with `codePage` and `login.code-wait`
+with `confirm-start`.
+
+**An input nobody can see.** JAL's form has a second text input of 1 by 1 pixel
+without ID, name or label, right after the code's. Rule 1's "other text input",
+the rules of ADR 0035's amendment and the judge's description already left it
+out by the existing notion of a present control (`presence`). Only the search
+for the sentence beside the field did not (`otherEntryField`), so it stopped
+there and the page did not read as one that sent its code. It uses the same
+notion now.
+
+For the times above: the page shows by 19:16:04, and its wait is registered
+right after the document announced itself. The mail of 19:16:05.7 comes to that
+wait, or, if the service was slower, is still taken when fumi offers it after
+the registration. The judge's answer takes a few seconds, and the code waits
+encrypted meanwhile. Then the login starts, types the code and presses 「送信」.
+
+Consequences:
+
+- The first visit to such a page costs one judgement, and the code goes in on
+  that visit. Later visits start at once, without the judge.
+- Known limit: a page whose sentence about the mail stands far from the field or
+  beside other elements in one parent does not say enough for rule 1, so nothing
+  is asked.
+- Known limit: the purposes are read in English and Japanese. In another
+  language, or in words not listed, the judge alone tells them apart. Its new
+  instructions were not run against a model: no paid call was made.
+- Known limit: a site whose title or heading always names such a purpose, as a
+  registration or booking service whose brand is such a word, gets no start at a
+  code page, also where one started before.
+- Known limit: an origin with several login recipes, none of them on the page's
+  path, learns nothing here.
+- Known limit: a worker that stops while the judge reads loses the wait. The
+  document then reports its field again, and a code given to the first wait is
+  the person's.
+- Known limit: of two tabs of a site opened together, only the first learns a
+  mailed code's page.
+
+Alternatives: learning the page only after the person typed the code (the first
+visit stays manual, and nothing says that the code was accepted); starting a
+login before the handler is known and judging within it (a login with no step to
+run, whose failure would hold the site for 10 minutes); typing the code without
+the judge and pressing the form's only button (the device would then choose what
+to press by itself, which no login does); appending the question to the judge's
+usual instructions, as a stop's page does (they would still say that Pateat just
+took a step of a sign-in).
+
+### What else a code may do
+
+A page that signs a person up, registers a phone, links an account, authorizes a
+device, exports data, confirms a booking or sets up an authenticator asks for a
+code just as a sign-in does. Before this amendment only a login's own steps, or
+a handler learned in one, led to a start, so such pages were rare. Here a page
+is met with nothing before it, so the device refuses these purposes before
+anything is registered or asked. It extends the words of the 2026-12-24
+amendment, in English and Japanese (`codeApprovesOther`).
+
+- They are read from the title, the first-level headings, the headings of the
+  field's part of the page, the text at the field and the code's button. Links
+  are not read. A button beside the field counts only when it is the only one:
+  **Create an account** or **Change email** beside **Verify** says nothing of
+  the code, unless its words move money. The start itself reads the handler's
+  own button.
+- Words of opening an account do not count in a text that also names a sign-in,
+  as "Log in or sign up", nor in "Don't have an account?". 登録済み, 「ご登録の
+  メールアドレス」 and "your registered phone number" describe and do not count.
+- "Register this device", "Set up a passkey", "Allow access", 「LINE連携」 and a
+  bare "Register" count in a title, a heading or the button only, as text at the
+  field may offer to remember the device or say what the sign-in opens.
+- The same words now also keep a login from a **known** code handler, and from
+  the code of a page that the person's own steps or the password led to on
+  another origin (`codePageMiss`): their code would open or link something too.
+  For a page after a login
+  ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login))
+  they only say that the page is no login's; its code is still filled in there
+  and never submitted.
+
+### The question to the judge
+
+The judge's usual instructions say that Pateat just took a step of a sign-in and
+that a challenge that asks for a code always names it. Neither holds here, and
+the answer leads to a code being submitted without the person. So the request
+says `direct`, and the judge gets instructions and a response format of their
+own (`packages/inference/src/completion-direct.ts`):
+
+- It is told that no step came before the page and that Pateat will submit the
+  code. It answers `challenge`, with the code's field, button and source, only
+  for a code that finishes signing in to an existing account, or that proves who
+  the signed-in owner is so that they can view the account. Every other purpose,
+  the ones above and payments, transfers and changes of settings by name, and
+  every doubt is `unclear`.
+- The format holds no other answer: no signed-in marker, rejection, passkey or
+  password button. The service keeps the `sent-code` or `totp` handler, by the
+  checks of any judged code, and nothing else.
+- The question has its own prompt version, under which its judgements are kept.
+  A judgement of an ordinary login's page never answers it, nor the reverse.
+- The models are the owner's choices for the judge, in their order, each with
+  the same question. Clef answers no judge request.
+- Only a page on the recipe's own origin is judged so, on the `password` route
+  and never for a branch of a list.

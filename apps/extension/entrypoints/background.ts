@@ -448,15 +448,14 @@ export default defineBackground(() => {
     void recipeSync.sync();
     void siteCounter.refresh();
   });
-  // ADR 0092: waits for a code or link sent to the person. A stopped worker's waits can no
-  // longer be opened, as their keys lived in its memory, so the service is told now.
+  // ADR 0092: waits for a code or link sent to the person. The login runtime removes those a
+  // stopped worker left as it starts.
   const codeWaits = createCodeWaits({
     service,
     storage: sessionValue(CODE_WAITS_KEY),
     keepAlive,
     ...(managed ? { fetch: managed.fetch } : {}),
   });
-  void codeWaits.removeLeftoverCodeWaits();
   const vaultFields = createVaultFieldSource(connections);
   const loginFields = combineFieldSources({
     bitwarden: managed?.vault.fields ?? vaultFields,
@@ -481,12 +480,8 @@ export default defineBackground(() => {
         uris: managed.vault.uris,
       })
     : vaultPasskeys;
-  // ADR 0084: RP lists of related origins, shared by logins and passkey requests. Recludat
-  // cannot sign for one, so in a managed browser an item with only such a passkey counts as
-  // not searched: neither a passkey step nor a code sent instead of one is started.
-  const relatedOrigins = managed
-    ? { allows: () => Promise.reject(new Error("unavailable")) }
-    : createRelatedOrigins();
+  // ADR 0084: RP lists of related origins, shared by logins and passkey requests.
+  const relatedOrigins = createRelatedOrigins();
   // Automatic vault sync (ADR 0025): a revision check on page events and every five
   // minutes; the full sync and its replacement wait for logins and passkey requests.
   const vaultSync = createVaultAutoSync({
@@ -741,9 +736,8 @@ export default defineBackground(() => {
     // ADR 0063: a site that asks every time opens the chooser with no default; so does a
     // paused site's own request, and one the relogin guard holds (ADR 0062).
     defaultUnset: passkeyDefaultUnset,
-    // ADR 0034: the page's own conditional request waits for the login of its page. Recludat
-    // does not sign for one.
-    ...(managed ? {} : { conditional: login.conditionalRequest }),
+    // ADR 0034: the page's own conditional request waits for the login of its page.
+    conditional: login.conditionalRequest,
     // The open vault is not replaced while a passkey request is looked up or signed.
     hold: () => vaultSync.enter(false),
   };
@@ -880,6 +874,7 @@ export default defineBackground(() => {
     pause: login.pauseOf,
     service: generationService,
     judgeCardForm: generationRequests.judgeCardForm,
+    judgeCardChoice: generationRequests.judgeCardChoice,
     report: diagnosticsLog.cardForm,
     fields: loginFields,
     askMasterPassword,

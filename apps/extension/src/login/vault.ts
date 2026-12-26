@@ -48,10 +48,10 @@ export type LoginFieldSource = (
 /** One account whose login username is compared with what a page shows, or hidden from it. */
 export type PageUsernameRead = { connection: VaultConnectionMetadata; itemId: string };
 /**
- * The login usernames of several accounts that match one page, read together, in the order
- * asked; `undefined` for one without a username that Pateat may use. A remote source answers
- * all of them from one check of every connection, or none. No login has to run, but the
- * page must stay the same until the answer.
+ * The login usernames of several accounts, read together for one page, in the order asked;
+ * `undefined` for one without a username that Pateat may use. A remote source answers all of
+ * them from one check of every connection, or none. No login has to run, but the page must
+ * stay the same until the answer.
  */
 export type PageUsernameSource = (
   reads: readonly PageUsernameRead[],

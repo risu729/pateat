@@ -3,7 +3,10 @@ import type { ServiceTiming } from "./service-timing";
 export { serverTimings, serviceTiming, addTimings, type ServiceTiming } from "./service-timing";
 import {
   ssoGenerationResultSchema,
+  cardChoiceResultSchema,
   cardFormResultSchema,
+  type CardChoiceRequest,
+  type CardChoiceResult,
   type CardFormRequest,
   type CardFormResult,
   type SsoGenerationRequest,
@@ -367,6 +370,15 @@ export interface ServiceTransport {
     request: CardFormRequest,
   ): Promise<InferenceResult<CardFormResult>>;
   /**
+   * `POST /v1/card-choices`: which card a card verification form asks for, by the vault
+   * items' names (ADR 0035, second card amendment of 2026-12-25).
+   */
+  judgeCardChoice(
+    origin: string,
+    credential: string,
+    request: CardChoiceRequest,
+  ): Promise<InferenceResult<CardChoiceResult>>;
+  /**
    * `POST /v1/recipes/:recipeId/page-sample`: a repeat login's signed-in page, which the
    * service logs without a model call (ADR 0029).
    */
@@ -599,6 +611,9 @@ export function createServiceTransport(
     },
     judgeCardForm(origin, credential, request) {
       return infer(origin, credential, "/v1/card-forms", request, cardFormResultSchema);
+    },
+    judgeCardChoice(origin, credential, request) {
+      return infer(origin, credential, "/v1/card-choices", request, cardChoiceResultSchema);
     },
     reportOutcome(origin, credential, recipeId, report) {
       return post(

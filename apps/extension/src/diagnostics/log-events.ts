@@ -358,6 +358,17 @@ export const LOG_EVENTS = {
       url: "url",
     },
   },
+  "login.moved-code": {
+    level: "info",
+    fields: {
+      origin: "origin",
+      recipe: "recipe",
+      recipeRevision: "count",
+      outcome: "code",
+      reason: "code",
+      url: "url",
+    },
+  },
   "login.refused": {
     level: "info",
     fields: {
@@ -557,6 +568,8 @@ export const LOG_EVENTS = {
       reason: "code",
       takenOver: "flag",
       watched: "flag",
+      // A code page no login runs on (ADR 0049, amended 2026-12-25), kept on the device.
+      codePage: "flag",
       // A page judged afresh for this login, keeping nothing (ADR 0029, amended 2026-12-10).
       // Kept on the device: the problems contract leaves it out.
       rejudge: "flag",
@@ -691,11 +704,13 @@ export const LOG_EVENTS = {
   // one line per document it filled or could not, and one for the fill, or for a press of
   // the shortcut that opened the popup. A card verification form's automatic fill has
   // `via: auto`, and a site that refused its values one line of its own (`refused`;
-  // amendment of 2026-12-25). The details are named, never a value, a card digit
-  // or the card's name; a document that filled nothing names where it stopped, the input
-  // by its detail, the check, the document around a frame that refused it (`around`:
-  // `top` or `frame-1` and deeper; ADR 0035 amendment of 2026-12-19) and how many inputs
-  // it had begun to write.
+  // amendment of 2026-12-25). Where no person chose its card, `by` says what did, and a
+  // `picked` or `not-picked` line how the choice ended. `bank` says whether a paying bank
+  // account's last digits went in, or why not. The details are named, never a value, a card
+  // digit or the card's name; a document that filled nothing names where it stopped, the
+  // input by its detail, the check, the document around a frame that refused it (`around`:
+  // `top` or `frame-1` and deeper; ADR 0035 amendment of 2026-12-19) and how many inputs it
+  // had begun to write.
   "card.fill": {
     level: "info",
     fields: {
@@ -711,6 +726,7 @@ export const LOG_EVENTS = {
       typed: "count",
       documents: "count",
       frames: "count",
+      bank: "code",
       reprompt: "flag",
       ms: "time",
       via: "code",

@@ -18,6 +18,9 @@ passkey request with its item when the request's RP ID lists the login's origin,
 the list read as rule 3 reads one, only when the login's item holds a passkey of
 that RP ID.
 
+Extended to the managed browser on 2026-12-26 by
+[ADR 0093](0093-recludat-managed-vault.md#amendment-autofill-and-related-origin-passkeys-2026-12-26).
+
 Date: 2026-11-04
 
 ## Context

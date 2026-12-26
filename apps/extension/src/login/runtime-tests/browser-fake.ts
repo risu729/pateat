@@ -112,6 +112,8 @@ export function createBrowserFake() {
       | ((message: Record<string, unknown>) => Record<string, boolean | string>),
     /** The document's title, which a wait for a sent code goes with; unanswered when unset. */
     title: undefined as string | undefined,
+    /** The age of the document that goes with its title, when the person pressed nothing. */
+    titleAge: undefined as number | undefined,
     /** The hosts the document's terms and privacy links lead to; unanswered when unset. */
     termsHosts: undefined as { hosts: string[]; doubted: string[] } | undefined,
     /** What the document says of its scripts' requests since a press; no error when unset. */
@@ -232,6 +234,11 @@ export function createBrowserFake() {
      * of 2026-11-22), by command; `{ ok: true }`, which prepares nothing, when unset.
      */
     stay: undefined as undefined | ((message: Record<string, unknown>) => unknown),
+    /**
+     * The document's answer once a code's input went away in place (ADR 0022 amendment of
+     * 2026-12-25); unreadable when unset, as from a page that went away itself.
+     */
+    codeGone: undefined as undefined | (() => unknown),
   };
   const browser = {
     runtime: {
@@ -485,6 +492,7 @@ export function createBrowserFake() {
             : { ok: true, digest: state.codeDigest };
         if (state.stay && String(message["type"]).startsWith("login.stay."))
           return state.stay(message);
+        if (message["type"] === "login.code.gone" && state.codeGone) return state.codeGone();
         if (message["type"] === "login.switch") return state.switchReply;
         if (message["type"] === "login.detail.fill") return state.detailFillReply ?? { ok: true };
         if (message["type"] === "login.choose") return state.chosen;
@@ -506,7 +514,11 @@ export function createBrowserFake() {
           return state.entry.press;
         }
         if (message["type"] === "login.title" && state.title !== undefined)
-          return { ok: true, title: state.title };
+          return {
+            ok: true,
+            title: state.title,
+            ...(state.titleAge === undefined ? {} : { age: state.titleAge }),
+          };
         if (message["type"] === "login.terms.hosts" && state.termsHosts !== undefined)
           return { ok: true, ...state.termsHosts };
         if (message["type"] === "login.responses") return { ok: true, ...state.responses };

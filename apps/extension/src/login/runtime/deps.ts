@@ -285,6 +285,12 @@ export interface LoginGeneration {
      * 0029 amendment of 2026-12-24), and nothing with `rejudge` too.
      */
     addressOnly?: true,
+    /**
+     * A code page that opened directly, with no step of a sign-in before it (ADR 0049
+     * amendment of 2026-12-25): the judge is asked another question about it, and the service
+     * keeps only a `sent-code` or `totp` handler from it. With none of the flags before.
+     */
+    direct?: true,
   ): Promise<{
     /**
      * `retry` for a temporary refusal before any model call, which gives the page back:
@@ -345,7 +351,7 @@ export type LoginRuntimeOptions = {
   /**
    * Only in a managed browser, where each read of the vault takes seconds: the settings with
    * the vault metadata of the last read, or `undefined` to read it anew (ADR 0093). A login
-   * uses it only for the checks before a step's intent.
+   * uses it only to read its page and wait there, not for the checks after a step's intent.
    */
   heldSettings?: () => Promise<SettingsResponse | undefined>;
   /** Only in a managed browser: the agent that drives it and may name an account (ADR 0093). */
@@ -356,7 +362,11 @@ export type LoginRuntimeOptions = {
    */
   codeWaits?: Pick<
     CodeWaits,
-    "registerCodeWait" | "awaitCodeWait" | "ackCodeWait" | "removeCodeWait"
+    | "registerCodeWait"
+    | "awaitCodeWait"
+    | "ackCodeWait"
+    | "removeCodeWait"
+    | "removeLeftoverCodeWaits"
   >;
   /**
    * Codes that came for a wait and were not typed, which the popup says once (ADR 0092);

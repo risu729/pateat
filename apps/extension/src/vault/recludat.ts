@@ -14,7 +14,13 @@ import {
   type RecludatContext,
   type RecludatSnapshot,
 } from "./recludat-catalog";
-import { admitField, fieldChoices, passkeyUsernames, type FieldIntent } from "./recludat-fields";
+import {
+  admitField,
+  fieldChoices,
+  passkeyUsernames,
+  usernameGrants,
+  type FieldIntent,
+} from "./recludat-fields";
 import {
   admitAssertion,
   assertionChoices,
@@ -70,7 +76,6 @@ export type RecludatAttemptOptions<Context = RecludatContext> = {
 };
 type Options = RecludatAccount & RecludatAttemptOptions & { client: RecludatClient };
 type Intent = FieldIntent | AssertionIntent;
-const usernameIntent: FieldIntent = { kind: "field", slot: "login.username", code: false };
 /** How many usernames one exchange answers. */
 export const USERNAMES_PER_EXCHANGE = 32;
 type Listing = Awaited<ReturnType<typeof fieldChoices | typeof assertionChoices>>;
@@ -328,9 +333,10 @@ export function createRecludatAttempt<
       !connection.quarantinedItemIds?.includes(itemId)
     );
   }
-  /** The usernames of accounts that match the page, by a saved URI or, with `rpId`, by a
-   * passkey, before any of them signs in. One without a username the settings allow stays
-   * `undefined`; any other failure ends all. */
+  /** The usernames of accounts that the runtime compares with the page or hides from it, or,
+   * with `rpId`, of accounts with a passkey. They need not match the page's URL. The page
+   * must stay the same. One without a username the settings allow stays `undefined`; any
+   * other failure ends all. */
   async function pageUsernames(
     reads: readonly PageUsernameRead[],
     signal?: AbortSignal,
@@ -346,9 +352,11 @@ export function createRecludatAttempt<
     const { sources, signal: cancellation, confirm, exchanged } = await scan(ctx, signal, true);
     if (!active(version, cancellation)) throw new Error("unavailable");
     const source = combineCatalogs(sources);
-    const { entries } =
+    const entries =
       rpId === undefined
-        ? await fieldChoices(source, ctx, usernameIntent, runner)
+        ? usernameGrants(source, ctx, (from, { id }) =>
+            reads.some(({ connection, itemId }) => connection.id === from && itemId === id),
+          )
         : passkeyUsernames(source, ctx, rpId);
     await check(context, version, cancellation);
     if (!active(version, cancellation)) throw new Error("unavailable");

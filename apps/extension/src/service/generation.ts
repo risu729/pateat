@@ -523,6 +523,7 @@ export function createLoginGeneration(options: {
       beside?: true,
       rejudge?: true,
       addressOnly?: true,
+      direct?: true,
     ) {
       if (route === "sso") return { verdict: "unclear", reason: "sso-needs-dedicated-judgement" };
       const connection = await connected();
@@ -547,6 +548,7 @@ export function createLoginGeneration(options: {
           ...(beside ? { beside } : {}),
           ...(rejudge ? { rejudge } : {}),
           ...(addressOnly ? { addressOnly } : {}),
+          ...(direct ? { direct } : {}),
         },
       );
       const result: RecipeCompletionResult | undefined =

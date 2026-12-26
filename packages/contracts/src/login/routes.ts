@@ -23,6 +23,7 @@ import {
   ownCodeHandler,
 } from "./route-schema";
 import { detailFieldInputs } from "./details";
+import { extendsMovedCodes } from "./moved-codes";
 
 /**
  * One way through a route, as the executor records it when a login starts (ADR 0027).
@@ -813,9 +814,10 @@ export function loginFieldFacts(
 
 /**
  * Whether `next` only adds to `previous` (ADR 0027): a newer revision of the same recipe and
- * layout (ADR 0060) whose routes and route steps are unchanged, and whose handlers and
- * signed-in markers extend the old ones in order. A revision that only changed another
- * layout of the recipe is one. A running login takes over only such a
+ * layout (ADR 0060) whose routes and route steps are unchanged, and whose handlers,
+ * signed-in markers and moved code pages (ADR 0022) extend the old ones in order. A moved code
+ * page may name another input or button, as no recorded step refers to it. A revision that only
+ * changed another layout of the recipe is one. A running login takes over only such a
  * revision, so its recorded steps and entered handlers keep their meaning.
  */
 export function extendsRecipe(previous: LoginRecipe, next: LoginRecipe): boolean {
@@ -826,27 +828,27 @@ export function extendsRecipe(previous: LoginRecipe, next: LoginRecipe): boolean
     next.revision <= previous.revision
   )
     return false;
-  const before = previous.handlers ?? [];
-  const after = next.handlers ?? [];
-  const markers = previous.completion ?? [];
-  const nextMarkers = next.completion ?? [];
   // JSON drops the undefined members, so only the fixed parts are compared.
   const fixed = (recipe: LoginRecipe) => ({
     ...recipe,
     revision: undefined,
     handlers: undefined,
     completion: undefined,
+    movedCodes: undefined,
     // Learning that its Continue sends a link changes no step (`identifierOnlyButton`).
     sent: recipe.sent ?? identifierOnlyButton(recipe),
   });
   return (
     canonicalJson(fixed(previous)) === canonicalJson(fixed(next)) &&
-    after.length >= before.length &&
-    before.every((handler, index) => canonicalJson(handler) === canonicalJson(after[index])) &&
-    nextMarkers.length >= markers.length &&
-    markers.every((marker, index) => canonicalJson(marker) === canonicalJson(nextMarkers[index]))
+    extendsList(previous.handlers, next.handlers) &&
+    extendsList(previous.completion, next.completion) &&
+    extendsMovedCodes(previous, next)
   );
 }
+/** Whether `after` is `before`, unchanged and in order, with maybe more after it. */
+const extendsList = (before: readonly unknown[] = [], after: readonly unknown[] = []) =>
+  after.length >= before.length &&
+  before.every((entry, index) => canonicalJson(entry) === canonicalJson(after[index]));
 /**
  * Whether `added` steps fill a slot that `steps` already fill. A later page appended to a
  * recipe never fills such a slot again (ADR 0018): a page that asks for the same account
@@ -869,12 +871,12 @@ export function refillsLoginSlot(
  * `previous`'s steps followed by at least one more, none of which fills a slot
  * `previous`'s steps already fill. `previous` has no completion and no alternatives and
  * ends in an advance; `next` has no alternatives. The page kind (ADR 0035), the `passkey`
- * route and the rejection are unchanged, the handlers extend the old ones in order, the
- * account switch is unchanged or newly added, and signed-in markers may be new. A running
- * login at its final advance takes over only such a revision, so the steps it ran keep
- * their meaning. With `replacesLast`, `next`'s steps are `previous`'s without its final
- * `advance` click, then a page's steps that replace it (`replacesClick`, ADR 0018
- * amendment of 2026-11-03), since that click never ran.
+ * route and the rejection are unchanged, the handlers and moved code pages extend the old ones in
+ * order, the account switch is unchanged or newly added, and signed-in markers may be new. A
+ * running login at its final advance takes over only such a revision, so the steps it ran keep
+ * their meaning. With `replacesLast`, `next`'s steps are `previous`'s without its final `advance`
+ * click, then a page's steps that replace it (`replacesClick`, ADR 0018 amendment of 2026-11-03),
+ * since that click never ran.
  */
 export function continuesRecipe(
   previous: LoginRecipe,
@@ -899,8 +901,6 @@ export function continuesRecipe(
   )
     return false;
   const same = (left: unknown, right: unknown) => canonicalJson(left) === canonicalJson(right);
-  const before = previous.handlers ?? [];
-  const after = next.handlers ?? [];
   return (
     kept.every((step, index) => same(step, next.steps[index])) &&
     !refillsLoginSlot(kept, next.steps.slice(kept.length)) &&
@@ -911,8 +911,8 @@ export function continuesRecipe(
     same(previous.passkey ?? null, next.passkey ?? null) &&
     same(previous.rejection ?? null, next.rejection ?? null) &&
     (previous.accountSwitch === undefined || same(previous.accountSwitch, next.accountSwitch)) &&
-    after.length >= before.length &&
-    before.every((handler, index) => same(handler, after[index]))
+    extendsList(previous.handlers, next.handlers) &&
+    extendsMovedCodes(previous, next)
   );
 }
 /**

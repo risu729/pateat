@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { SettingsResponse, SettingsSnapshot } from "@pateat/contracts";
 import { RemoteReadError } from "../login/remote-read";
 import { pageRequest } from "../passkeys/__fixtures__/page";
-import { createPasskeyRuntime, type PasskeyItem } from "../passkeys/runtime";
+import {
+  createPasskeyRuntime,
+  type ConditionalDecision,
+  type PasskeyItem,
+} from "../passkeys/runtime";
 import { createPasskeySource } from "../passkeys/vault";
 import { excludeField, excludeItem } from "./__fixtures__/policy";
 import { agentPasskeySource } from "./agent-passkeys";
+import { MANAGED_PASSKEY_MS } from "./managed";
 import type { AgentAccounts } from "./managed-accounts";
 import {
   account,
@@ -31,6 +36,7 @@ import type { RecludatClient, RecludatItem } from "./recludat";
 import { createRecludatLogin } from "./recludat-login";
 import type { RecludatHost } from "./recludat-session";
 
+vi.mock("wxt/browser", () => ({ browser: {} }));
 const revision = { snapshotId, keyGeneration, content: "a".repeat(64) };
 const second = login({
   id: secondId,
@@ -40,20 +46,31 @@ const second = login({
 
 /** The ordinary passkey runtime over a synthetic managed vault that holds `items`. */
 function fixture(items: RecludatItem[] = [login()]) {
-  const assertion = vi.fn<RecludatClient["assertion"]>(async () => signed());
+  const assertion = vi.fn<RecludatClient["assertion"]>(async () => {
+    await answers();
+    return signed();
+  });
   const usernames = vi.fn<RecludatClient["usernames"]>(async (_snapshot, ids) =>
     ids.map((id) => ({ kind: "text", value: `${id.slice(0, 4)}@example.test` })),
   );
   /** Whether each next read of the vault fails. */
   const failures: boolean[] = [];
   let scans = 0;
-  const host: RecludatHost = {
+  /** How long the host takes for each request, one after the other. */
+  const host = { ms: 0 };
+  let turn = Promise.resolve();
+  const answers = () => {
+    if (host.ms) turn = turn.then(() => new Promise((resolve) => setTimeout(resolve, host.ms)));
+    return turn;
+  };
+  const recludat: RecludatHost = {
     connectionId,
     server,
     userId,
     keyGeneration,
     scan: async (previous) => {
       scans += 1;
+      await answers();
       if (failures.shift()) throw new Error("synthetic");
       return previous
         ? { kind: "unchanged", revision }
@@ -78,7 +95,7 @@ function fixture(items: RecludatItem[] = [login()]) {
     connections: [{ connectionId, server, userId, keyGeneration }],
   };
   const vault = createRecludatLogin({
-    hosts: [host],
+    hosts: [recludat],
     launch: async () => structuredClone(launch),
     settings: async () => structuredClone(settings),
     regex: { run: async () => new Map() },
@@ -102,14 +119,19 @@ function fixture(items: RecludatItem[] = [login()]) {
     moved?: PasskeyItem & { origin: string; sameSite: boolean };
     account?: string;
     verification?: "never";
-  } = {};
+    /** The origins each RP lists (ADR 0084). */
+    listed?: Record<string, string[]>;
+    /** What the login runtime says to each next conditional request (ADR 0034). */
+    decisions: ConditionalDecision[];
+  } = { decisions: [] };
   const runtime = createPasskeyRuntime(source, {
     extensionId: "extension",
     loginAccount: async () => state.login,
     movedLogin: () => state.moved,
-    // As in the managed build, which cannot sign for a related origin.
-    relatedOrigins: { allows: () => Promise.reject(new Error("unavailable")) },
+    relatedOrigins: { allows: async (from, rp) => state.listed?.[rp]?.includes(from) === true },
+    conditional: async () => state.decisions.shift() ?? { kind: "delegate", reason: "no-login" },
     policy: () => ({ presence: "activation", verification: state.verification ?? "always" }),
+    timeoutMs: () => MANAGED_PASSKEY_MS,
   });
   const get = (changed: object = {}) =>
     runtime.handle(
@@ -153,6 +175,8 @@ function fixture(items: RecludatItem[] = [login()]) {
     usernames,
     failures,
     scans: () => scans,
+    host,
+    read: handle,
     settings,
     launch,
     state,
@@ -186,6 +210,42 @@ describe("passkeys of the managed vault", () => {
     expect(h.assertion).toHaveBeenCalledTimes(1);
     // The candidates, then the settings before and after the one request to sign.
     expect(h.scans()).toBe(3);
+  });
+
+  it("signs in time while another login keeps reading a slow vault", async () => {
+    const realTimeout = globalThis.setTimeout;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    // The signature's own hashing takes real time, which the clock here must leave it.
+    const pass = async (ms: number) => {
+      for (let passed = 0; passed < ms; passed += 2_000) {
+        // oxlint-disable-next-line no-await-in-loop -- one step of the clock after the other
+        await vi.advanceTimersByTimeAsync(2_000);
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        await new Promise((resolve) => realTimeout(resolve, 50));
+      }
+    };
+    try {
+      const h = fixture();
+      await h.read();
+      h.host.ms = 2_000;
+      const tab = { busy: true };
+      const reading = (async () => {
+        // oxlint-disable-next-line no-await-in-loop -- as a login that watches its page
+        while (tab.busy) await h.read();
+      })();
+      const answer = h.get();
+      let settled = false;
+      void answer.then(() => (settled = true));
+      // The managed build gives a request 30 seconds.
+      await pass(MANAGED_PASSKEY_MS);
+      expect(settled).toBe(true);
+      expect(await answer).toMatchObject({ kind: "assertion" });
+      tab.busy = false;
+      await pass(6_000);
+      await reading;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks nobody to choose among several, but follows a login or the site's default", async () => {
@@ -256,22 +316,41 @@ describe("passkeys of the managed vault", () => {
     expect(h.assertion).not.toHaveBeenCalled();
   });
 
-  it("does not sign with the default for a login that moved from another site", async () => {
+  it("signs for a login that moved from a site the RP lists, not with the default", async () => {
     const h = fixture([login(), second]);
     h.save(itemId);
+    const from = "https://other.test";
+    h.state.moved = { connectionId, itemId: secondId, origin: from, sameSite: false };
+    h.state.listed = { [rpId]: [from] };
+    // Without the vault it stays open whether the login's item has such a passkey.
+    h.failures.push(true);
+    expect(await h.get()).toEqual(unsigned);
+    expect(h.failures).toEqual([]);
+    expect(h.assertion).not.toHaveBeenCalled();
+    h.assertion.mockImplementationOnce(async (_snapshot, _item, input) => ({
+      ...(await signed()),
+      credentialId: input.credentialId,
+    }));
+    expect(await h.get()).toMatchObject({
+      kind: "assertion",
+      assertion: { credentialId: "AQID" },
+    });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([secondId]);
+  });
+
+  it("treats a login that moved from a site the RP does not list as none", async () => {
+    const h = fixture([login(), second]);
     h.state.moved = {
       connectionId,
       itemId: secondId,
       origin: "https://other.test",
       sameSite: false,
     };
-    // Whether that site may use the RP ID cannot be told here.
-    expect(await h.get()).toEqual(unsigned);
-    // Nor, when the vault cannot be read, whether the login's item has such a passkey.
-    h.failures.push(true);
-    expect(await h.get()).toEqual(unsigned);
-    expect(h.failures).toEqual([]);
-    expect(h.assertion).not.toHaveBeenCalled();
+    expect(await h.get()).toEqual({ kind: "delegate", reason: "ambiguous-credential" });
+    // As in ordinary Chrome, the page's own default then answers.
+    h.save(itemId);
+    expect(await h.get()).toMatchObject({ kind: "assertion", assertion: { credentialId } });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
   });
 
   it("holds a moved login to the page's account even if a later read fails", async () => {
@@ -343,13 +422,65 @@ describe("passkeys of the managed vault", () => {
     expect(h.assertion).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves conditional requests to the browser", async () => {
-    const h = fixture();
-    expect(await h.get({ mediation: "conditional" })).toEqual({
-      kind: "delegate",
-      reason: "unsupported-mediation",
-    });
+  it("answers a conditional request with the item of its page's login", async () => {
+    const h = fixture([login(), second]);
+    h.save(secondId);
+    const mediation = "conditional";
+    // Without a login the page's request is handed on, whatever the default is.
+    expect(await h.get({ mediation })).toEqual({ kind: "delegate", reason: "no-login" });
     expect(h.assertion).not.toHaveBeenCalled();
+    const answered = vi.fn<(signed: boolean) => void>();
+    h.state.decisions.push({ kind: "answer", item: { connectionId, itemId }, answered });
+    expect(await h.get({ mediation })).toMatchObject({
+      kind: "assertion",
+      assertion: { credentialId },
+    });
+    expect(h.assertion.mock.calls.map(([, id, input]) => [id, input.request])).toEqual([
+      [itemId, { ...request, mediation }],
+    ]);
+    // The login hears of a signature it did not get, to go on with its password.
+    h.assertion.mockResolvedValueOnce({ kind: "unavailable" });
+    h.state.decisions.push({ kind: "answer", item: { connectionId, itemId }, answered });
+    expect(await h.get({ mediation })).toEqual({ kind: "delegate", reason: "no-login" });
+    expect(answered.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("answers a conditional request without a login only with the passkey it names", async () => {
+    const h = fixture([login(), second]);
+    h.save(secondId);
+    const mediation = "conditional";
+    const allowCredentials = [{ type: "public-key", id: credentialId }];
+    h.state.decisions.push({ kind: "named" }, { kind: "named" });
+    expect(await h.get({ mediation, allowCredentials })).toMatchObject({ kind: "assertion" });
+    expect(await h.get({ mediation })).toEqual({
+      kind: "delegate",
+      reason: "ambiguous-credential",
+    });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
+  });
+
+  it("signs for another site's RP ID once that RP lists the page", async () => {
+    const other = "other.test";
+    const h = fixture([login({ credentials: [{ ...passkey, rpId: other }] })]);
+    const mismatch = { kind: "delegate", reason: "rp-id-mismatch" };
+    expect(await h.get({ rpId: other })).toEqual(mismatch);
+    h.state.listed = { [other]: ["https://elsewhere.test"] };
+    expect(await h.get({ rpId: other })).toEqual(mismatch);
+    expect(h.assertion).not.toHaveBeenCalled();
+    h.state.listed = { [other]: [origin] };
+    h.assertion.mockImplementationOnce(() => signed({ rpId: other }));
+    expect(await h.get({ rpId: other })).toMatchObject({ kind: "assertion" });
+    expect(h.assertion.mock.calls[0]![2]).toMatchObject({ origin, relatedRpId: other });
+    // The address that the page shows is compared for such an RP ID as for its own.
+    h.save(itemId);
+    h.state.account = `${secondId.slice(0, 4)}@example.test`;
+    h.assertion.mockImplementationOnce(() => signed({ rpId: other }));
+    expect(await h.get({ rpId: other })).toMatchObject({ kind: "assertion" });
+    expect(h.usernames).toHaveBeenCalledTimes(1);
+    // The page's own RP ID needs no list, so Recludat is told of none.
+    const own = fixture();
+    expect(await own.get()).toMatchObject({ kind: "assertion" });
+    expect(own.assertion.mock.calls[0]![2]).not.toHaveProperty("relatedRpId");
   });
 });
 
@@ -362,6 +493,28 @@ describe("passkeys once an agent has named accounts", () => {
     h.save(secondId);
     h.named.mockResolvedValue([itemId]);
     expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
+  });
+
+  it("uses the named account for a related RP ID and an autofill request too", async () => {
+    const other = "other.test";
+    const items = [login(), second].map((item) => ({
+      ...item,
+      credentials: item.credentials.map((entry) => ({ ...entry, rpId: other })),
+    }));
+    const h = fixture(items);
+    h.save(secondId);
+    h.state.listed = { [other]: [origin] };
+    h.named.mockResolvedValue([itemId]);
+    h.assertion.mockImplementation(() => signed({ rpId: other }));
+    expect(await h.get({ rpId: other })).toMatchObject({ kind: "assertion" });
+    // A page that names the other account's passkey gets no signature for either.
+    h.state.decisions.push({ kind: "named" });
+    const allowCredentials = [{ type: "public-key", id: "AQID" }];
+    expect(await h.get({ rpId: other, mediation: "conditional", allowCredentials })).toEqual({
+      kind: "delegate",
+      reason: "no-credential",
+    });
     expect(h.assertion.mock.calls.map(([, id]) => id)).toEqual([itemId]);
   });
 

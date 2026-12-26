@@ -29,9 +29,11 @@ import { registrableSite } from "./site";
 // it shows is. Nothing of the vault is sent, and no recipe is written.
 
 /**
- * The details a payment form's inputs take: a card's number, expiry, code, name and brand.
+ * The details a payment form's inputs take: a card's number, expiry, code, name and brand;
+ * and on a card verification form alone, the last four digits of the bank account the card
+ * is paid from (`account-last-4`, {@link accountDigitsAsked}).
  * Its own list: sign-in recipes, the judge and detail links take the sign-in details only
- * (`signInDetailSchema`), never a card's holder name or brand.
+ * (`signInDetailSchema`), never a card's holder name or brand, or an account's digits.
  */
 export const cardDetailSchema = v.picklist([
   "card-number",
@@ -39,6 +41,7 @@ export const cardDetailSchema = v.picklist([
   "card-code",
   "card-name",
   "card-brand",
+  "account-last-4",
 ] as const satisfies readonly LoginDetail[]);
 export type CardDetail = v.InferOutput<typeof cardDetailSchema>;
 
@@ -239,6 +242,34 @@ export const cardFormRequestSchema = v.pipe(
 );
 export type CardFormRequest = v.InferOutput<typeof cardFormRequestSchema>;
 
+/** An attribute value with each run of four or more digits hidden, as a page's text is. */
+export const maskedAttribute = (value: string): string =>
+  value.replaceAll(/[0-9]{4,}/gu, "[number]");
+
+/**
+ * The request as it leaves the device (ADR 0035 amendment of 2026-12-25): a long number in
+ * an input's `id` or `name`, which may be an account's, is hidden as one in the page's text
+ * is. The answer names inputs by their IDs in the description, so the device keeps the
+ * locators it fills by. Two inputs alike once hidden are told apart by their place,
+ * within the 120 characters a locator may have.
+ */
+export function maskedCardFormRequest(request: CardFormRequest): CardFormRequest {
+  const seen = new Set<string>();
+  const candidates = request.observation.candidates.map((candidate) => {
+    const { target } = candidate;
+    if (target.by !== "id" && target.by !== "name") return candidate;
+    const masked = maskedAttribute(target.value);
+    let value = masked;
+    for (let at = 2; seen.has(`${target.by} ${value}`); at++)
+      value = `${masked.slice(0, 110)}.${at}`;
+    seen.add(`${target.by} ${value}`);
+    return value === target.value
+      ? candidate
+      : ({ ...candidate, target: { ...target, value } } as typeof candidate);
+  });
+  return { ...request, observation: { ...request.observation, candidates } };
+}
+
 /**
  * One input the judgement names (the judge's `details` shape): the candidate, the card
  * detail it takes, a card expiry date's `format`, and for a value split over several
@@ -284,6 +315,24 @@ export type CardFormDetail = v.InferOutput<typeof cardFormDetailSchema>;
 export const cardPurposeSchema = v.picklist(["verification", "payment", "unclear"]);
 export type CardPurpose = v.InferOutput<typeof cardPurposeSchema>;
 
+/**
+ * Whether a document may ask for the paying bank account's last four digits (ADR 0035
+ * amendment of 2026-12-25): only one judged a check of the card (`verification`) that names
+ * the card's expiry date or security code beside them, and no other card detail. A payment
+ * form never does, and the digits are never asked for alone.
+ */
+export const accountDigitsAsked = (
+  purpose: CardPurpose,
+  details: readonly { field: CardDetail }[],
+): boolean => {
+  const others = details.filter(({ field }) => field !== "account-last-4");
+  return (
+    purpose === "verification" &&
+    others.length > 0 &&
+    others.every(({ field }) => field === "card-expiry" || field === "card-code")
+  );
+};
+
 /** Why the model named no card inputs. */
 export const cardFormAbstentionSchema = v.picklist([
   "no-card-form",
@@ -320,6 +369,12 @@ export const cardFormResultSchema = v.pipe(
       v.check(
         (result) => result.details.length > 0 || result.frames !== undefined,
         "A judgement names inputs or frames",
+      ),
+      v.check(
+        ({ purpose, details }) =>
+          !details.some(({ field }) => field === "account-last-4") ||
+          accountDigitsAsked(purpose, details),
+        "A bank account's digits are asked for only beside a checked card's expiry date or code",
       ),
     ),
     v.strictObject({
@@ -522,7 +577,8 @@ export function cardFormComplete(documents: readonly JudgedCardDocument[]): bool
  * names inputs, and they are exactly one whole expiry date, in one input or as its month
  * and year ({@link detailPartsFit}), and one security code: a page that asks for the code
  * alone, as a shop's last step for a saved card does, is none, and neither is one that
- * asks for the card's number, name or brand. A frame the judgement called the payment
+ * asks for the card's number, name or brand. It may also ask once for the last four digits
+ * of the bank account the card is paid from (`account-last-4`). A frame the judgement called the payment
  * service or could not place, or one that names a card input of its own, makes it none.
  * That the inputs are in one form of the document was checked with the judgement.
  */
@@ -538,8 +594,9 @@ export function cardVerificationForm(documents: readonly JudgedCardDocument[]): 
   const { details } = tops[0]!;
   const expiry = details.filter((detail) => detail.field === "card-expiry");
   const code = details.filter((detail) => detail.field === "card-code");
-  if (code.length !== 1 || code[0]!.part !== undefined) return false;
-  if (expiry.length + code.length !== details.length) return false;
+  const account = details.filter((detail) => detail.field === "account-last-4");
+  if (code.length !== 1 || code[0]!.part !== undefined || account.length > 1) return false;
+  if (expiry.length + code.length + account.length !== details.length) return false;
   if (expiry.length === 1) return expiry[0]!.part === undefined;
   return (
     new Set(expiry.map((entry) => entry.part)).size === expiry.length &&

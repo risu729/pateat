@@ -292,6 +292,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             reason: report.reason,
             takenOver: report.takenOver,
             watched: report.watched,
+            codePage: report.codePage,
             rejudge: report.rejudge,
             addressOnly: report.addressOnly,
             completed: report.completed,
@@ -359,6 +360,19 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             reason: report.reason,
             frame: report.frame,
             kept: report.kept,
+          },
+          { source },
+        );
+      else if (report.type === "moved-code")
+        void logger.log(
+          "login.moved-code",
+          {
+            origin: report.origin,
+            url: report.url,
+            recipe: report.recipeId,
+            recipeRevision: report.recipeRevision,
+            outcome: report.outcome,
+            reason: report.reason,
           },
           { source },
         );

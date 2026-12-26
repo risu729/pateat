@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Globe, Star, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../options/button";
-import { cardDestinationText } from "../login/card-destination";
+import { accountDigitsText, cardDestinationText } from "../login/card-destination";
 import { leftOutText } from "../login/detail-wire";
 import {
   cardDefaultFailureText,
@@ -106,16 +106,35 @@ const linkedCard = ({ verify, preselect, cards }: CardSection) =>
 
 /**
  * What a card verification form's part of the section says first (ADR 0035 amendment of
- * 2026-12-25): the site asked again, the card that went in by itself, or what the page asks
- * for.
+ * 2026-12-25): the site asked again, the card that went in by itself and what chose it when
+ * the person had not, or what the page asks for.
  */
 function verifyText(section: CardSection, t: TFunction): string {
   const linked = linkedCard(section);
   if (section.verify?.refused)
     return t("The site asked again. Check the card in your vault, then fill.");
-  return section.verify?.filled && linked
-    ? t("Filled from {{card}}", { card: linked.name })
-    : t("This page asks for your card's expiry date and security code.");
+  if (!section.verify?.filled || !linked)
+    return t("This page asks for your card's expiry date and security code.");
+  const card = linked.name;
+  switch (section.verify.picked) {
+    case "site-default":
+      return t(
+        "Filled from {{card}}, your default for this site. To use another card here, choose it and press Fill.",
+        { card },
+      );
+    case "name":
+      return t(
+        "Filled from {{card}}, chosen because its name matches this login. To use another card here, choose it and press Fill.",
+        { card },
+      );
+    case "ai":
+      return t(
+        "Filled from {{card}}, chosen by AI from your cards' names. To use another card here, choose it and press Fill.",
+        { card },
+      );
+    case undefined:
+      return t("Filled from {{card}}", { card });
+  }
 }
 
 /**
@@ -127,12 +146,17 @@ function filledText(
   t: TFunction,
   kept: string | undefined,
 ): string {
-  const { remembered } = response;
+  const { remembered, account } = response;
   if (remembered === undefined)
     return t("Filled the card details. Check them, then submit the form yourself.");
-  const filled = t(
-    "Filled the expiry date and the security code. Check them, then press the page's button yourself.",
-  );
+  const filled = account?.item
+    ? t(
+        "Filled the expiry date, the security code and the bank account's last 4 digits from {{item}}. Check them, then press the page's button yourself.",
+        { item: account.item },
+      )
+    : t(
+        "Filled the expiry date and the security code. Check them, then press the page's button yourself.",
+      );
   return remembered === "saved"
     ? filled
     : t("{{filled}} {{why}}", { filled, why: cardNotRememberedText(remembered, t, kept) });
@@ -154,7 +178,8 @@ function unlinkedText(response: CardUnlinkResponse, t: TFunction): string {
  * or the default for all sites, or stop being either (ADR 0035 amendment of 2026-12-11).
  * On a card verification form (amendment of 2026-12-25) **Fill** also keeps the card for the
  * page's login, whose values then go in by themselves until **Stop filling
- * automatically**; a default card has no part in that.
+ * automatically**. Where the person kept none, the site's default card, a card's name or the
+ * AI decides which one goes in, until they stop it or choose another.
  */
 export function CardFillSection({
   t,
@@ -300,6 +325,11 @@ export function CardFillSection({
           {verifyText(section, t)}
         </p>
       )}
+      {section.verify?.account && (
+        <p id="popup-card-account" className="popup-choice-sub">
+          {accountDigitsText(section.verify.account, t)}
+        </p>
+      )}
       {section.destinations.length > 0 && (
         <ul
           id="popup-card-destinations"
@@ -409,10 +439,15 @@ export function CardFillSection({
       {/* A card with a re-prompt is never filled without a press. */}
       {section.ready && section.verify?.login && !section.verify.linked && !chosen?.reprompt && (
         <p id="popup-card-verify-next" className="popup-choice-sub">
-          {t(
-            "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.",
-            { login: section.verify.login },
-          )}
+          {section.destinations.some(({ details }) => details.includes("account-last-4"))
+            ? t(
+                "Next time, Pateat fills the expiry date and security code by itself for {{login}}, and the bank account's digits if your vault holds them. It never fills the card number or presses the button.",
+                { login: section.verify.login },
+              )
+            : t(
+                "Next time, Pateat fills these two by itself for {{login}}. It never fills the card number or presses the button.",
+                { login: section.verify.login },
+              )}
         </p>
       )}
       {section.verify?.linked && section.documentId && (

@@ -100,7 +100,8 @@ function routeOnPath<Route extends LoginRouteBody>(route: Route, from: string, t
  * amendment of 2026-11-18): every path that is the projection's start path becomes `path`,
  * in its steps, its variants' steps, its passkey route and its handlers, and for a chooser
  * in its list's path and each branch's. Steps and handlers on other paths keep theirs, and
- * so do signed-in markers, a link's path among them, which prove a sign-in on any path. On
+ * so do signed-in markers, a link's path among them, which prove a sign-in on any path, and
+ * code pages of other origins (`movedCodes`). On
  * its own start path the projection is returned as it is.
  */
 export function projectionOn<Recipe extends LoginRecipe | LoginChooserRecipe>(

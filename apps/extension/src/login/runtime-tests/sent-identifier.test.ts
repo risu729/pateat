@@ -113,6 +113,7 @@ describe("a login that types the username and goes on without knowing where", ()
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => new Promise(() => undefined)),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => true),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
     const h = harness(
       { bindings: [], ...(live.otherUsername ? { siteDefaults: [] } : {}) },

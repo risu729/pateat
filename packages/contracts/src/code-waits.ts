@@ -74,6 +74,12 @@ export const codeWaitSendersSchema = v.strictObject({
   links: v.optional(v.pipe(v.array(codeEmailSenderSchema), v.maxLength(MAX_CODE_WAIT_SENDERS))),
 });
 
+/**
+ * The most time before its registration from which a wait takes a code (ADR 0092 amendment of
+ * 2026-12-25, a code sent before its wait), in milliseconds.
+ */
+export const CODE_SENT_GRACE_MS = 30_000;
+
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
 /**
  * `code` and `link` wait for that kind of value only. `any` is the `sent` route's wait,
@@ -91,6 +97,13 @@ export const codeWaitRequestSchema = v.pipe(
     channel: codeWaitChannelSchema,
     kind: codeWaitKindSchema,
     codeLength: v.optional(codeWaitCodeLengthSchema),
+    /**
+     * How long ago the device requested the page that says its code was sent: a source received
+     * since then fits, once it is offered. Absent, only one received after the registration.
+     */
+    sentWithinMs: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(CODE_SENT_GRACE_MS)),
+    ),
     publicKey: codeWaitPublicKeySchema,
     /** Absent is the same as no learned senders. */
     senders: v.optional(codeWaitSendersSchema),

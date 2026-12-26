@@ -23,7 +23,7 @@ step) and, once it sent the model request, `model`; a request refused at the
 credential step or by the role's local checks reports `token` alone. Parse it by
 metric name, as Cloudflare may add entries; no `Timing-Allow-Origin` is sent.
 Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
-`generation.ts`, `card-form.ts` and `code-waits.ts`.
+`generation.ts`, `card-form.ts`, `card-choice.ts` and `code-waits.ts`.
 
 | Route | Purpose |
 | --- | --- |
@@ -42,6 +42,7 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `POST /v1/recipes/:recipeId/entry-block` | Block an entry recipe's head revision whose press led nowhere, for every device of the owner; 204, 400 for a recipe that is no entry, or 404 |
 | `POST /v1/recipes/:recipeId/page-sample` | Log a repeat login's signed-in page for evaluation, without a model call; 201 when kept, 204 when a sample of the recipe and branch is from the last 30 days |
 | `POST /v1/card-forms` | Judge one document of a payment page: its card inputs and, for the top document, what each frame is ([card judgement](#card-judgement)); nothing is stored but the request log row |
+| `POST /v1/card-choices` | Choose the card for a card verification form from the names of vault items ([card choice](#card-choice)); nothing is stored but the request log row, which holds the names |
 | `GET /v1/device` | The calling device's paired time, the owner's live recipe count and settings revision, and whether recipe generation would run now, for the diagnostics page |
 | `DELETE /v1/device` | Revoke the calling device's own credential |
 | `POST /v1/device/problems` | Keep the calling device's `warn` and `error` local log lines, and `info` lines that say why Pateat did nothing, as it lets them leave (ADR 0066), each line checked on its own; 204, or 429 past the owner's 2,000 lines in 24 hours |
@@ -280,9 +281,10 @@ on.
 service-only, never synced and never in the document. A unit is named within its
 layout (`layout`, null for an entry or logout recipe) by `page:<n>` (the page
 whose steps start at index `n`), `handler:<i>` and `marker:<i>` (by index, as
-the judge only appends them), `list` (a chooser layout's buttons), `account/…`
-or `other/…` (a chooser branch's units), `entry` or `logout` (a logout recipe's
-clicks,
+the judge only appends them), `moved-code:<i>` (a code page on another origin,
+which the judge may also name anew at its place), `list` (a chooser layout's
+buttons), `account/…` or `other/…` (a chooser branch's units), `entry` or
+`logout` (a logout recipe's clicks,
 [ADR 0063](../../docs/adr/0063-switch-accounts-from-the-popup.md));
 `packages/generation/src/units.ts` defines them and each unit's content. A row
 holds the unit's `digest` (32 hex digits of the SHA-256 of that content as
@@ -534,7 +536,7 @@ with the plan check's code (such as `incompatible-role`).
   `password` route. The retry window, attempt row, spend limits, request log and
   revocation apply as for a first page; it grants no passkey signing permission.
 - `POST /v1/recipes/:recipeId/completion` takes
-  `{ version: 1, revision, route, observation, partial?, stop?, addressOnly? }`
+  `{ version: 1, revision, route, observation, partial?, stop?, addressOnly?, direct? }`
   for a page an effect step of that revision led to, on the recipe's origin
   ([ADR 0027](../../docs/adr/0027-per-account-login-routes.md)) or on another
   HTTPS origin that a login's tab moved to, on any route the stored recipe has:
@@ -632,19 +634,29 @@ with the plan check's code (such as `incompatible-role`).
   the page to be judged again. Its row is its own, so no verdict of another page
   of the path answers it. With `rejudge: true`, that decides and nothing is
   kept. Both are in the request log.
+- `direct: true` (only with the `password` route, no chooser branch and none of
+  `stop`, `beside` and `rejudge`) marks a code page that opened directly, with
+  no step of a sign-in before it
+  ([ADR 0049 amendment of 2026-12-25](../../docs/adr/0049-start-at-a-later-step.md#the-question-to-the-judge)).
+  It is judged with instructions and an output schema of its own, under its own
+  prompt version: `challenge` with the code only when the code finishes a
+  sign-in or proves the signed-in owner's identity, else `unclear`. Only a
+  `sent-code` or `totp` handler is kept from it. A page of another origin than
+  the recipe's answers `not-judgeable`.
 
 Judgements are limited once the request holds a call slot, before credentials
 are resolved: `page_judgements` holds one row per recipe revision, page origin
 and path, judge prompt version (its instructions and output schema; a stop's
-page has its own) and code source (an authenticator app's code, a sent one, or
-neither; ADR 0029 amendment of 2026-11-17), so a repeat answers
-`judged-signed-in` when the model answered `signed-in`, `already-judged` when it
-abstained (`unclear`), and `judged-challenge`, `judged-rejected` or
+page and a `direct` one have their own) and code source (an authenticator app's
+code, a sent one, or neither; ADR 0029 amendment of 2026-11-17), so a repeat
+answers `judged-signed-in` when the model answered `signed-in`, `already-judged`
+when it abstained (`unclear`), and `judged-challenge`, `judged-rejected` or
 `judgement-unanswered` when it judged the page `challenge` or `rejected` or the
 row has no verdict, as after the request failed or while it still runs (the
-row's `verdict`, ADR 0029). Of two requests for the same page that pass the gate
-at once, only the one that writes the row is sent; the other answers as the row
-does, or `judgement-unanswered`. An abstention on a `partial` request is kept as
+row's `verdict`, ADR 0029); a row without one is taken again ten minutes after
+its request began. Of two requests for the same page that pass the gate at once,
+only the one that writes the row is sent; the other answers as the row does, or
+`judgement-unanswered`. An abstention on a `partial` request is kept as
 `partial`: another `partial` request for the path answers `already-judged`, and
 one without it is judged again on the same row; that adds at most one model call
 per path, as the new verdict is never `partial`.
@@ -964,7 +976,9 @@ they are, `payment` when the card is charged or saved to be charged, or
 
 Its `details` name the card inputs of the document, each one at most once; each
 detail is `{ candidate, field, format?, part? }` with `field` one of
-`card-number`, `card-expiry`, `card-code`, `card-name` and `card-brand`, `part`
+`card-number`, `card-expiry`, `card-code`, `card-name`, `card-brand` and
+`account-last-4` (the last four digits of the bank account the card is paid
+from, the last one), `part`
 a card number's digit group from 1 (no `format`) or an expiry date's `month`
 (`mm`, `m`) or `year` (`yy`, `yyyy`; a select's keeps the model's, `yyyy` when
 it named none, as the device matches its options by four digits or two),
@@ -989,6 +1003,13 @@ name any card detail alone, since a payment service may put the number, expiry
 date and code each in its own frame; the device judges whether the page's
 documents make a card (`cardFormComplete`).
 
+A bad `account-last-4` refuses nothing: it alone is left out. That is so when
+`purpose` is not `verification` or the other details are more than an expiry
+date or code (`not-asked`), when its input is no text, telephone or number input
+without a `maxlength` or with one of 4 (`not-input`), and when any other check
+above fails for it. The request log's result carries the code as
+`accountDropped`; the answer does not.
+
 Every call goes to Claude with the owner's judge models, never Clef. The owner's
 card judgement requests are counted per UTC day in `card_form_judgements`, one
 row each written just before its first model call, the device's own key's
@@ -1007,18 +1028,44 @@ and creates `card_form_judgements`), no recipe columns, and the request as sent
 (`{ instructions, document, observation, frames? }`). Nothing else is stored:
 the device keeps the answer.
 
+## Card choice
+
+The choice of a card by its item's name
+([ADR 0035 amendment of 2026-12-25](../../docs/adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)),
+in `packages/generation/src/card-choice.ts` (`judgeCardChoice`) and
+`src/routes/card-choices.ts`, asked when the names decide no card on the device.
+`POST /v1/card-choices` takes `{ version: 1, origin, login, cards,
+deviceModel? }`: the page's https origin, the login item's name and 1 to 100
+cards as `{ id, name }`, each ID `c1` to `c999` and used once. The device hides
+long numbers and email addresses in the names (`maskedItemName`); a name that
+shows four digits in a row or an `@` answers 400, as does any other field.
+
+It answers 200 with `chosen` and one `card` ID of the request, `abstained` with
+`ambiguous`, `no-match` or `unsafe-instructions`, `failed`, `unavailable`, or
+`model-call` for a device's own key. An ID the request does not hold is
+`invalid-output` (`unknown-card`).
+
+It runs as the card judgement does, with the same models, and each request
+counts as one of the owner's card judgements of the UTC day
+(`card_form_judgements`, `card-form-limit`). Its log rows have role
+`card-choice` (migration `0045_inference_log_card_choice` rebuilds
+`inference_log` for the role's `CHECK`), the path `/`, and as request
+`{ instructions, observation: { host, login, cards } }`, so they hold the names
+as they were sent. They are deleted as every row is.
+
 ## Codes and links sent to the person
 
 [ADR 0092](../../docs/adr/0092-codes-and-links-sent-to-the-person.md), in
 `src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
 Durable Object (`ctx.exports.CodeWaits`, no binding, `idFromName(ownerId)`,
 SQLite storage); D1 holds nothing of it. `POST /v1/code-waits` takes
-`{ site, title, channel, kind, codeLength?, publicKey, senders? }`: the page's
-registrable domain (lowercase, Public Suffix List with its private section, no
-IP address), its title (at most 300 characters), `email`, `sms` or `any`, `code`
-or `link`, the code's length (4 to 10, code waits only), the public P-256 ECDH
-JWK the extension made for this wait, and the site's learned senders and
-keywords from the owner's synced `codeSenders` as
+`{ site, title, channel, kind, codeLength?, sentWithinMs?, publicKey, senders? }`:
+the page's registrable domain (lowercase, Public Suffix List with its private
+section, no IP address), its title (at most 300 characters), `email`, `sms` or
+`any`, `code` or `link`, the code's length (4 to 10, code waits only), how long
+ago the page that says its code was sent was requested (1 to 30,000 ms), the
+public P-256 ECDH JWK the extension made for this wait, and the site's learned
+senders and keywords from the owner's synced `codeSenders` as
 `{ email, sms, keywords?: { email, sms }, links? }`, at most 20 of each (`links`
 are the mail domains of the owner's `linkSenders` for the site): lowercase
 domain names without a trailing dot, never an IP address or a bare public
@@ -1026,8 +1073,10 @@ suffix, trimmed SMS senders of 1 to 32 characters without control characters,
 and keywords of a keyword's shape (`codeKeywordShaped`). Absent `senders` or
 `keywords` is the same as none. The object stores the senders with the wait in
 the clear, as they are settings the service already holds, and never logs them.
-It stamps `since` with its own clock; `expires` is ten minutes later. A wait is
-the registering device's, and an owner holds at most 8 live waits.
+It stamps `since` with its own clock, set back by `sentWithinMs`
+([ADR 0092 amendment of 2026-12-25](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-code-sent-before-its-wait));
+`expires` is ten minutes after the registration. A wait is the registering
+device's, and an owner holds at most 8 live waits.
 
 `offer(source, { modelSaidYes, modelKeywords, expiresAt })` is a plain RPC
 method that fumi reaches through `FumiOffer` ([below](#fumioffer)). Each wait is
@@ -1298,10 +1347,10 @@ Only a Service Binding of the same account reaches it, and its props must be
 
 [ADR 0040](../../docs/adr/0040-running-without-the-service.md), in
 `src/claude/calls.ts`. `POST /v1/recipes/generate` (recipes and entry requests),
-`POST /v1/recipes/:recipeId/completion` and `POST /v1/card-forms` take an
-optional `deviceModel: { responses }` (at most 6) from a device that holds its
-own Anthropic API key. The route runs as usual, but where it would call the
-model it answers 200
+`POST /v1/recipes/:recipeId/completion`, `POST /v1/card-forms` and
+`POST /v1/card-choices` take an optional `deviceModel: { responses }` (at most
+6) from a device that holds its own Anthropic API key. The route runs as usual,
+but where it would call the model it answers 200
 `{ version: 1, status: "model-call", call: { index, headers, body } }`: the
 Messages request body (at most 160 KiB) and its `anthropic-version`,
 `anthropic-beta` and `content-type` headers. The device sends it to Anthropic

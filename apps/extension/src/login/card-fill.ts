@@ -24,10 +24,13 @@ import {
   type CardFillFailure,
   type CardFillRequest,
   type CardFillResponse,
+  type CardPickedBy,
   type CardSection,
   type CardSectionResponse,
 } from "./card-fill-wire";
+import { createAccountDigits } from "./card-account-digits";
 import {
+  ACCOUNT_LAST_4,
   CARD_FILL_WAIT_MS,
   createCardDelivery,
   detailFields,
@@ -38,7 +41,7 @@ import {
 import type { CardFrameReports } from "./card-form-describe";
 import { confirmFills, createCardSections, documentDetails, fillDocuments } from "./card-section";
 import type { CardUses } from "./card-uses";
-import type { CardVerifyHooks } from "./card-verify";
+import type { CardLogin, CardVerifyHooks } from "./card-verify";
 import { detailValue } from "./details";
 import type { LoginFieldSource } from "./vault";
 
@@ -49,7 +52,8 @@ import type { LoginFieldSource } from "./vault";
 // card state named, with every check made again. The card is read once the tab, the
 // settings, the item and its re-prompt pass; a document is given values only once every
 // document passed its own checks, and only the values of its own inputs
-// (`card-deliver.ts`).
+// (`card-deliver.ts`). Such a form's bank account digits come from another item
+// (`card-account-digits.ts`), and are left out when none gives them.
 
 type Sender = Browser.runtime.MessageSender;
 
@@ -65,7 +69,12 @@ export type CardFillMarker = { via: "shortcut"; by: string; unless?: () => Promi
  * amendment of 2026-12-25). `current` tells, each time the fill reads the tab again,
  * whether that login and its card still stand and no other work of Pateat holds the tab.
  */
-export type CardFillAuto = { via: "auto"; current(): Promise<boolean> };
+export type CardFillAuto = {
+  via: "auto";
+  /** What chose the card, when the person did not (`card-pick.ts`). */
+  by?: CardPickedBy | undefined;
+  current(): Promise<boolean>;
+};
 
 /** A marked fill's refusal when its `unless` answered true: no log line, no response. */
 export type CardFillHeld = { ok: false; reason: "watching" };
@@ -108,6 +117,8 @@ export function createCardFill(options: {
   report(line: CardFillLine): void;
   /** What a card verification form's fills keep and are told (`card-verify.ts`). */
   verify?: CardVerifyHooks;
+  /** The tab's login, in whose vault account a bank account's digits are looked for. */
+  login: Pick<CardLogin, "account">;
   /** A fill filled every document it named; its documents watch their forms now. */
   filled?(fill: CardFillDone): void;
   /**
@@ -155,7 +166,13 @@ export function createCardFill(options: {
    * one with what gives it up, as the person's own press takes the tab from it.
    */
   const filling = new Map<number, { ended: Promise<void>; withdraw?: () => void }>();
+  const accountDigits = createAccountDigits({
+    login: options.login,
+    fields: options.fields,
+    send,
+  });
   const sections = createCardSections({
+    accountDigits,
     settings,
     fields: options.fields,
     uses: options.uses,
@@ -232,7 +249,7 @@ export function createCardFill(options: {
           ? {
               ...line,
               via: marker.via,
-              ...(line.document || marker.via === "auto" ? {} : { by: marker.by }),
+              ...(line.document || !marker.by ? {} : { by: marker.by }),
             }
           : line,
       );
@@ -385,6 +402,11 @@ export function createCardFill(options: {
       )
         return fail("page-changed");
     }
+    // A paying bank account's last four digits: left to the person when no item gives them.
+    const digits = await accountDigits(tabId, state, {
+      settings: policy,
+      catalog: snapshot.catalog,
+    });
     /** The tab still shows the page the state was for, with the same documents. */
     const current = async (): Promise<boolean> => {
       const shown = await tab(tabId).catch(() => undefined);
@@ -404,6 +426,8 @@ export function createCardFill(options: {
         onlyChoicesSince(read.snapshot, snapshot.snapshot.revision) &&
         read.catalog.connections.find((entry) => entry.id === connection.id)?.snapshotId ===
           connection.snapshotId &&
+        (!digits ||
+          (await digits.current({ settings: read.snapshot.settings, catalog: read.catalog }))) &&
         !withdrawn.aborted &&
         (!auto || (await auto.current().catch(() => false)))
       );
@@ -412,6 +436,8 @@ export function createCardFill(options: {
     const details = new Set(documents.flatMap(documentDetails));
     const values = await readCard(account, connection, eligibility.fieldIds, item, details);
     if (!values) return fail("unavailable");
+    const paying = await digits?.read();
+    if (paying) values[ACCOUNT_LAST_4] = paying.last4;
     try {
       if (verification) {
         const month = values["card.expMonth"];
@@ -442,7 +468,11 @@ export function createCardFill(options: {
           page: state.top.page,
           fillId,
           card,
+          ...(paying
+            ? { account: { connectionId: paying.connectionId, itemId: paying.itemId } }
+            : {}),
           auto: auto !== undefined,
+          by: auto?.by,
         }))
       )
         return fail("not-ready");
@@ -485,6 +515,7 @@ export function createCardFill(options: {
         outcome: "filled",
         documents: filled.length,
         frames: delivered.documents.filter((entry) => entry.document === "frame").length,
+        ...(digits ? { bank: paying ? "filled" : digits.miss } : {}),
         ...(reprompted ? { reprompt: true } : {}),
         ms: now() - started,
       });
@@ -499,6 +530,7 @@ export function createCardFill(options: {
       return {
         ok: true,
         ...(remembered ? { remembered } : {}),
+        ...(digits ? { account: paying ? { item: paying.label } : {} } : {}),
         filled: filled as [(typeof filled)[number], ...typeof filled],
       };
     } finally {

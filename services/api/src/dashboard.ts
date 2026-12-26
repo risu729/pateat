@@ -23,9 +23,10 @@ import {
 
 /**
  * Request log roles, with an account switch's logout (ADR 0063) apart from generation, and
- * a payment page's card judgement (ADR 0035 amendment of 2026-12-11).
+ * a payment page's card judgement (ADR 0035 amendment of 2026-12-11) and card choice
+ * (amendment of 2026-12-25).
  */
-const ROLES = ["generate", "judge", "logout", "card-form"] as const;
+const ROLES = ["generate", "judge", "logout", "card-form", "card-choice"] as const;
 type Role = (typeof ROLES)[number];
 const SLOWEST = 10;
 const LATEST_PER_CODE = 20;

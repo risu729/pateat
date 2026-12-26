@@ -48,6 +48,8 @@ const CARD = {
   "card.code": "123",
   "card.cardholderName": "TARO YAMADA",
   "card.brand": "Visa",
+  // Read from another item, as the worker holds it (`ACCOUNT_LAST_4`).
+  "account.last4": "6543",
 };
 
 export const browserMock = {

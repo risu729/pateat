@@ -4,6 +4,7 @@ import type { ConfirmCodeAccount } from "./confirm-code-account";
 import type { LoginReport } from "./report";
 import { forgetSentCode, type SentCodeWait } from "./sent-code";
 import type { Runtime } from "./state";
+import type { LiveDocument } from "./types";
 import type { CodeWaitResult } from "../../service/code-waits";
 
 // The wait for a code sent to the person that belongs to no login but to a page after one
@@ -12,10 +13,17 @@ import type { CodeWaitResult } from "../../service/code-waits";
 
 /**
  * Why such a wait started: the person pressed a control that names sending a code
- * (`confirm-press`) or the first button of a page that led to a code page before
- * (`confirm-known`), or a code's field showed (`confirm-field`).
+ * (`confirm-press`), or the first one that sends on a verification page's form or that a page
+ * that led to a code page before shows (`confirm-known`), or a code's field showed
+ * (`confirm-field`), or one where a login may start once its page is known (`confirm-start`,
+ * ADR 0049 amendment of 2026-12-25). The last kind types nothing itself: the login that starts
+ * takes it over (`takeStartWait`), and until then the person does not see it.
  */
-export type ConfirmCodeReason = "confirm-press" | "confirm-known" | "confirm-field";
+export type ConfirmCodeReason =
+  | "confirm-press"
+  | "confirm-known"
+  | "confirm-field"
+  | "confirm-start";
 
 /** The field a code goes in, and the document and path it shows on. */
 export type ConfirmCodeField = {
@@ -37,10 +45,13 @@ export type ConfirmCodeWait = {
   id: string;
   reason: ConfirmCodeReason;
   account: ConfirmCodeAccount;
-  /** The document it started in, or the last one that showed its field. */
+  /** The document it started in, or the last one that showed its field, and its path there. */
   document: LoginDocument;
+  path: string;
   /** The later documents of the tab, while no field showed. */
   pages: string[];
+  /** A later page without a code's field where the person pressed something (`noFieldHere`). */
+  passed?: { documentId: string; path: string };
   field?: ConfirmCodeField;
   /** A field it showed was of a page that may move money, so each later one counts as such. */
   money?: true;
@@ -74,11 +85,42 @@ export function createConfirmCodeState() {
     queues: new Map<number, Promise<unknown>>(),
     /** By tab and document ID, the paths where an automatic wait started (`USED_DOCUMENTS`). */
     used: new Map<number, Map<string, Set<string>>>(),
+    /** By tab, the last code page the judge was asked about for a login ({@link pageKey}). */
+    learning: new Map<number, string>(),
     /** By tab, the page its top document shows and the one before it. */
     pages: new Map<number, { documentId: string; page: SeenPage; before: SeenPage | undefined }>(),
+    /** By tab, its last top documents that announced themselves, admitted or not. */
+    announced: new Map<number, AnnouncedPage[]>(),
+    /** By tab, what waits for its top document to be recorded (`confirmCodeMoved`). */
+    recorded: new Map<number, (() => void)[]>(),
   };
 }
-type SeenPage = { origin: string; path: string };
+/** A top document as it announced itself, for a press it reports before it is recorded. */
+export type AnnouncedPage = Pick<LiveDocument, "document" | "token" | "url" | "incognito">;
+type SeenPage = {
+  origin: string;
+  path: string;
+  /** It showed a code's field. */
+  asksCode?: true;
+};
+
+/** Whether the tab's page, on the path of `live`, showed a code's field in this document. */
+export function pageAsksForCode(rt: Runtime, { document, path }: LiveDocument): boolean {
+  const seen = document.frameId === 0 ? rt.confirmCodes.pages.get(document.tabId) : undefined;
+  return (
+    seen?.documentId === document.documentId &&
+    seen.page.path === path &&
+    seen.page.asksCode === true
+  );
+}
+
+/** Names a document and its path. */
+export const pageKey = ({ document, path }: LiveDocument): string =>
+  `${document.documentId} ${path}`;
+
+/** Whether the judge was asked about the page for a login's start (ADR 0049, 2026-12-25). */
+export const learnsCodePage = (rt: Runtime, live: LiveDocument): boolean =>
+  rt.confirmCodes.learning.get(live.document.tabId) === pageKey(live);
 
 type Outcome = Extract<LoginReport, { type: "code-wait" }>["outcome"];
 

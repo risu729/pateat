@@ -1,5 +1,6 @@
 import { judgeSsoCompletion } from "./sso-completion";
 import {
+  canonicalJson,
   codeInputByName,
   codeWasSent,
   handlerTargets,
@@ -36,13 +37,17 @@ import { loginMoveFits } from "@pateat/contracts/site";
 import {
   addCompletion,
   addHandler,
+  addMovedCode,
   completionInstructions,
   completionPromptVersion,
   completionStopInstructions,
   completionStopPromptVersion,
   completionBesideInstructions,
   completionBesidePromptVersion,
+  completionDirectInstructions,
+  completionDirectPromptVersion,
   createCompletionJudge,
+  createDirectPageJudge,
   recipeElements,
 } from "@pateat/inference";
 import {
@@ -53,7 +58,7 @@ import {
   type UnitSources,
   type UnsentRequest,
 } from "../backend";
-import { branchUnit, handlerUnit, markerUnit } from "../units";
+import { branchUnit, handlerUnit, markerUnit, movedCodeUnit } from "../units";
 import {
   type UnsentAnswer,
   roleConfig,
@@ -64,7 +69,15 @@ import {
   modelCall,
   answerable,
 } from "./responses";
-import { addressOnlyVersion, judgementQuota, utcDayStart, staleHead } from "./policy";
+import {
+  addressOnlyVersion,
+  ATTEMPT_WINDOW_MS,
+  judgementFailed,
+  judgementQuota,
+  movedPageVersion,
+  utcDayStart,
+  staleHead,
+} from "./policy";
 import { routeOf, runsBranch, stored, markWritten, writeJudged } from "./layout";
 import { onStartPath } from "./start-alias";
 
@@ -166,6 +179,9 @@ export async function judgeCompletion(
   // A page that still shows the route's sign-in form beside another form (ADR 0061): judged
   // though it shows a route fill field, for a `detail` handler only.
   const beside = request.beside === true;
+  // A code page that opened directly (ADR 0049 amendment of 2026-12-25): judged by
+  // instructions of its own, for the handler of its code only.
+  const direct = request.direct === true;
   // A page whose route input the extension found only hidden in a closed dialog, with no
   // code field that names its code's source, watched or not: its path shows two states,
   // as a sign-in's confirmation and the signed-in page that share their path and inputs,
@@ -186,11 +202,18 @@ export async function judgeCompletion(
   const judgedBranch = branch;
   // A stop's page is judged under its own prompt version, so its row never answers another
   // login's page of the path, nor theirs it (ADR 0036); so is a page beside the sign-in
-  // form (ADR 0061). Rows of every current version stay.
+  // form (ADR 0061), and one that opened directly. Rows of every current version stay.
   const usualVersion = await completionPromptVersion();
   const stopVersion = await completionStopPromptVersion();
   const besideVersion = await completionBesidePromptVersion();
-  const promptVersion = stop ? stopVersion : beside ? besideVersion : usualVersion;
+  const directVersion = await completionDirectPromptVersion();
+  const [promptVersion, instructions] = stop
+    ? [stopVersion, completionStopInstructions]
+    : beside
+      ? [besideVersion, completionBesideInstructions]
+      : direct
+        ? [directVersion, completionDirectInstructions]
+        : [usualVersion, completionInstructions];
   /**
    * What the request log keeps of the request, sent or not (ADR 0012): without the login
    * paths while the request names no route of the stored revision to take them from.
@@ -202,11 +225,7 @@ export async function judgeCompletion(
       origin: observation.origin,
       path: observation.path,
       request: {
-        instructions: stop
-          ? completionStopInstructions
-          : beside
-            ? completionBesideInstructions
-            : completionInstructions,
+        instructions,
         recipeId,
         route,
         ...(loginPaths ? { loginPaths } : {}),
@@ -217,6 +236,7 @@ export async function judgeCompletion(
         ...(beside ? { beside } : {}),
         ...(rejudge ? { rejudge } : {}),
         ...(addressOnly ? { addressOnly } : {}),
+        ...(direct ? { direct } : {}),
       },
       recipe: { recipeId, branch: judgedBranch, baseRevision: head.revision },
     }) satisfies UnsentRequest;
@@ -235,6 +255,8 @@ export async function judgeCompletion(
   // markers there carry that origin.
   const moved = observation.origin !== head.recipe.origin;
   if (moved && !loginMoveFits(head.recipe.origin, observation.origin, true)) return null;
+  // Only a page of the site itself may ask for the item's code (its amendment of 2026-12-25).
+  const movedOnSite = moved && loginMoveFits(head.recipe.origin, observation.origin, false);
   if (
     !recipe ||
     !recipeHasRoute(recipe, route) ||
@@ -246,10 +268,11 @@ export async function judgeCompletion(
   // A list of accounts shown again is the sign-in's start, not its result (ADR 0028). A
   // stop's page is judged only on its own origin, on a chooser's branch too (ADR 0036
   // amendment of 2026-12-25); a page beside the sign-in form only on a layout's own route
-  // there, never a chooser branch's (ADR 0061).
+  // there, never a chooser branch's (ADR 0061); one that opened directly only on its origin,
+  // as a login starts at no other's handler (ADR 0049).
   if (
     observation.accounts ||
-    ((stop || beside) && moved) ||
+    ((stop || beside || direct) && moved) ||
     (beside && parseRecipeBranch(branch)?.branch !== undefined)
   )
     return unsent(unavailable("not-judgeable"), loginPaths);
@@ -313,7 +336,11 @@ export async function judgeCompletion(
     revision: head.revision,
     origin: observation.origin,
     path: observation.path,
-    promptVersion: addressOnly ? addressOnlyVersion(usualVersion) : promptVersion,
+    promptVersion: addressOnly
+      ? addressOnlyVersion(usualVersion)
+      : movedOnSite
+        ? movedPageVersion(usualVersion)
+        : promptVersion,
     codeSource: judgedCodeSource(observation),
   };
   /**
@@ -334,14 +361,17 @@ export async function judgeCompletion(
    * step with an input, as EPOS Net's puzzle and its card security code page share one
    * path (ADR 0029 amendment of 2026-11-11). A page judged afresh (`rejudge`) is answered
    * by no kept judgement (ADR 0029 amendment of 2026-12-10), and one of `addressOnly` only
-   * by a `challenge` kept for such a page (amendment of 2026-12-24).
+   * by a `challenge` kept for such a page (amendment of 2026-12-24). A row whose request
+   * failed answers only for ten minutes (`judgementFailed`), then the page is judged again.
    */
   const inputs = await judgedInputs(observation, stop);
   const judgedAnswer = (
     judged: KeptJudgement | undefined,
+    now: number,
   ): GenerationUnavailableReason | undefined => {
     if (
       !judged ||
+      judgementFailed(judged, now) ||
       (judged.verdict === "partial" && !partial) ||
       judged.verdict === "optional" ||
       ((judged.verdict === "challenge" || judged.verdict === "unclear") && judged.inputs !== inputs)
@@ -362,7 +392,7 @@ export async function judgeCompletion(
    * until the new verdict is written the row has none, so a request that ends without one
    * puts it back with its earlier inputs. An undecided answer on a retaken `challenge`
    * keeps `challenge`: the page was a step the person takes, and a row left without a
-   * verdict, or `unclear`, would never be judged again for the revision.
+   * verdict for ten minutes, or `unclear`, would stand in for it.
    */
   let retaken: "challenge" | "unclear" | undefined;
   let kept: KeptJudgement | undefined;
@@ -386,11 +416,11 @@ export async function judgeCompletion(
    * whose day filled since the request began is answered as without the flag: a marker
    * shown stops it, then its kept row answers.
    */
-  const spent = async (): Promise<GenerationUnavailableReason> => {
+  const spent = async (now: number): Promise<GenerationUnavailableReason> => {
     if (!rejudge) return "judgement-limit";
     if (shown(markers)) return "not-judgeable";
     kept = await backend.judgement(judgedPage);
-    return judgedAnswer(kept) ?? "judgement-limit";
+    return judgedAnswer(kept, now) ?? "judgement-limit";
   };
   const judging = backend.call({
     ...logged(loginPaths),
@@ -405,12 +435,13 @@ export async function judgeCompletion(
       if (stale) return stale;
       if (!rejudge) {
         kept = await backend.judgement(judgedPage);
-        const judged = judgedAnswer(kept);
+        const judged = judgedAnswer(kept, now);
         if (judged) return judged;
       }
-      return (await quota.hasRoom(now)) ? undefined : spent();
+      return (await quota.hasRoom(now)) ? undefined : spent(now);
     },
-    beforeDeviceCall: async (now) => ((await quota.reserveDeviceCall(now)) ? undefined : spent()),
+    beforeDeviceCall: async (now) =>
+      (await quota.reserveDeviceCall(now)) ? undefined : spent(now),
     // A request the role refuses before sending counts nothing and takes no row, as a
     // generation attempt does (ADR 0027). The request is counted first: one that then finds
     // the page's row taken stays counted, so the day never holds more than its limit. A
@@ -421,7 +452,7 @@ export async function judgeCompletion(
     // (ADR 0018): it answers as that row does. A page judged afresh (`rejudge`)
     // takes no row.
     beforeSend: async (now) => {
-      if (!(await quota.reserveSend(now))) return spent();
+      if (!(await quota.reserveSend(now))) return spent(now);
       if (rejudge) return undefined;
       if (
         await backend.recordJudgement(
@@ -429,7 +460,15 @@ export async function judgeCompletion(
           now,
           {
             expired: utcDayStart(now),
-            versions: [usualVersion, stopVersion, besideVersion, addressOnlyVersion(usualVersion)],
+            unanswered: now - ATTEMPT_WINDOW_MS,
+            versions: [
+              usualVersion,
+              stopVersion,
+              besideVersion,
+              directVersion,
+              addressOnlyVersion(usualVersion),
+              movedPageVersion(usualVersion),
+            ],
           },
           inputs,
         )
@@ -438,17 +477,19 @@ export async function judgeCompletion(
           kept?.verdict === "challenge" || kept?.verdict === "unclear" ? kept.verdict : undefined;
         return undefined;
       }
-      return judgedAnswer(await backend.judgement(judgedPage)) ?? "judgement-unanswered";
+      return judgedAnswer(await backend.judgement(judgedPage), now) ?? "judgement-unanswered";
     },
     invoke: (model) =>
-      createCompletionJudge({ model, ...roleConfig })({
-        observation,
-        loginPaths,
-        slots,
-        recipeElements: recipeElements(recipe),
-        ...(stop ? { stop } : {}),
-        ...(beside ? { beside } : {}),
-      }),
+      direct
+        ? createDirectPageJudge({ model, ...roleConfig })({ observation, loginPaths, slots })
+        : createCompletionJudge({ model, ...roleConfig })({
+            observation,
+            loginPaths,
+            slots,
+            recipeElements: recipeElements(recipe),
+            ...(stop ? { stop } : {}),
+            ...(beside ? { beside } : {}),
+          }),
     logValue: (judgement) => judgement,
   });
   // A request that throws, as when a database write during the call fails, leaves no
@@ -560,21 +601,27 @@ export async function judgeCompletion(
     let changed: LoginRecipe | undefined;
     // Kinds and refusal reasons only: never an element, label or value.
     const handlers: {
-      kind: Parameters<typeof addHandler>[2]["kind"];
+      kind: Parameters<typeof addHandler>[2]["kind"] | "moved-code";
       kept: boolean;
       reason?: string;
     }[] = [];
-    /** The handler added to the revision after the judged one, with what came before. */
-    const keep = (handler: Parameters<typeof addHandler>[2]) => {
-      const base = changed ?? recipe;
-      const added = addHandler(base, observation, handler);
+    /** Keeps what one kind added in the revision after the judged one, with what came before. */
+    const note = (
+      kind: (typeof handlers)[number]["kind"],
+      base: LoginRecipe,
+      added: ReturnType<typeof addHandler>,
+    ) => {
       if (added.ok) changed = changed ? { ...added.recipe, revision: base.revision } : added.recipe;
       handlers.push({
-        kind: handler.kind,
+        kind,
         kept: added.ok,
         ...(added.ok ? {} : { reason: added.reason }),
       });
       return added.ok;
+    };
+    const keep = (handler: Parameters<typeof addHandler>[2]) => {
+      const base = changed ?? recipe;
+      return note(handler.kind, base, addHandler(base, observation, handler));
     };
     // A page beside the sign-in form keeps only a `detail` handler (ADR 0061).
     if (judgement.passkey && beside)
@@ -633,15 +680,19 @@ export async function judgeCompletion(
     // authenticator code is never the one it asks for (ADR 0027 amendment of 2026-12-24).
     else if (judgement.totp && saysCodeSent(observation))
       handlers.push({ kind: "totp", kept: false, reason: "words-sent" });
-    else if (judgement.totp) keep({ kind: "totp", ...judgement.totp });
+    // A code page on another origin is no handler: it is kept with its origin (ADR 0022).
+    else if (judgement.totp && moved) {
+      const base = changed ?? recipe;
+      note("moved-code", base, addMovedCode(base, observation, judgement.totp));
+    } else if (judgement.totp) keep({ kind: "totp", ...judgement.totp });
     // A code the judge named but its local checks refused is logged with why (ADR 0027).
     if (judgement.totpDropped && !stop && !beside)
       handlers.push({ kind: "totp", kept: false, reason: judgement.totpDropped });
     // A code sent by email or SMS (ADR 0092), kept under the judgement's `sent` code
     // source: only on a page whose own words say the code was sent, or that names no
-    // authenticator app in a recipe that chooses where its code goes (`codeWasSent`), since
-    // the extension enters the handler only there, and never on a stop's page or beside the
-    // sign-in form. A page whose own button sends the code keeps both handlers or neither.
+    // authenticator app in a recipe that chooses where its code goes or knows a mailed link's
+    // page (`codeWasSent`), and never on a stop's page or beside the sign-in form. The
+    // extension enters it only in a login that made that choice or waited for that link. A page whose own button sends the code keeps both handlers or neither.
     if (judgement.sentCode && (stop || beside))
       handlers.push({ kind: "sent-code", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.sentCode && judgement.codeDestination) {
@@ -715,12 +766,17 @@ export async function judgeCompletion(
     // Handlers are only appended, so the ones after the judged route's are this call's.
     const before = recipe.handlers?.length ?? 0;
     const added = (changed.handlers ?? []).slice(before).map((_, index) => before + index);
+    // A moved code page may also be named anew at its place.
+    const addedCodes = (changed.movedCodes ?? []).flatMap((code, index) => {
+      const known = recipe.movedCodes?.[index];
+      return known && canonicalJson(known) === canonicalJson(code) ? [] : [index];
+    });
     const written = await writeJudged(
       backend,
       head,
       branch,
       changed,
-      judged(added.map(handlerUnit)),
+      judged([...added.map(handlerUnit), ...addedCodes.map(movedCodeUnit)]),
     );
     if (written?.ok) {
       await backend.keepLogRevision(call.logId, written.change.revision);

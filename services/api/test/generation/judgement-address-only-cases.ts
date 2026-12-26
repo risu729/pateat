@@ -149,6 +149,49 @@ export function registerJudgementAddressOnlyCases({
     ]);
   });
 
+  // Beem (#2384, ADR 0092 amendment of 2026-12-25): once the mailed link is opened elsewhere,
+  // the page asks in place for a code, and never says that one was sent.
+  it.each([
+    ["learns", "link", "6-digit code", ["link", "sent-code"]],
+    ["leaves", "link", "Code from your authenticator app", undefined],
+    ["leaves", "no link", "6-digit code", undefined],
+  ])("%s the code asked for after a page with %s, as %s", async (_, before, label, kinds) => {
+    const device = await owner();
+    const recipeId = await sentRecipe(device);
+    const linked = before === "link";
+    if (linked) await learnsLink(device, recipeId);
+    state.replies.push(
+      judgeReply({
+        decision: "challenge",
+        code: { field: "code", submit: "verify", source: "sms" },
+      }),
+    );
+    const page = {
+      ...observation("/login", [
+        {
+          ...element("code", "text", label),
+          target: { by: "label" as const, value: "[number]" },
+          placeholder: "[number]",
+          maxLength: 6,
+        },
+        element("verify", "button", "Verify"),
+      ]),
+      headings: ["Verify your mobile"],
+    };
+    const answer = await judge(device, recipeId, { revision: linked ? 2 : 1 }, page);
+    expect(answer.status).toBe("challenge");
+    const handlers = answer.change && route(answer.change.recipe).handlers;
+    expect(handlers?.map(({ kind }) => kind)).toEqual(kinds);
+    if (kinds)
+      expect(handlers?.at(-1)).toEqual({
+        kind: "sent-code",
+        path: "/login",
+        field: { by: "label", value: "[number]" },
+        target: { by: "id", value: "verify" },
+        channel: "sms",
+      });
+  });
+
   it.each(["signed-in", "rejected", "unclear", "challenge"])(
     "is not answered by a `%s` kept for another page of the path, which keeps its row",
     async (verdict) => {

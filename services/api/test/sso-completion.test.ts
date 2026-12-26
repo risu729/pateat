@@ -6,6 +6,7 @@ import {
   type SsoRecipeDocument,
 } from "@pateat/contracts";
 import {
+  ATTEMPT_WINDOW_MS,
   judgeCompletion,
   JUDGEMENTS_PER_RECIPE_DAY,
   generatedRecipeId,
@@ -132,6 +133,31 @@ async function setup() {
   };
 }
 describe("dedicated SSO completion uses real local D1 persistence", () => {
+  it("judges a return page whose request failed again ten minutes later", async () => {
+    // ADR 0029 amendment of 2026-12-25 (#2292).
+    const h = await setup();
+    const answer = h.reply.result;
+    h.reply.result = { decision: "no such decision" };
+    const judge = () => judgeCompletion(h.generationBackend, h.recipeId, h.request);
+    expect(await judge()).toMatchObject({ status: "failed" });
+    expect(await h.judgements()).toEqual([null]);
+    h.reply.result = answer;
+    const calls = h.calls();
+    const unanswered = { status: "unavailable", reason: "judgement-unanswered" };
+    expect(await judge()).toMatchObject(unanswered);
+    const age = (ms: number) =>
+      env.DB.prepare("UPDATE page_judgements SET judged_at = judged_at - ? WHERE owner_id = ?")
+        .bind(ms, h.ownerId)
+        .run();
+    await age(ATTEMPT_WINDOW_MS / 2);
+    expect(await judge()).toMatchObject(unanswered);
+    expect(h.calls()).toBe(calls);
+    await age(ATTEMPT_WINDOW_MS / 2 + 1);
+    expect(await judge()).toMatchObject({ status: "signed-in" });
+    expect(h.calls()).toBe(calls + 1);
+    expect(await h.judgements()).toEqual(["signed-in"]);
+  });
+
   it("stores the learned per-layout marker and its provider-tagged judged provenance", async () => {
     const h = await setup();
     expect(await judgeCompletion(h.generationBackend, h.recipeId, h.request)).toMatchObject({

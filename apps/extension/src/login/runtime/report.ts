@@ -520,6 +520,24 @@ export type LoginReport = (
       kept?: true;
     }
   | {
+      /**
+       * The authenticator app's code on a page of another origin of the login's site (ADR
+       * 0022 amendment of 2026-12-25); `origin` is that page's. `held` when the page holds
+       * the login; `typed` once the code went in, with where its input came from, `kept` in
+       * the recipe or `learned` from the judge; `sent`, `pressed` with its button or by the
+       * `page` itself; `signed-in` when the page itself turned quiet; `refused`, with why,
+       * when nothing was typed; and `unanswered` when the page took the code and the login
+       * then ended there. Never a code, a value or an element.
+       */
+      type: "moved-code";
+      tabId: number;
+      origin: string;
+      recipeId: string;
+      recipeRevision: number;
+      outcome: "held" | "typed" | "sent" | "signed-in" | "refused" | "unanswered";
+      reason?: string;
+    }
+  | {
       type: "judge";
       tabId: number;
       origin: string;
@@ -544,6 +562,8 @@ export type LoginReport = (
       takenOver?: boolean;
       /** A page of a watched login, judged from the watch's own pages (ADR 0027). */
       watched?: true;
+      /** A code page no login runs on, judged so that one may start (ADR 0049, 2026-12-25). */
+      codePage?: true;
       /**
        * The page went with `rejudge`: a page with no sign whose route input is hidden in a
        * closed dialog, watched or not (ADR 0029 amendment of 2026-12-10).

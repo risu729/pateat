@@ -490,7 +490,7 @@ describe("the account a page names among managed accounts", () => {
       reads.toReversed().map(({ itemId: of }) => `synthetic ${connectionId} ${of}`),
     );
     expect(h.mine.usernames.mock.calls.map(([, ids]) => ids.length)).toEqual([32, 1]);
-    // An older snapshot, another account and an item that does not match get nothing.
+    // An older snapshot, another account and an item the vault does not hold get nothing.
     for (const connection of [
       { ...connections[0]!, snapshotId: snapshotOf(9) },
       { ...connections[0]!, userId: other.userId },

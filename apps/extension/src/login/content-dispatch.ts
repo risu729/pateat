@@ -31,11 +31,12 @@ import {
   fieldsMissDetail,
 } from "../observation/extract";
 import { listChoice } from "../page/account-list";
+import { onlyListedAccount } from "../page/listed-account";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
-import { saysCodeSent } from "../page/code-page";
+import { codePageDigest, saysCodeSent } from "../page/code-page";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { changedSincePress, quietSinceError } from "./content-responses";
@@ -79,7 +80,7 @@ import {
   clearOffSignIn,
 } from "./content-dom";
 import { executeNative } from "./content-execute";
-import { codePageDigest } from "../page/code-page";
+import { codeGone } from "./content-code-gone";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
 /** The input each of `targets` finds, for those that find exactly one. */
@@ -122,7 +123,21 @@ export function createContentListener(context: ContentSession) {
    * password, as Duolingo's address does, so a page that names none yet is looked at once more
    * when it is quiet, within `siteAccountWaitMs` (ADR 0082).
    */
-  async function siteNames({ path, targets, beside }: SiteAccountCommand) {
+  async function siteNames({ path, targets, beside, list }: SiteAccountCommand) {
+    if (list) {
+      const until = Date.now() + siteAccountWaitMs;
+      const pressed = new AbortController();
+      const press = ({ isTrusted }: Event) => isTrusted && pressed.abort();
+      window.addEventListener("click", press, { capture: true, signal: pressed.signal });
+      await settled(document, accountQuietMs, until);
+      // A page that still changes may list another account later, and the person may have
+      // taken one themselves.
+      const stays = Date.now() < until && !pressed.signal.aborted && siteUntouched(window);
+      pressed.abort();
+      return stays && !context.cancelled && pagePath() === path && !showsSignIn()
+        ? onlyListedAccount(document)
+        : undefined;
+    }
     /** What the page names, or `undefined` while it may still show an address. */
     const look = (): { named?: string | undefined } | undefined => {
       if (context.cancelled || pagePath() !== path) return {};
@@ -154,7 +169,7 @@ export function createContentListener(context: ContentSession) {
         if (context.siteAccountAsked) return { ok: false, spent: true };
         if (context.cancelled || pagePath() !== path) return { ok: false };
         const complete = targets.length > 0 && onlyInputs(targets).length === targets.length;
-        if (!complete && !onlyInputs(beside).length) return { ok: false };
+        if (!complete && !onlyInputs(beside).length && !command.list) return { ok: false };
         context.siteAccountAsked = true;
         naming = siteNames(command).finally(() => {
           naming = undefined;
@@ -200,6 +215,7 @@ export function createContentListener(context: ContentSession) {
       // announcement, like one after a URL change, keeps a login the document carries.
       void context
         .announce(context.starts.some(ready), false, undefined, false, false, fresh)
+        .then(reconnect.output.settle ? () => context.startsSettled() : undefined)
         .then(respond, () => respond({ ok: false }));
       return true;
     }
@@ -350,9 +366,8 @@ export function createContentListener(context: ContentSession) {
       return false;
     }
     if (command.type === "login.title") {
-      respond(
-        context.cancelled ? { ok: false } : { ok: true, title: document.title.slice(0, 300) },
-      );
+      const page = { title: document.title.slice(0, 300), ...context.confirmCode.age() };
+      respond(context.cancelled ? { ok: false } : { ok: true, ...page });
       return false;
     }
     if (command.type === "login.terms.hosts") {
@@ -788,6 +803,10 @@ export function createContentListener(context: ContentSession) {
       respond({ ok: true });
       return false;
     }
+    if (command.type === "login.code.gone") {
+      void codeGone(document, command, context).then(respond, () => respond(undefined));
+      return true;
+    }
     if (command.type === "login.code.watch") {
       // Answers the code field's digest now, then reads it again at each change of the page
       // (ADR 0082), at most once per `checkGapMs`, until it differs from the baseline; then
@@ -860,6 +879,7 @@ export function createContentListener(context: ContentSession) {
               ? { submitted: context.submitted }
               : {}),
           ...(username === undefined ? {} : { username, masked }),
+          form: command.own !== undefined,
         });
         const swapped = command.swapped?.some((target) => {
           const [input, ...others] = matches(target);

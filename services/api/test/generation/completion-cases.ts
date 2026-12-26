@@ -1,4 +1,5 @@
-import { exports } from "cloudflare:workers";
+import { ATTEMPT_WINDOW_MS } from "@pateat/generation";
+import { env, exports } from "cloudflare:workers";
 import { completionPromptVersion } from "@pateat/inference";
 import { expect, it, vi } from "vitest";
 import type { GenerationContext } from "./context";
@@ -166,6 +167,19 @@ export function registerCompletionCases({
       reason: "judgement-unanswered",
     });
     expect(state.sent).toHaveLength(calls);
+    // Ten minutes after it began it is no longer one being judged, so the page is judged
+    // again (ADR 0029 amendment of 2026-12-25).
+    await env.DB.prepare(
+      "UPDATE page_judgements SET judged_at = judged_at - ? WHERE owner_id = ? AND path = '/home'",
+    )
+      .bind(ATTEMPT_WINDOW_MS + 1_000, device.ownerId)
+      .run();
+    state.replies.push({ text: JSON.stringify({ result: { decision: "rejected" } }) });
+    expect((await complete(device, change.recipeId, 2)).body).toMatchObject({ status: "rejected" });
+    expect(state.sent).toHaveLength(calls + 1);
+    expect((await complete(device, change.recipeId, 2)).body).toMatchObject({
+      reason: "judged-rejected",
+    });
   });
 
   it("does not judge a page that shows the login form again", async () => {

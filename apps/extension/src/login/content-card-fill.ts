@@ -9,6 +9,7 @@ import type { LoginMarkerTarget } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { sendMessage } from "../messaging/protocol";
 import { cardCodeHintInput, cardHintInputs } from "../observation/card-words";
+import { ownInputTexts } from "../observation/input-texts";
 import { observedPath } from "../observation/path";
 import { cardHints } from "../page/card-hints";
 import { namesPayment } from "../page/card-payment";
@@ -25,6 +26,7 @@ import { formOf, readingPage } from "../page/shadow";
 import { writable } from "../page/target-state";
 import { findTargets } from "../page/targets";
 import {
+  cardAccountRequestSchema,
   cardCodeRequestSchema,
   cardFillClearSchema,
   cardFillCommandSchema,
@@ -69,8 +71,9 @@ const placeOf: CardFillPlace = (view) => ({
 
 /**
  * Installs the document's card fill: `card.fill.document` checks and fills this document,
- * `card.fill.clear` takes back a fill of it, and `card.hints` answers the last four digits
- * and brand the page shows beside a card number's input. `top` is the tab's top window,
+ * `card.fill.clear` takes back a fill of it, `card.hints` answers the last four digits
+ * and brand the page shows beside a card number's input, and `card.account` the texts that
+ * belong to the input for a paying bank account's last digits. `top` is the tab's top window,
  * which a test run in a frame names, and `place` where the document is, which a test on
  * its own server names. Returns the cleanup.
  */
@@ -95,6 +98,16 @@ export function installCardFillContent(
           ? { ok: true, ...cardHints(input, view.document.title) }
           : { ok: true, last4: [], brands: [] },
       );
+      return false;
+    }
+    const account = v.safeParse(cardAccountRequestSchema, message);
+    if (account.success) {
+      const found = findTargets(view.document, account.output.target as LoginMarkerTarget);
+      const input = found.length === 1 ? found[0] : undefined;
+      respond({
+        ok: true,
+        ...(writable(input) ? ownInputTexts(input) : { labels: [], texts: [] }),
+      });
       return false;
     }
     const codes = v.safeParse(cardCodeRequestSchema, message);

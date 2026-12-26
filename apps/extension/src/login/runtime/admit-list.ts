@@ -1,5 +1,6 @@
 import { chooserRoute, type ChooserClick, type LoginChooserRecipe } from "@pateat/contracts";
 import type { ListMissReport } from "../wire";
+import { dropSitePick } from "./admit-unfit";
 import { listClick } from "./markers";
 import { planFor } from "./plan";
 import { repairChooser } from "./repair-run";
@@ -31,11 +32,18 @@ export async function chooseOnList(
   const chosen = await listClick(rt, snapshot, ctx.live, chooser, plan.account);
   if (rt.documents.get(ctx.key) !== ctx.live)
     return { refused: { ok: false, reason: "stale-document" } };
+  // An account the list itself named, unless its login started already, as before the site was
+  // asked for another account. It is dropped where it cannot be taken, and the page announces
+  // again and asks, as it is compared once.
+  const listed = plan.chosen?.source === "site-value" && !plan.chosen.pick?.attemptId;
   // Without the account's username nothing on the list can be compared with it.
-  if (chosen === "unreadable")
+  if (chosen === "unreadable" && !listed)
     return { refused: await ctx.refuse("field-unavailable", "list-username") };
   // The page no longer shows the list, or could not be asked: it announces again.
-  if (!chosen) return { refused: { ok: false, reason: "stale-document" } };
+  if (!chosen || chosen === "unreadable") {
+    if (listed) dropSitePick(rt, ctx);
+    return { refused: { ok: false, reason: "stale-document" } };
+  }
   if (typeof chosen === "string") click = chosen;
   else {
     click = "none";
@@ -46,9 +54,14 @@ export async function chooseOnList(
     if (chosen.other === "missing" || chosen.continue === "missing")
       void repairChooser(rt, ctx.live, chooser).catch(() => undefined);
   }
+  // The list's own account is taken by its row only, and only where its branch can take it.
+  const byRow = click === "entry" || click === "continue";
+  if (listed && (!byRow || deferred)) {
+    dropSitePick(rt, ctx);
+    return { refused: { ok: false, reason: "stale-document" } };
+  }
   // The account's row or its button leads to the branch that cannot take the stop.
-  if (deferred && (click === "entry" || click === "continue"))
-    return { refused: await ctx.refuse("no-route", deferred.detail) };
+  if (deferred && byRow) return { refused: await ctx.refuse("no-route", deferred.detail) };
   // Nothing fits and there is no button: the login ends on the click alone's route.
   if (deferred && click === "none") ctx.recipe = deferred.route;
   if (click === "other" || click === "continue") {

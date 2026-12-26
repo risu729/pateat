@@ -213,9 +213,10 @@ async function ownRecipeStarts(
 }
 
 /**
- * Every path a stored recipe names: its steps', handlers', passkey routes', list's and SSO
- * entries' paths in every layout and branch, its start paths among them. Each member named
- * `path` is one, so a member added later is counted too.
+ * Every path of its own origin a stored recipe names: its steps', handlers', passkey routes',
+ * list's and SSO entries' paths in every layout and branch, its start paths among them. Each
+ * member named `path` is one, so a member added later is counted too, but not in an entry that
+ * names another origin (`movedCodes`, ADR 0022), whose path says nothing of the recipe's own.
  */
 function namedPaths(recipe: StoredLoginRecipe): Set<string> {
   const named = new Set<string>();
@@ -223,7 +224,11 @@ function namedPaths(recipe: StoredLoginRecipe): Set<string> {
     if (typeof value === "string") {
       if (key === "path") named.add(value);
     } else if (Array.isArray(value)) for (const item of value) walk(item);
-    else if (value && typeof value === "object")
+    else if (
+      value &&
+      typeof value === "object" &&
+      !("origin" in value && value.origin !== recipe.origin)
+    )
       for (const [member, inner] of Object.entries(value)) walk(inner, member);
   };
   walk(recipe);

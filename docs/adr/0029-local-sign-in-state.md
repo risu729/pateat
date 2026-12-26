@@ -201,6 +201,16 @@ coordinator): an input whose own label or placeholder names a one-time code is
 no sign-in field, even where a sign-in field's locator names it; see
 [the amendment below](#amendment-2026-12-25-a-code-input-with-a-sign-in-fields-locator).
 
+Amended on 2026-12-25 by an agent's fix
+([#2423](https://github.com/risu729/pateat/issues/2423), implemented): on a page
+without the login's sign-in form, an input that names itself a one-time code's
+is a code input (S3); see
+[the amendment below](#amendment-2026-12-25-an-input-that-names-itself-a-one-time-codes-is-s3).
+The judge's `totp` answer for a page on another origin of the site is kept apart
+from the handlers
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site),
+the same day).
+
 Date: 2026-10-12
 
 ## Context
@@ -482,7 +492,8 @@ and `already-judged` after `unclear`; both complete the login here. After
 `challenge` or `rejected` it answers `judged-challenge` or `judged-rejected`:
 the login then ends `challenge`, or stays unknown after `judged-rejected`, since
 an earlier rejection does not prove this one. A row with no verdict, after the
-request failed or while it is still being judged (owner's requests run up to
+request failed (for ten minutes since the amendment of 2026-12-25) or while it
+is still being judged (owner's requests run up to
 five at a time since 2026-10-23,
 [ADR 0018](0018-recipe-generation-route.md#five-calls-at-a-time)), answers
 `judgement-unanswered`, and the login stays unknown. A watched login (below)
@@ -2091,7 +2102,8 @@ agent's are its design within that decision):
   Only a `challenge` kept for such a page with the same inputs answers it
   (`judged-challenge`), which leaves the login to the person. Each login whose
   page stays undecided costs a judgement, within the recipe's 20 a UTC day. A
-  request that failed leaves its row unanswered, as on every page.
+  request that failed leaves its row unanswered, as on every page (for ten
+  minutes since the amendment of 2026-12-25).
 - (The agent's.) A form hidden in a closed dialog on a page with no sign gets
   both `rejudge` and `addressOnly`, and `rejudge` decides: the page is judged
   afresh with nothing kept (amendment of 2026-12-10), so such a site's link page
@@ -2354,3 +2366,98 @@ number" or 「メールに届いた認証コード」. A sign-in form with a fie
 own for a code keeps S1 through its other fields.
 
 Tested with synthetic pages shaped like the site's; not yet checked on it.
+
+## Amendment 2026-12-25: an input that names itself a one-time code's is S3
+
+**Problem.** Docker's login
+([#2423](https://github.com/risu729/pateat/issues/2423), Lustret's managed
+Chrome, 2026-12-25 13:44 to 13:46 UTC) submitted the password on
+`https://login.docker.com`, and the tab moved to
+`https://app.docker.com/auth/mfa`:
+
+```html
+<!-- heading "Two-Factor Authentication", text "Enter the authentication code
+     to sign in." -->
+<!-- its accessible name, however the page gives it: "Authentication Code" -->
+<input type="text" name="code" />
+<button disabled>Verify</button>
+```
+
+The login was recorded `authenticated` there with no code typed. No reading
+found a sign: the input has no `autocomplete` or `maxlength`, and no heading
+names a code. By the code, a move right after the password to a page without a
+sign completes the login
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-11-08-one-move-rule-for-every-sign-in-method));
+which rule completed this one is not in its log.
+
+**Decision** (by an agent). An input that names itself a one-time code's, as
+the amendment above defines it (`codeMarked`), is S3 wherever it is shown and
+can be typed in on a page without the login's own sign-in form (S1), not only
+when the locator of a field the route fills finds it (`showsNamedCode` in
+`apps/extension/src/page/sign-in-state.ts`). So a page that shows one is no
+quiet page after a move, and an undecided judge's answer completes no login
+there. Right after the password, such a page on the login's own site gets the
+code of the login's item
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site));
+any other such move ends `left-origin`, and the code is the person's.
+
+Beside the sign-in form it is no sign: a form that comes back after a refused
+password may have a field of its own for a code, and it must still read as that
+form, which keeps other tabs from submitting the password again.
+
+The amendment of 2026-11-22 to
+[ADR 0027](0027-per-account-login-routes.md) keeps other plain text inputs out
+of S3, as a search box or a name field is one on many signed-in pages. That
+stays: here the input's own label or placeholder names the code and nothing
+else.
+
+**Limits.**
+
+- A signed-in page that shows such an input, as one that sets up an
+  authenticator app, no longer completes a login by the page's signs alone:
+  after a move the judge's `signed-in` does not complete it, an SSO return
+  there is not taken as signed in even with a marker, and a watched login that
+  cannot type a code there stays watched.
+- An input whose name is only a text that stands near it is still no sign.
+- A code page drawn only after two quiet readings, a second apart, still
+  completes a login that moved there.
+
+Tested with synthetic pages; not yet checked on Docker, whose log does not say
+which rule completed the login.
+
+## Amendment 2026-12-25: a page whose judgement failed is judged again
+
+**Problem.** On `https://vercel.com/login`
+([#2292](https://github.com/risu729/pateat/issues/2292), the owner's Chrome) the
+judge request for the page that asks for the authenticator code timed out at
+12:38 UTC on 2026-12-25. It left the page's row without a verdict, and such a
+row answered `judgement-unanswered` for as long as the recipe kept its revision
+and the judge its prompt. So the login at 14:46 UTC got that answer in 0.8
+seconds with no model asked, learned no `totp` handler, and typed no code. The
+row cannot be told from one that is being judged, which is why it answers at
+all.
+
+**Decision** (by an agent). A row without a verdict answers for ten minutes from
+when its request took it (`judgementFailed`), longer than any request runs and
+the time a page tried by the generator is left alone (`ATTEMPT_WINDOW_MS`,
+[ADR 0018](0018-recipe-generation-route.md)). After that it counts as no row:
+the next login's request takes it and asks the model. The same holds for the
+page of an SSO return ([ADR 0026](0026-sign-in-through-identity-providers.md))
+and for a device that asks the models itself. A page whose judgement fails each
+time costs at most one more request per ten minutes, within the recipe's
+judgements of the day; a page judged afresh (`rejudge`) or again for other
+inputs has asked on each login before and still does.
+
+What follows from it:
+
+- Once the day's judgements or the spend limit are used up, such an old row no
+  longer answers first, so the page is answered `judgement-limit` or its like,
+  as a page never judged is, and a quiet page after a submitted credential then
+  completes the login unconfirmed.
+- Known limit: a Worker stopped between keeping a `challenge` and writing the
+  handler it found leaves a page that is judged but has no handler, which still
+  answers for the revision.
+
+Not chosen: removing the row as the request fails. A Worker that is stopped
+during the call removes nothing, and a page the model fails on would be sent
+again on every reload.

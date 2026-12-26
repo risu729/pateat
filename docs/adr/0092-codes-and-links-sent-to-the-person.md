@@ -132,6 +132,12 @@ the code itself and sends it only once its own button is pressed, Pateat presses
 that button once, then types and submits the code; see
 [the amendment below](#amendment-2026-12-25-a-send-button-beside-the-codes-input).
 
+Amended on 2026-12-25 (by an agent, not confirmed by the owner,
+[#2063](https://github.com/risu729/pateat/issues/2063)): a code page that opens
+directly registers its wait as soon as it shows, and such a wait also takes a
+code received since the page was requested, at most 30 seconds before; see
+[the amendment below](#amendment-2026-12-25-a-code-sent-before-its-wait).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -2216,6 +2222,13 @@ document, another path, or what the link's page changed to in place:
 - **Entering it.** The login takes over and enters a `sent-code` handler there,
   as after the person's choice of an address. The page need not say that a code
   was sent, only name no authenticator app, and the input must be empty.
+- **Keeping it.** The service keeps the page's `sent-code` handler in any recipe
+  that has a `link` handler, when the page names no authenticator app
+  (`codeWasSent`). Only a login that waited for a link then enters it. The first
+  build lacked this. In the owner's Chrome the judge answered `sms` for Beem's
+  page on 2026-12-25 at 17:43 UTC, and the service dropped the handler as
+  `words-unsent`, so nothing was typed. A page judged that way is not judged
+  again in the same revision, so Beem's recipe has to be revoked once.
 - **The person first.** Their typing is watched from the page's first
   announcement on, as after their choice of an address: it ends the wait, and
   Pateat types no code after theirs.
@@ -2448,3 +2461,70 @@ button, which may be the one that sends the code.
 
 Tested with synthetic pages modelled on that description, unit and browser tests
 only. No request went to the site, and no SMS was sent.
+
+## Amendment 2026-12-25: a code sent before its wait
+
+By an agent, within the owner's decision of 2026-12-24 (14:59 UTC) that Pateat
+fills in and submits the code of a page that opens directly; not confirmed by
+the owner.
+
+**Problem.** JAL mails its code before the code's page shows
+([#2063](https://github.com/risu729/pateat/issues/2063)). On 2026-12-25 the
+press was at 19:16:01 UTC, the page showed by 19:16:04 and fumi received the
+mail at 19:16:05.7. A wait has to stand within about 2 seconds of the page, and
+one registered only once the judge knew the page or the login started would come
+too late.
+
+**The wait at once.** A code page that a login could start at, but that the
+recipe does not know yet
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-code-page-learned-when-it-opens)),
+registers its wait when its field shows, before the judge is asked. It is a
+`code` on `any` channel for the account that login would use, shown in the popup
+once the login takes it over. The login takes over the wait of its own document
+and account and registers no second one. It ends when no login starts
+(`not-learned`, `not-started`), and as a
+[wait that belongs to no login](#amendment-2026-12-25-a-wait-that-belongs-to-no-login)
+does: the person types, the page is left, a login of the site starts elsewhere.
+None is registered beside another wait of the site.
+
+**The grace.** A wait of a login that starts at a code page, registered by the
+page or by the login, also takes a code that fumi received before the wait, but
+since the page was requested. The device says how long ago that was
+(`sentWithinMs`, from the document's age), at most 30 seconds
+(`CODE_SENT_GRACE_MS`), and the service sets the wait's `since` back by it. Its
+expiry does not move.
+
+Why this takes no wrong code: it gives exactly what a wait registered at the
+moment the page was requested would have been given, and a wait beside the click
+that leads to a code page is registered at that moment already.
+
+- A code received before the request belongs to something else, and is refused
+  as before.
+- After the person pressed a button or link in the document, or Enter, no age is
+  said: the code may have been asked for again, and an older one is no longer
+  the page's.
+- The other rules hold for the earlier code too: the site or its sender, the
+  channel, the length, the recipient compared with the item's username, a second
+  code that spoils the wait, and a code that fits two waits goes to neither.
+  A wait that reaches back can so become ambiguous beside another of the site,
+  which leaves the code to the person.
+- Durations are sent, not instants, so a device's wrong clock changes nothing.
+- 30 seconds bound a page that stayed open unread, as in a background tab. They
+  are no wait: nothing is held for them.
+
+It does not bring back a code that fumi had already offered when the wait was
+registered. fumi offers a source once, the service keeps none that matched no
+wait, and that rejection of the amendment on
+[the first code page](#amendment-2026-12-25-the-first-code-page-of-a-site)
+stands. The grace covers only the time between fumi's receiving a mail and
+offering it.
+
+For the times above: a wait registered from 19:16:04 to 19:16:05.7 takes the
+mail as before. One registered later takes it too when fumi offers it after the
+registration, as the page was requested at about 19:16:01, before the mail.
+
+No other wait says an age: those beside a click stand before the code is sent,
+and a page after a login may show again long after its code.
+
+Tested with synthetic pages and offers only; not yet checked on JAL. How long
+fumi takes from receiving a mail to offering it was not measured.

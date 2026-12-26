@@ -29,10 +29,10 @@ import {
   quietMove,
   stepMoveFits,
   moveUsername,
-  judgeMove,
   requestMoveFits,
   frameMoveFits,
 } from "./moves";
+import { judgeMove } from "./move-judge";
 import { pauseOf } from "./pause";
 import { asksEveryTime } from "./entry-press";
 import { startsFor } from "./generation-scope";

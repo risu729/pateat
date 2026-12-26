@@ -1,4 +1,5 @@
 import {
+  type CardChoiceResult,
   type CardFormResult,
   type DeviceModelCall,
   type EntryGenerationResult,
@@ -28,7 +29,8 @@ export type UnsentAnswer = Extract<
   | EntryGenerationResult
   | RecipeCompletionResult
   | LogoutGenerationResult
-  | CardFormResult,
+  | CardFormResult
+  | CardChoiceResult,
   { status: "unavailable" | "failed" | "recipe" }
 >;
 

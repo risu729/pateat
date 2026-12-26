@@ -16,6 +16,7 @@ import { API_HEADERS, apiError } from "./http";
 import { limitIdentity, limitOwner } from "./limits";
 import { message } from "./pages";
 import { traceRequest } from "./request-timing";
+import { cardChoiceRoutes } from "./routes/card-choices";
 import { cardFormRoutes } from "./routes/card-forms";
 import { codeWaitRoutes } from "./routes/code-waits";
 import { deviceRoutes } from "./routes/device";
@@ -69,6 +70,8 @@ export function deviceApi(
       .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
       .route("/v1/card-forms", cardFormRoutes)
       .all("/v1/card-forms", methodNotAllowed("POST"))
+      .route("/v1/card-choices", cardChoiceRoutes)
+      .all("/v1/card-choices", methodNotAllowed("POST"))
       .route("/v1/settings", settingsRoutes)
       .all("/v1/settings", methodNotAllowed("GET, PUT"))
       .route("/v1/recipes", recipeRoutes)

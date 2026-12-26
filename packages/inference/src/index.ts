@@ -50,6 +50,14 @@ export {
   type CardFrameJudgement,
 } from "./card-form";
 export {
+  cardChoiceAnswerSchema,
+  cardChoiceInput,
+  cardChoiceInstructions,
+  cardChoicePromptVersion,
+  createCardChoiceJudge,
+  type CardChoiceJudgeRequest,
+} from "./card-choice";
+export {
   buildFieldQuestions,
   createFieldMappingDecider,
   fieldDecisionPromptVersion,
@@ -83,9 +91,15 @@ export {
   type SignInJudgement,
 } from "./completion";
 export {
+  completionDirectInstructions,
+  completionDirectPromptVersion,
+  createDirectPageJudge,
+} from "./completion-direct";
+export {
   addCompletion,
   recipeElements,
   addHandler,
+  addMovedCode,
   appendPageSteps,
   entryRecipe,
   type AssemblyRejection,

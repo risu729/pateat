@@ -72,7 +72,8 @@ export function locate(
  * Whether a located element is one the input's card detail goes into: a card number or
  * its digit group, a security code and a whole expiry date by their fill rules
  * (`acceptsSecret`), an expiry date's part also in a single-choice select, a holder name
- * in a text input, and a brand in a single-choice select or a radio group with an enabled
+ * in a text input, a bank account's last four digits in an input of four characters or
+ * without a limit, and a brand in a single-choice select or a radio group with an enabled
  * button; never an input marked as a sign-in or code field.
  */
 export function fits(input: CardFillInput, located: Located): boolean {
@@ -96,6 +97,9 @@ export function fits(input: CardFillInput, located: Located): boolean {
       return acceptsSecret(element, typeof input.part === "string" ? "date-part" : "detail");
     case "card-name":
       return element.type === "text";
+    case "account-last-4":
+      // A longer input may take the whole number.
+      return acceptsSecret(element, "detail") && (element.maxLength < 0 || element.maxLength === 4);
     default:
       return false;
   }

@@ -1,5 +1,6 @@
 import {
   ssoGenerationRequestSchema,
+  cardChoiceRequestSchema,
   cardFormRequestSchema,
   DEFAULT_MODEL_CONFIG,
   DEVICE_MODEL_URL,
@@ -27,6 +28,7 @@ import {
   generateSso,
   generateRecipe,
   generateLogout,
+  judgeCardChoice,
   judgeCardForm,
   judgeCompletion,
   modelRoleOf,
@@ -524,11 +526,12 @@ export function createDeviceGenerationBackend(options: {
       await change((record) => {
         const held = record.judgements.find(sameJudgement(judged));
         // A `partial` or `optional` verdict, or `challenge` or `unclear` for other inputs, is
-        // judged again; any other stays.
+        // judged again, as is one a failed request left; any other stays.
         taken =
           !held ||
           held.verdict === "partial" ||
           held.verdict === "optional" ||
+          (held.verdict === null && held.at < stale.unanswered) ||
           ((held.verdict === "challenge" || held.verdict === "unclear") && held.inputs !== inputs);
         const judgements = taken
           ? [
@@ -577,7 +580,12 @@ export function createDeviceGenerationBackend(options: {
 export type DeviceGenerationRequests = SsoTransport &
   Pick<
     ServiceTransport,
-    "generateRecipe" | "generateEntry" | "generateLogout" | "judgeCompletion" | "judgeCardForm"
+    | "generateRecipe"
+    | "generateEntry"
+    | "generateLogout"
+    | "judgeCompletion"
+    | "judgeCardForm"
+    | "judgeCardChoice"
   >;
 
 /**
@@ -627,6 +635,11 @@ export function createDeviceGeneration(backend: GenerationBackend): DeviceGenera
       run(async () => {
         const parsed = v.safeParse(cardFormRequestSchema, request);
         return parsed.success ? judgeCardForm(backend, parsed.output) : undefined;
+      }),
+    judgeCardChoice: (_origin, _credential, request) =>
+      run(async () => {
+        const parsed = v.safeParse(cardChoiceRequestSchema, request);
+        return parsed.success ? judgeCardChoice(backend, parsed.output) : undefined;
       }),
   };
 }

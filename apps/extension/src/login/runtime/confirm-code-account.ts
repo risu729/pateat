@@ -31,9 +31,10 @@ export type ConfirmCodeAccount = {
   /**
    * `login`, the tab's confirmed login of the page's origin; `site`, that of another origin
    * of its site; or, in a tab without a login of the origin, `shown`, the one matching
-   * account whose username the page shows, or `only`, the page's only matching account.
+   * account whose username the page shows, or `only`, the page's only matching account; or
+   * `start`, the one a login would use that starts on the page (ADR 0049).
    */
-  source: "login" | "site" | "shown" | "only";
+  source: "login" | "site" | "shown" | "only" | "start";
   /** For `login` and `site`: the login's record. */
   proof?: { id: string; origin: string };
   /** For `only`: the `confirmScopeKey` it was last found with; another has it found anew. */
@@ -76,6 +77,35 @@ export const confirmCodeMayRun = (rt: Runtime, live: LiveDocument): boolean =>
   rt.documents.get(frameKey(live.document))?.document.documentId === live.document.documentId &&
   confirmCodeTabFree(rt, live);
 
+/** The page of `live` at `url`, when the settings let Pateat type a code sent to the person there. */
+async function pageAt(
+  rt: Runtime,
+  live: LiveDocument,
+  url: URL,
+  mayRun: () => boolean,
+): Promise<ConfirmCodePage | undefined> {
+  const now: LiveDocument =
+    url.href === live.url ? live : { ...live, url: url.href, path: observedPath(url.pathname) };
+  if (now !== live) delete now.uriMatch;
+  const admitted =
+    (probeMode && url.origin === rt.vars.origin) ||
+    (await rt.sites?.admission(url).catch(() => "settings-unavailable")) === "admitted";
+  if (!admitted || (await pauseOf(rt, now))) return undefined;
+  const snapshot = await rt.settings
+    .handle({ version: 1, type: "settings.get" })
+    .catch(() => undefined);
+  if (!snapshot?.ok || !mayRun()) return undefined;
+  return pagePermission(snapshot.snapshot.settings, now.url, "confirm").permission === "fill"
+    ? { live: now, snapshot }
+    : undefined;
+}
+
+/** The URL the tab shows, or is known to go to, as the browser says it now. */
+async function urlOf(tabId: number): Promise<URL | null> {
+  const tab = await browser.tabs.get(tabId).catch(() => undefined);
+  return tab?.url === undefined ? null : URL.parse(tab.url);
+}
+
 /**
  * The page the document shows now, when Pateat may type a code there: a site it may read,
  * neither paused nor excluded, whose pages after the login the settings let it fill
@@ -87,23 +117,39 @@ export async function confirmCodePage(
 ): Promise<ConfirmCodePage | undefined> {
   if (!confirmCodeMayRun(rt, live)) return undefined;
   await rt.confirmFill.loaded;
-  const tab = await browser.tabs.get(live.document.tabId).catch(() => undefined);
-  const url = tab?.url === undefined ? null : URL.parse(tab.url);
+  const url = await urlOf(live.document.tabId);
   if (!url || url.origin !== live.document.origin) return undefined;
-  const now: LiveDocument =
-    url.href === live.url ? live : { ...live, url: url.href, path: observedPath(url.pathname) };
-  if (now !== live) delete now.uriMatch;
-  const admitted =
-    (probeMode && url.origin === rt.vars.origin) ||
-    (await rt.sites?.admission(url).catch(() => "settings-unavailable")) === "admitted";
-  if (!admitted || (await pauseOf(rt, now))) return undefined;
-  const snapshot = await rt.settings
-    .handle({ version: 1, type: "settings.get" })
-    .catch(() => undefined);
-  if (!snapshot?.ok || !confirmCodeMayRun(rt, live)) return undefined;
-  return pagePermission(snapshot.snapshot.settings, now.url, "confirm").permission === "fill"
-    ? { live: now, snapshot }
-    : undefined;
+  return pageAt(rt, live, url, () => confirmCodeMayRun(rt, live));
+}
+
+/** The tab's top document as the worker knows it, or `live` while it knows none. */
+export const confirmCodeTop = (rt: Runtime, live: LiveDocument): LiveDocument =>
+  rt.documents.get(frameKey({ tabId: live.document.tabId, frameId: 0 })) ?? live;
+
+/**
+ * The page the person pressed a button on, on `path` of `live`, though its document may be gone
+ * by now, as the press leads on: the same rules hold for it, by the URL it had there, while the
+ * tab shows a page of its site. The page that asks for the code is checked on its own before
+ * anything is typed. Undefined also when that URL is not known.
+ */
+export async function confirmCodePressedPage(
+  rt: Runtime,
+  live: LiveDocument,
+  path: string,
+): Promise<ConfirmCodePage | undefined> {
+  await rt.vars.loaded;
+  await rt.vars.sessionLoaded;
+  await rt.confirmFill.loaded;
+  const mayRun = () => confirmCodeTabFree(rt, confirmCodeTop(rt, live));
+  if (!mayRun()) return undefined;
+  const { tabId, origin } = live.document;
+  const shown = await urlOf(tabId);
+  const site = registrableSite(origin);
+  if (!shown || site === undefined || registrableSite(shown.origin) !== site) return undefined;
+  const url = [shown, URL.parse(live.url)].find(
+    (known) => known?.origin === origin && observedPath(known.pathname) === path,
+  );
+  return url ? pageAt(rt, live, url, mayRun) : undefined;
 }
 
 /** The tab's confirmed logins of the page's origin, or else of other origins of its site. */
@@ -128,7 +174,7 @@ function provenLogins(rt: Runtime, live: LiveDocument): LoginAttemptMetadata[] {
  * The item's authority on the page now, or undefined when the vault, the settings or the
  * item's URIs no longer give it, or it asks for the master password, which no wait asks for.
  */
-async function eligibleItem(
+export async function eligibleItem(
   rt: Runtime,
   { live, snapshot }: ConfirmCodePage,
   account: ConfirmCodeAccount["account"],
@@ -138,10 +184,11 @@ async function eligibleItem(
   const connection = scoped.catalog.connections.find((entry) => entry.id === account.connectionId);
   const item = connection?.items.find((entry) => entry.id === account.itemId);
   const { settings } = snapshot.snapshot;
+  const use = getItemEligibility(settings, scoped.catalog, account.connectionId, account.itemId);
   if (
     !connection ||
     !item ||
-    !getItemEligibility(settings, scoped.catalog, account.connectionId, account.itemId).eligible ||
+    !use.eligible ||
     !item.allowedOrigins.includes(live.document.origin) ||
     (connection.state !== undefined && !["ready", "review-required"].includes(connection.state)) ||
     connection.quarantinedItemIds?.includes(item.id) ||
@@ -149,7 +196,7 @@ async function eligibleItem(
     itemAsksForMasterPassword(settings, item, live.url)
   )
     return undefined;
-  return { connection, item };
+  return { connection, item, fieldIds: use.fieldIds };
 }
 
 /** The document's live record, while the tab shows it. */

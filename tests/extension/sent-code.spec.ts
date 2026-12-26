@@ -352,7 +352,7 @@ const customerPages: Record<string, string> = {
   ),
   "/device": page(
     '<h1>Register this device</h1><main><p>We email you a verification code to confirm that it is you.</p><button id="send" type="button">Send verification code</button></main>',
-    "document.getElementById('send').addEventListener('click', () => { location.href = '/device-code'; });",
+    "document.getElementById('send').addEventListener('click', async () => { await fetch('/device/send', { method: 'POST' }); location.href = '/device-code'; });",
   ),
   "/device-code": page(
     '<h1>Register this device</h1><form id="code-form" action="/device-done"><p>We sent a verification code to your email address. Enter it below.</p><label>Verification code<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label><label><input id="trust" type="checkbox"> Trust this browser</label><button id="verify">Verify</button></form>',
@@ -383,9 +383,25 @@ test("fills the code a page asks for after the login and leaves its button to th
           .toContain('"authenticated"');
         await tab.locator("#device").click();
         await expect(tab.locator("#send")).toBeVisible();
-        // What the login itself asked the service for, before it knew that no code page came.
+        // What the login itself asked the service for, before it knew that no code page came:
+        // a wait it registered is given up first.
+        const asked = (method: string) =>
+          waits.seen.filter((request) => request.method === method).length;
+        await expect.poll(() => asked("POST") - asked("DELETE")).toBe(0);
         const before = waits.seen.length;
-        await tab.locator("#send").click();
+        const registered = () =>
+          waits.seen.slice(before).some((request) => request.method === "POST");
+        // The site answers the press once Pateat waits for the code: a page that left before
+        // the worker read the press would start the wait at the code's field instead.
+        await tab.route(`${vaultSite}/device/send`, async (route) => {
+          await expect.poll(registered).toBe(true);
+          await route.fulfill({ status: 200, body: "" });
+        });
+        // A press before the page's announcement was answered is not read, so it is made again.
+        await expect(async () => {
+          if (!registered()) await tab.locator("#send").click({ timeout: 2_000 });
+          await expect.poll(registered, { timeout: 5_000 }).toBe(true);
+        }).toPass({ timeout: 20_000 });
         await expect(tab).toHaveURL(`${vaultSite}/device-code`);
         await expect(tab.locator("#code")).toHaveValue(code, { timeout: 15_000 });
         await expect

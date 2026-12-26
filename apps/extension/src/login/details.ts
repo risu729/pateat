@@ -44,6 +44,8 @@ export const builtinSources: Readonly<Record<LoginDetail, readonly string[]>> = 
   // sign-in page's detail handler does, so no link reads them.
   "card-name": [],
   "card-brand": [],
+  // A card verification form's own (`card-account-digits.ts`).
+  "account-last-4": [],
 };
 /** Custom field names that read as a birth date, compared without case. */
 const birthWords = ["birth", "dob", "生年月日", "誕生日"];
@@ -228,7 +230,8 @@ function readExpiry(month: string, year: string): { month: string; year: string 
  * The value a page's input wants for `detail`, made from the linked field's value (and,
  * for a card's expiry date, `cardYear`, its card's year): the date in `format`, the last four
  * digits, a card code of 3 or 4 digits as it is, a card number's 12 to 19 digits or a
- * PIN's 4 to 12, written as digits alone with optional spaces or hyphens, or an answer
+ * PIN's 4 to 12, written as digits alone with optional spaces or hyphens, a bank account's
+ * last four digits of at least five written so, or an answer
  * (up to 128 characters) or member ID (up to 64) trimmed.
  * Undefined when the value is no date, has too few or too many digits, or is empty or too
  * long.
@@ -279,6 +282,12 @@ export function detailValue(
     if (!/^[0-9]+(?:[ -]+[0-9]+)*$/u.test(text)) return undefined;
     const grouped = text.replace(/[ -]/gu, "");
     return (detail === "pin" ? /^\d{4,12}$/u : /^\d{12,19}$/u).test(grouped) ? grouped : undefined;
+  }
+  if (detail === "account-last-4") {
+    const text = value.normalize("NFKC").trim();
+    if (!/^[0-9]+(?:[ -]+[0-9]+)*$/u.test(text)) return undefined;
+    const number = digitsOf(text);
+    return number.length >= 5 ? number.slice(-4) : undefined;
   }
   const digits = digitsOf(value);
   if (detail === "card-code") return /^\d{3,4}$/u.test(digits) ? digits : undefined;

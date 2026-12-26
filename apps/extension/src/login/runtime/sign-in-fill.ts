@@ -32,7 +32,7 @@ import { explicitlyPicked, signInPermission } from "./page-permission";
 import type { Runtime } from "./state";
 
 /** At most this many targets go in one `login.observe` (its schema's bound). */
-const OBSERVED_TARGETS_MAX = 24;
+export const OBSERVED_TARGETS_MAX = 24;
 
 /** The document's answer to `login.fill.change`; `timedOut` when only its bound passed. */
 const fillChangeSchema = v.object({ ok: v.boolean(), timedOut: v.optional(v.literal(true)) });

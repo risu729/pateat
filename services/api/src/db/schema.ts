@@ -221,8 +221,9 @@ export const recipeLayoutUses = sqliteTable(
  * Which call made each part ("unit") of an active recipe and when (ADR 0060): the service's
  * own record, never synced to devices and never in the recipe document. A unit is a page of
  * a layout's route (`page:<n>`), a handler (`handler:<i>`), a signed-in marker
- * (`marker:<i>`), a chooser layout's list buttons (`list`), an SSO layout's entries (`sso`)
- * or an entry recipe (`entry`); a chooser branch's units start with `account/` or `other/`
+ * (`marker:<i>`), a code page on another origin (`moved-code:<i>`, ADR 0022), a chooser
+ * layout's list buttons (`list`), an SSO layout's entries (`sso`) or an entry recipe
+ * (`entry`); a chooser branch's units start with `account/` or `other/`
  * (`packages/generation/src/units.ts`). Rows are written in the batch of the recipe write
  * that adds the unit and only when that write wins; rows of layouts a write drops go with
  * that write, and every row of the recipe with its revocation. The request log's
@@ -242,8 +243,8 @@ export const recipeUnitSources = sqliteTable(
     /** The recipe revision whose write recorded the unit. */
     revision: integer("revision").notNull(),
     /**
-     * `generated` for a page the generation role answered, `judged` for a handler or marker
-     * the judge answered, `device` for a unit a device's own document added or changed.
+     * `generated` for a page the generation role answered, `judged` for a handler, marker or
+     * moved code page the judge answered, `device` for a unit a device's own document added or changed.
      */
     origin: text("origin", { enum: recipeUnitOrigins }).notNull(),
     /** The model that answered (`ServedModel`); null for a `device` unit. */
@@ -335,7 +336,8 @@ export const inferenceLog = sqliteTable(
       .references(() => owners.id),
     /**
      * `generate`, `judge`, or `card-form` for a payment page's card judgement (ADR 0035
-     * amendment of 2026-12-11), whose row names no recipe.
+     * amendment of 2026-12-11) and `card-choice` for the choice of a card by the vault
+     * items' names (amendment of 2026-12-25), whose rows name no recipe.
      */
     role: text("role", { enum: callRoles }).notNull(),
     /** Null for a request answered without a model call. */
@@ -475,7 +477,10 @@ export const inferenceLog = sqliteTable(
     // Joins a recipe's rows with its revisions, for the backfill and the corpus.
     index("inference_log_owner_recipe").on(table.ownerId, table.recipeId),
     index("inference_log_created").on(table.createdAt),
-    check("inference_log_role_check", sql`${table.role} IN ('generate', 'judge', 'card-form')`),
+    check(
+      "inference_log_role_check",
+      sql`${table.role} IN ('generate', 'judge', 'card-form', 'card-choice')`,
+    ),
   ],
 );
 
@@ -673,8 +678,9 @@ export const generationAttempts = sqliteTable(
 );
 
 /**
- * The owner's card judgement requests of the current UTC day (ADR 0035 amendment of
- * 2026-12-11), one row each, written just before its first model call, whatever fallbacks
+ * The owner's card judgement and card choice requests of the current UTC day (ADR 0035
+ * amendments of 2026-12-11 and 2026-12-25), one row each, written just before its first
+ * model call, whatever fallbacks
  * it then made or whose key paid them; `CARD_FORM_JUDGEMENTS_PER_DAY` of them answer the
  * next request `card-form-limit`. Earlier days' rows go with the next one written, and
  * deleting the owner's request log deletes them too.

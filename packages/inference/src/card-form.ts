@@ -1,4 +1,5 @@
 import {
+  accountDigitsAsked,
   cardDetailSchema,
   cardFormRequestSchema,
   cardFrameRoleFits,
@@ -65,7 +66,8 @@ export const cardFormAnswerSchema = v.strictObject({
                 "card-number: the card's number. card-expiry: its expiry month and year. " +
                   "card-code: its security code (CVC, CVV, CVN). card-name: the name on " +
                   "the card. card-brand: a select or radio-group choosing the card's " +
-                  "brand or type.",
+                  "brand or type. account-last-4: only with purpose verification, the last " +
+                  "four digits of the number of the bank account the card is paid from.",
               ),
               format: v.optional(
                 v.picklist(["mmyy", "mm/yy", "mmyyyy", "mm/yyyy", "yyyy", "yy", "mm", "m"]),
@@ -127,9 +129,17 @@ export const cardFormInstructions = [
   "inputs of one form that asks for a card, all in one form of the document; never a",
   "sign-in, address, coupon, gift card, points, bank account or search input, nor one for",
   "another card than the one being paid with or checked. Such a check often names no card",
-  "number: its expiry date and security code are card details all the same, but a bank",
-  "account's number or digits, a password, a PIN or a code sent by mail or SMS beside them",
-  "is not. purpose says what the form asks for the card for: verification only when the",
+  "number: its expiry date and security code are card details all the same, but a password,",
+  "a PIN or a code sent by mail or SMS beside them is not. One bank account input is: when",
+  "such a check, of purpose verification, asks beside the expiry date or security code for",
+  "the last four digits of the number of the bank account the card is paid from, in one",
+  "input, name it account-last-4, with no format or part; as numbers are hidden, its label",
+  "may read 下[number]桁 or last [number] digits, and its maxLength is 4 or absent. Never",
+  "name it on a payment form or without the expiry date or security code, nor for a whole",
+  "account number, a branch or bank code or any other bank account input, nor for the last",
+  "four digits of the card, of a member number or of a phone number. That a form asks for",
+  "the account a card is paid from (お支払い口座) shows no payment by itself.",
+  "purpose says what the form asks for the card for: verification only when the",
   "title, headings or labels show a check of the person or their card and nothing shows an",
   "order, a purchase, a payment, a transfer, a charge or a card being added; payment when",
   "one of those shows; else unclear. A shop's step that asks for a saved card's code before",
@@ -163,6 +173,8 @@ export type CardFormJudgement = {
   purpose: CardPurpose;
   details: CardFormDetail[];
   frames?: CardFrameJudgement[];
+  /** Why a bank account's last four digits were left out of `details`, for the request log. */
+  accountDropped?: CardFormRejection | "not-asked";
 };
 
 /**
@@ -234,6 +246,8 @@ function autocompleteFits(
       "card-number": "cc-number",
       "card-code": "cc-csc",
       "card-brand": "cc-type",
+      // No token names an account's digits, so any the description shows says another input.
+      "account-last-4": undefined,
     }[field]
   );
 }
@@ -362,6 +376,34 @@ function loneDatePartFits(entry: CardFormDetail, field: ObservedCandidate): bool
 }
 
 /**
+ * Checks the one input named for the paying bank account's last four digits against the
+ * other details' inputs `beside`: named where they are never asked for (`not-asked`,
+ * `accountDigitsAsked`), twice, with an input of another detail or of another form, or
+ * with one its fill rule does not admit, it says why. Nothing for an answer without one.
+ */
+function checkedAccount(
+  page: Pick<LoginObservation, "candidates">,
+  answer: Extract<Answer["result"], { decision: "card-form" }>,
+  beside: readonly ObservedCandidate[],
+):
+  | { ok: true; detail: CardFormDetail }
+  | { ok: false; reason: CardFormRejection | "not-asked" }
+  | undefined {
+  const entries = answer.details.filter((entry) => entry.field === "account-last-4");
+  if (!entries.length) return undefined;
+  const refuse = (reason: string) => ({ ok: false as const, reason: reason as CardFormRejection });
+  if (!accountDigitsAsked(answer.purpose, answer.details))
+    return { ok: false, reason: "not-asked" };
+  if (entries.length > 1) return refuse("duplicate-field");
+  const [entry] = entries;
+  if (beside.some((field) => field.id === entry!.candidate)) return refuse("duplicate-candidate");
+  const checked = checkedDetail(page, entry!);
+  if (!checked.ok) return refuse(checked.reason);
+  if (beside.some((field) => field.group !== checked.field.group)) return refuse("several-forms");
+  return { ok: true, detail: checked.detail };
+}
+
+/**
  * Checks a card judgement's answer against the request (ADR 0035 amendment of 2026-12-11):
  * each input once, each detail once (whole, or as one split value: a number's digit groups
  * that make one, or some of an expiry date's month and year, each once, as a frame that
@@ -371,7 +413,8 @@ function loneDatePartFits(entry: CardFormDetail, field: ObservedCandidate): bool
  * `same-site` only when its origin, where the browser gave one, is the page's or of the
  * page's own registrable domain (`cardFrameRoleFits`). Any card detail may be named alone, as a frame
  * that holds only the code; the device judges whether the page's documents together make
- * a card (`cardFormComplete`). Any failure refuses the whole answer.
+ * a card (`cardFormComplete`). Any failure refuses the whole answer, but one of the input
+ * for a bank account's last four digits (`checkedAccount`), which is left out alone.
  */
 export function validateCardForm(
   page: Pick<LoginObservation, "candidates" | "origin">,
@@ -382,6 +425,7 @@ export function validateCardForm(
   const details: CardFormDetail[] = [];
   const fields: ObservedCandidate[] = [];
   for (const entry of answer.details) {
+    if (entry.field === "account-last-4") continue;
     const checked = checkedDetail(page, entry);
     if (!checked.ok) return refuse(checked.reason);
     if (fields.includes(checked.field)) return refuse("duplicate-candidate");
@@ -425,11 +469,13 @@ export function validateCardForm(
     return refuse("duplicate-frame");
   if (frames.some((entry, index) => !cardFrameRoleFits(page.origin, shown[index]!, entry.role)))
     return refuse("frame-site");
+  const account = checkedAccount(page, answer, fields);
   return {
     ok: true,
     value: {
       purpose: answer.purpose,
-      details,
+      details: account?.ok ? [...details, account.detail] : details,
+      ...(account?.ok === false ? { accountDropped: account.reason } : {}),
       ...(frames.length ? { frames: frames.map((frame) => ({ ...frame })) } : {}),
     },
   };

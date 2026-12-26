@@ -4,7 +4,12 @@ import {
   type LoginRecipe,
   type SyncRecipeChange,
 } from "@pateat/contracts";
-import { type AttemptKey, type GenerationBackend, type RepairFamily } from "../backend";
+import {
+  type AttemptKey,
+  type GenerationBackend,
+  type KeptJudgement,
+  type RepairFamily,
+} from "../backend";
 
 /** A page tried is not sent to the model again for this long (owner, 2026-10-12). */
 export const ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
@@ -18,6 +23,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  */
 export const JUDGEMENTS_PER_RECIPE_DAY = 200;
 export const utcDayStart = (now: number) => now - (now % DAY_MS);
+/**
+ * Whether a page's row without a verdict is one a request left that failed, as on a model
+ * call that timed out, and no longer one being judged: it is `ATTEMPT_WINDOW_MS` old. Such
+ * a page is judged again (ADR 0029 amendment of 2026-12-25).
+ */
+export const judgementFailed = (kept: KeptJudgement, now: number): boolean =>
+  kept.verdict === null && kept.judgedAt !== undefined && kept.judgedAt < now - ATTEMPT_WINDOW_MS;
 /**
  * One judge request's place in the recipe's judgements of the UTC day (ADR 0027 amendment
  * of 2026-12-24). A request is counted just before its first model call: where the model is
@@ -56,6 +68,14 @@ export function judgementQuota(
  * path, nor theirs it.
  */
 export const addressOnlyVersion = (usualVersion: string) => `${usualVersion}-address-only`;
+
+/**
+ * The prompt version a page on another origin of the recipe's site keeps its judgement under
+ * (ADR 0022 amendment of 2026-12-25): the usual judge's, marked, as only there a code page is
+ * kept in `movedCodes`. A `challenge` kept while no recipe could hold such a page then
+ * never stands in its way.
+ */
+export const movedPageVersion = (usualVersion: string) => `${usualVersion}-moved`;
 
 /**
  * One generated recipe per origin and start path, so devices generating together

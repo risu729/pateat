@@ -16,7 +16,10 @@ lets it sign in through one. The
 [agent's account amendment](#amendment-an-agent-names-the-account-2026-12-24)
 tells the agent why a sign-in waits and lets it name the account. The
 [reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25) leaves out
-repeated reads of the vault during a login. This amends
+repeated reads of the vault during a login. The
+[passkey amendment](#amendment-autofill-and-related-origin-passkeys-2026-12-26)
+answers the two kinds of passkey request that were left to the browser. This
+amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -236,13 +239,28 @@ details, which keep the check that a value belongs to the current vault:
   step's values are read and before it goes to the page, still read the vault.
   A sign-in through an identity provider checks its scope with a new read at all
   four, so it saves less.
-- An item that was changed, or an account that was revoked, while a login waits
-  for its page now stops the login at the third check instead of the first or
-  second.
+- A login also checks its settings, page and account each time it reads its
+  page, again and again while it waits. Those checks use the metadata of the
+  last read too. Each used to be a request in the one queue of the connection,
+  so a waiting login delayed every other request, such as a passkey signature in
+  the same tab. In a test with two seconds for each request and another login
+  that keeps reading, the signature ran out of time before this amendment.
+  Asking for it with one request already lets it finish, after 18 seconds, and
+  without the other reads it takes 8. This is the likely cause of a GitHub
+  sign-in that stayed on its page
+  ([issue 2437](https://github.com/risu729/pateat/issues/2437)).
+- The metadata of the last read counts for 30 seconds. Then the next such check
+  reads the vault again, so a login that waits minutes for a person still ends
+  when its item is removed or its account is revoked.
+- An item that was changed, or an account that was revoked, in those 30 seconds
+  now stops the login at the next step's third check instead of the first or
+  second. A login that has no step left may go on for that long. It compares the
+  page with the username that it read before, and it records a sign-in that the
+  page shows. It gets no new value of the changed vault.
 - Lists of accounts to choose from are read again before they are shown, as the
   [catalog amendment](#amendment-catalog-reuse-2026-12-20) requires.
 
-The same login now makes 8 requests. Reusing an answer for a second or two would
+The same login now makes 7 requests. Reusing an answer for a second or two would
 save more. It was rejected, because a login could then use an account that was
 revoked just before.
 
@@ -259,6 +277,43 @@ revocation checks and a review of the packaged extension before enabling a
 managed browser. Service failure stops remote use. Never fall back to a local
 connection or another account to complete an operation. See the
 [remaining acceptance checks](../plan.md#phase-4-issues-and-work-as-needed).
+
+### Amendment: Autofill and related-origin passkeys (2026-12-26)
+
+The owner's choice of 2026-12-23, that Pateat in Lustret's browser does the same
+as in ordinary Chrome, also covers a `conditional` request, as of a passkey
+autofill ([ADR 0034](0034-answer-page-passkey-requests.md)), and one for another
+site's RP ID ([ADR 0084](0084-passkeys-of-related-origins.md)). Until now both
+went to the browser, which has no passkey. An agent chose these details:
+
+- The rules are those of ordinary Chrome. A conditional request waits for the
+  login of its page, or is answered with the one passkey that it names itself.
+- The extension reads the RP's list of related origins, not Recludat. It names
+  the RP ID in `relatedRpId` beside the page's origin, and only where the page
+  may not use that ID anyway. Recludat refuses such a request without the name.
+- Recludat does not check the list itself. It already relies on the extension
+  for the page's origin, so a false list would give an extension that lies
+  nothing it could not get by naming the RP's own origin.
+
+### Amendment: Usernames on pages an item does not match (2026-12-26)
+
+The extension compared or hid a username only while its item matched the page's
+URL. Ordinary Chrome has no such limit. In Lustret's browser a login could end
+on another host of the site that its item did not match, after a step such as an
+identifier's "Next". It was then neither recognized by the username that the
+page shows nor sent for a judgement. A frame was not sent for a recipe when
+another item matched only the frame. The owner's choice of 2026-12-23, that both
+browsers do the same, covers this too. An agent chose these details:
+
+- The login runtime alone chooses whose username it reads, by the same rules in
+  both browsers. The vault source no longer matches those items with the page.
+  It still checks the launch, the registration, the settings, the exact catalog
+  and that the page stays the same.
+- The username of a login's own account can now reach the content script of a
+  page on another origin of the same site, for the same comparison as in
+  ordinary Chrome. That of an item that matches only a frame's URL can reach
+  that frame's content script. No password or code is released this way.
+- Recludat never knew the page of such a read, so nothing changes there.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

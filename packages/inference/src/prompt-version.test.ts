@@ -1,5 +1,10 @@
 import { toJsonSchema } from "@valibot/to-json-schema";
 import { describe, expect, it } from "vitest";
+import {
+  cardChoiceAnswerSchema,
+  cardChoiceInstructions,
+  cardChoicePromptVersion,
+} from "./card-choice";
 import { cardFormAnswerSchema, cardFormInstructions, cardFormPromptVersion } from "./card-form";
 import {
   completionBesideInstructions,
@@ -10,6 +15,11 @@ import {
   completionStopPromptVersion,
   judgedPageSchema,
 } from "./completion";
+import {
+  completionDirectInstructions,
+  completionDirectPromptVersion,
+  directPageSchema,
+} from "./completion-direct";
 import {
   accountListGenerationInstructions,
   accountListGenerationPromptVersion,
@@ -49,6 +59,19 @@ describe("prompt versions", () => {
     );
     expect(await completionBesidePromptVersion()).not.toBe(await completionPromptVersion());
     expect(await completionBesidePromptVersion()).not.toBe(await completionStopPromptVersion());
+    // So is a code page that opened directly (ADR 0049), with a format of its own.
+    const direct = await completionDirectPromptVersion();
+    expect(direct).toBe(
+      await promptVersion(
+        completionDirectInstructions,
+        JSON.stringify(toJsonSchema(directPageSchema)),
+      ),
+    );
+    expect([
+      await completionPromptVersion(),
+      await completionStopPromptVersion(),
+      await completionBesidePromptVersion(),
+    ]).not.toContain(direct);
     // An entry request (ADR 0031) sends other instructions with the same response format.
     expect(await entryGenerationPromptVersion()).toBe(
       await promptVersion(entryGenerationInstructions, schema),
@@ -64,6 +87,14 @@ describe("prompt versions", () => {
       await promptVersion(cardFormInstructions, JSON.stringify(toJsonSchema(cardFormAnswerSchema))),
     );
     expect(await cardFormPromptVersion()).not.toBe(await completionPromptVersion());
+    // So does the choice of a card by the items' names (second card amendment of 2026-12-25).
+    expect(await cardChoicePromptVersion()).toBe(
+      await promptVersion(
+        cardChoiceInstructions,
+        JSON.stringify(toJsonSchema(cardChoiceAnswerSchema)),
+      ),
+    );
+    expect(await cardChoicePromptVersion()).not.toBe(await cardFormPromptVersion());
   });
 
   it("changes when the instruction text or the response format changes", async () => {

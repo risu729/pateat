@@ -17,6 +17,8 @@ import {
 // - `handler:<i>` the route's handler at index `i`, and `marker:<i>` its signed-in marker
 //   at index `i`: the judge only appends them, and only a device's write may reorder or
 //   remove them, which the unit digests catch.
+// - `moved-code:<i>` the route's code page on another origin at index `i` of its
+//   `movedCodes` (ADR 0022), which the judge appends, or names anew for a page that changed.
 // - `list` a chooser layout's list buttons (`other`, `continue`).
 // - `account/<unit>` and `other/<unit>` a unit of that chooser layout's branch's route,
 //   and `passkey/<unit>` one of its passkey route beside the list (ADR 0079).
@@ -46,6 +48,8 @@ export const pageUnit = (firstStep: number) => `page:${firstStep}`;
 export const handlerUnit = (index: number) => `handler:${index}`;
 /** A route's signed-in marker, by its index in `completion`. */
 export const markerUnit = (index: number) => `marker:${index}`;
+/** A route's code page on another origin, by its index in `movedCodes`. */
+export const movedCodeUnit = (index: number) => `moved-code:${index}`;
 /** An SSO layout's signed-in marker on the site's return page, by its index in `completion`. */
 export const ssoMarkerUnit = (index: number) => `sso-marker:${index}`;
 /** A unit of a route, under its chooser branch's prefix when the route is one. */
@@ -56,11 +60,11 @@ const PAGE_UNIT = /^(?:(account|other|passkey)\/)?page:(\d+)$/;
 
 /**
  * Each unit of a route with its content: its pages, split where `starts` say a page began
- * (the start page always at 0), then its handlers and markers. A page holds its own steps;
- * the start page also holds what only the start page sets (variants, passkey route, page
- * kind, the layout's language) and the rejection, which only a device writes. The slots and
- * submission count follow from the steps, and a later page may keep, add or drop the
- * account switch, so these are no unit's content.
+ * (the start page always at 0), then its handlers, markers and moved code pages. A page holds its
+ * own steps; the start page also holds what only the start page sets (variants, passkey route,
+ * page kind, the layout's language) and the rejection, which only a device writes. The slots and
+ * submission count follow from the steps, and a later page may keep, add or drop the account
+ * switch, so these are no unit's content.
  */
 function routeContents(
   route: LoginRouteBody,
@@ -97,6 +101,10 @@ function routeContents(
     ...(route.completion ?? []).map((marker, index): [string, unknown] => [
       markerUnit(index),
       marker,
+    ]),
+    ...(route.movedCodes ?? []).map((code, index): [string, unknown] => [
+      movedCodeUnit(index),
+      code,
     ]),
   ].map(([unit, content]) => [branchUnit(branch, unit), content]);
 }

@@ -45,6 +45,12 @@ Amended on 2026-12-11: a payment page's card judgement lines stay on the device,
 as [the dated amendment](#amendment-card-judgement-lines-stay-local-2026-12-11)
 records.
 
+Amended on 2026-12-25 by
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site):
+a `login.moved-code` line with outcome `refused` or `unanswered`, a code page on
+another origin of the login's site that got no code or did not go on after it,
+is a did-nothing line and goes to the service, without its path.
+
 Date: 2026-10-23
 
 ## Context

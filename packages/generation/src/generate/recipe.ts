@@ -61,6 +61,7 @@ import {
   handlerUnit,
   LIST_UNIT,
   markerUnit,
+  movedCodeUnit,
   pageUnit,
   type RecipeUnit,
 } from "../units";
@@ -702,6 +703,7 @@ export async function generateRecipe(
       ? [
           ...(route.handlers ?? []).map((_, index) => handlerUnit(index)),
           ...(route.completion ?? []).map((_, index) => markerUnit(index)),
+          ...(route.movedCodes ?? []).map((_, index) => movedCodeUnit(index)),
         ]
       : [];
     return save(
@@ -777,6 +779,7 @@ export async function generateRecipe(
             units: [
               ...cut.steps.map((_, index) => pageUnit(index)),
               ...(cut.handlers ?? []).map((_, index) => handlerUnit(index)),
+              ...(cut.movedCodes ?? []).map((_, index) => movedCodeUnit(index)),
             ],
           }
         : undefined,

@@ -25,6 +25,7 @@ import {
   type PageUsernameSource,
 } from "../login/vault";
 import type { PasskeyPageRequest } from "../passkeys/runtime";
+import { needsRelatedOrigins } from "../passkeys/related-origins";
 import type { PasskeyVault } from "../passkeys/vault";
 import type { MetadataProvider } from "../settings";
 import { serialRegexRunner } from "./recludat";
@@ -38,6 +39,10 @@ import { passkeyMatches } from "./recludat-passkeys";
 import type { RecludatHost } from "./recludat-session";
 import { createRecludatSso } from "./recludat-sso";
 import type { LiveUriMatcher } from "./site-candidates";
+
+/** How old the metadata may be that a login reads its page with (ADR 0093). A login that
+ * waits, for a CAPTCHA for example, thus learns of a revocation or a removed item. */
+export const HELD_MS = 30_000;
 
 type CatalogConnection = VaultCatalog["connections"][number];
 
@@ -99,7 +104,7 @@ export function createRecludatLogin({
   launch,
   settings,
   regex = createRegexRunner(),
-  nowMs,
+  nowMs = Date.now,
 }: {
   hosts: readonly RecludatHost[];
   launch(): Promise<RecludatLaunch>;
@@ -112,6 +117,8 @@ export function createRecludatLogin({
   const runner = serialRegexRunner(regex);
   /** The metadata the last `catalog` answer was made from. */
   const held = new Map<string, AdmittedCatalog>();
+  /** When those reads began, for `heldCatalog`. */
+  const heldSince = new Map<string, number>();
   /** The items that answer held back for a review, by connection. */
   const blocked = new Map<string, readonly string[]>();
   const reads = new Map(
@@ -119,12 +126,14 @@ export function createRecludatLogin({
       connectionId,
       shareNext(async () => {
         try {
+          const began = nowMs();
           const source = await limited(async (signal) => {
             const { ready, connections } = await launch();
             if (!ready) throw new Error("unavailable");
             return set.metadata(connections, connectionId, signal);
           });
           held.set(connectionId, source);
+          heldSince.set(connectionId, began);
           return source;
         } catch (error) {
           held.delete(connectionId);
@@ -173,7 +182,8 @@ export function createRecludatLogin({
   });
 
   /** `catalog` from the last answers, without asking the hosts again. `undefined` when one is
-   * missing or the launch may read none. For checks that release nothing themselves. */
+   * missing or older than `HELD_MS`, or the launch may read none. For checks that release
+   * nothing themselves. */
   async function heldCatalog(snapshot: SettingsSnapshot): Promise<VaultCatalog | undefined> {
     const { ready, connections } = await launch();
     if (!ready) return undefined;
@@ -184,7 +194,11 @@ export function createRecludatLogin({
           const source = held.get(connectionId);
           // A session drops its catalog after any failed answer, which may be a revocation.
           const live = set.reader(connections, connectionId)?.held();
-          if (!source || live?.snapshotId !== source.snapshot.snapshotId)
+          if (
+            !source ||
+            live?.snapshotId !== source.snapshot.snapshotId ||
+            nowMs() - heldSince.get(connectionId)! >= HELD_MS
+          )
             throw new Error("unavailable");
           return source;
         }),
@@ -212,7 +226,7 @@ export function createRecludatLogin({
     );
     return set.backend({
       regex: runner,
-      ...(nowMs ? { nowMs } : {}),
+      nowMs,
       async current() {
         const [{ ready, connections }, live] = await Promise.all([launch(), settings()]);
         // Read the page last, so nothing awaited can outdate it.
@@ -343,6 +357,10 @@ export function createRecludatLogin({
             // The backend and Recludat each check it as the page sent it.
             request: page.request as BridgedGetRequest,
             userActivation: page.userActivation,
+            // The runtime admits such an RP ID only when its RP lists the page.
+            relatedRpId: needsRelatedOrigins(page.document.origin, page.rpId)
+              ? page.rpId
+              : undefined,
           },
           signal,
           true,

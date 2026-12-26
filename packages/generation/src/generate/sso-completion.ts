@@ -9,6 +9,7 @@ import {
 import { loginMoveFits } from "@pateat/contracts/site";
 import {
   completionBesidePromptVersion,
+  completionDirectPromptVersion,
   completionInstructions,
   completionPromptVersion,
   completionStopPromptVersion,
@@ -31,7 +32,14 @@ import {
   roleConfig,
   unavailable,
 } from "./responses";
-import { addressOnlyVersion, judgementQuota, staleHead, utcDayStart } from "./policy";
+import {
+  addressOnlyVersion,
+  ATTEMPT_WINDOW_MS,
+  judgementFailed,
+  judgementQuota,
+  staleHead,
+  utcDayStart,
+} from "./policy";
 import { markWritten } from "./layout";
 import { onStartPath } from "./start-alias";
 import { ssoMarkerUnit } from "../units";
@@ -142,6 +150,7 @@ export async function judgeSsoCompletion(
     now: number,
   ): GenerationUnavailableReason | undefined =>
     !kept ||
+    judgementFailed(kept, now) ||
     (kept.verdict === "unclear" &&
       kept.inputs !== inputs &&
       (!kept.inputs || kept.judgedAt === undefined || kept.judgedAt < utcDayStart(now)))
@@ -154,7 +163,7 @@ export async function judgeSsoCompletion(
   /**
    * A retaken `unclear` row has no verdict until the new one is written, so a request
    * that ends without one puts it back with its earlier inputs: a row left unanswered
-   * would never be judged again for the revision.
+   * would stand in for it for ten minutes.
    */
   let kept: KeptJudgement | undefined;
   let retaken = false;
@@ -183,6 +192,7 @@ export async function judgeSsoCompletion(
     promptVersion,
     await completionStopPromptVersion(),
     await completionBesidePromptVersion(),
+    await completionDirectPromptVersion(),
     addressOnlyVersion(promptVersion),
   ];
   const quota = judgementQuota(backend, recipeId, request.deviceModel);
@@ -207,7 +217,7 @@ export async function judgeSsoCompletion(
         await backend.recordJudgement(
           judgedPage,
           now,
-          { expired: utcDayStart(now), versions },
+          { expired: utcDayStart(now), unanswered: now - ATTEMPT_WINDOW_MS, versions },
           inputs,
         )
       ) {

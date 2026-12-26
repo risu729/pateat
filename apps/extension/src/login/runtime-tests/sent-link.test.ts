@@ -109,6 +109,7 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => answer()),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
       removeCodeWait: vi.fn<CodeWaits["removeCodeWait"]>(async () => false),
+      removeLeftoverCodeWaits: vi.fn<CodeWaits["removeLeftoverCodeWaits"]>(async () => []),
     };
     return waits;
   }

@@ -23,6 +23,7 @@ describe("how the popup names a personal detail (ADR 0061)", () => {
     expect(detailName("secret-answer", en)).toBe("the answer to your secret question");
     expect(detailName("member-id", en)).toBe("your member or customer number");
     expect(detailName("card-name", en)).toBe("the name on your card");
+    expect(detailName("account-last-4", en)).toBe("the last 4 digits of your bank account number");
     expect(detailName("card-brand", en)).toBe("your card's brand");
   });
 

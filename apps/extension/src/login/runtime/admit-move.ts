@@ -1,20 +1,9 @@
-import {
-  recoverLoginAttempt,
-  transitionLoginAttempt,
-  type LoginAttemptMetadata,
-  type LoginDocument,
-} from "@pateat/contracts";
-import { browser } from "wxt/browser";
-import { keep } from "./session-store";
-import { WATCH_MS } from "./constants";
-import { endPickedPause } from "./pause";
-import { reportAttempt, report, noteSignedIn } from "./attempt";
-import type { Readiness, Execution } from "./types";
+import type { LoginAttemptMetadata } from "@pateat/contracts";
+import { report } from "./attempt";
+import type { Readiness } from "./types";
 import { tabAttempt } from "./hold";
-import { terminal, siteWaitOver, watchOver } from "./attempt-state";
+import { terminal } from "./attempt-state";
 import type { MoveMiss } from "./report";
-import { countRelogin, signedInNow } from "./relogin";
-import { remember } from "./choice-save";
 import {
   answeredOutside,
   credentialMoveFits,
@@ -24,10 +13,18 @@ import {
   holdForPasskey,
   requestMoveFits,
 } from "./moves";
+import { announceMovedFrames, endMove } from "./move-end";
+import { heldForCode, holdForCode, movedCodeFits } from "./moved-code";
 import { signedInAfterFrame, signedInByMove } from "./passkey";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
 import { leftSite } from "./admit-policy";
+
+/** The tab a page of `ctx` moved a login in (`endMove`). */
+const moveOf = ({ document, incognito }: AdmitContext) => ({
+  tabId: document.tabId,
+  incognito: incognito === true,
+});
 
 /** Logs why a move of `record` did not complete it, or that it was kept (ADR 0022). */
 const reportMove = (
@@ -48,54 +45,6 @@ const reportMove = (
     ...(ctx.document.frameId === 0 ? {} : { frame: true as const }),
     ...(kept ? { kept } : {}),
   });
-
-/**
- * Ends the tab's top-level attempt `latest`, run by `run` if it still runs, on its
- * tab's move to the page of `moved`, completed when `signedIn` (ADR 0022). Returns a
- * refusal when the record could not be stored.
- */
-async function endMove(
-  rt: Runtime,
-  ctx: AdmitContext,
-  run: Execution | undefined,
-  latest: LoginAttemptMetadata,
-  moved: LoginDocument,
-  signedIn: boolean,
-  // A passkey answered for the login that its steps may not show (#1847).
-  answered = answeredOutside(rt, ctx.document.tabId, latest),
-): Promise<Readiness | undefined> {
-  const before = run?.metadata ?? recoverLoginAttempt(latest);
-  // A login that did not sign in here ended when its wait for the site or its watch ran
-  // out, if one did before this page showed; the time between counts for nothing (ADR
-  // 0019, ADR 0022 amended 2026-11-03).
-  const now = Date.now();
-  const endedAt = signedIn
-    ? now
-    : (siteWaitOver(before, now) ??
-      (watchOver(before, now) ? Math.min(now, before.watch!.since + WATCH_MS) : now));
-  const ended = transitionLoginAttempt(
-    before,
-    {
-      type: "NAVIGATED",
-      document: moved,
-      ...(signedIn ? { signedIn } : {}),
-      ...(answered ? { answered } : {}),
-    },
-    endedAt,
-  );
-  noteSignedIn(rt, before, ended, moved.origin);
-  countRelogin(rt, before, ended, ctx.incognito === true);
-  if (signedInNow(rt, before, ended)) void endPickedPause(rt, ended, run?.live);
-  if (run) run.metadata = ended;
-  reportAttempt(rt, ended, run?.recipe, undefined, { endedAt });
-  try {
-    await keep(rt, ended);
-  } catch {
-    return ctx.refuse("storage-unavailable");
-  }
-  if (ended.state === "authenticated" && run?.choice) await remember(rt, run);
-  return undefined;
-}
 
 /**
  * Ends `holder`, a top-level attempt on a site the tab left, on this page or a frame of
@@ -136,7 +85,9 @@ export async function endLeftLogin(
       stepMoveFits(rt, holder, ctx.document.tabId, ctx.siteOrigin) ||
       // A page of any site that asks for a passkey may still hold it.
       requestMoveFits(rt, holder, ctx.document.tabId, ctx.siteOrigin) ||
-      rt.passkeyPages.get(ctx.document.tabId)?.attemptId === holder.id
+      rt.passkeyPages.get(ctx.document.tabId)?.attemptId === holder.id ||
+      // Nor does a frame of a page that holds it for its code end it.
+      rt.movedCodes.get(ctx.document.tabId)?.attemptId === holder.id
     ) {
       ending = false;
       // The frame announces again once the top page ended the attempt, as a sign-in form
@@ -150,8 +101,14 @@ export async function endLeftLogin(
         attemptId: holder.id,
         frames: [...frames, ctx.document],
       });
+      // A frame of a page that holds the login for its code starts none until that ends.
+      if (rt.movedCodes.get(ctx.document.tabId)?.attemptId === holder.id)
+        return { ok: false, reason: "stale-document" };
     }
   } else {
+    // The page that holds the login for its code announcing again goes on with that: its own
+    // checks alone decide whether it signed in.
+    if (heldForCode(rt, holder, ctx.live)) return { ok: false, reason: "stale-document" };
     const check = signedInByMove(rt, holder, ctx.live);
     rt.siteMoves.set(ctx.document.tabId, check);
     try {
@@ -199,44 +156,53 @@ export async function endLeftLogin(
           : 0,
       ),
     });
+    rt.movedCodes.delete(ctx.document.tabId);
     holdForPasskey(rt, ctx.document.tabId);
     reportMove(rt, ctx, holder, "passkey-request", true);
+    return { ok: false, reason: "stale-document" };
+  }
+  // Nor is a page of another origin of the site that asks for the authenticator app's code
+  // right after the password was sent: the login types the item's code there once, and its
+  // result decides (amendment of 2026-12-25). This page starts no login of its own meanwhile.
+  if (
+    ctx.document.frameId === 0 &&
+    !signedIn &&
+    miss === "sign-in-shown" &&
+    running() &&
+    movedCodeFits(rt, holder, ctx.live)
+  ) {
+    holdForCode(rt, holder, ctx.live);
     return { ok: false, reason: "stale-document" };
   }
   const run = rt.attempts.get(ctx.document.tabId);
   const latest = run?.metadata ?? tabAttempt(rt, ctx.document.tabId);
   if (ending && latest?.id === holder.id && !terminal(latest)) {
     if (!signedIn && miss) reportMove(rt, ctx, holder, miss);
-    const refusal = await endMove(
+    const stored = await endMove(
       rt,
-      ctx,
+      moveOf(ctx),
       run,
       latest,
       { ...ctx.document, frameId: 0, origin: ctx.siteOrigin },
       signedIn,
     );
-    const refused = rt.movedFrames.get(ctx.document.tabId);
-    if (ctx.document.frameId === 0 && refused?.attemptId === holder.id) {
-      rt.movedFrames.delete(ctx.document.tabId);
-      for (const frame of refused.frames)
-        void browser.tabs
-          .sendMessage(
-            ctx.document.tabId,
-            { version: 1, type: "login.reconnect" },
-            { frameId: frame.frameId, documentId: frame.documentId },
-          )
-          .catch(() => undefined);
-    }
-    if (refusal) return refusal;
+    if (ctx.document.frameId === 0) announceMovedFrames(rt, ctx.document.tabId, holder.id);
+    if (!stored) return ctx.refuse("storage-unavailable");
   }
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   return undefined;
 }
 
+/** The page of another origin that holds the tab's login `attemptId`, for a passkey or a code. */
+const heldPage = (rt: Runtime, tabId: number, attemptId: string) =>
+  [rt.passkeyPages.get(tabId), rt.movedCodes.get(tabId)].find(
+    (page) => page?.attemptId === attemptId,
+  );
+
 /**
  * Ends the tab's login that the tab moved on from, on this page: a frame's login whose page
  * was replaced, one on a site the tab left, or one that came back from a page that asked for
- * a passkey. Returns the answer that ends this admission, if any.
+ * a passkey or a code. Returns the answer that ends this admission, if any.
  */
 export async function endMovedLogin(
   rt: Runtime,
@@ -282,8 +248,8 @@ export async function endMovedLogin(
       if (!signedIn && ctx.live.moveMiss) reportMove(rt, ctx, holder, ctx.live.moveMiss);
       if (rt.leftFrames.get(ctx.document.tabId) === holder.id)
         rt.leftFrames.delete(ctx.document.tabId);
-      const refusal = await endMove(rt, ctx, run, latest, ctx.document, signedIn);
-      if (refusal) return refusal;
+      if (!(await endMove(rt, moveOf(ctx), run, latest, ctx.document, signedIn)))
+        return ctx.refuse("storage-unavailable");
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   } else if (
@@ -298,14 +264,14 @@ export async function endMovedLogin(
     holder &&
     !terminal(holder) &&
     ctx.document.frameId === 0 &&
-    rt.passkeyPages.get(ctx.document.tabId)?.attemptId === holder.id
+    heldPage(rt, ctx.document.tabId, holder.id) !== undefined
   ) {
     // The tab came back to the attempt's origin from a page of another origin
-    // that asked for a passkey (ADR 0022). A passkey answered there with the attempt's
-    // own item, and this page quiet, complete the attempt; otherwise it ends as that move
-    // would have, without resubmitting. A page that goes away before it is read leaves
-    // the decision to the tab's next page.
-    const asking = rt.passkeyPages.get(ctx.document.tabId)!;
+    // that asked for a passkey, or for the authenticator app's code (ADR 0022). A passkey
+    // answered there with the attempt's own item, or a credential just sent, and this page quiet,
+    // complete the attempt; otherwise it ends as that move would have, without resubmitting. A
+    // page that goes away before it is read leaves the decision to the tab's next page.
+    const asking = heldPage(rt, ctx.document.tabId, holder.id)!;
     const check = signedInByMove(rt, holder, ctx.live);
     rt.siteMoves.set(ctx.document.tabId, check);
     let signedIn: boolean;
@@ -317,7 +283,7 @@ export async function endMovedLogin(
     if (
       !current() ||
       rt.documents.get(ctx.key) !== ctx.live ||
-      rt.passkeyPages.get(ctx.document.tabId) !== asking
+      heldPage(rt, ctx.document.tabId, holder.id) !== asking
     )
       return { ok: false, reason: "stale-document" };
     const run = rt.attempts.get(ctx.document.tabId);
@@ -330,8 +296,8 @@ export async function endMovedLogin(
       const answered = answeredOutside(rt, ctx.document.tabId, latest);
       rt.passkeyPages.delete(ctx.document.tabId);
       if (!signedIn && ctx.live.moveMiss) reportMove(rt, ctx, holder, ctx.live.moveMiss);
-      const refusal = await endMove(rt, ctx, run, latest, asking.document, signedIn, answered);
-      if (refusal) return refusal;
+      if (!(await endMove(rt, moveOf(ctx), run, latest, asking.document, signedIn, answered)))
+        return ctx.refuse("storage-unavailable");
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   }

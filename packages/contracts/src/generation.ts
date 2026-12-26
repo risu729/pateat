@@ -612,6 +612,14 @@ export const recipeCompletionRequestSchema = v.pipe(
      * `rejudge` too, that decides and nothing is kept.
      */
     addressOnly: v.optional(v.literal(true)),
+    /**
+     * A code page that opened directly, with no step of a sign-in before it (ADR 0049
+     * amendment of 2026-12-25). A login would start there and submit the code, so the judge is
+     * asked, by instructions of their own, whether the code finishes a sign-in or proves who
+     * the signed-in owner is. The service keeps only a `sent-code` or `totp` handler from the
+     * answer, and no judgement of such a page answers another request, nor the reverse.
+     */
+    direct: v.optional(v.literal(true)),
     /** The device makes the model calls with its own key (ADR 0040). */
     deviceModel: v.optional(deviceModelSchema),
   }),
@@ -630,6 +638,16 @@ export const recipeCompletionRequestSchema = v.pipe(
   v.check(
     (request) => request.addressOnly !== true || request.route === "sent",
     "A page after the address alone was submitted is a sent login's",
+  ),
+  v.check(
+    (request) =>
+      request.direct !== true ||
+      (request.route === "password" &&
+        !request.stop &&
+        !request.beside &&
+        !request.rejudge &&
+        parseRecipeBranch(request.branch)?.branch === undefined),
+    "A code page that opened directly is no other page of a login, nor a chooser's",
   ),
 );
 

@@ -30,6 +30,17 @@ describe("the local payment check of a card verification form", () => {
       `<nav><a href="/pay">お支払い</a></nav><h1>本人確認</h1><form>${fields}<button>次へ</button></form>`,
     ],
     [
+      // JP BANK CARD's page, its text as read on 2026-12-25.
+      "the number of the account a card is paid from",
+      `<p><a href="/bill">お支払い金額・明細照会</a></p><h2>カードお届け内容変更（ご勤務先情報等の変更）</h2><form>
+        <p>現在ログインされているカードについて、下の項目を入力のうえ、カードお届け内容の変更をする場合は、【次へ進む】を押してください。</p>
+        <p>カードの有効期限 必須 MONTH/YEAR 〔半角数字〕</p>${fields}
+        <p>セキュリティコード 必須 現在ログインされているカードの裏面に印字されているセキュリティコード（3桁の番号）を入力してください。</p>
+        <table><tr><th>お支払い口座の口座番号下4桁 必須</th><td><input name="account">総合口座通帳（通常貯金）に記載されているゆうちょ銀行口座の記号番号の下4桁を入力してください。</td></tr></table>
+        <a href="#">戻る</a><input type="submit" value="次へ進む"></form>
+        <p><a href="/how">カードご利用代金のお支払い方法</a></p>`,
+    ],
+    [
       "a heading that does not show",
       `<h2 style="display:none">お支払い方法</h2><form>${fields}<button>次へ</button></form>`,
     ],
@@ -58,6 +69,18 @@ describe("the local payment check of a card verification form", () => {
   it.each([
     ["an amount outside the form", `<p>¥1,000</p><form>${fields}<button>Next</button></form>`],
     ["a heading", `<h3>お支払い手続き</h3><form>${fields}<button>次へ</button></form>`],
+    [
+      "a payment beside the account it is paid from",
+      `<form><p>お支払い口座の口座番号 お支払いください</p>${fields}<button>次へ</button></form>`,
+    ],
+    [
+      "a payment's heading right before an account's number",
+      `<form><div>お支払い</div><div>口座番号</div>${fields}<button>次へ</button></form>`,
+    ],
+    [
+      "money taken from the paying account",
+      `<form><p>お支払い口座の口座番号から引き落とします</p>${fields}<button>次へ</button></form>`,
+    ],
     ["the form's text", `<form><p>ご注文を確定します</p>${fields}<button>次へ</button></form>`],
     ["the form's button", `<form>${fields}<button>注 文 する</button></form>`],
     ["a button's name", `<form>${fields}<button aria-label="Place order">Go</button></form>`],

@@ -44,6 +44,13 @@ import {
 } from "./content-dom";
 
 /** One installed document's login state and the watches that keep it, shared with its command handlers. */
+/** Answers to an announcement that decide nothing: the document asks again, or did meanwhile. */
+const unsettledAnswers: ReadonlySet<string> = new Set([
+  "stale-document",
+  "closed-tab",
+  "runtime-unavailable",
+]);
+
 export function createContentSession({ probeStatus = false, top }: LoginContentOptions = {}) {
   const token = newId();
   let cancelled = false;
@@ -279,9 +286,36 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     values.set(false);
     clearTimeout(timer);
     timer = undefined;
+    noteStarts();
     removeEventListener(ELEMENT_DEFINED, schedule);
     removeEventListener("popstate", pageChanged);
     navigation?.removeEventListener("currententrychange", pageChanged);
+  }
+  // Starts the background is being asked for, and what waits until none is asked or retried.
+  let asking = 0;
+  const startWaits: (() => void)[] = [];
+  function noteStarts(): void {
+    if (asking || timer !== undefined) return;
+    for (const settled of startWaits.splice(0)) settled();
+  }
+  /**
+   * Resolves once no start is asked for or about to be asked for again (`retry`), at once when
+   * none is: a login then runs, or this document started none.
+   */
+  const startsSettled = () =>
+    new Promise<void>((resolve) => {
+      startWaits.push(resolve);
+      noteStarts();
+    });
+  /** Asks the background for a start, and again when it cannot say. */
+  function askStart(): void {
+    asking += 1;
+    void announce(true)
+      .catch(retry)
+      .finally(() => {
+        asking -= 1;
+        noteStarts();
+      });
   }
   /**
    * Decides what a page offered for generation that showed no sign-in input is. When it is
@@ -455,7 +489,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       announced = false;
       retries = 0;
     }
-    if (startable && !announced) void announce(true).catch(retry);
+    if (startable && !announced) askStart();
     else if (!startable) {
       announced = false;
       retries = 0;
@@ -471,6 +505,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       noteShown();
       opens.look();
     }
+    noteStarts();
   }
   /** Whether a start other than a `passkey` handler's (ADR 0049, 2026-12-19) is ready. */
   function startReady(): boolean {
@@ -664,7 +699,9 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       mayOffer = false;
     if (mayOffer && offerWindow === undefined) watchLate();
     if (parsed.success) confirmPage.answered(parsed.output.confirm, announcedPath);
-    confirmCode.answered(parsed.success ? parsed.output.codes : undefined, announcedPath);
+    // One that names no final answer is asked again, and a press meanwhile still counts.
+    if (parsed.success && !unsettledAnswers.has(parsed.output.reason ?? ""))
+      confirmCode.answered(parsed.output.codes, announcedPath);
     if (parsed.success && parsed.output.ok && parsed.output.starts) {
       // A page of a watched login: its recipe's first step showing releases the login
       // (ADR 0027).
@@ -685,9 +722,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     } else if (parsed.output.reason === "generating") {
       // The background announces a generated recipe with `login.reconnect`.
       unwatch();
-    } else if (
-      ["stale-document", "closed-tab", "runtime-unavailable"].includes(parsed.output.reason ?? "")
-    ) {
+    } else if (unsettledAnswers.has(parsed.output.reason ?? "")) {
       retry();
     } else if (!(again && parsed.output.reason === "duplicate-document")) {
       // A policy refusal (no account, another tab owns the site, ...) holds until the page
@@ -948,6 +983,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     followConfirmPath: confirmPage.followConfirmPath,
     confirmCode,
     announce,
+    startsSettled,
     onSubmit,
     get urlWatch() {
       return urlWatch;

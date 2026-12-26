@@ -1,5 +1,6 @@
 import {
   cardFormResultFits,
+  maskedCardFormRequest,
   type CardFormAbstention,
   type CardFormRequest,
   type CardFormResult,
@@ -45,7 +46,8 @@ const rejectionCode = (rejection: GenerationOutputRejection) =>
 
 /**
  * The extension side of `POST /v1/card-forms` (ADR 0035 amendment of 2026-12-11): one
- * document of a payment page goes to the paired service with the device credential, and
+ * document of a payment page, long numbers in its locators hidden, goes to the paired
+ * service with the device credential, and
  * with the device's own key to Anthropic in the calls the service hands over; unpaired, a
  * device with its own key runs the same route itself (ADR 0040). The service keeps nothing
  * but its request log row, so the worker keeps the answer.
@@ -63,7 +65,7 @@ export function createCardFormService(options: {
       const answer = await transport.judgeCardForm(
         connection.origin,
         connection.credential,
-        request,
+        maskedCardFormRequest(request),
       );
       if (answer.kind === "rejected") return { outcome: "failed", reason: "device-rejected" };
       if (answer.kind === "failed") return { outcome: "failed", reason: answer.error };

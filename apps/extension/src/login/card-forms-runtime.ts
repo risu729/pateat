@@ -3,6 +3,7 @@ import { browser } from "wxt/browser";
 import * as v from "valibot";
 import { trustedRecord, sessionValue } from "../storage";
 import { createCardFormService } from "../service/card-form";
+import { createCardChoiceService } from "../service/card-choice";
 import type { ServiceConnection } from "../service/runtime";
 import type { ServiceTransport } from "../service/transport";
 import type { LoginBadge } from "./badge";
@@ -20,6 +21,7 @@ import {
   createCardFillWatches,
   createCardShortcut,
 } from "./card-shortcut";
+import { CARD_ASKS_KEY, CARD_PICKS_KEY, createCardPicker } from "./card-pick";
 import { CARD_USES_KEY, createCardUses } from "./card-uses";
 import { CARD_VERIFIES_KEY, createCardVerify, type CardLogin } from "./card-verify";
 
@@ -37,14 +39,15 @@ const CARD_LOOK_WAIT_MS = 15_000;
  * The worker's card judgement and the popup's card section with its Fill as the background
  * wires them (ADR 0035 amendment of
  * 2026-12-11): calls on the paths of generation (ADR 0040), the paired service or the
- * device's own key, with judgements kept in `pateat.card-forms.v2` and each tab's state in
+ * device's own key, with judgements kept in `pateat.card-forms.v3` and each tab's state in
  * `storage.session`, following the tabs' moves and closings. The card section and its
  * Fill answer the `card` area in front of the judgement's own messages, and so does the
  * popup's default card of the tab's site or of all sites (`card.default`). The keyboard
  * shortcut (`fill_card`) fills the card the owner's order decides as **Fill** does, names
  * it and where it went on the toolbar icon's badge and tooltip, and otherwise opens the
  * popup. A card verification form is filled by the card the person chose for the tab's
- * login (`card-verify.ts`, ADR 0035 amendment of 2026-12-25).
+ * login (`card-verify.ts`, ADR 0035 amendment of 2026-12-25), or where they chose none by
+ * the one its name or the AI decides (`card-pick.ts`).
  */
 export function createCardFormsRuntime(options: {
   settings: CardFormsOptions["settings"] & CardFillOptions["settings"] & CardDefaultSettings;
@@ -54,6 +57,7 @@ export function createCardFormsRuntime(options: {
   /** The paired service, or without a pairing the device's own route (ADR 0040). */
   service: { connection(): Promise<ServiceConnection | undefined> };
   judgeCardForm: ServiceTransport["judgeCardForm"];
+  judgeCardChoice: ServiceTransport["judgeCardChoice"];
   report: CardFormsOptions["report"];
   /** The login's field sources, which also hold the vault's cards. */
   fields: CardFillOptions["fields"];
@@ -87,6 +91,20 @@ export function createCardFormsRuntime(options: {
     state: (tabId, documentId) => cardForms.state(tabId, documentId),
     fill: (request, marker) => cardFill.fill(request, marker),
     report: options.reportFill,
+    pick: createCardPicker({
+      record: trustedRecord(CARD_PICKS_KEY),
+      asks: sessionValue(CARD_ASKS_KEY),
+      settings: options.settings,
+      pause: options.pause,
+      tab: (tabId) => browser.tabs.get(tabId),
+      ask: createCardChoiceService({
+        service,
+        transport: { judgeCardChoice: options.judgeCardChoice },
+      }).choose,
+      report: options.reportFill,
+    }),
+    ask: (tabId) =>
+      browser.tabs.sendMessage(tabId, { version: 1, type: "card.ask" }, { frameId: 0 }),
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
     if (change.url !== undefined) void cardForms.tabUpdated(tabId, change.url);
@@ -115,6 +133,7 @@ export function createCardFormsRuntime(options: {
     fields: options.fields,
     uses,
     verify: cardVerify.hooks,
+    login: options.login,
     filled(done) {
       void watches.note(done).catch(() => undefined);
       // The tab holds another fill's values now; the shortcut names its own card again.

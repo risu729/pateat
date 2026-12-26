@@ -15,6 +15,7 @@ const routes = [
   "generateLogout",
   "judgeCompletion",
   "judgeCardForm",
+  "judgeCardChoice",
 ] as const;
 type To = Parameters<typeof createGenerationRequests>[0];
 const answering = (by: string) =>

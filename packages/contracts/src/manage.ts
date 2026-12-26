@@ -203,9 +203,10 @@ export const MANAGE_DASHBOARD_P90_MIN = 20;
 const milliseconds = v.pipe(v.number(), v.integer(), v.minValue(0));
 /**
  * A request log role; `logout`, an account switch's logout requests (ADR 0063), and
- * `card-form`, a payment page's card judgement (ADR 0035 amendment of 2026-12-11).
+ * `card-form`, a payment page's card judgement (ADR 0035 amendment of 2026-12-11), and
+ * `card-choice`, the choice of a card by the items' names (amendment of 2026-12-25).
  */
-const dashboardRole = v.picklist(["generate", "judge", "logout", "card-form"]);
+const dashboardRole = v.picklist(["generate", "judge", "logout", "card-form", "card-choice"]);
 /**
  * Durations in milliseconds: how many (`n`), the nearest-rank median (null when none) and,
  * from `MANAGE_DASHBOARD_P90_MIN` values, the p90; below that, the values ascending

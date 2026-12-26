@@ -566,7 +566,10 @@ describe("production login document admission", () => {
         const h = await submitted();
         fake.state.signs = { ...quiet, code: true };
         await navigate(h, "https://www.login.example/verify", "verify-document", false);
-        expect(at(origin)).toMatchObject({ state: "blocked", outcome: "left-origin" });
+        // The page holds the login for its code (`moved-code.test.ts`), which this one lacks.
+        await vi.waitFor(() =>
+          expect(at(origin)).toMatchObject({ state: "blocked", outcome: "left-origin" }),
+        );
       });
       it("ends left-origin when the new page asks for a passkey again", async () => {
         const h = await submitted();

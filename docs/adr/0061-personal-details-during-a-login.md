@@ -69,6 +69,10 @@ value starts with a minus sign says a negative number
 text never matches, and such a value is left out of the range check; both are
 small new rules the owner has not yet reviewed.
 
+Amended on 2026-12-25 by the owner (17:46 UTC): one question to the model, and
+no other, holds item names
+([amendment](#amendment-2026-12-25-item-names-sent-to-choose-a-card)).
+
 Related on 2026-11-21: [ADR 0089](0089-identifiers-split-over-several-inputs.md)
 splits an identifier over several inputs by a page rule and marks the parts on
 the login page's description only, so this ADR's judge and its split values are
@@ -180,7 +184,10 @@ decrypts identity and card items and lists their fields in the catalog
     exactly one field gives it, a login fills it without a link, as a linked
     value, and saves the link once it is confirmed (10:12 UTC, "1, 2 and 3, all
     of them"). This narrows decided 2 for these two details: the only field is
-    no guess to confirm.
+    no guess to confirm. One exception, for one other detail: the last four
+    digits of the bank account a card is paid from come from the bank's own item
+    ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from),
+    owner, 2026-12-25 17:46 UTC).
 
 ## Decision
 
@@ -458,15 +465,16 @@ built with the same schema and builder as a generation request's
 login item's built-in fields it can fill, one slot per custom field it allows by
 `fieldName` and position, the username's shape and the Text fields' shapes.
 `totp` only when the page shows a code field and does not say its code was sent
-(`slotsForPage`); Hidden fields are
-never shaped; never a value, an item name or a binding. The slots come from the
-login's own item only, not every item that matches the page. On the `passkey`
-route, which reads no vault value, they carry no shapes. The username's shape
-comes from the read that hides the username from the page, so it is read once,
-and the slots are built once the page counts as judged. The service sends them
-to the model with the page and logs them with the request as generation's are;
-the answer's log keeps each pairing's slot index and question. The page sample
-of
+(`slotsForPage`); Hidden fields are never shaped; never a value, an item name or
+a binding (an item name goes to the model only in
+[a later amendment's question](#amendment-2026-12-25-item-names-sent-to-choose-a-card)).
+The slots come from the login's own item only, not every item that matches the
+page. On the `passkey` route, which reads no vault value, they carry no shapes.
+The username's shape comes from the read that hides the username from the page,
+so it is read once, and the slots are built once the page counts as judged. The
+service sends them to the model with the page and logs them with the request as
+generation's are; the answer's log keeps each pairing's slot index and question.
+The page sample of
 [ADR 0029](0029-local-sign-in-state.md#amendment-signed-in-page-samples-2026-10-18)
 carries the same slots, so its logged request is the judge's. The prompt version
 changed, so stored judgements of the earlier prompt are purged as for any prompt
@@ -1010,3 +1018,22 @@ its own.
   with the cause `detail-refused`.
 - Unlike a linked value filled during a login, a card with Bitwarden's re-prompt
   is never filled by itself there.
+
+## Amendment 2026-12-25: item names sent to choose a card
+
+Decided by the owner (2026-12-25 17:46 UTC, "Let the AI choose too when no name
+matches"): when a card verification form has no card kept and the names decide
+none on the device, the names of the login item and of the account's card items
+are sent to the model, and stay in the request log for a year. The question,
+what is hidden in the names and when it is asked are in
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai).
+
+- It is the only request that holds an item's name. The judge's request and the
+  links still hold none.
+- A card chosen so, or by its name on the device, becomes the login's two
+  [links](#amendment-2026-12-25-card-links-used-after-a-login) without the
+  person's confirmation, once the site took its values. They are the same links
+  as a chosen card's: a later login's own detail fill uses them too, and a
+  refusal removes them. They are written only while the login has no card link,
+  and the device keeps that they came from a guess
+  ([ADR 0035](0035-page-kinds-per-site.md#how-often-a-guess-is-made)).
