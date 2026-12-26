@@ -33,17 +33,20 @@ export type MoveAnswer = {
   path: string;
 };
 
-/** What the judge of a page is told of its login, or of the one that would start there (no `id`). */
+/**
+ * What the judge of a page is told of its login, or of the one that would start there (no
+ * `id`); `document` is the login's own, in another tab for a page of a tab it opened.
+ */
 export type JudgedLogin = Pick<
   LoginAttemptMetadata,
   "recipeId" | "recipeRevision" | "route" | "account" | "layout" | "chooser"
-> & { id?: string };
+> & { id?: string; document?: Pick<LiveDocument["document"], "tabId"> };
 
 type MoveJudgeReport = Extract<LoginReport, { type: "judge" }>;
 
 /**
- * Logs what became of the judgement of `document`, the page a login's tab moved to, or the
- * code page a login would start at.
+ * Logs what became of the judgement of `document`, the page a login's tab moved to, one of a
+ * tab it opened, named by its own tab ID alone, or the code page a login would start at.
  */
 const judgeReporter =
   (rt: Runtime, record: JudgedLogin, document: LiveDocument["document"]) =>
@@ -61,7 +64,11 @@ const judgeReporter =
       route: record.route,
       verdict,
       ...(reason ? { reason } : {}),
-      ...(record.id === undefined ? { codePage: true as const } : { moved: true as const }),
+      ...(record.id === undefined
+        ? { codePage: true as const }
+        : record.document?.tabId === document.tabId
+          ? { moved: true as const }
+          : {}),
       ...detail,
     });
 

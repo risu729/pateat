@@ -107,8 +107,7 @@ import { ready } from "./generation";
 import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
 import { allowed } from "./plan-2";
 import { reviewRequests, secondFactorAfterCompletion } from "./passkey";
-import { armSiteWait, quietly, scopes } from "./session-store";
-import { dropMethods } from "./methods";
+import { armSiteWait, dropKept, quietly, scopes } from "./session-store";
 import { leaveConfirm } from "./markers";
 import { rejectedElsewhere, recordFor } from "./hold";
 import { forgetClosedSites } from "./relogin";
@@ -882,7 +881,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
     for (const keys of [rt.askFills, rt.ssoCancels, rt.ssoClassified, rt.ssoHandoffs])
       for (const key of keys.keys())
         if (key.startsWith(`${tabId} `)) changed = keys.delete(key) || changed;
-    if (rt.entryPresses.delete(tabId)) changed = true;
+    for (const tabs of [rt.entryPresses, rt.openedTabs]) if (tabs.delete(tabId)) changed = true;
     // A site's re-logins count until all of its tabs closed (ADR 0062).
     if (rt.relogins.size && (await forgetClosedSites(rt))) changed = true;
     for (const key of rt.noted.keys())
@@ -910,8 +909,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
       if (closed)
         for (const metadata of ended.values()) {
           reportClosed(rt, metadata);
-          // It never ends, so it names no method (ADR 0055).
-          dropMethods(rt, metadata.id);
+          dropKept(rt, metadata.id);
         }
       // A closed tab's login no longer waits for the site (ADR 0022).
       armSiteWait(rt);

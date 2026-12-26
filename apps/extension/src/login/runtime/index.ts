@@ -12,7 +12,7 @@ import { storage } from "wxt/utils/storage";
 import { configureSchema } from "../wire";
 import { DEMO_PROBE_ACCOUNT } from "../dummy";
 import { allowlistOf } from "../pause";
-import { armSiteWait, quietly } from "./session-store";
+import { armSiteWait, dropKept, quietly } from "./session-store";
 import { endLostSiteWaits, endSiteWaits } from "./site-wait";
 import {
   PICKS_KEY,
@@ -27,6 +27,9 @@ import {
   ENTRY_PRESSES_KEY,
   NOTED_KEY,
   RELOGINS_KEY,
+  OPENED_TABS_KEY,
+  OPENED_JUDGED_KEY,
+  openedTabSchema,
   CODE_STARTS_KEY,
   IDENTIFIER_STARTS_KEY,
   identifierStartSchema,
@@ -47,6 +50,7 @@ import { armEntryTimer, asksEveryTime } from "./entry-press";
 import { probeMode } from "./constants";
 import { pausingSettings, showTabPause, pauseOf } from "./pause";
 import { frameLeftInPlace, movedLogin } from "./moves";
+import { moveOpenedTab } from "./opened-tab";
 import { ssoTabLoaded } from "./sso-choices";
 import {
   forgetTab,
@@ -315,6 +319,8 @@ function startRuntime(rt: Runtime) {
       ENTRY_PRESSES_KEY,
       NOTED_KEY,
       RELOGINS_KEY,
+      OPENED_TABS_KEY,
+      OPENED_JUDGED_KEY,
       CODE_STARTS_KEY,
       IDENTIFIER_STARTS_KEY,
       DETAIL_OFFERS_KEY,
@@ -380,6 +386,10 @@ function startRuntime(rt: Runtime) {
     if (counted.success)
       for (const entry of counted.output)
         rt.relogins.set(reloginKey(entry.site, entry.incognito), entry);
+    const opened = v.safeParse(v.array(openedTabSchema), stored[OPENED_TABS_KEY] ?? []);
+    if (opened.success) for (const entry of opened.output) rt.openedTabs.set(entry.tabId, entry);
+    const judged = v.safeParse(v.array(v.string()), stored[OPENED_JUDGED_KEY] ?? []);
+    if (judged.success) for (const id of judged.output) rt.openedJudged.add(id);
     const codes = v.safeParse(
       v.pipe(v.array(codeStartSchema), v.maxLength(256)),
       stored[CODE_STARTS_KEY] ?? [],
@@ -490,6 +500,7 @@ function startRuntime(rt: Runtime) {
           !rt.replacedTabs.has(metadata.document.tabId)
         ) {
           rt.persisted.delete(key);
+          dropKept(rt, metadata.id);
           // Its tab closed while the worker was stopped (ADR 0019, amended 2026-11-04).
           reportClosed(rt, metadata);
         }
@@ -601,6 +612,7 @@ function startRuntime(rt: Runtime) {
         if (!kept.checked) armEntryTimer(rt, kept);
         changed = true;
       }
+      if (moveOpenedTab(rt, removed, added)) changed = true;
       // A pick that started its login stays with that login; one for the gone page does not.
       const pick = rt.picked.get(removed);
       if (pick?.attemptId !== undefined) {

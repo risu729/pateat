@@ -59,7 +59,12 @@ Amended on 2026-12-25 (an agent's choice, for
 [#2400](https://github.com/risu729/pateat/issues/2400); implemented): a page
 reloaded while Pateat types the username of its first step gets it typed again,
 once; see
-[the last section](#amendment-2026-12-25-a-page-reloaded-during-its-first-fill).
+[the amendment](#amendment-2026-12-25-a-page-reloaded-during-its-first-fill).
+
+Amended on 2026-12-26 (an agent's choice, not confirmed by the owner, for
+[#2210](https://github.com/risu729/pateat/issues/2210); implemented): a page of
+a tab that the login's tab opened may complete the login; see
+[the last section](#amendment-2026-12-26-a-login-that-ends-in-a-tab-it-opened).
 
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; implemented): the tab's new page after a `password` login in
@@ -890,3 +895,116 @@ type a code on the wrong page).
 Tested on synthetic pages with Docker's shape: the contracts, the judge's answer
 on the service, the runtime and the page's part in Chromium. Not yet tried on
 Docker.
+
+## Amendment 2026-12-26: a login that ends in a tab it opened
+
+An agent's change, not confirmed by the owner.
+
+**Problem** ([#2210](https://github.com/risu729/pateat/issues/2210)). Some sites
+open their signed-in screen in another tab and leave the login page as it is.
+SBI VC Trade's trader login posts its form to a window named `FX_BOARD_WINDOW`:
+the new tab is signed in, but the login in the first tab only sees its own form
+and ends `unknown-submit` when its watch runs out ten minutes later. Meanwhile
+every other tab of the site, the signed-in one included, is refused
+`origin-busy`.
+
+**Decision.** A page in a tab that the login's tab opened completes the login as
+`authenticated` when the page itself proves the sign-in. All of these hold
+(`apps/extension/src/login/runtime/opened-tab.ts`, `mayEndInOpenedTab` in
+`packages/contracts/src/login-attempt/policy.ts`):
+
+- **The link.** The page's tab names the login's tab as its opener
+  (`openerTabId`). It is looked up each time a top page announces itself, not
+  when a tab is created: a named window that is open already creates none. The
+  last opener is kept, since Chrome drops it when a tab moves to another window.
+- **The time.** The login's last step had submitted, or answered a passkey, when
+  the page's document first announced itself, and its result is not known. A
+  document that was open before proves nothing, however often it announces
+  itself again, also when the person goes back to it and Chrome shows it from
+  its back/forward cache. Each such tab's latest 8 documents are kept in session
+  storage (`pateat.login-opened-tabs.v1`), each with the login that had
+  submitted when it came, so a worker restart does not forget them. The cache
+  holds fewer pages of one tab.
+- **No failure.** The login's own page showed no failure (`failureShown`). Such
+  a login no longer holds the site
+  ([ADR 0029 amendment of 2026-12-25](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)),
+  and the person may have signed in with another account since, so a completion
+  would free nothing and could name the wrong account. A site that shows an
+  alert in the first tab although its other tab opened, as about a blocked
+  popup, is left out with it.
+- **The place.** The page is the tab's top document, on the login's own origin,
+  in the same normal or incognito session. The login runs in its tab's page and
+  neither only fills, nor hands off to an identity provider, nor runs inside an
+  SSO flow, nor sent only its account identifier.
+- **The proof.** The document is loaded, shows no sign of a sign-in going on (S1
+  to S5 of [ADR 0029](0029-local-sign-in-state.md)), and shows a signed-in
+  marker of the login's recipe (E1) or the account's username in its header or
+  navigation (E2). With neither, and no marker on it at all, the judge may be
+  asked, and only its `signed-in` counts.
+
+The page is read as a watched login's new page is: up to 3 seconds
+(`WATCH_SETTLE_MS`) as the bound, ending at the first proof, then once more
+after its `load` event when it still loads. It starts nothing while it is read;
+after that, a page that wants to log in is refused `origin-busy` as before while
+the login is undecided.
+
+**The judge.** No new way to ask it was added: the page goes through
+`askMoveJudge`, with the usernames hidden, and counts toward the 2 pages of the
+login's step or watch. A login sends at most one page of an opened tab, over all
+of its steps (`pateat.login-opened-judged.v1` in session storage, by login ID
+until the login ends), and only while both of those pages are left, so one stays
+for its own tab. A paused site, or an account whose username cannot be read,
+sends none.
+
+**The first tab** goes on showing its form. The login keeps that document as its
+own and is marked `openedTab`. In that document the form is neither the
+correction of [ADR 0029](0029-local-sign-in-state.md)'s 30 seconds nor a logout,
+and offers no SSO method by itself. Another document in the tab, an account
+picked in the popup, **Log in now** or an account switch ends that, as after any
+finished login.
+
+Nor is that document, or a frame in it, a page after the login
+([ADR 0035](0035-page-kinds-per-site.md)), on whatever path it shows: it is a
+step of the login itself, such as a password page on a path of its own, and as a
+verification page it would get the password a second time. So it is not sent to
+be classified, no verification recipe fills it by itself, no code is waited for
+or typed there, no card is filled there, and a page that names the account there
+is not learned as a list (`onLeftPage`, which `hasConfirmAuthentication` reads).
+Only another document in the tab ends this. The person's own **Fill** press
+still fills the page. A passkey request there is not answered as the login's
+second factor either.
+
+**What stays.** A page that proves nothing, navigates away or closes changes
+nothing: the login goes on being watched. A rejection shown in the opened tab is
+such a page. SSO flows and a passkey request answered in another tab
+(`openedElsewhere`) are as before.
+
+**Logs.** The completion is `login.attempt` with the reason `opened-tab`, under
+the login's tab. A judgement is `recipe.judge` under the opened tab. No field is
+new, so the service needs no change first.
+
+**Alternatives not taken.**
+
+- Any origin of the site. A sibling host may be another service or belong to
+  someone else, and the markers and the recipe are the login origin's. Out of
+  scope here.
+- The opener as proof by itself. A help page opened with Ctrl+click from the
+  login page has the same opener.
+- A quiet page as proof, as after a move of the login's own tab. That tab went
+  there because of the login's step; an opened tab need not have.
+
+**Known limits.**
+
+- A page that shows its proof only after the 3 seconds, without a new document
+  or path, is not read again.
+- Chrome names no opener for a popup window, as one a page opens with a size, so
+  a page there is not linked and the login ends as before.
+- Reloading the first tab's login page is a new document. If it shows the form
+  although the site is signed in, the login runs once more, within the limit of
+  [ADR 0062](0062-log-in-again-after-a-logout.md). If it shows a later step of
+  the login, as a password page of its own, it is a page after the login, as
+  after any finished one.
+- A single-page site whose first tab goes on to a real verification page in the
+  same document gets no automatic help there.
+
+Tested on synthetic pages only; not tried on the site.

@@ -276,6 +276,36 @@ describe("a completion its own document corrects (ADR 0029, amended 2026-11-03)"
   });
 });
 
+describe("a completion that a tab the login's tab opened proved (ADR 0022, amended 2026-12-26)", () => {
+  const completed = record({
+    state: "authenticated",
+    outcome: "authenticated",
+    openedTab: true,
+    document: { origin, tabId: 1, frameId: 0, documentId: "current" },
+    changedAt: now - 5_000,
+  });
+  const fate = (overrides: Partial<RecordPage> = {}) => {
+    const finished = nextRecordStep(completed, page(overrides), { phase: "finished" }, now);
+    expect(finished).not.toHaveProperty("correctedHere");
+    return nextRecordStep(completed, page(overrides), { phase: "finished-confirmed" }, now);
+  };
+  const released = { kind: "release-finished", corrected: false, next: "stopped" };
+
+  it("neither corrects it nor takes its own page's form for a logout", () => {
+    const kept = { kind: "keep-watching", reason: "logged-in" };
+    expect(fate()).toEqual(kept);
+    expect(fate({ picked: true, pickedAttemptId: "attempt" })).toEqual(kept);
+  });
+
+  it.each([
+    ["another document", { documentId: "next" }],
+    ["another pick", { picked: true }],
+    ["an account switch", { switching: true }],
+  ])("logs in again on %s", (_case, overrides) => {
+    expect(fate(overrides)).toEqual(released);
+  });
+});
+
 describe("finished records precede stopped records", () => {
   it("handles wrong-account as finished before its overlapping stopped classification", () => {
     const entry = record({ state: "blocked", outcome: "wrong-account", submissions: 0 });

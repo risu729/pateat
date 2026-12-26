@@ -123,7 +123,13 @@ export * from "./login-attempt/events";
 export * from "./login-attempt/machine";
 export * from "./login-attempt/metadata";
 export * from "./login-attempt/operations";
-export { identifierOnly, mayPressPasskey, mayRunStep, watchedAtStop } from "./login-attempt/policy";
+export {
+  identifierOnly,
+  mayEndInOpenedTab,
+  mayPressPasskey,
+  mayRunStep,
+  watchedAtStop,
+} from "./login-attempt/policy";
 export {
   attemptTimingSchema,
   type AttemptTiming,

@@ -22,6 +22,7 @@ import {
   atStop,
   mayPressPasskey,
   mayRefill,
+  mayEndInOpenedTab,
 } from "./policy";
 import {
   watched,
@@ -170,6 +171,7 @@ function createLoginAttemptMachine() {
       observedAuthenticated: ({ context, event }) =>
         event.type === "OBSERVED" &&
         event.result === "authenticated" &&
+        (!event.openedTab || mayEndInOpenedTab(context)) &&
         (!event.document || sameScope(context.document, event.document)),
       observedChallenge: ({ context, event }) =>
         event.type === "OBSERVED" &&

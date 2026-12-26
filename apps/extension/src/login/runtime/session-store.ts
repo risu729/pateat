@@ -1,12 +1,14 @@
 import { endHandoffChoice, ssoChild } from "./sso-state";
 import { liftHandoffFence } from "./sso/handoff";
 import { parseAttemptMetadata, type LoginAttemptMetadata } from "@pateat/contracts";
+import { storage } from "wxt/utils/storage";
 import { forgetConfirmProof, rememberConfirmAuthentication } from "./confirm-state";
 import { recordKey } from "./steps";
 import { terminal } from "./attempt-state";
 import { dropMethods } from "./methods";
 import { SITE_MOVE_MS, SITE_WAIT_MS, WATCH_MS } from "./constants";
 import { sentCodeOver } from "./sent-code";
+import { OPENED_JUDGED_KEY } from "./session-schemas";
 import type { Runtime } from "./state";
 
 // Toolbar and session storage failures only lose the badge or a pick; never a login.
@@ -88,6 +90,7 @@ export async function keepRecord(
   // Re-inserted, so the last record of a tab is the one it wrote last.
   rt.persisted.delete(key);
   rt.persisted.set(key, { ...next, changedAt: unchanged ? previous.changedAt : Date.now() });
+  if (terminal(metadata)) noteOpenedJudged(rt, metadata.id, false);
   // A hand-off that ended, on any path, ends its method choice (#1847).
   if (metadata.ssoHandoff && terminal(metadata))
     endHandoffChoice(rt.sso, metadata.document.tabId, metadata.id);
@@ -112,14 +115,31 @@ export async function keepRecord(
     });
 }
 
+/**
+ * Keeps that a login sent a page of a tab it opened to the judge, or drops it, as once the
+ * login ends (ADR 0022 amendment of 2026-12-26).
+ */
+export function noteOpenedJudged(rt: Runtime, attemptId: string, judged: boolean): void {
+  if (rt.openedJudged.has(attemptId) === judged) return;
+  if (judged) rt.openedJudged.add(attemptId);
+  else rt.openedJudged.delete(attemptId);
+  void quietly(rt, () => storage.setItem(OPENED_JUDGED_KEY, [...rt.openedJudged]));
+}
+
+/** Drops what is kept of a login until it ends: its record went, so it never ends. */
+export function dropKept(rt: Runtime, attemptId: string): void {
+  // It names no method (ADR 0055).
+  dropMethods(rt, attemptId);
+  noteOpenedJudged(rt, attemptId, false);
+}
+
 /** Releases one tab's record for one origin, as after a logout (ADR 0062). */
 export async function forget(rt: Runtime, key: string): Promise<void> {
   const released = rt.persisted.get(key);
   rt.persisted.delete(key);
   if (released) {
     forgetConfirmProof(rt, released.document.tabId, released.account.origin);
-    // A released login never ends, so it names no method (ADR 0055).
-    dropMethods(rt, released.id);
+    dropKept(rt, released.id);
   }
   await write(rt);
 }

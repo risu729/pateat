@@ -35,6 +35,7 @@ import {
   type Relogins,
   type EntryPress,
   type EntryBlock,
+  type OpenedTab,
   type DetailOffer,
   type PendingDetail,
   type RefusedDetail,
@@ -275,6 +276,21 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    * login still holds the tab, else when the tab closes or another entry replaces it.
    */
   const leftFrames = new Map<number, string>();
+
+  /**
+   * By tab: its top pages and the logins of the tab that opened it (ADR 0022 amendment of
+   * 2026-12-26), kept in session storage until the tab closes.
+   */
+  const openedTabs = new Map<number, OpenedTab>();
+
+  /** The logins that sent a page of a tab they opened to the judge, until they end. */
+  const openedJudged = new Set<string>();
+
+  /**
+   * By tab, document and path: the reading of an opened tab's page for its opener's login
+   * while it runs, so the page announcing again waits for it.
+   */
+  const openedReadings = new Map<string, Promise<void>>();
 
   /** Top documents' own conditional passkey requests, waiting for their login (ADR 0034). */
   const parkedRequests = new Set<ParkedRequest>();
@@ -637,6 +653,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     siteMoves,
     moveJudgements,
     leftFrames,
+    openedTabs,
+    openedJudged,
+    openedReadings,
     movedFrames,
     parkedRequests,
     requestPaths,

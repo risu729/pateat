@@ -23,6 +23,7 @@ import { itemFacts } from "../item-facts";
 import { listedBrowserSite, pauseOf } from "../pause";
 import { endManual, manualAuthorizationCurrent, manualChoosing } from "../manual-scope";
 import { tabAttempt, heldForLogin } from "../hold";
+import { leftByOpenedTab } from "../admit-record-policy";
 import { terminal } from "../attempt-state";
 import { askFor } from "../choice";
 import { reloginLimited } from "../relogin";
@@ -195,6 +196,19 @@ export async function offerSso(
     return undefined;
   if ((ctx.paused && !ctx.manual) || rt.sso.flows.has(ctx.document.tabId)) return undefined;
   const existing = tabAttempt(rt, ctx.document.tabId);
+  const pick = personPick(rt, ctx.document.tabId);
+  // The form a login that ended in an opened tab left shown offers nothing by itself.
+  if (
+    existing &&
+    !ctx.manual &&
+    leftByOpenedTab(existing, {
+      documentId: ctx.document.documentId,
+      picked: pick !== undefined,
+      pickedAttemptId: pick?.attemptId,
+      switching: false,
+    })
+  )
+    return undefined;
   if (
     existing &&
     (!terminal(existing) ||

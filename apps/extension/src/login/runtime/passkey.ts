@@ -90,7 +90,9 @@ export async function passkeyReverification(
  * username shown on the page that asks for a security key after the password completes
  * it before the page's request comes. Such a request is answered with the login's own
  * item, as during the login (ADR 0027), not handed on as a re-verification (ADR 0035).
- * The time is the stored record's last change, which its completion was.
+ * The time is the stored record's last change, which its completion was. The page a login
+ * left when a tab it opened proved its sign-in asks for no second factor: that login is over
+ * (ADR 0022 amendment of 2026-12-26).
  */
 export function secondFactorAfterCompletion(
   rt: Runtime,
@@ -102,6 +104,7 @@ export function secondFactorAfterCompletion(
     documentId === undefined ||
     metadata.state !== "authenticated" ||
     metadata.fillOnly ||
+    metadata.openedTab === true ||
     metadata.document.documentId !== documentId
   )
     return false;

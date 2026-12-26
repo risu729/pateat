@@ -184,6 +184,8 @@ function fixedEvents(
     ...["continue", "authenticated", "challenge", "unknown", ...(failure ? ["failure"] : [])].map(
       (result) => ({ type: "OBSERVED", result }),
     ),
+    // A tab the login's tab opened proves the sign-in (ADR 0022 amendment of 2026-12-26).
+    { type: "OBSERVED", result: "authenticated", openedTab: true },
     ...otherOrigins.flatMap((moved) => [
       { type: "NAVIGATED", document: moved },
       { type: "NAVIGATED", document: moved, signedIn: true },
@@ -636,6 +638,21 @@ function broken(
     !(type === "NAVIGATED" && event["signedIn"] === true)
   )
     names.push("authenticated without proof");
+  // A tab the login's tab opened signs in only a login of the tab's page whose last step
+  // submitted, and never one that only fills or that saw a failure (ADR 0022 amendment of
+  // 2026-12-26).
+  if (
+    to.openedTab === true &&
+    (event["openedTab"] !== true ||
+      to.state !== "authenticated" ||
+      from.document.frameId !== 0 ||
+      from.fillOnly === true ||
+      from.failureShown === true ||
+      from.submissions === 0 ||
+      from.operationEffect !== "submit" ||
+      from.mutationIntent !== true)
+  )
+    names.push("signed in by an opened tab before a submission");
   // A move to another origin signs in only a login that submitted or filled something.
   if (
     to.state === "authenticated" &&

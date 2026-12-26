@@ -25,6 +25,7 @@ import { codeUnsent, forgetSentCode } from "./sent-code";
 import { asksForSentCode } from "./sent-code-page";
 import { dropCodeStart } from "./code-start";
 import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
+import { onLeftPage } from "./confirm-state";
 import { admitRecipe } from "./admit-recipe";
 import { repairShown } from "./admit-watch";
 import type { AdmitContext } from "./admit-context";
@@ -143,6 +144,8 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
   const repairAfterSignOut = async (ended: LoginAttemptMetadata): Promise<void> => {
     const { shown, live } = ctx;
     if (ended.state !== "authenticated" || !shown?.names || shown.path !== live.path) return;
+    // The page a login that ended in an opened tab left is no page after a sign-out.
+    if (onLeftPage(rt, ended)) return;
     if (probeMode && live.document.origin === rt.vars.origin) return;
     const recipe = await Promise.resolve(rt.recipes.recipe(live.document.origin, live.path)).catch(
       () => undefined,

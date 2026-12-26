@@ -166,6 +166,29 @@ export const identifierOnly = (
  */
 export const maySignIn = (context: LoginAttemptMetadata) => maySubmit(context) || atStop(context);
 /**
+ * Whether a tab the login's tab opened may complete the login once its page proves the
+ * sign-in (ADR 0022 amendment of 2026-12-26): a login in the tab's page whose last step
+ * submitted, or answered a passkey, and whose result is not known. One that only fills, that
+ * hands its account to an identity provider or runs inside an SSO flow, or that sent only its
+ * account identifier does not end there. Nor does one whose own page showed a failure: it no
+ * longer holds the site, and the person may have signed in with another account since.
+ */
+export const mayEndInOpenedTab = (context: LoginAttemptMetadata): boolean =>
+  context.state !== "authenticated" &&
+  context.state !== "blocked" &&
+  context.document.frameId === 0 &&
+  context.failureShown !== true &&
+  context.fillOnly !== true &&
+  context.signInFill !== true &&
+  context.ssoHandoff !== true &&
+  context.ssoChild === undefined &&
+  context.route !== "sso" &&
+  context.submissions > 0 &&
+  context.operationId !== undefined &&
+  context.operationEffect === "submit" &&
+  context.mutationIntent === true &&
+  !identifierOnly(context);
+/**
  * Whether the login's stop lies just past its plan's last step (ADR 0036): its route fills
  * no password and ends with an `advance`, so no step is there.
  */
