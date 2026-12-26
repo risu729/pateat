@@ -29,7 +29,14 @@ import {
   publish,
   endFillOnly,
 } from "./attempt";
-import { codeStep, pathNow, selfSubmitStep, inPlaceNext, stepReadiness } from "./steps";
+import {
+  clicksAfterCode,
+  codeStep,
+  pathNow,
+  selfSubmitStep,
+  inPlaceNext,
+  stepReadiness,
+} from "./steps";
 import {
   terminal,
   routedHere,
@@ -474,8 +481,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     // A managed vault answers one read at a time, so the check waits for those of other tabs,
     // and the operation's time starts again after it (ADR 0093 amendment of 2026-12-26). A typed
     // code's click gets no more time here either (ADR 0027).
-    if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
-      run.operation = operation = deliverLoginOperation(operation);
+    const sendsCode = clicksAfterCode(run.recipe, run.metadata, stepIndex);
+    if (!sendsCode) run.operation = operation = deliverLoginOperation(operation);
     if (
       !validateLoginOperation(
         operation,
@@ -519,7 +526,6 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (!current(rt, run)) return;
       if (username) secrets.expected = { username };
       if (fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
-      const readAt = Date.now();
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
       const onList = operation.stepIndex === 0 ? listOf(rt, run) : undefined;
@@ -553,8 +559,14 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
         return;
       }
-      // The last check may have waited for other tabs' reads. A new try reads a new code.
-      if (fillsCode && Date.now() - readAt >= LOGIN_OPERATION_MS) {
+      // The last check may have waited for other tabs' reads. A new try reads a new code, and
+      // a typed one is not sent any more.
+      const { codeReadAt = Infinity } = secrets;
+      if (
+        sendsCode
+          ? Date.now() >= operation.expiresAt
+          : Date.now() - codeReadAt >= LOGIN_OPERATION_MS
+      ) {
         await expire(rt, run, operation);
         return;
       }

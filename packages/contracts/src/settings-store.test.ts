@@ -49,14 +49,15 @@ describe("a settings store whose catalog takes seconds", () => {
     reads[3]!.answer();
     expect(await saved).toMatchObject({ ok: true, snapshot: { revision: 1 } });
     expect(await queued).toMatchObject({ revision: 1 });
-    // A get answers the settings of its turn, whenever its catalog came.
-    await started(5);
+    // No get answers settings that were replaced while its catalog was read.
+    for (const { answer } of reads) answer();
+    await started(7);
     for (const { answer } of reads) answer();
     expect(await Promise.all([first, second, later])).toMatchObject([
-      { ok: true, snapshot: { revision: 0 } },
-      { ok: true, snapshot: { revision: 0 } },
+      { ok: true, snapshot: { revision: 1 } },
+      { ok: true, snapshot: { revision: 1 } },
       { ok: true, snapshot: { revision: 1 } },
     ]);
-    expect(reads.map(({ revision }) => revision)).toEqual([0, 0, 0, 1, 1]);
+    expect(reads.map(({ revision }) => revision)).toEqual([0, 0, 0, 1, 1, 1, 1]);
   });
 });

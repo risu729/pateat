@@ -197,18 +197,23 @@ export function createSettingsStore(
     return typeof catalogSource === "function" ? catalogSource(snapshot) : catalogSource;
   }
   /** Answers a `settings.get` whose snapshot is read in its turn, after every write asked for
-   * before, and whose catalog is not. */
+   * before, and whose catalog is not. One written while the catalog was read is answered
+   * instead, so that no check passes under settings that no longer hold. */
   async function getSlowly(): Promise<SettingsResponse> {
-    let snapshot: SettingsSnapshot;
     try {
-      snapshot = await read();
+      let snapshot = await read();
+      for (;;) {
+        // Each new round reads the catalog for settings written during the last one.
+        // eslint-disable-next-line no-await-in-loop
+        const catalog = await catalogFor(snapshot);
+        // eslint-disable-next-line no-await-in-loop
+        const latest = await readSnapshot();
+        if (latest.revision === snapshot.revision)
+          return { version: 1, ok: true, snapshot, catalog };
+        snapshot = latest;
+      }
     } catch (error) {
       return unreadable(error);
-    }
-    try {
-      return { version: 1, ok: true, snapshot, catalog: await catalogFor(snapshot) };
-    } catch {
-      return failure("storage-unavailable", "Local settings storage is unavailable.");
     }
   }
   async function execute(request: SettingsRequest): Promise<SettingsResponse> {

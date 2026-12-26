@@ -414,13 +414,18 @@ An agent chose these details:
   of the settings store while the metadata is read. Before, no two tabs could
   share a read of it. A save of the settings still holds that queue until it has
   the metadata, which can take a few reads. The reads therefore take the stored
-  settings outside of it, or both queues would wait for each other.
+  settings outside of it, or both queues would wait for each other. Settings
+  that were written while the metadata was read are checked with a new read of
+  it.
 - Reads of the metadata and those of a passkey request take turns with all other
   reads while both wait. A login that already has its values reads the metadata
-  once more before it types them, and then waits for one other value at most.
-- A one-time code is the last value that a step reads, after the username that
-  the page is compared with. A code that is 15 seconds old by the time of the
-  last check is not typed. The fill is tried again with a new one.
+  once more before it types them, and then waits for one other value at most,
+  and for the passkey requests that came before it.
+- An authenticator app's code is the last value that a step reads, after a
+  password in the same form and the username that the page is compared with. A
+  code that is 15 seconds old by the time of the last check is not typed. The
+  fill is tried again with a new one. This and the next point hold in every
+  build.
 - A passkey request that ends while its read waits leaves the queue.
 - The 15 seconds of a step's operation start again after the check that follows
   its intent. The click that submits a typed one-time code is the exception, as

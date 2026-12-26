@@ -329,8 +329,9 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(service.judge).not.toHaveBeenCalled();
       expect(handlerOutcomes(report)).toEqual([[0, "totp", "entered"]]);
     });
-    it("never types a second code after a code the start page's route filled", async () => {
-      const withCode = parseLoginRecipe({
+    /** A start page that asks for the password and the code in one form. */
+    const withCode = (slots: ("password" | "totp")[] = ["password", "totp"]) => {
+      const both = parseLoginRecipe({
         ...unlearned,
         completion: home,
         slots: ["password", "totp"],
@@ -338,10 +339,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           {
             kind: "fill",
             path: "/signin",
-            fields: [
-              { slot: "password", target: target("password") },
-              { slot: "totp", target: target("start-code") },
-            ],
+            fields: slots.map((slot) => ({
+              slot,
+              target: target(slot === "totp" ? "start-code" : slot),
+            })),
           },
           recipe.steps[1]!,
         ],
@@ -350,16 +351,50 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       const bindings = [
         {
           ...savedBinding,
-          recipeId: withCode.id,
+          recipeId: both.id,
           slots: [
             { slot: "password", field: "password" as const },
             { slot: "totp", field: "totp" as const },
           ],
         },
       ];
+      return { both, bindings };
+    };
+    it("reads the code last and never sends it once the click's check took over 15 seconds", async () => {
+      const { both, bindings } = withCode(["totp", "password"]);
+      fake.state.present = new Set(["password", "start-code", "login"]);
+      onClick({ login: toHome });
+      const now = Date.now.bind(Date);
+      let offset = 0;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + offset);
+      const set = fake.browser.storage.local.set;
+      fake.browser.storage.local.set = async (stored: Record<string, unknown>) => {
+        const [record] = (stored["pateat.login-attempts.v5"] ?? []) as Record<string, unknown>[];
+        if (record?.["state"] === "submit-intent") offset = 16_000;
+        await set(stored);
+      };
+      let h: ReturnType<typeof start>["h"];
+      try {
+        ({ h } = start(both, {}, { bindings }));
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(offset).toBe(16_000));
+        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "reconciling" }]));
+      } finally {
+        fake.browser.storage.local.set = set;
+        clock.mockRestore();
+      }
+      expect(executed().map((step) => step.kind)).toEqual(["fill"]);
+      expect(clicks("login")).toBe(0);
+      expect(reads(h).filter((fieldId) => /password|totp/u.test(fieldId))).toEqual([
+        "login.password",
+        "login.totp-code",
+      ]);
+    });
+    it("never types a second code after a code the start page's route filled", async () => {
+      const { both, bindings } = withCode();
       fake.state.present = new Set(["password", "start-code", "login"]);
       onClick({ login: toCode, verify: toHome });
-      const { h, report } = start(withCode, {}, { bindings });
+      const { h, report } = start(both, {}, { bindings });
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() =>
         expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]),
