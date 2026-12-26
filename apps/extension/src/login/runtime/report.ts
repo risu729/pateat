@@ -784,6 +784,19 @@ export type LoginReport = (
       keywords?: number;
     }
   | {
+      /**
+       * The site's windows during one press (ADR 0009 amendment of 2026-12-26): `allowed` just
+       * before it, `restored` with why it needs none anymore, `kept` where no rule was set or
+       * taken back, as `site-allowed`, `site-blocked` by the person or `other-login`, and
+       * `failed` when Chrome refused to allow (`allow`) or to take back, with why it was due.
+       */
+      type: "windows";
+      tabId: number;
+      origin: string;
+      outcome: "allowed" | "restored" | "kept" | "failed";
+      reason?: string;
+    }
+  | {
       type: "handler";
       tabId: number;
       origin: string;

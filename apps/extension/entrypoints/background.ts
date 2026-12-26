@@ -4,7 +4,11 @@ import type { SettingsChangeCause } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { defineBackground } from "wxt/utils/define-background";
 import { createProbeCatalog } from "../src/login/dummy";
-import { createLoginRuntime, LOGIN_SITE_WAIT_ALARM } from "../src/login/runtime";
+import {
+  createLoginRuntime,
+  LOGIN_SITE_WAIT_ALARM,
+  LOGIN_WINDOWS_ALARM,
+} from "../src/login/runtime";
 import { bindingProfileScope } from "../src/login/runtime/binding-review-state";
 import { reportLeavesLog } from "../src/login/runtime/report";
 import { createRecipeRepairs } from "../src/login/repair";
@@ -535,6 +539,11 @@ export default defineBackground(() => {
           },
         }),
       };
+  /** Sets the alarm `name` for a time, or clears it. */
+  const wakeAt = (name: string) => (when: number | undefined) =>
+    when === undefined
+      ? browser.alarms.clear(name).then(() => undefined)
+      : browser.alarms.create(name, { when });
   const login = createLoginRuntime(loginSettings, {
     sso: ssoSource,
     // ADR 0092: a `sent-code` handler waits for the code on the paired service.
@@ -546,10 +555,9 @@ export default defineBackground(() => {
     vault: vaultSync,
     // Wakes a stopped worker to end a login whose wait for the site or watch ran out
     // (ADR 0022).
-    siteWait: (when) =>
-      when === undefined
-        ? browser.alarms.clear(LOGIN_SITE_WAIT_ALARM).then(() => undefined)
-        : browser.alarms.create(LOGIN_SITE_WAIT_ALARM, { when }),
+    siteWait: wakeAt(LOGIN_SITE_WAIT_ALARM),
+    // Wakes a stopped worker to take back the pop-ups a press was allowed (ADR 0009).
+    windowsEnd: wakeAt(LOGIN_WINDOWS_ALARM),
     // While a login waits for the site, the worker stays up as for a model call, so the
     // waits kept in memory end it; the alarm covers a worker stopped anyway. A watch ends by
     // the alarm alone, so it keeps no worker up.
@@ -731,6 +739,8 @@ export default defineBackground(() => {
     asked: login.passkeyAsked,
     // ADR 0022: a login whose tab moves to a quiet page after an answer completes.
     answered: passkeyAnswered,
+    // ADR 0009: the pop-ups allowed for the press wait while its passkey is worked on.
+    finished: login.windowsDue,
     // ADR 0035: a re-verification after Pateat's login in the tab is handed on.
     reverification: login.passkeyReverification,
     // ADR 0063: a site that asks every time opens the chooser with no default; so does a
@@ -836,6 +846,7 @@ export default defineBackground(() => {
     if (alarm.name === VAULT_SYNC_ALARM) vaultSync.refreshIfStale();
     if (alarm.name === VAULT_TIMEOUT_ALARM) void vaultTimeout.check().catch(() => undefined);
     if (alarm.name === LOGIN_SITE_WAIT_ALARM) void login.siteWaitDue().catch(() => undefined);
+    if (alarm.name === LOGIN_WINDOWS_ALARM) login.windowsDue();
   });
   // Wakes the worker at browser start so automatic unlock shows the unlocked icon.
   browser.runtime.onStartup.addListener(() => {
@@ -927,6 +938,7 @@ export default defineBackground(() => {
           .catch(() => ({ ok: false, reason: "runtime-unavailable" }) as const);
       return managed ? firstSync().then(answer) : answer();
     },
+    withdrawWindows: () => login.withdrawWindows(),
     card: (request, sender) => cardForms.handle(request, sender),
     passkeyCreate: (request, sender) =>
       passkeyCreate

@@ -11,6 +11,7 @@ import { reportDetail } from "./detail-fill";
 import { sentCodeLeft, sentCodeRefused, sentCodeSubmitted } from "./sent-code";
 import { wrongAccount } from "./wrong-account";
 import { leftToPerson, replyOutcome, type RepliedStep, type StepReply } from "./step-reply-policy";
+import { windowsAnswered } from "./login-windows";
 import type { MeasuredNext } from "./step-delivery";
 import type { Runtime } from "./state";
 
@@ -30,7 +31,8 @@ export function matchReply(
 
 /**
  * Records what an answer says whatever becomes of the login: whether a keypad's keys went
- * in, and how the steps that may show in place stood before the effect.
+ * in, how the steps that may show in place stood before the effect, and whether the site may
+ * still open a window after the press.
  */
 export function recordReply(
   rt: Runtime,
@@ -39,6 +41,7 @@ export function recordReply(
   reply: StepReply | undefined,
   { inPlace, siblings: siblingsNext }: MeasuredNext,
 ): void {
+  if (reply) windowsAnswered(rt, run.live.document.tabId, operation.operationId, reply);
   // A keypad fill's key press counts toward the page's own submission while the fill
   // runs, and once it went in until its click is prepared; an answered stop ends it, as
   // does the next operation's answer (ADR 0067). A fill left unanswered, as by a page

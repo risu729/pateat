@@ -286,6 +286,12 @@ export const LOG_EVENTS = {
       url: "url",
     },
   },
+  // The site's pop-ups allowed during one press of Pateat's login (ADR 0009 amendment of
+  // 2026-12-26). Kept on the device: it says what Chrome did, not what a page did.
+  "login.windows": {
+    level: "info",
+    fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
+  },
   "login.code-wait": {
     level: "info",
     fields: {

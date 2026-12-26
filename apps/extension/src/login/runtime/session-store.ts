@@ -7,6 +7,7 @@ import { recordKey } from "./steps";
 import { terminal } from "./attempt-state";
 import { dropMethods } from "./methods";
 import { SITE_MOVE_MS, SITE_WAIT_MS, WATCH_MS } from "./constants";
+import { reviewWindows } from "./login-windows";
 import { sentCodeOver } from "./sent-code";
 import { OPENED_JUDGED_KEY } from "./session-schemas";
 import type { Runtime } from "./state";
@@ -146,6 +147,7 @@ export async function forget(rt: Runtime, key: string): Promise<void> {
 
 /** Throws `storage-failed`, a Pateat error code the log keeps (ADR 0019). */
 export async function write(rt: Runtime): Promise<void> {
+  reviewWindows(rt);
   rt.vars.storageQueue = rt.vars.storageQueue.then(async () => {
     if (!rt.vars.storageHealthy) throw new Error("storage-failed");
     // The records as they are when the write runs, so a write queued behind a closed

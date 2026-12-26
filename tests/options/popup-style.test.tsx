@@ -98,6 +98,7 @@ test("long hostnames and usernames wrap inside the 360px popup", async () => {
           openSettings: vi.fn(),
           openDiagnostics: vi.fn(),
           close: vi.fn(),
+          windowsPermitted: async () => false,
           watchSettings: () => () => {},
         }}
       />
@@ -181,6 +182,7 @@ test("the page section's long log codes wrap inside the 360px popup", async () =
           openSettings: vi.fn(),
           openDiagnostics: vi.fn(),
           close: vi.fn(),
+          windowsPermitted: async () => false,
           watchSettings: () => () => {},
         }}
       />
@@ -284,6 +286,7 @@ test("long vault labels of a page's personal details wrap inside the 360px popup
           openSettings: vi.fn(),
           openDiagnostics: vi.fn(),
           close: vi.fn(),
+          windowsPermitted: async () => false,
           watchSettings: () => () => {},
         }}
       />
@@ -363,6 +366,7 @@ test("forced colors keep the selected account visible", async () => {
           openSettings: vi.fn(),
           openDiagnostics: vi.fn(),
           close: vi.fn(),
+          windowsPermitted: async () => false,
           watchSettings: () => () => {},
         }}
       />

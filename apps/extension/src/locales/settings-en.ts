@@ -181,6 +181,22 @@ export const settingsEn = {
     "Off: every site in a private window is paused, so Pateat logs in there only with an account picked in the toolbar popup.",
   "Applies on all your devices; other windows are not affected.":
     "Applies on all your devices; other windows are not affected.",
+  "Windows opened at login": "Windows opened at login",
+  "Some sites open their signed-in screen in a new window. Chrome may block that window, because Pateat pressed the login button and not you.":
+    "Some sites open their signed-in screen in a new window. Chrome may block that window, because Pateat pressed the login button and not you.",
+  "Allow windows during login": "Allow windows during login",
+  "Stop allowing windows": "Stop allowing windows",
+  "Chrome did not give the permission, so nothing changed.":
+    "Chrome did not give the permission, so nothing changed.",
+  "Pateat could not give the permission back. Try again.":
+    "Pateat could not give the permission back. Try again.",
+  "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, and at the latest about 30 seconds after the press or the passkey. While you choose a passkey, it goes on for up to two and a half minutes. This includes a site whose pop-ups you blocked in Chrome.":
+    "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, and at the latest about 30 seconds after the press or the passkey. While you choose a passkey, it goes on for up to two and a half minutes. This includes a site whose pop-ups you blocked in Chrome.",
+  "Off: Chrome may block such a window. You can also allow pop-ups for each site in Chrome yourself.":
+    "Off: Chrome may block such a window. You can also allow pop-ups for each site in Chrome yourself.",
+  "Chrome's question names more than Pateat uses: the permission also covers settings such as cookies, JavaScript, location, microphone and camera. Pateat changes only pop-ups.":
+    "Chrome's question names more than Pateat uses: the permission also covers settings such as cookies, JavaScript, location, microphone and camera. Pateat changes only pop-ups.",
+  "Applies to this Chrome only.": "Applies to this Chrome only.",
   "Sites whose passkey requests go to the browser":
     "Sites whose passkey requests go to the browser",
   'Added with "Always for this site" in Pateat\'s passkey window. Pateat answers no passkey request on these sites and logs in there only with a password. Remove a site to let Pateat answer again.':

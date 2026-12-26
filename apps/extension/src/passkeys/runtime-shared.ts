@@ -396,6 +396,11 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
    */
   asked?: (tabId: number, origin: string, prompts: boolean) => void;
   /**
+   * Told once Pateat no longer works on a request that `requested` or a conditional one named,
+   * whether it was answered, handed on or cancelled. Never changes the answer.
+   */
+  finished?: () => void;
+  /**
    * Told of each assertion returned to a page, with the RP ID it was made for and the
    * passkey that signed it, so a login that then moves to that site's other origin can
    * complete (ADR 0022). Never changes the answer.

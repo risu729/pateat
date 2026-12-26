@@ -8,11 +8,13 @@ permission in its manifest and what Pateat does with it.
 | Access to all sites (`https://*/*` and `http://*/*`) | Finding and completing login pages, answering passkey requests, and reaching your Bitwarden server, Pateat service and, with your own key, Anthropic's API |
 | `storage` | Keeping its settings, recipe copy, vault connection records, service pairing and Anthropic API key in Chrome |
 | `offscreen` | Running the Bitwarden SDK in a hidden extension page, where it decrypts the vault and signs passkey requests |
-| `alarms` | Checking every 5 minutes, even while its service worker sleeps, whether the vault is due to sync again; ending a vault timeout; ending a login's wait for the site's answer to a step; and taking the card shortcut's mark off the toolbar icon |
+| `alarms` | Checking every 5 minutes, even while its service worker sleeps, whether the vault is due to sync again; ending a vault timeout; ending a login's wait for the site's answer to a step; no longer allowing a site's [windows](#windows-opened-at-login); and taking the card shortcut's mark off the toolbar icon |
 | `idle` | Locking the vaults, or logging out, when the computer goes idle or is locked, if you chose that [vault timeout](./setup.md#vault-timeout); Chrome shows no warning for it |
+| `contentSettings`, optional | Letting a site open windows while Pateat logs in to it, if you turn that on; see [below](#windows-opened-at-login) |
 
-Pateat does not request `tabs`, `scripting`, `activeTab`, `cookies`,
-`webRequest`, `history`, `nativeMessaging` or any other permission.
+Pateat asks for all of these when you install it, except the optional one. It
+does not request `tabs`, `scripting`, `activeTab`, `cookies`, `webRequest`,
+`history`, `nativeMessaging` or any other permission.
 
 ## Access to all sites
 
@@ -78,6 +80,31 @@ account creation or another provider hop. Pateat confirms success at the
 original site and does not use the provider's sign-in as permission to fill the
 original site's confirmation pages. SSO requires no additional Chrome
 permission.
+
+## Windows opened at login
+
+Some sites open their signed-in screen in a new window. Chrome may block that
+window, because Pateat pressed the login button and not you. Under **Windows
+opened at login** on the settings page, **Allow windows during login** makes
+Chrome ask you for one more permission, `contentSettings`.
+
+With it, Pateat allows pop-ups for the page's site just before it presses a
+login or passkey button there. It takes that back when the login succeeds or
+stops, when the tab leaves the page, and at the latest about 30 seconds after
+the press or the passkey. While you choose a passkey, it goes on for up to two
+and a half minutes. Your own Chrome setting for the site then counts again.
+Until then the site can open any window, not only its signed-in screen. This
+includes a site whose pop-ups you blocked: Chrome does not tell Pateat such a
+block from its own default.
+
+Chrome's question is broader than that. The same permission covers settings such
+as cookies, JavaScript, location, microphone and camera for every site. Pateat
+changes only pop-ups. **Stop allowing windows** gives the permission back. It
+applies to this Chrome only and does not sync.
+
+Without it everything else works as before. You can also allow pop-ups for a
+site in Chrome yourself: log in once and choose the blocked pop-up icon in the
+address bar.
 
 ## Plain HTTP pages
 

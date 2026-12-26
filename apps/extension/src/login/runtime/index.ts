@@ -87,11 +87,12 @@ import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
 import { createRuntimeState } from "./state";
 import { moveConfirmTab } from "./confirm-state";
+import { installLoginWindows, reviewWindows, withdrawWindowsPermission } from "./login-windows";
 import { createCardLogin } from "./card-account";
 import { trackReconnect } from "./confirm-announce";
 import type { SettingsRuntime, LoginRuntimeOptions } from "./deps";
 
-export { LOGIN_SITE_WAIT_ALARM } from "./constants";
+export { LOGIN_SITE_WAIT_ALARM, LOGIN_WINDOWS_ALARM } from "./constants";
 
 /**
  * Coordinator is packaged production code. Production admits only `sites` documents and
@@ -199,6 +200,10 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
     /** A site default was saved outside the settings page, as by the passkey chooser. */
     siteDefaultSaved: () => void choiceDefaults(rt),
     active: () => active(rt),
+    /** The settings page takes back the permission for a login's windows (ADR 0009). */
+    withdrawWindows: () => withdrawWindowsPermission(rt),
+    /** The time of the pop-ups a press was allowed may be over (`windowsEnd`, ADR 0009). */
+    windowsDue: () => reviewWindows(rt),
     /**
      * The site-wait alarm fired (`siteWait`): ends the logins whose wait for the site ran
      * out and sets the alarm for the next one (ADR 0022, amended 2026-11-03).
@@ -535,6 +540,7 @@ function startRuntime(rt: Runtime) {
   void removeLeftoverCodes(rt);
 
   installSsoLifecycle(rt);
+  installLoginWindows(rt);
   browser.tabs.onRemoved.addListener((tabId) => forgetTab(rt, tabId, true));
   // A tab or popup window opened meanwhile may ask for the passkey itself (ADR 0034). Chrome
   // names no opener for a popup window, so one counts for each tab with a login.

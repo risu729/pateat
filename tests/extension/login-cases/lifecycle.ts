@@ -107,11 +107,13 @@ export function registerLifecycle({
         await page.evaluate(() =>
           (window as unknown as { releaseDelayedLogin: () => void }).releaseDelayedLogin(),
         );
+        // The exclusion rule stops the login as a pause does, which lets its record go, and
+        // the page is left as a paused one (ADR 0027 amendment of 2026-12-26, ADR 0062).
         await expect
           .poll(async () =>
             JSON.stringify(await send(options, { version: 1, type: "login.probe.status" })),
           )
-          .toContain("policy-changed");
+          .toContain('"reason":"paused"');
         await expect(page.locator("#password")).toHaveValue("");
         expect(await clicks(page)).toBe(0);
       });

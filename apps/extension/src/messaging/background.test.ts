@@ -74,6 +74,7 @@ function createAreas() {
     diagnostics: vi.fn(async (request: unknown) => ({ area: "diagnostics", request })),
     chooser: vi.fn((request: unknown) => Promise.resolve({ area: "chooser", request })),
     login: vi.fn(async (request: unknown, sender: unknown) => ({ area: "login", request, sender })),
+    withdrawWindows: vi.fn(async () => true),
     card: vi.fn((request: unknown, sender: unknown) => ({ area: "card", request, sender })),
     passkeyCreate: vi.fn(async (request: unknown) => ({ area: "passkey-create", request })),
     passkeys: vi.fn(async (request: unknown, sender: unknown) => ({
@@ -183,6 +184,16 @@ describe("background messages", () => {
       await worker.send(options, "service", { version: 1, type: "settings.get" }),
     ).toBeUndefined();
     expect(worker.areas.service).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the windows permission back for the settings page only", async () => {
+    const withdraw = { type: "login.windows.withdraw" };
+    expect(await worker.send(page("/options.html#login-windows"), "login", withdraw)).toBe(true);
+    for (const sender of [popup, diagnosticsPage, chooserPage, content, otherExtension])
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await worker.send(sender, "login", withdraw)).toBeUndefined();
+    expect(worker.areas.withdrawWindows).toHaveBeenCalledOnce();
+    expect(worker.areas.login).not.toHaveBeenCalled();
   });
 
   it("answers valid diagnostics requests from the diagnostics page only", async () => {

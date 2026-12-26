@@ -6,6 +6,7 @@ import {
 import { frameKey } from "./steps";
 import { createSsoState } from "./sso-state";
 import { createSsoChoiceController } from "../sso-choice";
+import { createLoginWindows } from "./login-windows";
 import { createConfirmState } from "./confirm-state";
 import { sessionValue, trustedRecord } from "../../storage";
 import { CODE_PAGES_KEY, createCodePages } from "./code-pages";
@@ -711,6 +712,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     codeNotices,
     codeWaits: options.codeWaits,
     confirmFill: createConfirmState(),
+    loginWindows: createLoginWindows(),
     probeConfig,
     incognitoTabs,
     hellos,

@@ -1,5 +1,5 @@
 import { chromium, expect, type BrowserContext, type Page, type Worker } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,16 +80,42 @@ export async function withStoppedLoginWorker(
   }
 }
 
+interface LoginExtensionOptions {
+  args?: string[];
+  /** Keeps Chrome's pop-up blocker on, which Playwright turns off. */
+  popupBlocker?: true;
+  /**
+   * Optional permissions the person granted before and gave back: Chrome then grants a
+   * request from a click without its prompt, which no test can answer.
+   */
+  grantedBefore?: string[];
+}
+
+/** Records `permissions` as granted before in a closed profile's extension preferences. */
+async function grantBefore(profile: string, extensionId: string, permissions: string[]) {
+  const file = resolve(profile, "Default/Preferences");
+  const preferences = JSON.parse(await readFile(file, "utf8")) as {
+    extensions: { settings: Record<string, Record<string, { api?: string[] } | undefined>> };
+  };
+  const extension = preferences.extensions.settings[extensionId]!;
+  for (const key of ["granted_permissions", "runtime_granted_permissions"]) {
+    const granted = (extension[key] ??= {});
+    granted.api = [...(granted.api ?? []), ...permissions];
+  }
+  await writeFile(file, JSON.stringify(preferences));
+}
+
 export async function withLoginExtension(
   run: (context: BrowserContext, worker: Worker, extensionId: string) => Promise<void>,
-  options: { args?: string[] } = {},
+  options: LoginExtensionOptions = {},
 ): Promise<void> {
   const profile = await mkdtemp(resolve(tmpdir(), "pateat-login-test-"));
   let context: BrowserContext | undefined;
-  try {
+  const launch = async () => {
     context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
       headless: true,
+      ...(options.popupBlocker ? { ignoreDefaultArgs: ["--disable-popup-blocking"] } : {}),
       args: [
         `--disable-extensions-except=${probeDirectory}`,
         `--load-extension=${probeDirectory}`,
@@ -97,7 +123,16 @@ export async function withLoginExtension(
       ],
     });
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-    await run(context, worker, new URL(worker.url()).hostname);
+    return { context, worker, extensionId: new URL(worker.url()).hostname };
+  };
+  try {
+    let launched = await launch();
+    if (options.grantedBefore) {
+      await launched.context.close();
+      await grantBefore(profile, launched.extensionId, options.grantedBefore);
+      launched = await launch();
+    }
+    await run(launched.context, launched.worker, launched.extensionId);
   } finally {
     await context?.close();
     await rm(profile, { recursive: true, force: true });

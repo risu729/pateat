@@ -56,9 +56,10 @@ export type ProblemFieldKind = keyof typeof PROBLEM_FIELD_KINDS;
  * Local log events that never leave the device (ADR 0066): passkey reports, whose RP IDs
  * name the sites a passkey was asked for or made on, a payment page's card judgement
  * and fill (ADR 0035 amendment of 2026-12-11), whose origins name the shops the person pays
- * on, and the cards a card detail's list leaves out (ADR 0061 amendment of 2026-12-24),
- * which describe the person's vault. {@link PROBLEM_EVENT_FIELDS} lists none of them, so
- * the service refuses them too.
+ * on, the cards a card detail's list leaves out (ADR 0061 amendment of 2026-12-24), which
+ * describe the person's vault, and the pop-ups allowed during a login (ADR 0009 amendment of
+ * 2026-12-26), which only say what the person's Chrome did. {@link PROBLEM_EVENT_FIELDS} lists
+ * none of them, so the service refuses them too.
  */
 export const LOCAL_ONLY_EVENTS = [
   "passkey.request",
@@ -66,6 +67,7 @@ export const LOCAL_ONLY_EVENTS = [
   "card.form",
   "card.fill",
   "login.detail-offer",
+  "login.windows",
 ] as const;
 /**
  * The flags that keep a line on the device (ADR 0066): each line of a fill-only login of a
