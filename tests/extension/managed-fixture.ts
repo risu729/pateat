@@ -74,7 +74,10 @@ export const signedOver = (authenticatorData: Buffer, clientData: string | Buffe
 
 /** Recludat builds the signed data itself, from the request of the page. */
 function assertion(raw: string) {
-  const { origin, request } = JSON.parse(raw);
+  const { origin, request, relatedRpId } = JSON.parse(raw);
+  // Recludat takes another site's RP ID only where the extension names it as related.
+  if (!new URL(origin).hostname.endsWith(request.rpId) && relatedRpId !== request.rpId)
+    return { kind: "unavailable" };
   const clientData = JSON.stringify({
     type: "webauthn.get",
     challenge: request.challenge,

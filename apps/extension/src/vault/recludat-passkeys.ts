@@ -25,6 +25,8 @@ export type AssertionIntent = {
   kind: "assertion";
   request: BridgedGetRequest;
   userActivation: boolean;
+  /** An RP ID of another site, whose list the passkey runtime has read (ADR 0084). */
+  relatedRpId?: string | undefined;
 };
 export interface RecludatAssertion {
   origin: string;
@@ -32,6 +34,7 @@ export interface RecludatAssertion {
   userActivation: boolean;
   policy: PasskeyPolicy;
   credentialId: string;
+  relatedRpId?: string;
 }
 type AssertionGrant = {
   kind: "assertion";
@@ -76,8 +79,17 @@ export async function assertionChoices(
   const { destination: origin, settings } = ctx;
   if (ctx.frameId !== 0 || isPasskeyBrowserSite(settings, origin)) throw new Error("unavailable");
   const { request, userActivation } = intent;
+  const related = intent.relatedRpId === undefined ? {} : { relatedRpId: intent.relatedRpId };
   const policy = settings.passkeyPolicy ?? INITIAL_PASSKEY_POLICY;
-  const admission = admitGetRequest({ origin, request, userActivation, policy });
+  // A conditional request comes only once its login, or the page, has named the account.
+  const admission = admitGetRequest({
+    origin,
+    request,
+    userActivation,
+    policy,
+    conditional: true,
+    ...related,
+  });
   if (admission.kind !== "claim" || (admission.request.immediate && ctx.incognito))
     throw new Error("unavailable");
   const { rpId } = admission.request;
@@ -107,7 +119,14 @@ export async function assertionChoices(
   const entries = usable.map((credential) => {
     const grant: AssertionGrant = {
       kind: "assertion",
-      input: { origin, request, userActivation, policy, credentialId: credential.credentialId },
+      input: {
+        origin,
+        request,
+        userActivation,
+        policy,
+        credentialId: credential.credentialId,
+        ...related,
+      },
       credential,
       admitted: admission.request,
     };

@@ -849,6 +849,8 @@ between and during logins:
   ends as one whose result is unknown, as with a local vault.
 - A stopped service worker starts again with the next page and signs in.
 
+[Another test](../tests/extension/managed-passkey.spec.ts) answers an autofill
+request and one of a related origin.
 [Another test](../tests/extension/managed-sso.spec.ts) signs in through a
 synthetic identity provider, once from a URL and once from a label with a saved
 provider account.
@@ -859,13 +861,6 @@ username is hidden from both pages that are sent.
 
 These cases are not done yet:
 
-- Recludat signs neither a `conditional` request, as of a passkey autofill, nor
-  one for another site's RP ID
-  ([ADR 0084](adr/0084-passkeys-of-related-origins.md)). Both go to the browser,
-  which has no passkey. An item with a passkey of any other site's RP ID counts
-  as not searched, so its login takes no
-  [code or link sent to the person](adr/0084-passkeys-of-related-origins.md)
-  instead of a passkey.
 - The vault timeout setting has no effect. The browser's host ends the launch.
 - The managed vault holds only logins. A login step that asks for a personal
   detail gets it from the login item's own custom fields, such as the answer to
