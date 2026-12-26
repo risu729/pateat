@@ -11,6 +11,7 @@ import {
   logoutPurposeSchema,
 } from "@pateat/contracts";
 import {
+  CAPTCHA_ROUND_MS,
   DESCRIBED_WATCH_MAX_MS,
   ENTRY_SIGN_IN_WAIT_MS,
   LOGIN_STEP_WAIT_MS,
@@ -631,6 +632,13 @@ export const commandSchema = v.variant("type", [
      */
     loadWithinMs: v.optional(
       v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
+    ),
+    /**
+     * Reads the page once it no longer shows an unsolved CAPTCHA, checking that only when the
+     * page changes, at most this many milliseconds (ADR 0029 amendment of 2026-12-26).
+     */
+    captchaWithinMs: v.optional(
+      v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(CAPTCHA_ROUND_MS)),
     ),
   }),
   v.strictObject({

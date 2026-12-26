@@ -18,7 +18,7 @@ import { nextFrame } from "../page/frames";
 import { pageChange } from "../page/page-change";
 import { openModals } from "../page/text";
 import { awaitFillChange } from "./sign-in-fill-page";
-import { documentLoaded, errorStatus, navigationStatus } from "../page/document-load";
+import { errorStatus, navigationStatus } from "../page/document-load";
 import { settled } from "../page/quiet";
 import {
   extractAccountListObservation,
@@ -80,6 +80,7 @@ import {
   clearOffSignIn,
 } from "./content-dom";
 import { executeNative } from "./content-execute";
+import { stateWait } from "./content-state-wait";
 import { codeGone } from "./content-code-gone";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
@@ -905,14 +906,12 @@ export function createContentListener(context: ContentSession) {
           ...(failed !== undefined && !showsNothing() ? { errorStatus: failed } : {}),
         };
       };
-      if (command.loadWithinMs === undefined || document.readyState === "complete") {
+      const wait = stateWait(document, command, read, context.waits.signal);
+      if (!wait) {
         respond(read());
         return false;
       }
-      // A document still loading is read once it loaded (ADR 0029, amended 2026-11-03).
-      void documentLoaded(document, Date.now() + command.loadWithinMs, context.waits.signal)
-        .then(read)
-        .then(respond, () => respond({ ok: false }));
+      void wait.then(read).then(respond, () => respond({ ok: false }));
       return true;
     }
     if (command.type === "login.observe") {

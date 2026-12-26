@@ -169,7 +169,8 @@ export async function write(rt: Runtime): Promise<void> {
  * runs out (ADR 0022, amended 2026-11-03), or clears it when none waits. One that already
  * ran out and still waits, as while the tab's running login or a page that asked for a
  * passkey decides it, is looked at again `SITE_MOVE_MS` later, Chrome's shortest alarm
- * delay. Tells `keepAwake` whether a login waits for the site; a watch alone does not.
+ * delay. Tells `keepAwake` whether a login waits for the site or for the person's CAPTCHA
+ * in the page (ADR 0029 amendment of 2026-12-26); a watch alone does not.
  */
 export function armSiteWait(rt: Runtime, now = Date.now()): void {
   const schedule = rt.options.siteWait;
@@ -193,6 +194,8 @@ export function armSiteWait(rt: Runtime, now = Date.now()): void {
       when = Math.min(when ?? due, due);
     }
   }
+  // A login waiting in the page for the person's CAPTCHA reads nothing meanwhile.
+  if (rt.vars.captchaWaits > 0) awake = true;
   if (awake !== rt.vars.siteWaitAwake) {
     rt.vars.siteWaitAwake = awake;
     rt.options.keepAwake?.(awake);

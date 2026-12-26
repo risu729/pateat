@@ -36,6 +36,13 @@ export const HELD_CLICK_WAIT_MS = 120_000;
  * amendment of 2026-12-19, owner 08:42:59 UTC).
  */
 export const CAPTCHA_WAIT_MS = 10 * 60_000;
+/**
+ * The longest one `login.state` waits in the page for an unsolved CAPTCHA to pass or go
+ * (`captchaWithinMs`, ADR 0029 amendment of 2026-12-26): the page re-checks it only when it
+ * changes, and the worker reads the page again at least this often while the person has
+ * not solved it, however long that wait lasts.
+ */
+export const CAPTCHA_ROUND_MS = 60_000;
 /** The longest a `login.extract.watch` lasts: a watched login's 10 minutes (`WATCH_MS`, ADR 0027). */
 export const DESCRIBED_WATCH_MAX_MS = 10 * 60_000;
 /**

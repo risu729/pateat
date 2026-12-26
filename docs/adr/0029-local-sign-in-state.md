@@ -291,10 +291,12 @@ subagent, then answered 04:51 and 04:54 UTC):
     2026-12-24 below). The login then waits as for a held click
     ([ADR 0027](0027-per-account-login-routes.md)): while the button shows, the
     page is neither judged nor settled for up to ten minutes (`CAPTCHA_WAIT_MS`;
-    two minutes before the amendment of 2026-12-19 below), then the login ends
-    `challenge`, watched as below; once the person's press moves the page on, it
-    is read as after Pateat's own click. A rejection already shown is not taken
-    as the person's. A chooser's click on its list is not held.
+    two minutes before the amendment of 2026-12-19 below; with no bound while
+    the CAPTCHA shows unsolved since the amendment of 2026-12-26 below), then
+    the login ends `challenge`, watched as below; once the person's press
+    moves the page on, it is read as after Pateat's own click. A rejection
+    already shown is not taken as the person's. A chooser's click on its list
+    is not held.
   - S5: the page requested a passkey after the submission, outside conditional
     mediation, in the top frame.
 
@@ -1085,7 +1087,8 @@ as to a code page, gets the step's usual budget again for its answer, and a
 reading that fails changes nothing about a running wait. Each wait lasts at most
 ten minutes (`CAPTCHA_WAIT_MS`; two minutes, `HELD_CLICK_WAIT_MS`, before the
 amendment of 2026-12-19 below) from when it began or changed between the two
-kinds; then the login ends `challenge` and is watched. The wait is the person's
+kinds, but not while the CAPTCHA shows unsolved (amendment of 2026-12-26 below);
+then the login ends `challenge` and is watched. The wait is the person's
 time (`personMs`, ADR 0019), and its start is logged as `login.attempt` with the
 cause `captcha-shown`. Pateat does not solve CAPTCHAs, press the button again,
 or read the token. The wait is kept in memory only: a restarted worker that
@@ -2534,3 +2537,58 @@ that was open before the login, whose opener Chrome does not name. A worker that
 restarted no longer knows where the passkey went, so it gives no hint; Chrome
 may stop an idle one half a minute after the hold ended. Tested on synthetic
 pages; not checked on a real site yet.
+
+## Amendment: wait while the CAPTCHA shows unsolved (2026-12-26)
+
+The owner's Chrome on build `2de132f1`, 2026-12-26: a Zenn login pressed
+「確認コードを送信」 at 11:35 UTC and left the button to the person beside an
+unsolved Turnstile. The owner ticked it 19 minutes later. The ten-minute bound
+(`CAPTCHA_WAIT_MS`) had run out by then, so the login had ended `challenge` and
+was watched, a watched login presses nothing, and the popup said the result was
+not known. The owner (11:57 UTC): "Is it hard to just keep waiting in the
+background?" and, on a decision card at 12:00 UTC, chose "wait as long as the
+page is there": "Removes the 10-minute bound. While the same page shows the
+check, it waits, and once it is solved it presses send once. While it waits, no
+automatic login starts in the site's other tabs." Then (12:00 UTC): "Don't make
+it keep reading for nothing."
+
+Decision (the owner's choice; the details are an agent's):
+
+- **No bound while unsolved.** A click held under a CAPTCHA (amendments of
+  2026-12-19 and 2026-12-24) and a result that waits over one (amendment of
+  2026-11-07) do not end while the login's document shows the CAPTCHA unsolved:
+  a shown frame of a CAPTCHA service (S4) with no token in the service's token
+  field. Once it passes, Pateat presses once as before; once it no longer shows
+  unsolved, the bounds as before apply, counted as before: a held click's from
+  the click, a result's from when its wait began or changed between its kinds,
+  and on the page of the `sent` route's press the first bound stays. A login
+  whose bound ran out while the CAPTCHA was unsolved ends at the next reading
+  without one. A page that cannot be read keeps the wait as it is.
+- **The page watches, the worker does not read.** While the CAPTCHA shows
+  unsolved, the worker no longer reads the page every half second. It sends
+  `login.state` with `captchaWithinMs` (`CAPTCHA_ROUND_MS`, one minute), and the
+  content script answers with its usual reading only once the CAPTCHA passed or
+  went, once anything else that reading answers changed, as a failure or a
+  password input shown beside it, once the person pressed in the page (a trusted
+  `click` or `keydown`, so a press made while the CAPTCHA was unsolved is read
+  as such), or at the minute's end. It checks only when the page signals a
+  change, as every wait of the content script does
+  ([ADR 0082](0082-waits-on-signals.md)); a page that answers at once is read no
+  more often than every half second, as before. So a page left alone is read
+  about once a minute, which also catches a signal the page did not give.
+- **The worker stays up.** While the page waits, the worker makes no extension
+  API call, which is what resets the 30-second idle timeout of Chrome's service
+  worker, so `keepAwake` is told that a login waits (`captchaWaits`), as while
+  one waits for the site
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)): one cheap API call
+  every 20 seconds, no page read.
+- **Unchanged.** The site's other tabs do not start a login while this one
+  waits, as the owner's card says. A vault or settings change is handled as for
+  any running login, and Pateat's own press is authorized again as any step is.
+  Pateat still never solves or clicks the CAPTCHA itself: its frame is the
+  service's, an untrusted click is not taken as the person's, and a trusted one
+  needs the `debugger` permission and is what the service is there to stop.
+
+Known limits: a tab left open on an unsolved CAPTCHA keeps the login, and the
+worker, up for as long as it stays open. A worker that Chrome stops anyway loses
+the wait as before. Tested on synthetic pages; not checked on Zenn yet.
