@@ -13,7 +13,7 @@ import {
 import { firstReadiness, laterReadiness, startReadiness } from "../wire";
 import { probeMode } from "./constants";
 import { type LiveDocument, type Readiness } from "./types";
-import { rankedLayouts, listReadiness, showsNow } from "./markers";
+import { listBesideForm, listReadiness, rankedLayouts, showsNow } from "./markers";
 import type { Runtime } from "./state";
 import type { AdmitContext } from "./admit-context";
 
@@ -61,6 +61,20 @@ async function branchShown(
   return undefined;
 }
 
+/** The first of a list's `layouts` one of whose branches' forms the page shows now. */
+async function formInFront(
+  rt: Runtime,
+  live: LiveDocument,
+  layouts: readonly LoginChooserRecipe[],
+): Promise<{ layout: LoginChooserRecipe; click: ShownBranch } | undefined> {
+  for (const layout of layouts) {
+    // oxlint-disable-next-line no-await-in-loop -- few layouts, the first that shows counts
+    const shown = await branchShown(rt, live, layout);
+    if (shown) return { layout, click: shown.click };
+  }
+  return undefined;
+}
+
 /**
  * Chooses what a login on this page starts on, in `ctx`: the recipe's layout, or its list of
  * accounts or that list's "another account" form. Answers only when the document changed.
@@ -70,7 +84,8 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
   // either by the state of the browser's session (ADR 0028, owner 2026-11-04). A new login
   // there runs the list when it shows: no sign-in input, and one of the list's buttons or
   // an account listed by email, as the document reads a list. Otherwise the form's layouts
-  // are chosen below. A list never shows beside a sign-in input, so the two never tie.
+  // are chosen below. A list never shows beside a password or code input or one marked for a
+  // username; beside another branch's e-mail input, `listBesideForm` tells which goes first.
   if (ctx.recipe && !ctx.previous && !(probeMode && ctx.document.origin === rt.vars.origin)) {
     const list = await Promise.resolve(
       rt.recipes.chooser?.(ctx.document.origin, ctx.live.path),
@@ -81,16 +96,21 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
         rt.recipes.choosers?.(ctx.document.origin, ctx.live.path),
       ).catch(() => undefined);
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-      const buttons = (lists?.length ? lists.map((entry) => entry.recipe) : [list]).flatMap(
-        (entry) => listReadiness(rt, entry).targets,
-      );
-      const shows = await showsNow(rt, ctx.live, { ...listReadiness(rt, list), targets: buttons });
+      const layouts = (lists ?? []).map((entry) => entry.recipe);
+      if (!layouts.length) layouts.push(list);
+      const buttons = layouts.flatMap((entry) => listReadiness(rt, entry).targets);
+      const listed = await showsNow(rt, ctx.live, { ...listReadiness(rt, list), targets: buttons });
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
       // Nor the form's layouts when the page shows the form of one of the list's branches in
       // its place and none of the form's first steps: the branch starts there below (ADR
       // 0028).
-      const branch = shows ? undefined : await branchShown(rt, ctx.live, list);
+      const front = await formInFront(rt, ctx.live, layouts);
       if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+      const shows =
+        listed &&
+        (!front || (await showsNow(rt, ctx.live, listBesideForm(rt, front.layout, ...layouts))));
+      if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+      const branch = shows ? undefined : front;
       // Every layout of the form counts (ADR 0060), not only the newest.
       const forms = branch
         ? ((await Promise.resolve(rt.recipes.layouts?.(ctx.document.origin, ctx.live.path)).catch(
@@ -162,6 +182,7 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
   // A chooser recipe (ADR 0028): a new login on its list runs the route of its account
   // entry until it decides what to click, and a resumed one the route of its click.
   ctx.chooser = undefined;
+  let listLayouts: LoginChooserRecipe[] = [];
 
   if (
     !ctx.recipe &&
@@ -200,7 +221,16 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
           "accounts",
         );
         if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-        ctx.chooser = ranked[0]?.recipe ?? ctx.chooser;
+        // A form in front of the hidden list belongs to the layout that knows it, though the
+        // buttons elsewhere on the page may fit another layout better.
+        const newest = candidates.toSorted((left, right) => right.createdAt - left.createdAt);
+        listLayouts = [...ranked, ...newest].map((candidate) => candidate.recipe);
+        const front = await formInFront(rt, ctx.live, listLayouts);
+        const hidden =
+          front &&
+          !(await showsNow(rt, ctx.live, listBesideForm(rt, front.layout, ...listLayouts)));
+        if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+        ctx.chooser = (hidden ? front.layout : ranked[0]?.recipe) ?? ctx.chooser;
       }
     }
     if (ctx.chooser)
@@ -209,12 +239,13 @@ export async function chooseLayout(rt: Runtime, ctx: AdmitContext): Promise<Read
 
   // The chooser's path shows the form of one of its branches instead of the list: a new
   // login starts on that branch and clicks nothing on the list (ADR 0028). While the list
-  // shows, it goes first.
+  // shows (`listBesideForm`), it goes first.
   ctx.shownBranch = undefined;
 
   if (ctx.chooser && !ctx.previous && ctx.start?.path === ctx.live.path) {
     const shown = await branchShown(rt, ctx.live, ctx.chooser);
-    const instead = shown && !(await showsNow(rt, ctx.live, listReadiness(rt, ctx.chooser)));
+    const instead =
+      shown && !(await showsNow(rt, ctx.live, listBesideForm(rt, ctx.chooser, ...listLayouts)));
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     if (instead) {
       ctx.recipe = shown.route;

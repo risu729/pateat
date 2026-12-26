@@ -231,3 +231,44 @@ describe("a username or password fill's wait on a code input (issue #1413)", () 
     expect(await fill(token, true)).toEqual({ ok: true });
   });
 });
+
+// ChatGPT with its "Log in or sign up" dialog open (#1670), as read in the owner's Chrome on
+// 2026-12-26, with made-up texts: the list is hidden behind the dialog, and the header and the
+// sidebar each show a "Log in" of their own.
+describe("a list hidden behind the dialog that asks for another account", () => {
+  const list = `<h2>Welcome back</h2><div role="button" tabindex="0">taro@example.com</div>
+    <button type="button">Log in</button>
+    <button type="button">Log in to another account</button>`;
+  const chatgpt = (dialog: string, hidden: string) => `
+    <header><button type="button">Log in</button></header>
+    <aside><p>Get answers based on saved chats</p><button type="button">Log in</button></aside>
+    <main><div ${hidden}>${list}</div></main>${dialog}`;
+  const text = (value: string) => ({ by: "text", value });
+  const other = text("Log in to another account");
+  const listed = (token: string, targets: unknown[]) =>
+    wait(token, { path: "/login", require: "clickable", targets, accounts: true });
+
+  it("shows only by the words of its Log in button, and not without them", async () => {
+    const token = await open(
+      chatgpt(
+        `<div role="dialog"><h2>Log in or sign up</h2><form>
+          <input id="mobile-auth-email" name="login_hint" type="email" autocomplete="email">
+          <button type="submit">Continue</button></form></div>`,
+        'aria-hidden="true" hidden',
+      ),
+    );
+    expect(
+      await wait(token, {
+        path: "/login",
+        require: "writable",
+        targets: [{ by: "id", value: "mobile-auth-email" }],
+      }),
+    ).toEqual({ ok: true });
+    expect(await listed(token, [other, text("Log in")])).toEqual({ ok: true });
+    expect(await listed(token, [other])).toMatchObject({ ok: false });
+  });
+
+  it("shows by its button for another account before the dialog opens", async () => {
+    expect(await listed(await open(chatgpt("", "")), [other])).toEqual({ ok: true });
+  });
+});
