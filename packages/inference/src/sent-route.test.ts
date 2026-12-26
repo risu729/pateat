@@ -269,18 +269,32 @@ describe("the judge's link answer (ADR 0092, delivery 8)", () => {
         inputMode: "numeric",
         group: "form-1",
       });
-      const said = async (nearCode: string[]) =>
+      const said = async (nearCode: string[], candidates = [marked, verify]) =>
         judge({ decision: "challenge", link: true })({
-          observation: { ...openLink, candidates: [marked, verify], nearCode },
+          observation: { ...openLink, candidates, nearCode },
           loginPaths: ["/login"],
         });
       expect(await said(["To continue, click the link sent to", ...words])).toEqual(
         expect.objectContaining({ status: "ok", value: { decision: "challenge", link: true } }),
       );
+      // Its label alone names the code's input too, and a second input drops the link.
+      const labelled = element("code", "text", "Verification code", {
+        maxLength: 6,
+        inputMode: "numeric",
+        group: "form-1",
+      });
+      expect(await said(words, [labelled, verify])).toMatchObject({ value: { link: true } });
+      expect(await said(words, [marked, element("email", "email", "Email"), verify])).toMatchObject(
+        { value: { linkDropped: "input" } },
+      );
       for (const sent of [
         "We sent a verification code to your email.",
         "Enter the code we emailed you, or open the link.",
-        "確認コードを送信しました",
+        "リンクを開くか、送信した確認コードを入力してください。確認コードを送信しました",
+        // No text speaks of the link's code, so the code may be a mailed one.
+        "Enter the 6-digit code from your email",
+        "Verification code sent",
+        "To continue, click the link sent to",
       ])
         // oxlint-disable-next-line no-await-in-loop -- Each answer is judged on its own.
         expect(await said([sent])).toMatchObject({

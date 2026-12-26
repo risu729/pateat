@@ -1349,12 +1349,14 @@ no real model has judged such a page and no real site was used.
 **Amended on 2026-12-26** (by an agent,
 [#2486](https://github.com/risu729/pateat/issues/2486)): an answer with `link`
 that does not name the code no longer drops `link` when the page's only input is
-marked or labelled for a one-time code and no text says that a code was sent. On
+marked or labelled for a one-time code, a heading or a text near the input or
+the buttons speaks of a link and a code together, as "If the link shows a
+verification code" does, and none states that a code was sent. On
 `claude.ai/login`, with the same words as above, the judge answered
 `{"decision":"challenge","link":true}` alone in Lustret (2026-12-26 20:29 UTC),
 the service dropped it as `linkDropped` `input`, and the mailed link was not
-opened. An unmarked input, a second input, or a text such as "We sent a
-verification code" still drops it.
+opened. An unmarked input, a second input, a page whose texts speak of a code
+alone, or a text such as "We sent a verification code" still drops it.
 
 ## Amendment 2026-12-24: a sign-in link from another domain
 
