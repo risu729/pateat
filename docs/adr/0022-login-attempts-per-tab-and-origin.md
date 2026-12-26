@@ -752,8 +752,11 @@ The login watches the new page as before in these cases:
 - Both retries are used, as on a page that keeps reloading. A first step with
   only the account's name can still be filled once more, by the amendment of
   2026-12-25.
-- The person sent the old page's form themselves. The site may have refused what
-  they typed, and a second password could lock the account.
+- The person sent a sign-in form of the site themselves since the login started.
+  The site may have refused what they typed, and a second password could lock
+  the account. A button outside a form, or one that does not submit, is not
+  noticed, so the new page is filled then.
+- The login is in a frame. A form that the person sends there is not noticed.
 - An earlier step of the login was on the same page. The new page does not have
   what that step did.
 - The step fills a one-time code. The person may have typed the code

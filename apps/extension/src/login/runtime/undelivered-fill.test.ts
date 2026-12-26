@@ -11,6 +11,7 @@ import { undeliveredFill } from "./undelivered-fill";
 
 const origin = "https://login.example";
 const operationId = "90000000-0000-4000-8000-000000000001";
+const STARTED = 1_000;
 const target = (value: string) => ({ by: "name" as const, value });
 const fill = (slots: string[], effect: "prepare" | "advance" = "prepare"): LoginStep => ({
   kind: "fill",
@@ -93,7 +94,7 @@ function filling(
     operationKind: "fill",
     operationEffect: "prepare",
     mutationIntent: true,
-    timing: { since: 0, serviceMs: 0, networkMs: 0, personMs: 0, pageMs: 0 },
+    timing: { since: STARTED, serviceMs: 0, networkMs: 0, personMs: 0, pageMs: 0 },
     ...record,
   };
   const step = code
@@ -104,9 +105,9 @@ function filling(
 }
 
 /** The tab's latest own sign-in step of the person, if any. */
-const rt = (documentId?: string) => ({
+const rt = (at?: number) => ({
   personSteps: new Map(
-    documentId === undefined ? [] : [[`1 ${origin}`, { documentId, path: "/signin", at: 0 }]],
+    at === undefined ? [] : [[`1 ${origin}`, { documentId: "any", path: "/signin", at }]],
   ),
 });
 
@@ -151,10 +152,17 @@ describe("a fill whose page went away before it was sent (ADR 0022)", () => {
     expect(undeliveredFill(rt(), run, metadata)).toBe(metadata);
   });
 
-  it("leaves the login as it was once the person sent that page themselves", () => {
+  it("leaves the login as it was once the person sent a form during it", () => {
     const { run, metadata } = filling([fill(["password"]), press]);
-    expect(undeliveredFill(rt("document"), run, metadata)).toBe(metadata);
-    expect(undeliveredFill(rt("earlier"), run, metadata)).toMatchObject({ state: "retryable" });
+    expect(undeliveredFill(rt(STARTED), run, metadata)).toBe(metadata);
+    expect(undeliveredFill(rt(STARTED - 1), run, metadata)).toMatchObject({ state: "retryable" });
+  });
+
+  it("leaves the login of a frame as it was, whose forms no one reports", () => {
+    const { run, metadata } = filling([fill(["password"]), press], {
+      metadata: { document: { origin, tabId: 1, frameId: 3, documentId: "document" } },
+    });
+    expect(undeliveredFill(rt(), run, metadata)).toBe(metadata);
   });
 
   it("leaves the login as it was without its own run", () => {

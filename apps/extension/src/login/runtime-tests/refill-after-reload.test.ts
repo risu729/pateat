@@ -243,7 +243,9 @@ describe("a page reloaded while its first step is filled (ADR 0022)", () => {
       }
       /* eslint-enable no-await-in-loop */
       await vi.waitFor(() =>
-        expect(attempts()).toMatchObject([{ state: "reconciling", outcome: "unknown-submit" }]),
+        expect(attempts()).toMatchObject([
+          { state: "reconciling", outcome: "unknown-submit", retries: 2 },
+        ]),
       );
       expect(h.fields).toHaveBeenCalledTimes(3);
       expect(kinds()).toEqual([]);
@@ -261,6 +263,37 @@ describe("a page reloaded while its first step is filled (ADR 0022)", () => {
         sender(),
       );
       await h.hello({ documentId: "refused" });
+      release();
+      await vi.waitFor(() => expect(attempts()).toMatchObject([{ settled: true }]), {
+        timeout: 6_000,
+      });
+      expect(kinds()).toEqual([]);
+    });
+
+    it("types nothing when the site refused what the person sent in the reloaded page", async () => {
+      const { h, release } = await reading(["username", "password"]);
+      // The reloaded page is still looked at when the person sends it.
+      const settings = h.store.handle.getMockImplementation()!;
+      const looked = Promise.withResolvers<void>();
+      const held = vi.fn(async () => {
+        await looked.promise;
+        return settings();
+      });
+      h.store.handle.mockImplementation(held);
+      const reloaded = h.hello({ documentId: "reloaded" });
+      await vi.waitFor(() => expect(held).toHaveBeenCalled());
+      await h.login.handle(
+        {
+          version: 1,
+          type: "login.document.person-step",
+          token: "synthetic-token",
+          path: "/signin",
+        },
+        sender({ documentId: "reloaded" }),
+      );
+      const refused = h.hello({ documentId: "refused" });
+      looked.resolve();
+      await Promise.all([reloaded, refused]);
       release();
       await vi.waitFor(() => expect(attempts()).toMatchObject([{ settled: true }]), {
         timeout: 6_000,
