@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/risu729/pateat/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Features
+
+* **login:** wait for a sent code from the login's first click ([#1670](https://github.com/risu729/pateat/issues/1670)) ([#2474](https://github.com/risu729/pateat/issues/2474)) ([4155fea](https://github.com/risu729/pateat/commit/4155feaa58c005004cdbad1a8c27209941cd96b6))
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.24.0 ([#2475](https://github.com/risu729/pateat/issues/2475)) ([f45cbe7](https://github.com/risu729/pateat/commit/f45cbe7f20d599ecb93e360cfc5af5b835866025))
+* **extension:** fill Docker's code beside an advert and a kept card without a login ([#2473](https://github.com/risu729/pateat/issues/2473)) ([d1de884](https://github.com/risu729/pateat/commit/d1de8846f02b45b2834160320bf82bad7c8e2528))
+* **login:** learn a passkey page whose button the form also has ([#2470](https://github.com/risu729/pateat/issues/2470)) ([9cdc68c](https://github.com/risu729/pateat/commit/9cdc68c1b480827a0474b1f88a278b29737d1526)), refs [#2063](https://github.com/risu729/pateat/issues/2063)
+
 ## [0.4.0](https://github.com/risu729/pateat/compare/v0.3.0...v0.4.0) (2026-12-26)
 
 
