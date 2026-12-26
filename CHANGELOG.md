@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0](https://github.com/risu729/pateat/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* **extension:** allow a site's windows during Pateat's login ([#2477](https://github.com/risu729/pateat/issues/2477)) ([5f7709f](https://github.com/risu729/pateat/commit/5f7709f704fcc628cc7c11225b47cda5dd9b17ad))
+* **extension:** fill a sure card without a click on an issuer's page ([#2383](https://github.com/risu729/pateat/issues/2383)) ([#2483](https://github.com/risu729/pateat/issues/2483)) ([6638517](https://github.com/risu729/pateat/commit/66385179086e875f94a55bbb43b18a68e161c499))
+* **extension:** tell a managed browser's agent how a login goes ([#2489](https://github.com/risu729/pateat/issues/2489)) ([57924f0](https://github.com/risu729/pateat/commit/57924f0f3f6822f72dee256c90efd4fbdd87404d))
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.25.0 ([#2485](https://github.com/risu729/pateat/issues/2485)) ([a2483f3](https://github.com/risu729/pateat/commit/a2483f3da89a373ea7a516a5c98048f1ec6e80fd))
+* **extension:** fill the form open in front of a hidden account list ([#2484](https://github.com/risu729/pateat/issues/2484)) ([aea11b1](https://github.com/risu729/pateat/commit/aea11b1633ab7cbd18d80229d3342aa600f12871))
+* **extension:** press a code's button after the page only checked its field ([#2488](https://github.com/risu729/pateat/issues/2488)) ([d9b357f](https://github.com/risu729/pateat/commit/d9b357fcb5952b03d073f811834eba38aef9896d))
+* **extension:** take the account number of the kind a card page asks for ([#2478](https://github.com/risu729/pateat/issues/2478)) ([2de132f](https://github.com/risu729/pateat/commit/2de132f1e69b8bffff8f92951b1555eaf3758905))
+* **extension:** type a second mailed code on the host a login moved to ([#2480](https://github.com/risu729/pateat/issues/2480)) ([3196f0e](https://github.com/risu729/pateat/commit/3196f0e4ec00606d27199fa9da9ae6e4e9385f02))
+
 ## [0.5.0](https://github.com/risu729/pateat/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 
