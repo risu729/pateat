@@ -147,17 +147,13 @@ async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScop
   // Opened once, in the login's own tab: the page it opens is read as after any move.
   wait.delivered = true;
   wait.came = result.channel;
-  rt.openedLinks.set(scope.tabId, scope.attemptId);
   const opened = await browser.tabs
     .update(scope.tabId, { url })
     .then(() => true)
     .catch(() => false);
   const via = result.kind !== "code" && result.chosen ? "chosen" : result.via;
   forgetResult(result);
-  if (!opened) {
-    rt.openedLinks.delete(scope.tabId);
-    noticeSentCode(rt, wait, unusedNotice(wait, result, "unwatched"));
-  }
+  if (!opened) noticeSentCode(rt, wait, unusedNotice(wait, result, "unwatched"));
   log(opened ? "opened" : "ended", opened ? `via-${via}` : "update-failed");
   const run = rt.attempts.get(scope.tabId);
   if (opened && run?.metadata.id === scope.attemptId) await awaitCodeAfterLink(rt, run);

@@ -13,10 +13,9 @@ const attempt = (given: { stopAt?: number; password?: boolean; ssoHandoff?: true
     ...(given.ssoHandoff ? { ssoHandoff: true } : {}),
   }) as unknown as LoginAttemptMetadata;
 /** The passkey step asked at 10; Pateat answered at `answeredAt`, on `from`. */
-const runtime = (answeredAt?: number, from = origin, attemptId = "attempt", opened?: string) =>
+const runtime = (answeredAt?: number, from = origin, attemptId = "attempt") =>
   ({
     effects: new Map([[1, { attemptId, requestAt: 10 }]]),
-    openedLinks: new Map(opened === undefined ? [] : [[1, opened]]),
     passkeyAnswers: new Map(answeredAt === undefined ? [] : [[`1 ${from}`, { at: answeredAt }]]),
   }) as unknown as Runtime;
 
@@ -33,12 +32,6 @@ describe("the stop of a login that pressed the passkey instead (ADR 0036, 2026-1
     expect(openStop(runtime(11, other), attempt({ stopAt: 1 }))).toBe(1);
     expect(openStop(runtime(11, other), attempt({ stopAt: 1 }), [origin, other])).toBeUndefined();
     expect(openStop(runtime(11, origin, "older"), attempt({ stopAt: 1 }))).toBe(1);
-  });
-
-  it("no longer counts once this login's mailed link was opened in its tab (ADR 0092)", () => {
-    const missing = attempt({ stopAt: 1, password: false });
-    expect(openStop(runtime(undefined, origin, "attempt", "attempt"), missing)).toBeUndefined();
-    expect(openStop(runtime(undefined, origin, "attempt", "older"), missing)).toBe(1);
   });
 
   it("always counts before a missing password and for a hand-off", () => {

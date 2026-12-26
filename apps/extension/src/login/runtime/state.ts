@@ -136,11 +136,6 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
 
   // ADR 0029's sign-in state reads these, kept in memory only and never stored.
   /**
-   * By tab, the login whose mailed sign-in link Pateat opened there (ADR 0092): its stop
-   * before a missing password no longer counts (`openStop`). Kept in memory only.
-   */
-  const openedLinks = new Map<number, string>();
-  /**
    * By tab: when the attempt last delivered an effect step, the document it ran in, whether
    * the step submits (`submit`), whether it asks for a passkey itself (the `passkey` route,
    * or a `passkey` handler's click; `request` for its own step only, so S5 counts its
@@ -668,7 +663,6 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     chosenSecrets,
     begunIn,
     effects,
-    openedLinks,
     passwordFills,
     signInUrls,
     stayPresses,

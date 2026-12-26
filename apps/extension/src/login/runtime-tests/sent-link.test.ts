@@ -551,26 +551,45 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
       }
     }, 30_000);
 
-    // The page after the identifier may name the account before the sign-in, the page the
-    // link opens does not.
-    it("is signed in by the account's name on the page the link opened", async () => {
+    // The login's stop hands on a request of a path the page left (ADR 0034).
+    it("opens the link on a page that left the path of the request it made", async () => {
+      const { h, report } = signIn(codeWaits(), passkeyItem);
+      pressShows(() => {
+        fake.state.observedPath = "/check";
+        fake.state.pageUrl = `${origin}/check`;
+        showSent();
+      });
+      h.recipes.recipe.mockResolvedValue(
+        parseLoginRecipe({ ...advancing, handlers: [{ kind: "link", path: "/check" }] }),
+      );
+      ask(h);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
+        timeout: 8_000,
+      });
+      expect(waitReports(report)).toContainEqual(["opened", "via-site"]);
+    }, 15_000);
+
+    // As for any login that stops before a missing password (ADR 0036).
+    it("is not signed in by the account's name on a page after the link", async () => {
       pressShows(showSent);
       const { h } = signIn(codeWaits(), passkeyItem);
       h.recipes.recipe.mockResolvedValue(advancing);
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() => expect(fake.state.tabUpdates).toHaveLength(1), { timeout: 6_000 });
       fake.state.tabUrls = {};
-      fake.state.observedPath = "/home";
-      fake.state.pageUrl = `${origin}/home`;
       fake.state.present = new Set();
-      fake.state.signs = (message: Record<string, unknown>) => ({
-        ...noSigns,
-        username: (message["account"] as { username?: string } | undefined) !== undefined,
-      });
-      await h.hello({ documentId: "signed-in-document", url: `${origin}/home` }, false);
-      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
-        timeout: 6_000,
-      });
+      fake.state.messages = [];
+      await h.hello({ documentId: "reloaded-document" }, false);
+      await vi.waitFor(
+        () =>
+          expect(fake.state.messages.filter((entry) => entry.type === "login.state")).not.toEqual(
+            [],
+          ),
+        { timeout: 6_000 },
+      );
+      for (const entry of fake.state.messages) expect(entry).not.toHaveProperty("account");
+      expect(status()).toMatchObject([{ state: "watching" }]);
     }, 15_000);
   });
 

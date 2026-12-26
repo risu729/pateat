@@ -2658,16 +2658,20 @@ keeps the login out.
 - **The stop comes first where the page is its.** A page on the link page's path
   may be the password page or ask for a passkey by itself. Such a login enters
   the link page only once the page has loaded and for a second shown neither a
-  password input nor a passkey request: one still open, one the page parked at
-  any time, or one answered since the press. Otherwise it goes to its stop,
-  which answers the request with the item's passkey.
+  password input nor a passkey request: one made since the press, one parked
+  since before it on the path the page still shows, or one answered since.
+  Otherwise it goes to its stop, which answers a parked request with the item's
+  passkey. A request of a path the page left does not count, as the stop hands
+  it on
+  ([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-request-its-page-moved-away-from-2026-11-17)).
+- **A prompt the person dismissed** still counts as made, so the login then ends
+  at its stop and the link is the person's to open.
 - **After that second** a passkey request on the link page is not answered by
   the login. Before this change the login still judged the page then and went to
   its stop, so a page that took up to about 13 seconds to ask was answered.
-- **After the link opened** the stop no longer counts (`openStop`). The rule
-  that the account's name does not prove a sign-in is for the page after the
-  identifier, not for the one the link opens. A restarted worker forgets this
-  and needs a learned marker or the judge.
+- **After the link opened** the account's name in a page's header still does not
+  prove the sign-in, as for every login with such a stop: the page that says the
+  link was sent may name it too. A learned marker or the judge does.
 - **Any stop past the route's last step** qualifies, also that of a login that
   went on after its recipe's passkey button
   ([ADR 0060](0060-recipe-layouts.md)), whose item may hold a password.

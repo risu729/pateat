@@ -293,7 +293,6 @@ describe("awaitSentLink", () => {
       attempts: new Map([[1, run]]),
       persisted: new Map(),
       documents: new Map(),
-      openedLinks: new Map(),
       sentCodes: new Map([["attempt", wait]]),
       firstCodes: new Map(),
       codeWaits: { awaitCodeWait },
