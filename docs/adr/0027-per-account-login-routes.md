@@ -399,7 +399,8 @@ UTC).
      retried into a lockout. A click on the code's button that failed without
      changing the page is not retried either, since a late click could submit an
      expired code: the login ends `retry-limit` (2026-10-12). The same holds for
-     a route step's click after it fills only the `totp` slot.
+     a route step's click after it fills only the `totp` slot, and since
+     2026-12-26 also when that step fills the password with it.
    - If the item lacks the handler's fact, the login ends `challenge`.
    - After a click (a handler's or the `passkey` route's), the page is not
      judged while the clicked button is still there. This waits out a slow

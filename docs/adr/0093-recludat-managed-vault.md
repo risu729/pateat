@@ -424,13 +424,18 @@ An agent chose these details:
 - An authenticator app's code is the last value that a step reads, after a
   password in the same form and the username that the page is compared with. A
   code that is 15 seconds old by the time of the last check is not typed. The
-  fill is tried again with a new one. This and the next point hold in every
+  fill is tried again with a new one. This and the last point hold in every
   build.
 - A passkey request that ends while its read waits leaves the queue.
 - The 15 seconds of a step's operation start again after the check that follows
   its intent. The click that submits a typed one-time code is the exception, as
   before ([ADR 0027](0027-per-account-login-routes.md)). When that check
   takes longer, the click is not sent and the login only watches the page.
+- After the last check the page has 15 seconds of its own to ask whether the
+  step still holds and to do it, as before
+  ([ADR 0026](0026-sign-in-through-identity-providers.md)). A slow answer can
+  thus leave a code almost 30 seconds old when it is typed. A limit from the
+  read of the code would fail more logins of a slow vault, so there is none.
 
 Each value is still a request of its own, so eight logins at the same time still
 take longer than one. A page asks once more, within the 15 seconds of its step,

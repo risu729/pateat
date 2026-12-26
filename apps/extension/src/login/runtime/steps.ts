@@ -493,13 +493,16 @@ export function clicksAfterCode(
   metadata: LoginAttemptMetadata,
   index: number,
 ): boolean {
+  if (codeStep(recipe, metadata, index) === "click") return true;
   const plan = attemptPlan(recipe, metadata);
-  const before = plan?.[index - 1]?.step;
+  const [before, entry] = [plan?.[index - 1], plan?.[index]];
   return (
-    codeStep(recipe, metadata, index) === "click" ||
-    (plan?.[index]?.step.kind === "click" &&
-      before?.kind === "fill" &&
-      before.fields.some(({ slot }) => slot === TOTP_HANDLER_SLOT))
+    entry?.step.kind === "click" &&
+    entry.step.purpose === "submit" &&
+    before?.step.kind === "fill" &&
+    before.handler === entry.handler &&
+    before.step.path === entry.step.path &&
+    before.step.fields.some(({ slot }) => slot === TOTP_HANDLER_SLOT)
   );
 }
 

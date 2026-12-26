@@ -29,14 +29,7 @@ import {
   publish,
   endFillOnly,
 } from "./attempt";
-import {
-  clicksAfterCode,
-  codeStep,
-  pathNow,
-  selfSubmitStep,
-  inPlaceNext,
-  stepReadiness,
-} from "./steps";
+import { clicksAfterCode, pathNow, selfSubmitStep, inPlaceNext, stepReadiness } from "./steps";
 import {
   terminal,
   routedHere,
@@ -88,12 +81,12 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
   try {
     // A failure that changed nothing on the page is tried again from the same step, up
     // to the attempt's retry budget; a spent budget ends it `retry-limit` (owner
-    // decision, 2026-10-12). A TOTP code's click after the code is in is never retried:
-    // a late click could submit an expired code (ADR 0027).
+    // decision, 2026-10-12). The click that sends a typed code is never retried: a late
+    // click could submit an expired code (ADR 0027).
     for (;;) {
       await runSteps(rt, run);
       if (!current(rt, run) || run.metadata.state !== "retryable") return;
-      const final = codeStep(run.recipe, run.metadata, run.metadata.stepIndex) === "click";
+      const final = clicksAfterCode(run.recipe, run.metadata, run.metadata.stepIndex);
       await change(rt, run, final ? { type: "RETRY", final: true } : { type: "RETRY" });
     }
   } catch (error) {
@@ -421,6 +414,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             .slice(0, 2)
         : [];
     if (!current(rt, run) || run.metadata.state !== "ready") return;
+    const sendsCode = clicksAfterCode(run.recipe, run.metadata, stepIndex);
     // A code sent to the person is offered once: the wait exists before the click that
     // leads to its page (ADR 0092). Without one the code is the person's.
     const sentCode = leadsToSentCode(run, stepIndex);
@@ -433,7 +427,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // Its time starts now: a service that does not answer would use all of it up, and the
       // click would never go to the page. A typed code's click stays without more time, as a
       // late one could submit an expired code (ADR 0027).
-      if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
+      if (!sendsCode)
         operation =
           nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
     }
@@ -481,7 +475,6 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     // A managed vault answers one read at a time, so the check waits for those of other tabs,
     // and the operation's time starts again after it (ADR 0093 amendment of 2026-12-26). A typed
     // code's click gets no more time here either (ADR 0027).
-    const sendsCode = clicksAfterCode(run.recipe, run.metadata, stepIndex);
     if (!sendsCode) run.operation = operation = deliverLoginOperation(operation);
     if (
       !validateLoginOperation(
