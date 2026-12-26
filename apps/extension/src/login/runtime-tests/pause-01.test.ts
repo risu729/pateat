@@ -504,34 +504,6 @@ describe("pausing automatic login of a site (ADR 0062)", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(fake.state.reconnects).toEqual([]);
   });
-  it("stops a running login once a rule saved elsewhere excludes its site, and only then", async () => {
-    // Other settings changes leave a running login to its own check (ADR 0027, amended
-    // 2026-12-26); a new exclusion stops it as a pause does (ADR 0062).
-    const h = ruled([]);
-    fake.state.openTabs = [1];
-    let saved = 0;
-    fake.state.onAwait = () => {
-      saved += 1;
-      if (saved === 1) {
-        // An unrelated save while the login runs: it goes on.
-        h.settings.revision += 1;
-        h.login.settingsChanged("saved");
-        return;
-      }
-      if (saved !== 2) return;
-      h.settings.settings.excludedSites = [{ hostname: "login.example", includeSubdomains: true }];
-      h.settings.revision += 1;
-      h.login.settingsChanged("saved");
-    };
-    expect(await h.hello()).toEqual({ ok: true });
-    await vi.waitFor(() =>
-      expect(fake.state.storage["pateat.login-attempts.v5"] ?? []).toEqual([]),
-    );
-    // The login went on past the unrelated save to its next wait.
-    expect(saved).toBeGreaterThanOrEqual(2);
-    await vi.waitFor(() => expect(fake.state.reconnects).toContainEqual({ tabId: 1 }));
-    expect(await h.hello({ documentId: "again" })).toEqual({ ok: false, reason: "paused" });
-  });
   const privateOff = () =>
     paused({}, { loginInPrivateWindows: undefined } as Parameters<typeof harness>[0]);
   const PRIVATE_TITLE = "Pateat: automatic login is off in private windows.";

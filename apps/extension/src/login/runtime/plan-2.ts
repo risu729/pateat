@@ -11,7 +11,8 @@ import {
 import { type Execution, type Authorized } from "./types";
 import { current, change } from "./attempt";
 import { planFor } from "./plan";
-import { signInPermission } from "./page-permission";
+import { personPick, signInPermission } from "./page-permission";
+import { settingsPause, stopForPause } from "./pause";
 import type { Runtime } from "./state";
 import { manualExecutionConflict } from "./hold";
 import { note } from "./generation";
@@ -169,10 +170,29 @@ export async function allowed(
     await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "settings-revision" });
     return undefined;
   }
+  // Newer settings that pause the page, as an exclusion rule, stop the login before this
+  // step, as a pause from the popup does; a login the person picked in the popup goes on
+  // (ADR 0062). Pausing settings that cannot be read stop it too.
+  if (revised && personPick(rt, run.live.document.tabId)?.attemptId !== run.metadata.id) {
+    const pausing = rt.sites ? await rt.sites.pausing().catch(() => null) : undefined;
+    if (!current(rt, run)) return undefined;
+    if (pausing === null) {
+      await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "settings-unavailable" });
+      return undefined;
+    }
+    if (settingsPause(rt, pausing, run.live)) {
+      await stopForPause(rt, run);
+      return undefined;
+    }
+  }
   if (revised) {
     const { revision } = snapshot.snapshot;
     await change(rt, run, { type: "POLICY_REVISED", policyRevision: revision });
-    if (!current(rt, run) || run.metadata.policyRevision !== revision) return undefined;
+    if (!current(rt, run)) return undefined;
+    // A check that read newer settings meanwhile took them over: this one checks again
+    // against those, as the step it authorizes waits on it.
+    if (run.metadata.policyRevision > revision) return allowed(rt, run, read);
+    if (run.metadata.policyRevision !== revision) return undefined;
     // The step in flight goes on under the revision it was just checked against, as every
     // check of its operation compares the two.
     if (run.operation && run.operation.operationId === run.metadata.operationId)

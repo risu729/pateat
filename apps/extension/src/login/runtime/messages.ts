@@ -675,9 +675,8 @@ export function settingsChanged(
   }
   // A site default saved for a page's origin ends its popup choice (ADR 0034).
   void choiceDefaults(rt);
-  void Promise.all(checks)
-    .then(() => rulesChanged(rt))
-    .catch(() => undefined);
+  void Promise.all(checks).catch(() => undefined);
+  void rulesChanged(rt).catch(() => undefined);
 }
 
 /**

@@ -236,7 +236,10 @@ export async function stopNewlyPaused(
   const stopped = new Set<number>();
   for (const run of [...rt.attempts.values()]) {
     if (terminal(run.metadata)) continue;
-    const page = { ...run.live, incognito: incognitoOf.get(run.live.document.tabId) };
+    const page = {
+      ...run.live,
+      incognito: incognitoOf.get(run.live.document.tabId) ?? run.live.incognito,
+    };
     if (!settingsPause(rt, after, page) || settingsPause(rt, before, page)) continue;
     stopped.add(run.live.document.tabId);
     // eslint-disable-next-line no-await-in-loop

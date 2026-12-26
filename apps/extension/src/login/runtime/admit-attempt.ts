@@ -119,6 +119,8 @@ export function resumeAttempt(
     const kept =
       snapshot.snapshot.revision > metadata.policyRevision &&
       plan.ok &&
+      // Settings that turn the page to filling only, or back, stop it (ADR 0035).
+      Boolean("signInFill" in plan && plan.signInFill) === Boolean(metadata.signInFill) &&
       plan.account.connectionId === metadata.account.connectionId &&
       plan.account.itemId === metadata.account.itemId;
     metadata = transitionLoginAttempt(
