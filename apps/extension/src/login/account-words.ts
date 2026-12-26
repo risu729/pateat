@@ -175,57 +175,42 @@ const symbolNumber = "記号 ?[の・と]? ?番号";
 const saysSymbolNumber = new RegExp(symbolNumber, "u");
 /** 口座番号, or an account number in English, in a name that says an account's number. */
 const saysPlainNumber = /口座 ?の? ?番号|(?<![a-z])(?:account|acct|a\/c)/u;
-/** What a last-four request may have between the number it means and 下4桁. */
-const beforeEnd = String.raw`(?:[(\[【][^)\]】]{0,40}[)\]】])?[の:,、(\[【]*`;
-const symbolEnd = new RegExp(`${symbolNumber}${beforeEnd}${lastFour}`, "u");
-const plainEnd = new RegExp(`口座の?番号${beforeEnd}${lastFour}`, "u");
-const latinEnd = new RegExp(`\\b${lastFourLatin}\\b`, "u");
-/** Whether a sentence asks for the 口座番号's last four digits; English has the one word. */
-const asksPlainEnd = (sentence: string) =>
-  plainEnd.test(sentence) || (latinEnd.test(sentence) && /\baccount\b/u.test(sentence));
-/** Any sign that a page may mean a passbook's number, however it words it. */
-const mentionsSymbol = /記号|通帳の?番号|symbol|kigo/u;
-
-/** Words that offer a choice between two numbers. */
-const eitherOne = /または|又は|もしくは|若しくは|あるいは|或いは|いずれ|どちら|でも|\bor\b/u;
+/** The last four digits of the number said right before, also with a note in brackets. */
+const itsEnd = String.raw`(?:[(\[【][^)\]】]{0,40}[)\]】])?[の:,、(\[【]*${lastFour}`;
+/** Asks for the 記号番号's: nothing follows but how to enter them, as a refusal might. */
+const symbolEnd = new RegExp(
+  String.raw`${symbolNumber}${itsEnd}(?:$|[ )\]】]|を(?:半角)?(?:数字)?で?(?:ご|お)?入力(?:$|[ )\]】]|して(?!は|も)|(?:くだ|下)さい))`,
+  "u",
+);
+const plainEnd = new RegExp(`(?:口座|通帳)の?番号${itsEnd}`, "u");
+/** Words that offer a choice between two numbers, or say how the one for transfers is made. */
+const otherNumber =
+  /または|又は|もしくは|若しくは|あるいは|或いは|いずれ|どちら|でも|振込|振り込|変換|他行|他の?金融機関|(?:7|七)桁|除|省[いくか]|含[めま]/u;
 
 /**
- * Whether a sentence asks for the 記号番号's last four digits and not for the 口座番号's. A
- * row's text runs its heading and the explanation below it together, parted by a space: the
- * explanation counts beside a heading that asks for the 口座番号's, unless they are a choice.
+ * Whether an input's texts ask for the end of an account's 記号番号, not of its 口座番号. A
+ * row's text runs its heading and the explanation below it together, parted by a space, so a
+ * heading that asks for the 口座番号's does not count against an explanation after it.
  */
-function asksSymbolEnd(sentence: string): boolean {
-  if (!asksPlainEnd(words(sentence))) return symbolEnd.test(words(sentence));
-  return (
-    !eitherOne.test(sentence) &&
-    sentence.split(" ").some((part) => symbolEnd.test(part) && !plainEnd.test(part))
-  );
-}
-
-/**
- * Which of an account's two numbers an input's texts ask the end of: its passbook's 記号番号
- * where a sentence asks for that ({@link asksSymbolEnd}), the 口座番号 where one does and
- * nothing anywhere mentions the other, also not to exclude it. Else it cannot be told.
- */
-function askedKind(texts: readonly string[]): "symbol" | "plain" | undefined {
-  const sentences = sentencesOf(texts);
-  if (sentences.some(asksSymbolEnd)) return "symbol";
-  if (says(mentionsSymbol, texts)) return undefined;
-  return sentences.some((sentence) => asksPlainEnd(words(sentence))) ? "plain" : undefined;
+function asksSymbolEnd(texts: readonly string[]): boolean {
+  if (says(otherNumber, texts)) return false;
+  return sentencesOf(texts).some((sentence) => {
+    if (!plainEnd.test(words(sentence))) return symbolEnd.test(words(sentence));
+    const parts = sentence.split(" ");
+    const at = parts.findIndex((part) => symbolEnd.test(part));
+    return at >= 0 && !parts.slice(at).some((part) => plainEnd.test(part));
+  });
 }
 
 /**
  * Whether the account number that a custom field's `name` says ({@link namesAccountNumber})
  * may be the one the input's `texts` ask for. One account can have two that end differently:
  * the 記号番号 of its passbook, and the 口座番号 for transfers from other banks. A field named
- * only for one of them does not fit texts that ask for the other ({@link askedKind}). A name
- * that says both or neither, as 番号 alone, always fits, and so does any where that cannot
- * be told.
+ * only for the 口座番号 does not fit texts that ask for the 記号番号. Every other field fits:
+ * a page that says 口座番号 may mean either.
  */
 export function fitsAccountNumber(name: string | null, texts: readonly string[]): boolean {
   const own = nameWords(name ?? "");
-  const symbol = saysSymbolNumber.test(own);
-  if (symbol === saysPlainNumber.test(own)) return true;
-  const asked = askedKind(texts);
-  return asked === undefined || symbol === (asked === "symbol");
+  if (!saysPlainNumber.test(own) || saysSymbolNumber.test(own)) return true;
+  return !asksSymbolEnd(texts);
 }

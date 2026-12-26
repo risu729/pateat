@@ -119,48 +119,51 @@ describe("the kind of account number a field's name says", () => {
     ["記号番号の下4桁"],
     [HEADING, "みどり銀行口座の記号番号の下[number]桁を入力してください。"],
     [HEADING, "記号番号（半角）の末尾四桁", "例）記号：[number] 番号[number]"],
+    [HEADING, "記号番号の下4桁をご入力ください。"],
+    [HEADING, "記号番号の下4桁を半角数字で入力"],
+    [HEADING, "（記号番号の下4桁）"],
     ["通帳の記号・番号の末尾4桁"],
     ["記号と番号の下 4 桁"],
     // A row's heading and its explanation as one text.
     [`${HEADING} 必須 〔半角数字〕 通帳に記載されている記号番号の下[number]桁を入力してください。`],
   ];
-  const plain = [
+  // Texts that ask for the 口座番号, or leave open which one they mean.
+  const other = [
     [HEADING],
-    ["みどり銀行の口座番号（半角）の下4桁"],
     ["Last 4 digits of your Example Bank account number"],
     ["Account number (last 4 digits)"],
-  ];
-  // Which one is meant cannot be told, so neither kind is left out.
-  const unclear = [
-    // A sentence that excludes the one kind may ask for the other.
+    ["お支払い口座の下4桁"],
+    // A sentence that excludes or refuses one of the two.
     [HEADING, "振込用の口座番号ではなく、記号番号の下[number]桁を入力してください。"],
     [HEADING, "記号番号の下[number]桁を入力してください（振込用の口座番号ではありません）。"],
     [HEADING, "記号番号ではありません。"],
+    [HEADING, "記号番号の下4桁は入力しないでください"],
+    [HEADING, "記号番号の下4桁とは異なります"],
+    [HEADING, "記号番号の下4桁は不要です"],
+    [HEADING, "記号番号の下4桁を入力するとエラーになります"],
+    [HEADING, "記号番号の下4桁を入力しないでください"],
+    [HEADING, "記号番号の下4桁を入力してもご利用になれます"],
+    // The one for transfers, made from the other.
     [HEADING, "みどり銀行の記号番号を変換した振込用の口座番号の下4桁"],
+    [HEADING, "記号番号（振込用に変換した7桁の口座番号）の下4桁"],
     [HEADING, "記号番号は口座番号に変換してください。"],
+    [HEADING, "末尾の「1」を除いた記号番号の下4桁を入力してください。"],
+    [HEADING, "記号番号の下4桁を入力してください。末尾の「1」は省いてください。"],
+    [HEADING, "記号番号の下4桁を入力してください。※末尾の1は含めないでください"],
+    // A choice, or both.
     [HEADING, "記号番号の下4桁、または口座番号の下4桁"],
     [HEADING, "記号番号の下4桁 または 口座番号の下4桁"],
     [HEADING, "口座番号の下4桁、記号番号の下4桁"],
+    [HEADING, "記号番号の下4桁 口座番号の下4桁を入力してください"],
+    [HEADING, "記号番号の下4桁", "振込用の口座番号の下4桁を入力してください"],
+    // The two words apart, or another word for the passbook's number.
     [HEADING, "例）記号：[number] 番号[number]"],
     [HEADING, "記号（5桁）・番号（8桁）のうち番号の下4桁"],
     [HEADING, "「記号」「番号」"],
-    [HEADING, "記号及び番号"],
-    [HEADING, "記号／番号"],
     [HEADING, "通帳番号の下4桁"],
     ["通帳の番号の末尾4桁"],
-    ["お支払い口座の下4桁"],
-    ["Last 4 digits of your account's symbol and number (kigo-bango)"],
     [],
   ];
-
-  it.each(["記号番号", "記号・番号", "通帳の記号番号", "番号（みどり記号番号）", "口座 記号番号"])(
-    "is the passbook's: %s",
-    (name) => {
-      for (const texts of [...symbol, ...unclear])
-        expect(fitsAccountNumber(name, texts), texts.join()).toBe(true);
-      for (const texts of plain) expect(fitsAccountNumber(name, texts), texts.join()).toBe(false);
-    },
-  );
 
   it.each([
     "口座番号",
@@ -169,19 +172,24 @@ describe("the kind of account number a field's name says", () => {
     "番号（口座番号）",
     "accountNumber",
     "A/C No.",
-  ])("is the one for transfers: %s", (name) => {
+  ])("is the one for transfers, and not taken for the passbook's: %s", (name) => {
     for (const texts of symbol) expect(fitsAccountNumber(name, texts), texts.join()).toBe(false);
-    for (const texts of [...plain, ...unclear])
-      expect(fitsAccountNumber(name, texts), texts.join()).toBe(true);
+    for (const texts of other) expect(fitsAccountNumber(name, texts), texts.join()).toBe(true);
   });
 
-  it.each(["番号", "番号（普通）", "通帳番号", "口座番号（記号番号）", null])(
-    "is either: %s",
-    (name) => {
-      for (const texts of [...symbol, ...plain, ...unclear])
-        expect(fitsAccountNumber(name, texts), texts.join()).toBe(true);
-    },
-  );
+  it.each([
+    "記号番号",
+    "通帳の記号・番号",
+    "番号（みどり記号番号）",
+    "番号",
+    "番号（普通）",
+    "通帳番号",
+    "口座番号（記号番号）",
+    null,
+  ])("may be the one asked for in any text: %s", (name) => {
+    for (const texts of [...symbol, ...other])
+      expect(fitsAccountNumber(name, texts), texts.join()).toBe(true);
+  });
 });
 
 describe("whether an input asks for the end of a bank account's number", () => {

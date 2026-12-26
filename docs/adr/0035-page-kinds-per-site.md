@@ -3943,25 +3943,19 @@ fields for its account's number: 口座番号, which other banks pay into, and �
 with the note that it is the 記号番号 of the passbook. Two fields gave nothing.
 They end in different digits, so either one would not do.
 
-- The input's texts say which one is meant (`fitsAccountNumber` in
-  `account-words.ts`). Where a sentence asks for the 記号番号's last four
-  digits, a field named only for the 口座番号 does not fit. A heading that says
-  口座番号 does not change that: this page has one, and explains below it that
-  the 記号番号's digits are meant. A choice between the two (または, でも) does.
-- Where a text asks for the 口座番号's last four digits and nothing in any text
-  mentions the passbook's number, a field named only for the 記号番号 does not
-  fit.
-- Else it cannot be told, and both kinds fit as before. This holds for a
-  sentence that excludes one of the two, one that asks for both, one that only
-  explains the 記号番号, 記号 and 番号 written apart, and 通帳番号.
-- A name that says both or neither, such as 番号 alone or 通帳番号, always fits.
+- Where a sentence of the input's texts asks for the 記号番号's last four
+  digits, a field named only for the 口座番号 does not count
+  (`fitsAccountNumber` in `account-words.ts`). A name that says both numbers or
+  neither, such as 番号 alone or 通帳番号, still does.
+- A heading that asks for the 口座番号's digits does not change that: this page
+  has one, and explains below it that the 記号番号's are meant.
+- Everything else leaves both kinds, as before: a text that says only 口座番号,
+  which may mean either, a sentence that excludes or refuses one of the two, a
+  choice between them (または, でも), words of a transfer (振込, 変換, 除く),
+  記号 and 番号 written apart, and 通帳番号.
 - One field must be left. So an item with both kinds gives nothing where the
-  page's words are unclear, and an item that holds only the other kind gives
-  nothing where they are clear.
+  page's words are not clear, and an item that holds only the 口座番号 gives
+  nothing where the page asks for the 記号番号.
 
-Limits:
-
-- A page may say only 口座番号 and mean the 記号番号. An item with both fields
-  then gives the end of the 口座番号, as the page's words say.
-- Where the words are unclear, an item with one field gives that one's end,
-  though the page may mean the other number.
+A limit: where the words are not clear, an item with one field gives the end of
+that one, though the page may mean the other number.

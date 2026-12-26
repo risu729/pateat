@@ -537,9 +537,10 @@ asking, when the text beside the input names the bank and exactly one item in
 the login's vault account has that name. The item needs one custom field with
 the whole number, named **Account number** or **口座番号** with nothing else in
 the name but words such as **Bank** or the item's own name. For a Japan Post
-Bank account, save the passbook's number in a field named **記号番号** too:
-pages that ask for that number's last digits do not get those of **口座番号**,
-which differ. An item with a general name, such as **Main bank** or
+Bank account, save the passbook's number in a field named **記号番号**: pages
+that ask for that number's last digits do not get those of **口座番号**, which
+differ. With both fields, Pateat fills only pages that clearly ask for the
+**記号番号**. An item with a general name, such as **Main bank** or
 **Joint account**, is never used. **Card details** names the item once the
 digits are filled. When no single item fits, or the item asks for the master
 password, the input stays empty and you enter the digits yourself.

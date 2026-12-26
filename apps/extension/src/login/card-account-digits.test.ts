@@ -97,7 +97,7 @@ describe("the vault field that gives the digits", () => {
     });
   });
 
-  it("is the account number of the kind the text asks for, of an item with both", () => {
+  it("is the passbook number where the text asks for it, of an item with both", () => {
     // The fields of an item that holds a branch, its 口座番号 and the passbook's two numbers.
     const fields = [
       field("支店", { id: "custom.0", kind: "text" }),
@@ -109,13 +109,11 @@ describe("the vault field that gives the digits", () => {
     expect(source([bank({ fields })], { texts: SYMBOL_TEXTS })).toMatchObject({
       fieldId: "custom.3",
     });
-    expect(source([bank({ fields })])).toMatchObject({ fieldId: "custom.1" });
-    // Where the text leaves open which one it means, neither is taken.
-    const unclear = [TEXTS[0]!, "みどり銀行の記号番号を変換した口座番号の下[number]桁"];
-    expect(source([bank({ fields })], { texts: unclear })).toBe("several-fields");
+    // A text that says 口座番号 may mean either, so neither is taken.
+    expect(source([bank({ fields })])).toBe("several-fields");
     // The other kind alone ends in other digits.
     expect(source([bank()], { texts: SYMBOL_TEXTS })).toBe("no-field");
-    expect(source([bank({ fields: [fields[3]!] })])).toBe("no-field");
+    expect(source([bank({ fields: [fields[3]!] })])).toMatchObject({ fieldId: "custom.3" });
   });
 
   it.each([
