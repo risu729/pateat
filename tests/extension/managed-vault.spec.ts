@@ -144,8 +144,8 @@ test("a new enrollment of the vault gives no login before the next launch", asyn
   });
 });
 
-test("a password read for a page that was replaced is not typed into the next one", async () => {
-  await withManagedLogin(async ({ context, worker, host, submitted }) => {
+test("a page reloaded while its password is read gets its own read and signs in once (ADR 0022)", async () => {
+  await withManagedLogin(async ({ context, host, submitted }) => {
     const answer = Promise.withResolvers<void>();
     let reads = 0;
     host.state.fate = async (body) => {
@@ -159,16 +159,9 @@ test("a password read for a page that was replaced is not typed into the next on
     await page.reload();
     // The extension asks one at a time, so the old page's password comes before anything for this one.
     answer.resolve();
-    // As with a local vault, nobody knows what the old page sent, so the login does not go on.
-    const results = async () =>
-      (await logs(worker, "login.attempt")).map((entry) => entry["outcome"]);
-    await expect.poll(results, { timeout: 15_000 }).toContain("unknown-submit");
-    await expect(page.locator("#account")).toHaveValue("");
-    await expect(page.locator("#password")).toHaveValue("");
-    expect(submitted).toEqual([first]);
-
-    await page.close();
-    await signsIn(await context.newPage());
+    // Nothing was sent to the old page, so the login goes on in the new one with a new read.
+    await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
+    expect(reads).toBe(2);
     expect(submitted).toEqual([first, first]);
   });
 });
