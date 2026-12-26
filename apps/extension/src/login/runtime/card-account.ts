@@ -4,9 +4,11 @@ import {
   type LoginAttemptMetadata,
   type SettingsResponse,
 } from "@pateat/contracts";
+import { cardStatePage } from "../card-form-state";
 import type { CardAccount, CardLogin } from "../card-verify";
 import { linkedField, savedDetailLink, type DetailOwner } from "../details";
 import { terminal } from "./attempt-state";
+import { confirmCodeAccount, confirmPageNow } from "./confirm-code-account";
 import { confirmCodeIn } from "./confirm-code-wait";
 import { confirmBusy, hasConfirmAuthentication, pressPending } from "./confirm-state";
 import { detailOwner, refusalKey, removeRefused, sameLink, writeDetailLinks } from "./detail-fill";
@@ -19,8 +21,10 @@ import type { Runtime } from "./state";
 
 // Whose login a card verification form belongs to, and the card kept for it (ADR 0035
 // amendment of 2026-12-25): the confirmed login of the tab, by the proof a confirmation
-// fill reads (delivery 3), and ADR 0061's two links of that login item on the page's
-// origin. The card's values are read elsewhere (`card-fill.ts`).
+// fill reads (delivery 3), or, in a tab without a login of the origin, the account the page
+// is signed in with by the rule of the codes after a login (amendment of 2026-12-26); and
+// ADR 0061's two links of that login item on the page's origin. The card's values are read
+// elsewhere (`card-fill.ts`).
 
 /** The details of a card verification form, each with the vault field its link names. */
 const LINKED = [
@@ -61,6 +65,31 @@ async function confirmedLogin(
   return "reason" in matched ? undefined : login;
 }
 
+/**
+ * The account of a page in a tab without a login of its origin, as when the site's session was
+ * still valid in a new tab: the one a code after the login would be typed for
+ * (`confirmCodeAccount`), read anew each time. Its page is the one the tab shows now. The
+ * page's only matching account does not count where the page shows another one, or where the
+ * tab has a login of the site, which the page may belong to instead.
+ */
+async function sessionAccount(
+  rt: Runtime,
+  tabId: number,
+  page: { url: string; origin: string },
+): Promise<{ connectionId: string; itemId: string } | undefined> {
+  const live = rt.documents.get(frameKey({ tabId, frameId: 0 }));
+  if (!live || recordFor(rt, tabId, page.origin)) return undefined;
+  const shown = await confirmPageNow(rt, live);
+  if (!shown || cardStatePage(shown.live.url) !== page.url) return undefined;
+  const found = await confirmCodeAccount(rt, shown);
+  if (!found || found.proof) return undefined;
+  const site = siteOf(page.origin);
+  const elsewhere = [...rt.persisted.values()].some(
+    ({ document, account }) => document.tabId === tabId && siteOf(account.origin) === site,
+  );
+  return found.source === "only" && (found.other || elsewhere) ? undefined : found.account;
+}
+
 /** The one card both of the owner's links name, when the device may read it from there. */
 function linkedCard(
   rt: Runtime,
@@ -96,9 +125,10 @@ async function cardAccount(
   const snapshot = await heldSettings(rt).catch(() => undefined);
   if (!snapshot?.ok) return undefined;
   const login = await confirmedLogin(rt, tabId, page, snapshot);
-  if (!login) return undefined;
-  const found = detailOwner(rt, { ...login.account, origin: page.origin }, snapshot.catalog);
-  const item = found?.connection.items.find((entry) => entry.id === login.account.itemId);
+  const account = login?.account ?? (await sessionAccount(rt, tabId, page));
+  if (!account) return undefined;
+  const found = detailOwner(rt, { ...account, origin: page.origin }, snapshot.catalog);
+  const item = found?.connection.items.find((entry) => entry.id === account.itemId);
   if (
     !found ||
     !item ||
@@ -106,8 +136,8 @@ async function cardAccount(
     !getItemEligibility(
       snapshot.snapshot.settings,
       snapshot.catalog,
-      login.account.connectionId,
-      login.account.itemId,
+      account.connectionId,
+      account.itemId,
     ).eligible
   )
     return undefined;
@@ -120,7 +150,7 @@ async function cardAccount(
       ),
   );
   return {
-    loginId: login.id,
+    ...(login ? { loginId: login.id } : {}),
     owner: found.owner,
     connectionId: found.connection.id,
     label: item.label,
@@ -131,8 +161,9 @@ async function cardAccount(
 
 /**
  * Whether nothing else of Pateat works in the tab, as a confirmation fill requires
- * (`confirmCurrent`): the login still stands, and no login, SSO flow, confirmation fill,
- * mailed code being typed, account switch or press of the person runs there. An automatic card fill gives way.
+ * (`confirmCurrent`): the login still stands, or the tab still has none, and no login, SSO
+ * flow, confirmation fill, mailed code being typed, account switch or press of the person
+ * runs there. An automatic card fill gives way.
  */
 function cardFree(rt: Runtime, tabId: number, documentId: string, account: CardAccount): boolean {
   const { origin } = account.owner;
@@ -142,9 +173,11 @@ function cardFree(rt: Runtime, tabId: number, documentId: string, account: CardA
   return (
     rt.confirmFill.healthy &&
     rt.vars.storageHealthy &&
-    [...rt.persisted.values()].some(
-      (record) => record.id === account.loginId && hasConfirmAuthentication(rt, record),
-    ) &&
+    (account.loginId === undefined
+      ? !recordFor(rt, tabId, origin)
+      : [...rt.persisted.values()].some(
+          (record) => record.id === account.loginId && hasConfirmAuthentication(rt, record),
+        )) &&
     (!running || terminal(running)) &&
     (!flow || flow.ended === true) &&
     !confirmBusy(rt, tabId) &&

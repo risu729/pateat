@@ -39,6 +39,8 @@ export type ConfirmCodeAccount = {
   proof?: { id: string; origin: string };
   /** For `only`: the `confirmScopeKey` it was last found with; another has it found anew. */
   scopeKey?: string;
+  /** For `only`: the page shows an account that is not this one's username. */
+  other?: true;
 };
 
 /** A document as the tab shows it now, whose URL may have changed in place. */
@@ -107,19 +109,28 @@ async function urlOf(tabId: number): Promise<URL | null> {
 }
 
 /**
- * The page the document shows now, when Pateat may type a code there: a site it may read,
- * neither paused nor excluded, whose pages after the login the settings let it fill
- * (`confirm: fill`).
+ * The page the document shows now, when it is of a site Pateat may read, neither paused nor
+ * excluded, whose pages after the login the settings let it fill (`confirm: fill`); `mayRun`
+ * is asked again once that is known.
  */
+export async function confirmPageNow(
+  rt: Runtime,
+  live: LiveDocument,
+  mayRun: () => boolean = () => shownStill(rt, live)() !== undefined,
+): Promise<ConfirmCodePage | undefined> {
+  const url = await urlOf(live.document.tabId);
+  if (!url || url.origin !== live.document.origin) return undefined;
+  return pageAt(rt, live, url, mayRun);
+}
+
+/** The same, when Pateat may type a code there: nothing else of it works in the tab. */
 export async function confirmCodePage(
   rt: Runtime,
   live: LiveDocument,
 ): Promise<ConfirmCodePage | undefined> {
   if (!confirmCodeMayRun(rt, live)) return undefined;
   await rt.confirmFill.loaded;
-  const url = await urlOf(live.document.tabId);
-  if (!url || url.origin !== live.document.origin) return undefined;
-  return pageAt(rt, live, url, () => confirmCodeMayRun(rt, live));
+  return confirmPageNow(rt, live, () => confirmCodeMayRun(rt, live));
 }
 
 /** The tab's top document as the worker knows it, or `live` while it knows none. */

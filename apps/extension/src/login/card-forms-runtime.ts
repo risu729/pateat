@@ -201,8 +201,8 @@ export function createCardFormsRuntime(options: {
       return (await defaults.handle(request)) ?? cardFill.handle(request, sender);
     },
     /**
-     * The tab's login was confirmed, or a confirmation fill of it ended: a card
-     * verification form it shows may be filled now.
+     * The tab's login was confirmed, a confirmation fill of it ended, or its page is known in
+     * a tab without a login: a card verification form it shows may be filled now.
      */
     ready: (tabId: number): void => void cardVerify.fillLinkedCard(tabId),
     /**

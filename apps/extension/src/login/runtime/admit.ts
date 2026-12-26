@@ -282,6 +282,10 @@ export async function admit(
   if (document.frameId === 0) confirmCodeMoved(rt, live);
   // The tab that opened this one, and its login that had submitted by now (ADR 0022).
   if (document.frameId === 0) noteOpenedTab(rt, live, openerTabId);
+  // Only a recorded page can be asked whose session it shows: a card verification form of a
+  // tab without a login may have waited for that (ADR 0035 amendment of 2026-12-26).
+  if (document.frameId === 0 && !recordFor(rt, document.tabId, document.origin))
+    rt.options.cardPage?.ready(document.tabId);
 
   // The tab's documents of a page it left need no confirmation claim any more, and this
   // announcement takes its document's master password grant, if any (ADR 0035).

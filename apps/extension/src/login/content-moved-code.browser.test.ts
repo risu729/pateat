@@ -61,9 +61,15 @@ const words = "Enter the authentication code to sign in.";
 const input = () => document.querySelector<HTMLInputElement>("input[name=code]")!;
 const button = () => document.querySelector<HTMLButtonElement>("button[type=submit]")!;
 
-/** The page, with `text` above the field and `beside` in its form; it counts each press. */
-async function show({ text = words, beside = "", header = "" } = {}) {
-  document.body.innerHTML = `<header>${header}</header><main>
+const advert = `<div><p>LIMITED TIME Get $30 of inference/month + $250 in compute. All for $20/mo.
+  <a href="#offer">Learn more</a></p></div>`;
+
+/**
+ * The page, with `text` above the field, `beside` in its form and `above` over everything; it
+ * counts each press.
+ */
+async function show({ text = words, beside = "", header = "", above = "" } = {}) {
+  document.body.innerHTML = `${above}<header>${header}</header><main>
     <h1>Two-Factor Authentication</h1><p>${text}</p>
     <form><label for="field">Authentication Code</label>
       <input type="text" name="code" id="field">${beside}
@@ -155,14 +161,38 @@ describe("the code of a page that holds a login of another origin", () => {
   });
 
   it.each([
+    ["over the page", { above: advert }, ""],
+    ["first in its main part", {}, advert],
+  ])("types and sends the code beside an advert's prices %s (#2423)", async (_, page, first) => {
+    await show(page);
+    document.querySelector("main")!.insertAdjacentHTML("afterbegin", first);
+    expect(await fill()).toMatchObject({ ok: true });
+    expect(input().value).toBe("012345");
+    expect(await press()).toMatchObject({ ok: true });
+    expect(pressed).toEqual(["012345"]);
+  });
+
+  it.each([
     ["code-sent", { text: "Enter the code we sent to your email address." }],
     ["code-page", { text: "Enter the authentication code to approve the transfer of $1,200." }],
     ["code-page", { beside: '<input type="text" name="device" aria-label="Device name">' }],
+    ["code-page", { beside: "<p>$1,200 to Example Ltd</p>" }],
+    ["code-page", { beside: '<input readonly value="¥5,000">' }],
   ])("types nothing (%s) on a page that asks for something else", async (detail, page) => {
     await show(page);
     expect(await fill()).toMatchObject({ ok: false, detail, mutation: "none" });
     expect(input().value).toBe("");
   });
+
+  it.each(["Approve $1,200 to Example Ltd", "¥12,000 to Example Shop"])(
+    "types nothing below a heading with an amount: %s",
+    async (heading) => {
+      await show({ above: advert });
+      document.querySelector("h1, h2")!.textContent = heading;
+      expect(await fill()).toMatchObject({ ok: false, detail: "code-page", mutation: "none" });
+      expect(input().value).toBe("");
+    },
+  );
 
   it("types nothing over what the person typed", async () => {
     await show();
@@ -199,6 +229,11 @@ describe("the code of a page that holds a login of another origin", () => {
       "now shows another account",
       () => (document.querySelector("header")!.textContent = "Signed in as other@mail.example"),
       { reason: "wrong-account" },
+    ],
+    [
+      "now shows an amount in the code's form",
+      () => document.querySelector("label")!.insertAdjacentHTML("afterend", "<p>$1,200</p>"),
+      { detail: "code-page" },
     ],
   ])("does not press on a page that %s", async (_, change, refusal) => {
     await show();

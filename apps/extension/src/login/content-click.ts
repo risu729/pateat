@@ -169,9 +169,10 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // So may the page the person's own steps led to (ADR 0092 amendment of 2026-12-24).
   if (command.codeStart || command.codeChosen === "person") {
     const code = formInputs.find((input) => fills.has(input));
-    if (!code || codePageMiss(code, element)) return fail("structural-mismatch", "code-page");
-    if (command.codeStart === "moved-totp" && codeFieldSource(code) === "sent")
-      return fail("structural-mismatch", "code-sent");
+    const moved = command.codeStart === "moved-totp";
+    if (!code || codePageMiss(code, element, moved))
+      return fail("structural-mismatch", "code-page");
+    if (moved && codeFieldSource(code) === "sent") return fail("structural-mismatch", "code-sent");
   }
   // The page after the account's username, whose password input is marked `new-password`,
   // is read once more: one that no longer reads as it was learned gets no press, nor does one

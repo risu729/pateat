@@ -1,4 +1,5 @@
 import { latinWord } from "./account-list";
+import { pageShowsOther } from "./accounts";
 import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
@@ -71,6 +72,11 @@ export interface PageSigns {
   readonly alertMiss?: AlertMiss;
   /** E2: the username shows in the page header or navigation; only when one was given. */
   readonly username?: boolean;
+  /**
+   * The page's header, navigation or first headings show another account than the username;
+   * read only for the fill of the account a page shows (`masked`).
+   */
+  readonly other?: true;
 }
 
 // As the fill check reads them: alerts anywhere, status and polite live regions only
@@ -574,6 +580,9 @@ export function pageSigns(
           username:
             showsUsername(document, username) ||
             (masked === true && showsMaskedNumber(document, username)),
+          ...(masked === true && pageShowsOther(document, username, { masked })
+            ? { other: true as const }
+            : {}),
         }),
   };
 }
