@@ -690,7 +690,9 @@ The explicit **Log in now** action may retry after a safely ended or settled
 record. It may pass an inactive hold in another tab without changing that
 tab's record. Active operations, challenge watches and account switches still
 prevent a concurrent login. Automatic admission and ordinary popup picks keep
-the original hold policy.
+the original hold policy. Since 2026-12-26 the tab's own challenge watch gives
+way to it
+([ADR 0088](0088-popup-manual-login.md#amendment-2026-12-26-a-login-that-waits-for-the-person)).
 
 ## Amendment 2026-12-25: a page reloaded during its first fill
 

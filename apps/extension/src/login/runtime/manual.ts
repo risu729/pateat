@@ -9,10 +9,11 @@ import { manualHeldElsewhere, tabAttempt, recordFor } from "./hold";
 import { terminal, passiveFillWaiting } from "./attempt-state";
 import { forget } from "./session-store";
 import { forgetSentCode } from "./sent-code";
+import { sentCodeOpen } from "./sent-code-shown";
 import { MANUAL_START_MS, endManual, manualTimedOut, type ManualStart } from "./manual-scope";
 import { cancelSso, ssoWaiting } from "./sso/flow";
 import { endConfirmPick } from "./confirm-pick-scope";
-import { confirmFillPage } from "./confirm-pick";
+import { confirmFillPage, fillRefusal } from "./confirm-pick";
 import { confirmFieldChoices } from "./confirm-field";
 import { confirmRecipeOn } from "./generation-scope";
 import { announceUnknownPage } from "./confirm-announce";
@@ -29,11 +30,34 @@ const passiveRetryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptM
   rt.passkeyPages.get(live.document.tabId)?.attemptId !== record.id &&
   rt.movedCodes.get(live.document.tabId)?.attemptId !== record.id &&
   !rt.options.passkeyActive?.(live.document.documentId);
+/**
+ * A login watched after a `challenge` runs nothing: it only waits for the person, who may
+ * start over with this or another account instead (ADR 0088 amendment of 2026-12-26), as
+ * after a failure shown. One with a page or a passkey of its own to go on with is not
+ * replaced, nor one whose wait for a mailed or texted code the person sees and can stop.
+ */
+const watchRetryable = (rt: Runtime, record: LoginAttemptMetadata) => {
+  if (record.state !== "watching") return false;
+  if (record.failureShown === true) return true;
+  const { tabId } = record.document;
+  const wait = rt.sentCodes.get(record.id);
+  return (
+    !(wait && sentCodeOpen(wait)) &&
+    !rt.continuations.has(record.id) &&
+    rt.passkeyPages.get(tabId)?.attemptId !== record.id &&
+    rt.movedCodes.get(tabId)?.attemptId !== record.id
+  );
+};
+/** Whether the login is the identity provider's own inside an SSO flow that still runs. */
+const runsForSso = (rt: Runtime, record: LoginAttemptMetadata) => {
+  const flow = rt.sso.flows.get(record.document.tabId);
+  return flow?.ended === false && flow.childId === record.id;
+};
 const retryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptMetadata) =>
   terminal(record) ||
-  (record.state === "reconciling" && record.settled === true) ||
-  // After a failure shown the person may start another account at once, as when it settled.
-  (record.state === "watching" && record.failureShown === true) ||
+  // The flow goes on with that login's result, so replacing it would end the flow (ADR 0026).
+  (!runsForSso(rt, record) &&
+    ((record.state === "reconciling" && record.settled === true) || watchRetryable(rt, record))) ||
   passiveRetryable(rt, live, record) ||
   // An SSO flow that only waits on its RP page is not active reconciliation (ADR 0026).
   ssoWaiting(rt, live, record);
@@ -152,6 +176,9 @@ export async function manualOffer(rt: Runtime, tabId: number): Promise<ManualOff
         const scope = await fingerprint(rt, live);
         // A verification page offers **Fill** in place of **Log in now** (ADR 0035).
         const fill = await confirmFillPage(rt, live, snapshot).catch(() => false);
+        // A login the tab still watches gives way to a new login, never to a **Fill**.
+        const held = fill ? fillRefusal(rt, live) : undefined;
+        if (held) return { reason: held };
         // Its recipe, whose one slot the person may choose a field for.
         const recipe = fill
           ? await confirmRecipeOn(rt, live.document.origin, live.path).catch(() => undefined)

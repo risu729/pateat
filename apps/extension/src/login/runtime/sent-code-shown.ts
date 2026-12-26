@@ -103,6 +103,9 @@ const holds = (wait: SentCodeWait): boolean =>
   !wait.ended &&
   (wait.confirm?.held !== undefined || (wait.kept === true && Date.now() < wait.handle.expires));
 
+/** Whether the person sees the wait and can stop it: it waits, or holds a code that came. */
+export const sentCodeOpen = (wait: SentCodeWait): boolean => sentCodeWaits(wait) || holds(wait);
+
 /**
  * The tab's wait the person sees and stops: its running login's, or that of a page after a
  * login (`confirm`).
@@ -220,7 +223,7 @@ export async function removeLeftoverCodes(rt: Runtime): Promise<void> {
  */
 export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
   const wait = waitOf(rt, tabId);
-  return wait && (sentCodeWaits(wait) || holds(wait)) ? shownOf(wait) : undefined;
+  return wait && sentCodeOpen(wait) ? shownOf(wait) : undefined;
 }
 
 /**

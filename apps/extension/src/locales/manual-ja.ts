@@ -15,6 +15,8 @@ export const manualJa = {
     "このページに一致する利用可能なアカウントがありません。アイテムのサイトアドレスを確認し、保管庫を同期してください。",
   "Another login is still running. Finish or stop it, then try again.":
     "別のログインが進行中です。完了するか停止してから、もう一度お試しください。",
+  "A login in another tab still holds this site. Finish it there or close that tab, then try again.":
+    "別のタブのログインがこのサイトで続いています。そのタブで完了するか、そのタブを閉じてから、もう一度お試しください。",
   "The page changed or is not ready. Reload it, then try again.":
     "ページが変わったか、準備ができていません。再読み込みしてから、もう一度お試しください。",
   "No login form could be used on this page. Open the site's sign-in page and try again.":
