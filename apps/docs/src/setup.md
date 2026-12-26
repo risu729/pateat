@@ -527,18 +527,23 @@ share, such as "Example Bank Gold" for the login "Example Bank" on
 `example-bank.com`. When the names do not decide it, Pateat's AI chooses from
 the names of your cards ([what is sent](./privacy.md#your-pateat-service)). The
 popup then says which card went in and what chose it. Pateat keeps that card for
-the login once the site has taken it, and tries at most twice before that.
+the login once the site has taken it. Before that it tries a card the AI chose
+at most twice.
 
 When neither decides, or to use another card, open the popup, choose the card
 under **Card details** and press **Fill**. From then on Pateat uses that one. It
 chooses no card by itself again for a login on a site where you chose or stopped
-one, where the site refused one, or after its two tries.
+one, or where the site refused one.
 
-Pateat also fills the card it keeps when you open the page in a new tab where
-you are still logged in. It must know whose page it is: the page shows the
+Pateat also fills that card when you open the page in a new tab where you are
+still logged in. It must know whose page it is: the page shows the
 username of one of your logins for it, or you have only one login for it and the
-page shows that you are logged in. It never chooses a card itself in such a tab,
-so choose one in the popup if it keeps none yet.
+page shows that you are logged in. The AI chooses no card in such a tab, so
+choose one in the popup if Pateat keeps none yet and the names do not decide it.
+
+In a tab where Pateat filled the card once, it fills it again only after Pateat
+logs you in there anew, or in a new tab. Before that, press **Fill** in the
+popup.
 
 Some of these pages also ask for the last four digits of the bank account the
 card is paid from. Pateat fills them together with the other two, without

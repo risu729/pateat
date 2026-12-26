@@ -3365,7 +3365,8 @@ and the card shortcut opens the popup (`verification`).
 ### The automatic fill
 
 It runs once per document and path, and once a page of the site was given the
-values for a login it runs no more for that login in the tab
+values for a login it runs no more for that login in the tab, until a new login
+there ([2026-12-26](#amendment-2026-12-26-a-card-that-is-sure-needs-no-click))
 (`pateat.card-verifies.v1` in `storage.session`, kept before the page is told
 anything, and before it is given a value), when a look at the
 page ends, when a login of the tab is confirmed, and when a confirmation fill
@@ -3394,7 +3395,8 @@ ends (`apps/extension/src/login/card-verify.ts`).
   send its form by script once the code is complete, or from an element that
   looks like no button. So a refused code is never typed again by itself in that
   tab, and any later form of that login there, also after a plain reload, needs
-  the popup's **Fill**, also after Chrome gave the tab a new ID. A fill that
+  the popup's **Fill**, also after Chrome gave the tab a new ID, until a new
+  login there. A fill that
   stopped before that moment, as with `payment-page`, sent nothing and does not
   count.
 
@@ -3445,7 +3447,7 @@ it accepted them counts as a refusal, and the person chooses the card again. So
 does a single-page site that takes the values and shows its next page on the
 same path, or only hides the form, when its next document asks for them. A tab
 whose page was given the values once needs the popup's **Fill** at its next
-check, also after a reload or a later login there; a new tab does not. A site
+check, also after a reload; a new tab or a new login there does not. A site
 that never tells of a wrong code in one of these ways, or whose submission was
 not seen, would get it again at the next visit in another tab. A card refused
 while no login was known loses its links for the login confirmed next in the
@@ -3565,12 +3567,12 @@ Only for a form the automatic fill would fill if a card were kept, with every
 one of its checks. No card is chosen for a login item and page origin once a
 card was kept for them, the site refused one, the person pressed
 **Stop filling automatically**, or they filled one themselves; not even after
-that card's links are gone. Nor is one once a chosen card's values were given
-there twice ([below](#how-often-a-guess-is-made)). The device keeps that
-(`pateat.card-picks.v1` in `storage.local`, by a SHA-256 digest of the origin
-and the login item, the newest 1,000). Another device learns it from the links
-it sees, so a stop made elsewhere before this device ever saw a link is not
-known here.
+that card's links are gone. Nor does the AI choose one once a chosen card's
+values were given there twice ([below](#how-often-a-guess-is-made)). The device
+keeps that (`pateat.card-picks.v1` in `storage.local`, by a SHA-256 digest of
+the origin and the login item, the newest 1,000). Another device learns it from
+the links it sees, so a stop made elsewhere before this device ever saw a link
+is not known here.
 
 The first of these that applies decides, among the cards of the login item's
 vault account:
@@ -3683,8 +3685,10 @@ when a match may be a sister company's.
 A chosen card may be wrong, and each wrong submission counts at the issuer, so a
 guess is held to more than a card the person chose:
 
-- **Two tries in all.** Right before the page gets the values, the device writes
-  down that this card is tried for the login item and the origin
+- **Two tries in all**, since
+  [2026-12-26](#amendment-2026-12-26-a-card-that-is-sure-needs-no-click) only
+  for a card the AI chose. Right before the page gets the values, the device
+  writes down that this card is tried for the login item and the origin
   (`pateat.card-picks.v1`). Where that cannot be written, the page gets nothing.
   Until a guess is kept as the links, at most two tries are made there,
   whichever card, tab or browser session. After them only the popup fills, until
@@ -3692,22 +3696,24 @@ guess is held to more than a card the person chose:
   never take the same try.
 - **The form coming back refuses it.** Once its submission was seen, the login's
   form in the same tab counts as a refusal, also after any page between and on
-  the path of the filled document itself. The links saved from it are removed,
-  the choice ends there for good and the popup asks. This holds at later visits
-  too, while the links count as a guess. A form of another login of the site
-  says nothing, nor does one that comes back without a submission seen, which
-  may be a reload. A card the person chose stays under
-  [the earlier rule](#the-automatic-fill): a page between leaves it in doubt,
-  and the card stays.
+  the path of the filled document itself (since 2026-12-26, for a card the AI
+  did not choose, only until
+  [a new login](#amendment-2026-12-26-a-card-that-is-sure-needs-no-click)). The
+  links saved from it are removed, the choice ends there for good and the popup
+  asks. This holds at later visits too, while the links count as a guess. A form
+  of another login of the site says nothing, nor does one that comes back
+  without a submission seen, which may be a reload. A card the person chose
+  stays under [the earlier rule](#the-automatic-fill): a page between leaves it
+  in doubt, and the card stays.
 - **Stop filling automatically** ends the choice there for good too.
 
 Known limits: a site that took a guess and asks once more in the same tab counts
 as refusing it, and the person chooses the card once. A guess kept after an
 error page without the form is filled again at a later visit in another tab;
 only that visit's own refusal, or the person, ends it. A page that takes its
-values back uses up a try. Two tabs may make the two tries at the same time, and
-each device counts its own. Two cards of one issuer whose names do not differ in
-that issuer's words go to the AI, which should abstain.
+values back uses up a try of the AI's card. Two tabs may make the two tries at
+the same time, and each device counts its own. Two cards of one issuer whose
+names do not differ in that issuer's words go to the AI, which should abstain.
 
 Not chosen: matching the card's brand, last digits or an issuer list, because a
 brand names no issuer and the list would be made of site names.
@@ -3889,8 +3895,10 @@ login failed or is not confirmed: the page alone then decides nothing.
 
 ### What differs from a tab with a login
 
-- **Only a card already kept goes in.** No card is chosen by its name or by the
-  AI, and no card name is sent. A wrong guess costs one of the few tries an
+- **Only a card already kept goes in**, or since
+  [later that day](#amendment-2026-12-26-a-card-that-is-sure-needs-no-click) the
+  one card that the site's default or the names decide. The AI chooses none
+  there, and no card name is sent. A wrong guess costs one of the few tries an
   issuer allows, and here the login itself is inferred. The person chooses the
   card once in the popup, whose **Fill** now keeps it in such a tab too, or
   Pateat chooses it after a login.
@@ -3959,3 +3967,57 @@ They end in different digits, so either one would not do.
 
 A limit: where the words are not clear, an item with one field gives the end of
 that one, though the page may mean the other number.
+
+## Amendment 2026-12-26: a card that is sure needs no click
+
+Implemented; tested with a fake browser only.
+
+Evidence ([#2383](https://github.com/risu729/pateat/issues/2383), 2026-12-26).
+At 12:12 UTC the form on the issuer's page stayed empty: the one card its name
+decides had been given twice in earlier tests, without a submission. The owner
+chose it in the popup, and it went in and was kept. At 12:21, after a new login
+in the same tab, the form stayed empty again, because that tab's page had been
+given the values once.
+
+Decision (owner, 2026-12-26 12:20 UTC): "It's one card, so it may be decided
+automatically and filled, right?" So where one card is sure, no click is needed.
+
+Which cards are sure, and what follows, was chosen by an agent and is not
+confirmed by the owner. A card is sure when it is kept for the login, is the
+person's default for the site, or is the one card the names decide:
+
+- **No limit of tries.** The default card and the one the names decide are given
+  at every visit until the site refuses them or the person stops or replaces
+  them. The AI's choice is less sure and keeps its two tries.
+- **Also in a tab where no login ran**, when the page tells the account
+  ("Whose session"). The AI chooses none there. It need not become the login's
+  kept card there, which changes nothing for the person, as it is decided anew
+  each time.
+- **A new login in the tab starts afresh.** Values given before it no longer
+  keep the form for the person's **Fill**, and the form that comes back after it
+  is no refusal of a kept card or of one the default or the names decided.
+  Without a new login both rules stay as they were, also for a reload, and they
+  stay for values that were given while no login was known. Each login confirmed
+  in the tab counts once, also where two hosts of the site keep one each. While
+  the new login is not confirmed yet, a form that comes back is neither filled
+  nor read as a refusal of such a card, but one not kept yet is no longer kept
+  after it. A login the person makes by hand is none that Pateat confirms, so it
+  does not count.
+
+The popup still asks when the names leave no one card and the AI chooses none,
+after a refusal or **Stop filling automatically**, for a card with Bitwarden's
+re-prompt or without one of the two values, and wherever the page's checks stop
+an automatic fill.
+
+Limits: a wrong card whose submission was not seen, or after which the site
+signs the person out, goes in again at the next login. Pateat presses no button
+there, but a page may send its form by script once it is filled. If such a page
+also signs the person out after a wrong code, the card is sent again after each
+login Pateat makes, which is held back only by the limit of automatic logins,
+two for a site in ten minutes. The popup names the card. A form that comes back
+while the tab tells no account refuses no such card, so one the names decide
+goes in again in the next tab. A new login that ends in the document and on the
+path filled before leaves that form to the popup's **Fill**. On a computer that
+several people use, the limit of
+[the amendment before](#amendment-2026-12-26-the-kept-card-in-a-tab-where-no-login-ran)
+now holds for a card that was never kept too.
