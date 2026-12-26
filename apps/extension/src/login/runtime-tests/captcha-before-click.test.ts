@@ -306,7 +306,8 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       await until(() => clicks("login") === 2);
       fake.state.signs = unsolved;
       fake.state.disabled = new Set(["login"]);
-      await vi.advanceTimersByTimeAsync(300_000);
+      // Longer than ten minutes: it waits as long as the CAPTCHA shows unsolved.
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
       expect(status()![0]).toMatchObject({ state: "awaiting-result", retries: 0 });
       // Passing again is the person's to press now, and the login goes on after it.
       fake.state.signs = passed;

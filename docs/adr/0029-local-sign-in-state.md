@@ -2558,12 +2558,15 @@ Decision (the owner's choice; the details are an agent's):
   2026-12-19 and 2026-12-24) and a result that waits over one (amendment of
   2026-11-07) do not end while the login's document shows the CAPTCHA unsolved:
   a shown frame of a CAPTCHA service (S4) with no token in the service's token
-  field. Once it passes, Pateat presses once as before; once it no longer shows
-  unsolved, the bounds as before apply, counted as before: a held click's from
-  the click, a result's from when its wait began or changed between its kinds,
-  and on the page of the `sent` route's press the first bound stays. A login
-  whose bound ran out while the CAPTCHA was unsolved ends at the next reading
-  without one. A page that cannot be read keeps the wait as it is.
+  field, also one the site asks again after Pateat's own press. Once it passes,
+  Pateat presses once as before. Once it no longer shows unsolved, the bounds
+  apply as before: a held click's from the click but at least ten minutes from
+  the last reading that had it unsolved, a result's from when its wait began or
+  changed between its kinds, and on the page of the `sent` route's press the
+  first bound stays, so a person who solved it late there is no longer waited
+  for. Readings that fail keep the wait for ten minutes after the last one that
+  read it unsolved, so a tab that went to a page without Pateat's content
+  script, as a network error page, ends.
 - **The page watches, the worker does not read.** While the CAPTCHA shows
   unsolved, the worker no longer reads the page every half second. It sends
   `login.state` with `captchaWithinMs` (`CAPTCHA_ROUND_MS`, one minute), and the
@@ -2571,10 +2574,11 @@ Decision (the owner's choice; the details are an agent's):
   went, once anything else that reading answers changed, as a failure or a
   password input shown beside it, once the person pressed in the page (a trusted
   `click` or `keydown`, so a press made while the CAPTCHA was unsolved is read
-  as such), or at the minute's end. It checks only when the page signals a
-  change, as every wait of the content script does
-  ([ADR 0082](0082-waits-on-signals.md)); a page that answers at once is read no
-  more often than every half second, as before. So a page left alone is read
+  as such), or at the minute's end. It checks the CAPTCHA when the page signals
+  a change or half a second passed without one, as every wait of the content
+  script does ([ADR 0082](0082-waits-on-signals.md)), and the whole reading at
+  most once a second of those; a page that answers at once is read by the worker
+  no more often than every half second, as before. So a page left alone is read
   about once a minute, which also catches a signal the page did not give.
 - **The worker stays up.** While the page waits, the worker makes no extension
   API call, which is what resets the 30-second idle timeout of Chrome's service

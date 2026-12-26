@@ -258,6 +258,19 @@ describe("a CAPTCHA the page shows after a step (ADR 0029, S4)", () => {
     expect(service.generate).not.toHaveBeenCalled();
     expect(service.judge).not.toHaveBeenCalled();
   });
+  it("ends ten minutes after the last unsolved reading once its document can no longer be read", async () => {
+    const { h } = start();
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 2);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+    unsettled();
+    // The tab moved to a page without Pateat's content script, as a network error page.
+    fake.state.signs = { broken: true };
+    // The last reading that had it unsolved may be up to a minute before.
+    await vi.advanceTimersByTimeAsync(530_000);
+    unsettled();
+    await until(settled("watching", "challenge"), 60_000);
+  });
   it("marks a failure in the round that reads a failure next to the form, CAPTCHA or not", async () => {
     const { h } = start();
     expect(await h.hello()).toEqual({ ok: true });
