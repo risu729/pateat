@@ -19,17 +19,20 @@ function answeredStep(rt: Runtime, run: Execution): number | undefined {
   const step = attemptPlan(recipe, metadata)?.[metadata.stepIndex]?.step;
   const answer = rt.passkeyAnswers.get(`${tabId} ${origin}`);
   const effect = rt.effects.get(tabId);
+  if (
+    step?.kind !== "click" ||
+    !asksForPasskey(recipe, metadata, metadata.stepIndex) ||
+    // The route without a button answers the page's request itself.
+    (metadata.route === "passkey" && passkeyAnswersRequest(recipe)) ||
+    metadata.signInFill ||
+    metadata.fillOnly ||
+    atStop(metadata)
+  )
+    return undefined;
   const { passkeyPress } = run;
   if (passkeyPress?.stepIndex === metadata.stepIndex && passkeyPress.documentId === documentId)
     return passkeyPress.at;
-  return step?.kind === "click" &&
-    asksForPasskey(recipe, metadata, metadata.stepIndex) &&
-    // The route without a button answers the page's request itself.
-    !(metadata.route === "passkey" && passkeyAnswersRequest(recipe)) &&
-    !metadata.signInFill &&
-    !metadata.fillOnly &&
-    !atStop(metadata) &&
-    answer?.attemptId === metadata.id &&
+  return answer?.attemptId === metadata.id &&
     answer.documentId === documentId &&
     answer.item?.connectionId === metadata.account.connectionId &&
     answer.item.itemId === metadata.account.itemId &&
@@ -129,10 +132,12 @@ export async function passkeyAnsweredStep(
     run.passkeyPress = { stepIndex, documentId: run.live.document.documentId, at };
     return;
   }
-  // What a press asked for is that press's answer, not the next button's.
+  // What a press asked for is that press's answer, not the next button's. A press held back for
+  // a CAPTCHA asked for nothing, and the answer stands for it once the CAPTCHA passes.
   const answer = rt.passkeyAnswers.get(`${tabId} ${siteOrigin}`);
   const effect = rt.effects.get(tabId);
   if (
+    !run?.heldForCaptcha &&
     answer?.attemptId !== undefined &&
     effect?.attemptId === answer.attemptId &&
     effect.request &&

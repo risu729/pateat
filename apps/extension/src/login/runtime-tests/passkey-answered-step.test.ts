@@ -18,6 +18,7 @@ describe("a passkey button whose page asks by itself", () => {
     for (const listener of fake.state.removed.splice(0)) listener(1);
     fake.state.awaitReply = undefined;
     fake.state.onExecute = undefined;
+    fake.state.executeReply = undefined;
     fake.state.disabled = new Set();
   });
   beforeEach(() => {
@@ -219,6 +220,27 @@ describe("a passkey button whose page asks by itself", () => {
     expect(presses()).toBe(0);
     expect(status()).toMatchObject({ state: "authenticated" });
     expect(generation.judge).not.toHaveBeenCalled();
+  });
+
+  it("sends no press again after a CAPTCHA the page answered its request under", async () => {
+    const quiet = { password: false, code: false, invalid: false, alert: false };
+    const { h } = await onClaim();
+    await until(waiting);
+    fake.state.onExecute = async () => {
+      fake.state.executeReply = { ok: false, reason: "captcha" };
+      fake.state.signs = { ...quiet, captcha: true, captchaUnsolved: true };
+      fake.state.observed = ["unique"];
+    };
+    fake.state.disabled = new Set();
+    await until(() => presses() === 1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    answer(h);
+    fake.state.executeReply = undefined;
+    fake.state.signs = { ...quiet, captcha: false };
+    await until(() => status()?.["captchaPressed"] === true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(presses()).toBe(1);
+    expect(status()).toMatchObject({ operationKind: "click", operationEffect: "submit" });
   });
 
   it("presses the second passkey button of a document whose first press was answered", async () => {

@@ -741,7 +741,10 @@ gave the same log.
    nowhere, since a passkey that was refused leads to no other try.
 5. **A press recorded but not sent yet**, as while the vault is read for it, is
    not sent either, and counts as sent. The page may leave before the vault
-   answers, so the login knows at once that its page has its passkey.
+   answers, so the login knows at once that its page has its passkey. A press
+   held back for a CAPTCHA is done too, once the CAPTCHA passes. Only a login
+   that a changed setting or vault stops in between is recorded as one that
+   pressed nothing.
 
 The `passkey` route of a recipe without a button (rule 3 of the decision above)
 and a login at its stop

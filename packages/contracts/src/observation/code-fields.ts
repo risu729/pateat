@@ -65,8 +65,9 @@ export const splitCodeLength = (inputs: readonly ObservedCandidate[]): number =>
  * texts are carried too, while of a text input's only one that states that a code was sent
  * is ({@link soleJudgedInput}), as a page's only text input is as often a search box. A tel
  * input longer than a code, as Amazon's, counts only on a page without another tel input
- * the judge may name and in a form without another input it may, as it is the phone
- * number's beside one (ADR 0027 amendment of 2026-12-26). Undefined on a page with none of
+ * the judge may name and without another input it may, but for another form's plain text
+ * input whose label speaks of no code: beside one it is the phone number's (ADR 0027
+ * amendment of 2026-12-26). Undefined on a page with none of
  * these.
  */
 export function firstCodeField(page: {
@@ -83,7 +84,14 @@ export function firstCodeField(page: {
     !(
       longTel(tel) &&
       page.candidates.some(
-        (other) => other !== tel && other.group === tel.group && judgedCodeInput(other),
+        (other) =>
+          other !== tel &&
+          judgedCodeInput(other) &&
+          // A plain text input of another form, as the site's search box, says nothing.
+          (other.group === tel.group ||
+            other.role !== "text" ||
+            other.maxLength !== undefined ||
+            /\bcodes?\b|コード/iu.test(`${other.label ?? ""} ${other.placeholder ?? ""}`)),
       )
     );
   return (
@@ -153,6 +161,14 @@ const longTel = (candidate: ObservedCandidate) =>
 const codeLabel =
   /\b(?:security\s+codes?|passcodes?)\b|セキュリティ\s*コード|確認\s*番号|認証\s*キー/iu;
 
+/** Whether the label or the placeholder names a one-time code. */
+function namedAsCode({ label, placeholder }: ObservedCandidate): boolean {
+  const text = `${label ?? ""} ${placeholder ?? ""}`
+    .normalize("NFKC")
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ");
+  return codeWords.test(text) || codeLabel.test(text);
+}
+
 /**
  * The page's only input that {@link judgedCodeInput} takes, or the only one of several whose
  * label or placeholder names a one-time code, as 国立国会図書館サーチ's 「認証コード」 beside
@@ -167,12 +183,7 @@ export function soleJudgedInput(page: {
   const plain = all.filter((candidate) => !longTel(candidate));
   const judged = plain.length > 0 ? plain : all;
   if (judged.length === 1) return judged[0];
-  const named = judged.filter(({ label, placeholder }) => {
-    const text = `${label ?? ""} ${placeholder ?? ""}`
-      .normalize("NFKC")
-      .replaceAll(/[^\p{L}\p{N}]+/gu, " ");
-    return codeWords.test(text) || codeLabel.test(text);
-  });
+  const named = judged.filter(namedAsCode);
   return named.length === 1 ? named[0] : undefined;
 }
 

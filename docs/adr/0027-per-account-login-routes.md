@@ -3546,10 +3546,12 @@ says no more about a tel input than none does, so both are treated alike:
   only the judge's answer makes it a code field, and `isCodeField` is unchanged.
 - A page's only such input is its first code field (`firstCodeField`), so the
   texts near it are described, and they say where the code comes from.
-- Beside another input of its form that the judge may name, a tel input over 10
-  is the phone number's: it is not the first code field, and it does not make
-  the other one of several code fields, as `<input type="tel" maxlength="11">`
-  beside `<input type="text" maxlength="6">` in an SMS form.
+- Beside another input the judge may name, a tel input over 10 is the phone
+  number's, as `<input type="tel" maxlength="11">` beside
+  `<input type="text" maxlength="6">` for an SMS code: it is not the first code
+  field, and it does not make the other one of several code fields. Only a plain
+  text input of another form whose label speaks of no code, as a site's search
+  box, does not count here.
 - `mayHoldCode` takes one under a heading that asks for a code, so such a page
   is not signed in.
 

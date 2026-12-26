@@ -542,6 +542,16 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     expect(firstCodeField(page([phone, other, button], []))).toBeUndefined();
     const search = input("search", { role: "text", group: "f2" });
     expect(firstCodeField(page([search, phone, button], []))).toBe(phone);
+    // A code's own input in another form is the page's code field.
+    for (const code of [
+      input("code", { role: "text", maxLength: 6, group: "f2" }),
+      input("code", { role: "text", label: "Code we sent to your phone", group: "f2" }),
+      input("code", { role: "number", group: "f2" }),
+      input("code", { group: "f2" }),
+    ]) {
+      const asks = page([phone, button, code], []);
+      expect(firstCodeField(asks) ?? soleJudgedInput(asks)).toBe(code);
+    }
   });
 
   it("prefers a code field the rules take on their own", () => {
