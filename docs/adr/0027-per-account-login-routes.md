@@ -3440,3 +3440,48 @@ every request that generates or judges a recipe. One other request, which
 chooses the card for a card verification form, holds the names of the login item
 and of the account's card items, with long numbers and email addresses hidden:
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai).
+
+## Amendment 2026-12-26: newer settings stop a login only when they change it
+
+**Problem.** On 2026-12-26 in the owner's Chrome (build `47ddbf7e`), a Zenn
+login filled the address at 09:16:37 UTC and then waited for the person over a
+Cloudflare Turnstile checkbox
+([ADR 0029](0029-local-sign-in-state.md) S4). While it waited,
+the vault changed: another session had written custom fields into six other
+items between 09:04 and 09:14 UTC. Every vault sync saves the settings (cause
+`vault-sync` or `automatic-vault-sync`), and any save that wrote more than a
+choice stopped every running login that was not watched (`policy-changed`,
+cause `settings-saved` or `settings-synced`). So when the person ticked the
+checkbox, the login had already stopped, the popup said "The login stopped: the
+settings or the vault changed during the login", and the button was never
+pressed. Pateat's own vault writes now make such syncs frequent.
+
+**Decision** (owner, in the real Chrome thread, 09:21:49 UTC (18:21 JST)): "The
+vault is expected to change often, so don't stop every time it does. If
+possible, ignore settings changes that have nothing to do with the login too."
+The rule this ADR gave a watched login on 2026-10-12 now holds for every login.
+A newer settings revision stops a running login only when it no longer allows
+the login's account on its page. The settings are checked again when they are
+saved or synced, and at every step as before. The login takes the newer revision
+over (`POLICY_REVISED`) when the plan, made again against the new settings and
+vault, still picks the same connection and item for the login's route. The step
+in flight goes on under that revision. It stops (`policy-changed`) when:
+
+- the plan refuses or picks another account (cause `plan`, as when the vault or
+  the item is turned off or the item's URI no longer matches);
+- the page now only fills, or the other way (cause `settings-revision`,
+  [ADR 0035](0035-page-kinds-per-site.md));
+- the settings cannot be read (`settings-unavailable`);
+- a new exclusion rule, allowed-sites list or private-window setting pauses its
+  page (cause `paused`, as a pause from the popup does,
+  [ADR 0062](0062-log-in-again-after-a-logout.md)).
+
+The other checks inside a login that re-plan against the current settings work
+the same way, so they no longer refuse only because the revision is newer. These
+are a layout switch, a disabled button's layout, a generated continuation and a
+passkey login that types its identifier first. A revision of only choices
+(`CHOICE_ONLY_CAUSES`) still leaves the login's revision as it was. A value
+already read still belongs to the vault snapshot that authorized it: a sync
+between that read and its delivery withdraws it (`vault-replaced`), as before.
+The causes `settings-saved` and `settings-synced` are no longer logged for new
+logins.

@@ -114,10 +114,9 @@ export function resumeAttempt(
       recipeRevision: ctx.recipe.revision,
     });
   if (!onlyChoicesSince(snapshot.snapshot, metadata.policyRevision) && !terminal(metadata)) {
-    // A watched login keeps watching while the newer settings still plan its account
-    // (ADR 0027).
+    // A login goes on while the newer settings still plan its account, as after a vault
+    // sync (ADR 0027, amended 2026-12-26).
     const kept =
-      metadata.watch !== undefined &&
       snapshot.snapshot.revision > metadata.policyRevision &&
       plan.ok &&
       plan.account.connectionId === metadata.account.connectionId &&

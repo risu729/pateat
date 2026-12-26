@@ -17,6 +17,7 @@ const {
   uriMatch,
   harness,
   realTime,
+  liveAccountPolicy,
 } = createRuntimeTestHarness(fake);
 
 describe("production login document admission", () => {
@@ -864,12 +865,21 @@ describe("production login document admission", () => {
         }),
       ).toEqual([{ ok: false, reason: "unchecked" }]);
     });
-    it("refuses every check once the settings changed under the login", async () => {
+    it("refuses every check once the settings no longer plan the login's account", async () => {
+      expect(
+        await check(["https://auth.login.example/session"], { allowedOrigins: [], uris }, (h) => {
+          h.settings.revision += 1;
+          h.settings.settings.accountPolicies = [liveAccountPolicy({ enabled: false })];
+        }),
+      ).toEqual([{ ok: false, reason: "not-authorized" }]);
+    });
+    it("checks a destination after a settings revision that still plans the account", async () => {
+      // As after a vault sync (owner, 2026-12-26, ADR 0027).
       expect(
         await check(["https://auth.login.example/session"], { allowedOrigins: [], uris }, (h) => {
           h.settings.revision += 1;
         }),
-      ).toEqual([{ ok: false, reason: "not-authorized" }]);
+      ).toEqual([{ ok: true }]);
     });
     it("checks a destination after a revision that only saved an SSO mapping (ADR 0085)", async () => {
       expect(

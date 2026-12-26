@@ -89,22 +89,25 @@ export async function allowed(
     return undefined;
   // An SSO hop's login checks its flow's full scope once, at the end.
   if (!(await hopHolds(rt, run))) return undefined;
-  const snapshot = await read();
+  let snapshot = await read();
   if (!current(rt, run) || manualExecutionConflict(rt, run) || !(await hopHolds(rt, run)))
     return undefined;
-  // A watched login only reads, so newer settings stop it only when they no longer plan
-  // its account on this page, as another site's saved account choice does not (ADR 0027).
+  // A read that another check of the same login overtook says nothing: a watched login
+  // checks again later, any other reads once more, as its step waits on this check.
+  if (snapshot.ok && snapshot.snapshot.revision < run.metadata.policyRevision) {
+    if (run.metadata.watch !== undefined) return undefined;
+    snapshot = await read();
+    if (!current(rt, run) || manualExecutionConflict(rt, run) || !(await hopHolds(rt, run)))
+      return undefined;
+  }
+  // Newer settings stop a login only when they no longer plan its account on this page:
+  // a vault sync, which Pateat's own vault writes make frequent, or a change for another
+  // site does not (owner, 2026-12-26, ADR 0027; for a watched login since 2026-10-12). A
+  // revision of only choices leaves the login's revision as it is (below).
   const revised =
     snapshot.ok &&
-    run.metadata.watch !== undefined &&
-    snapshot.snapshot.revision > run.metadata.policyRevision;
-  // A read that another check of the same watch overtook says nothing.
-  if (
-    snapshot.ok &&
-    run.metadata.watch !== undefined &&
-    snapshot.snapshot.revision < run.metadata.policyRevision
-  )
-    return undefined;
+    snapshot.snapshot.revision > run.metadata.policyRevision &&
+    !onlyChoicesSince(snapshot.snapshot, run.metadata.policyRevision);
   // A revision that only wrote a choice for one site leaves the login authorized, as it was
   // already applied before the write landed (`CHOICE_ONLY_CAUSES`).
   if (
@@ -160,10 +163,20 @@ export async function allowed(
     );
     return undefined;
   }
+  // Newer settings that turn the page to filling only, or the other way, change how the
+  // login may go on (ADR 0035), so they stop it as before.
+  if (revised && Boolean(plan.signInFill) !== Boolean(run.metadata.signInFill)) {
+    await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "settings-revision" });
+    return undefined;
+  }
   if (revised) {
-    await change(rt, run, { type: "POLICY_REVISED", policyRevision: snapshot.snapshot.revision });
-    if (!current(rt, run) || run.metadata.policyRevision !== snapshot.snapshot.revision)
-      return undefined;
+    const { revision } = snapshot.snapshot;
+    await change(rt, run, { type: "POLICY_REVISED", policyRevision: revision });
+    if (!current(rt, run) || run.metadata.policyRevision !== revision) return undefined;
+    // The step in flight goes on under the revision it was just checked against, as every
+    // check of its operation compares the two.
+    if (run.operation && run.operation.operationId === run.metadata.operationId)
+      run.operation.policyRevision = revision;
   }
   if (manualExecutionConflict(rt, run)) return undefined;
   // An SSO hop's login checks its flow's scope once, last, after every other await of the

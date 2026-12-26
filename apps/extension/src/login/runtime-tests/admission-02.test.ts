@@ -373,27 +373,19 @@ describe("production login document admission", () => {
       reason: "duplicate-document",
     });
   });
-  it("a policy change while waiting for elements stops before any intent or vault read", async () => {
+  it("goes on under a settings revision while waiting for elements that still plans its account", async () => {
+    // As a vault sync saves the settings (owner, 2026-12-26, ADR 0027).
     const report = vi.fn<(report: LoginReport) => void>();
     const h = harness({}, { report });
     fake.state.onAwait = () => {
-      h.settings.revision += 1;
+      if (h.settings.revision === 1) h.settings.revision += 1;
     };
     expect(await h.hello()).toEqual({ ok: true });
     await vi.waitFor(() =>
-      expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
-        { state: "blocked", outcome: "policy-changed", usedOperationIds: [] },
-      ]),
+      expect(fake.state.messages.map((entry) => entry.type)).toContain("login.execute"),
     );
-    // The log names what withdrew the login.
-    expect(report.mock.calls.at(-1)![0]).toMatchObject({
-      type: "attempt",
-      state: "blocked",
-      outcome: "policy-changed",
-      cause: "settings-revision",
-    });
-    expect(h.fields).not.toHaveBeenCalled();
-    expect(fake.state.messages.map((entry) => entry.type)).not.toContain("login.execute");
+    expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([{ policyRevision: 2 }]);
+    expect(report).not.toHaveBeenCalledWith(expect.objectContaining({ outcome: "policy-changed" }));
   });
   it("names the plan's refusal when the vault is turned off while waiting for elements", async () => {
     const report = vi.fn<(report: LoginReport) => void>();

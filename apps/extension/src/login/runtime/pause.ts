@@ -222,6 +222,30 @@ export async function pausedTabs(
 }
 
 /**
+ * Stops each running login of a page that newer settings pause and older ones did not, as
+ * by an exclusion rule, as a pause from the popup stops it (ADR 0062); its tab then asks as
+ * a paused page. Other settings changes leave running logins to their own check (ADR 0027,
+ * amended 2026-12-26). Returns the tabs of the logins it stopped.
+ */
+export async function stopNewlyPaused(
+  rt: Runtime,
+  before: PausingSettings | undefined,
+  after: PausingSettings,
+  incognitoOf: ReadonlyMap<number | undefined, boolean | undefined>,
+): Promise<Set<number>> {
+  const stopped = new Set<number>();
+  for (const run of [...rt.attempts.values()]) {
+    if (terminal(run.metadata)) continue;
+    const page = { ...run.live, incognito: incognitoOf.get(run.live.document.tabId) };
+    if (!settingsPause(rt, after, page) || settingsPause(rt, before, page)) continue;
+    stopped.add(run.live.document.tabId);
+    // eslint-disable-next-line no-await-in-loop
+    await stopForPause(rt, run);
+  }
+  return stopped;
+}
+
+/**
  * Stops a running automatic login of a site whose pause just started, before its next
  * step, as a settings change does (outcome `policy-changed`, cause `paused`). Its record
  * is let go, so it holds nothing, and its document asks as a paused one (ADR 0062).

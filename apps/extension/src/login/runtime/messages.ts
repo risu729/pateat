@@ -92,6 +92,7 @@ import {
   settingsPause,
   showTabPause,
   pauseOf,
+  stopNewlyPaused,
 } from "./pause";
 import { switchFor } from "./switch-run";
 import { manualCancel, manualOffer, manualStart } from "./manual";
@@ -634,9 +635,10 @@ export async function operationRun(
 }
 
 /**
- * Settings were synced from the service or saved locally: stops every running login but
- * a watched one, which only reads, so it is checked against the new settings instead and
- * stops only when they no longer plan its account (ADR 0027). An SSO method offer and an
+ * Settings were synced from the service or saved locally, as by a vault sync: every
+ * running login is checked against the new settings and stops only when they no longer
+ * plan its account on its page (ADR 0027, amended 2026-12-26 for any login, not only a
+ * watched one), or, below, when they newly pause its page. An SSO method offer and an
  * SSO flow end only when what they read changed, so a sync of unrelated settings keeps
  * the offer the person is answering (ADR 0085). A save of only a choice
  * (`CHOICE_ONLY_CAUSES`) changes nothing running logins or open offers were authorized
@@ -644,7 +646,7 @@ export async function operationRun(
  */
 export function settingsChanged(
   rt: Runtime,
-  source: "synced" | "saved",
+  _source: "synced" | "saved",
   cause?: SettingsChangeCause,
 ): void {
   // Every save drops the SSO flows' kept mappings, a choice-only one too (ADR 0026,
@@ -659,26 +661,23 @@ export function settingsChanged(
   cancelConfirm(rt);
   void recheckConfirmCodes(rt, "settings");
   for (const tabId of rt.bindingReviews.keys()) clearBindingReview(rt, tabId);
-  const stopped = new Set<number>();
+  const checks: Promise<void>[] = [];
   for (const run of rt.attempts.values()) {
     if (terminal(run.metadata)) continue;
-    if (run.metadata.watch !== undefined) {
-      void allowed(rt, run).catch(() => undefined);
-      continue;
-    }
-    stopped.add(run.live.document.tabId);
-    // Stop in-flight DOM waits promptly; the journal write may be slower.
-    void send(rt, run.live, { type: "login.cancel" }).catch(() => undefined);
-    void change(
-      rt,
-      run,
-      { type: "POLICY_CHANGED" },
-      { cause: source === "synced" ? "settings-synced" : "settings-saved" },
-    ).catch(() => undefined);
+    checks.push(
+      (async () => {
+        if (await allowed(rt, run).catch(() => undefined)) return;
+        // Stop in-flight DOM waits promptly once the new settings ended the login.
+        if (rt.attempts.get(run.live.document.tabId) === run && terminal(run.metadata))
+          void send(rt, run.live, { type: "login.cancel" }).catch(() => undefined);
+      })(),
+    );
   }
   // A site default saved for a page's origin ends its popup choice (ADR 0034).
   void choiceDefaults(rt);
-  void rulesChanged(rt, stopped).catch(() => undefined);
+  void Promise.all(checks)
+    .then(() => rulesChanged(rt))
+    .catch(() => undefined);
 }
 
 /**
@@ -690,7 +689,7 @@ export function settingsChanged(
  * choice offered because of a pause, that only the old settings paused announces again,
  * so it logs in at once; one a running pause still covers stays.
  */
-export async function rulesChanged(rt: Runtime, stopped: ReadonlySet<number>): Promise<void> {
+export async function rulesChanged(rt: Runtime): Promise<void> {
   await rt.vars.sessionLoaded;
   await rt.vars.policyRead;
   const after = await pausingSettings(rt);
@@ -707,6 +706,7 @@ export async function rulesChanged(rt: Runtime, stopped: ReadonlySet<number>): P
   await Promise.all(tabs.map((tab) => showTabPause(rt, tab).catch(() => undefined)));
   const incognitoOf = new Map(tabs.map((tab) => [tab.id, tab.incognito]));
   const announce = new Set<number>();
+  const paused = await stopNewlyPaused(rt, before, after, incognitoOf);
   for (const parked of [...rt.parkedRequests])
     if (
       settingsPause(rt, after, {
@@ -719,7 +719,7 @@ export async function rulesChanged(rt: Runtime, stopped: ReadonlySet<number>): P
   for (const live of rt.documents.values()) {
     // eslint-disable-next-line no-await-in-loop
     const now = await pauseOf(rt, live);
-    if (now && stopped.has(live.document.tabId)) announce.add(live.document.tabId);
+    if (now && paused.has(live.document.tabId)) announce.add(live.document.tabId);
     else if (!now && live.reason === "paused" && was(live)) announce.add(live.document.tabId);
   }
   for (const [tabId, waiting] of [...rt.pending]) {
