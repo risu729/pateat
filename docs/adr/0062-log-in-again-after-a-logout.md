@@ -409,7 +409,7 @@ into; that login had another cause.
 - Closing the browser still ends every pause: at `runtime.onStartup` those the
   copy brought back are dropped, and one set since stays. Checks made from then
   on wait for that. The site's tabs lose their badge and announce again, as
-  after Resume.
+  after Resume. If that write fails, they run to their own end.
 - A copy that cannot be read counts every site as paused, as the session storage
   does. One that cannot be written is removed instead, so it brings back no
   pause that was resumed; a running pause then ends with the next reload.

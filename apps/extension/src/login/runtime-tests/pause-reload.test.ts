@@ -37,6 +37,9 @@ describe("a timed pause that outlives its worker", () => {
     fake.state.session = {};
     const reloaded = start();
     expect(await reloaded.hello()).toEqual({ ok: false, reason: "paused" });
+    expect(fake.state.session["pateat.login-pauses.v1"]).toMatchObject([
+      { site: "login.example", length: expect.any(String) },
+    ]);
   });
   it("ends when the browser starts, also for a tab refused before Chrome says so", async () => {
     const first = start();
@@ -57,5 +60,19 @@ describe("a timed pause that outlives its worker", () => {
     expect(fake.state.badges[1]?.text).toBe("");
     await vi.waitFor(() => expect(fake.state.badges[2]?.text).toBe(""));
     expect(await started.hello({ documentId: "announced-again" })).toEqual({ ok: true });
+  });
+
+  it("has a frame of the site in another site's page announce again too", async () => {
+    await setPause(start(), true);
+    fake.state.session = {};
+    fake.state.startup.length = 0;
+    const top = "https://portal.example/account";
+    fake.state.openTabs = [2];
+    fake.state.tabUrls[2] = top;
+    const frame = { frameId: 3, documentId: "frame", tab: { id: 2, url: top, incognito: false } };
+    const started = start();
+    expect(await started.hello(frame)).toMatchObject({ ok: false });
+    for (const listener of fake.state.startup) listener();
+    await vi.waitFor(() => expect(fake.state.reconnects).toMatchObject([{ tabId: 2 }]));
   });
 });

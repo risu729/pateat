@@ -216,7 +216,7 @@ export function createLoginPauses(
         for (const [entryKey, entry] of ended)
           if (draft.get(entryKey) === entry) draft.delete(entryKey);
       });
-    // Kept until the write landed, so a failed one can be tried again.
+    // Kept until the write landed: after a failed one they run to their own end.
     restored.clear();
     return ended.map(([, entry]) => entry.site);
   }
