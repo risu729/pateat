@@ -70,6 +70,7 @@ import { widenSentLink } from "./sent-link";
 import { readOperator } from "./site-operator";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
 import { allowWindows, windowsOver } from "./login-windows";
+import { undeliveredFill } from "./undelivered-fill";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
 import { applyReply, matchReply, recordReply } from "./step-reply";
 import type { Runtime } from "./state";
@@ -93,7 +94,9 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
     if (error instanceof DocumentGone)
       windowsOver(rt, run.live.document.tabId, run.metadata.operationId, "page-left");
     if (current(rt, run) && !terminal(run.metadata)) {
-      run.metadata = recoverLoginAttempt(run.metadata);
+      // The page went away before it got the fill, as in a reload: the next document gets it.
+      if (error instanceof DocumentGone && error.unreceived) run.delivered = false;
+      run.metadata = recoverLoginAttempt(undeliveredFill(rt, run, run.metadata));
       // A submit that replaced the document is how most logins go on: the next document
       // resumes the attempt, so this is no exception (2026-10-12 logs).
       if (error instanceof DocumentGone)
