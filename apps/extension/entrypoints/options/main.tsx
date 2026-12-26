@@ -8,6 +8,11 @@ import { createConnectionClient } from "../../src/options/connection-client";
 import { createDeviceModelClient } from "../../src/options/device-model";
 import { createServiceClient } from "../../src/options/service-client";
 import { createTransferClient } from "../../src/options/transfer";
+import {
+  requestWindowsPermission,
+  windowsPermitted,
+  WITHDRAW_WINDOWS,
+} from "../../src/login/windows-permission";
 import { sendMessage } from "../../src/messaging/protocol";
 import { followThemePreference } from "../../src/theme";
 import { followProfileTheme } from "../../src/theme-profile";
@@ -36,6 +41,11 @@ createRoot(root).render(
       connectionClient={connectionClient}
       vaultTimeout
       deviceModelClient={createDeviceModelClient()}
+      loginWindowsClient={{
+        permitted: windowsPermitted,
+        request: requestWindowsPermission,
+        withdraw: async () => (await sendMessage("login", { type: WITHDRAW_WINDOWS })) === true,
+      }}
       transferClient={createTransferClient((message) => sendMessage("settings", message))}
       serviceClient={createServiceClient({
         send: (message) => sendMessage("service", message),

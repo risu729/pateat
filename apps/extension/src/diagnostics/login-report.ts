@@ -504,6 +504,18 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
           },
           { source },
         );
+      else if (report.type === "windows")
+        void logger.log(
+          "login.windows",
+          {
+            origin: report.origin,
+            url: report.url,
+            outcome: report.outcome,
+            reason: report.reason,
+          },
+          // A rule that could not be taken back leaves the site allowed until the next try.
+          { source, level: report.outcome === "failed" ? "warn" : "info" },
+        );
       else if (report.type === "repair")
         void logger.log(
           "recipe.repair",

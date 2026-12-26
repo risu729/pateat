@@ -363,6 +363,8 @@ export const ja = {
     "ログインを確認できません。送信後もログインフォームが表示されていました。保管庫のアイテムのユーザー名とパスワードを確認してください。",
   "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.":
     "パスキーは送信しましたが、ログインフォームが表示されたままです。サイトが開こうとしたウィンドウを Chrome がブロックした可能性があります。アドレスバーにポップアップブロックのアイコンが表示されている場合は、そこでこのサイトのポップアップを許可してから、もう一度ログインしてください。",
+  "Or let Pateat allow windows during its logins, in settings":
+    "または、設定でログイン中のウィンドウを Pateat に許可する",
   "Logging in…": "ログイン中…",
   "no reason was recorded": "理由が記録されていません",
   "The login stopped: {{why}}.": "ログインが中断されました：{{why}}。",

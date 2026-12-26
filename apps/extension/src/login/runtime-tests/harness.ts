@@ -251,6 +251,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       cardPage?: Parameters<typeof createLoginRuntime>[1]["cardPage"];
       /** Sets the site-wait alarm (ADR 0022). */
       siteWait?: Parameters<typeof createLoginRuntime>[1]["siteWait"];
+      /** Sets the alarm for the end of the pop-ups a press was allowed (ADR 0009). */
+      windowsEnd?: Parameters<typeof createLoginRuntime>[1]["windowsEnd"];
       /** Keeps the worker up while a login waits for the site (ADR 0022). */
       keepAwake?: Parameters<typeof createLoginRuntime>[1]["keepAwake"];
       /** Keeps the worker up until the work given to it settles (ADR 0035, 0066). */
@@ -527,6 +529,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.askMasterPassword ? { askMasterPassword: live.askMasterPassword } : {}),
       ...(live.cardPage ? { cardPage: live.cardPage } : {}),
       ...(live.siteWait ? { siteWait: live.siteWait } : {}),
+      ...(live.windowsEnd ? { windowsEnd: live.windowsEnd } : {}),
       ...(live.keepAwake ? { keepAwake: live.keepAwake } : {}),
       ...(live.keepAlive ? { keepAlive: live.keepAlive } : {}),
       ...(live.sso ? { sso: live.sso } : {}),

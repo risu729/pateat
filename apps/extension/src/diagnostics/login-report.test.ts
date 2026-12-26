@@ -260,3 +260,37 @@ describe("a login's recipe.judge line", () => {
     expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
   });
 });
+
+describe("a login's login.windows line", () => {
+  const report = {
+    type: "windows",
+    tabId: 7,
+    origin: "https://member.example",
+    url: "https://member.example/login",
+  } as const;
+  it.each([
+    [{ outcome: "allowed" }, "info"],
+    [{ outcome: "restored", reason: "timed-out" }, "info"],
+    [{ outcome: "failed", reason: "timed-out" }, "warn"],
+  ] as const)("says what Chrome was asked for: %o", (said, level) => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({ ...report, ...said });
+    const { origin, url } = report;
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "login.windows",
+      { origin, url, reason: undefined, ...said },
+      expect.objectContaining({ level }),
+    );
+  });
+
+  it("stays on the device, also as a warning", () => {
+    expect(
+      problemLine({
+        time: 1_798_276_000_000,
+        level: "warn",
+        event: "login.windows",
+        fields: { origin: report.origin, outcome: "failed", reason: "allow" },
+      }),
+    ).toBeUndefined();
+  });
+});

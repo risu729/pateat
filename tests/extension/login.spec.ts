@@ -11,6 +11,7 @@ import { registerForms } from "./login-cases/forms";
 import { registerLifecycle } from "./login-cases/lifecycle";
 import { registerFailureSigns } from "./login-cases/failure-signs";
 import { registerCharacters } from "./login-cases/characters";
+import { registerWindows } from "./login-cases/windows";
 import type { ProbeChrome } from "./login-cases/context";
 
 async function configure(
@@ -194,6 +195,15 @@ registerInputEffects({
   expectInputOutcome,
 });
 
+registerWindows({
+  test,
+  expect,
+  withLoginExtension,
+  startLoginFixture,
+  configure,
+  clicks,
+  logs,
+});
 registerPrimaryLogin({
   test,
   expect,

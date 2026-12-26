@@ -183,6 +183,22 @@ export const settingsJa = {
     "オフ：プライベートウィンドウではすべてのサイトが一時停止となり、Pateat はツールバーのポップアップで選んだアカウントでのみログインします。",
   "Applies on all your devices; other windows are not affected.":
     "すべてのデバイスに適用されます。ほかのウィンドウには影響しません。",
+  "Windows opened at login": "ログイン時に開くウィンドウ",
+  "Some sites open their signed-in screen in a new window. Chrome may block that window, because Pateat pressed the login button and not you.":
+    "ログイン後の画面を新しいウィンドウで開くサイトがあります。ログインボタンを押したのが本人ではなく Pateat のため、Chrome がそのウィンドウをブロックすることがあります。",
+  "Allow windows during login": "ログイン中のウィンドウを許可",
+  "Stop allowing windows": "ウィンドウの許可をやめる",
+  "Chrome did not give the permission, so nothing changed.":
+    "Chrome の権限が許可されなかったため、何も変わっていません。",
+  "Pateat could not give the permission back. Try again.":
+    "権限を取り消せませんでした。もう一度お試しください。",
+  "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, and at the latest about 30 seconds after the press or the passkey. While you choose a passkey, it goes on for up to two and a half minutes. This includes a site whose pop-ups you blocked in Chrome.":
+    "オン：Pateat がログインやパスキーのボタンを押すとき、そのサイトだけにウィンドウを開くことを許可します。許可は、ログインが成功すると終わり、長くてもボタンを押すかパスキーを送ってから約 30 秒で終わります。パスキーを選んでいる間は、最長 2 分半続きます。Chrome でポップアップをブロックしたサイトも対象です。",
+  "Off: Chrome may block such a window. You can also allow pop-ups for each site in Chrome yourself.":
+    "オフ：Chrome がそのウィンドウをブロックすることがあります。サイトごとに Chrome で自分でポップアップを許可することもできます。",
+  "Chrome's question names more than Pateat uses: the permission also covers settings such as cookies, JavaScript, location, microphone and camera. Pateat changes only pop-ups.":
+    "Chrome の確認には、Pateat が使う範囲より広い内容が表示されます。この権限では Cookie、JavaScript、位置情報、マイク、カメラなどの設定も変更できますが、Pateat が変更するのはポップアップだけです。",
+  "Applies to this Chrome only.": "この Chrome だけに適用されます。",
   "Sites whose passkey requests go to the browser":
     "パスキーのリクエストをブラウザーに任せるサイト",
   'Added with "Always for this site" in Pateat\'s passkey window. Pateat answers no passkey request on these sites and logs in there only with a password. Remove a site to let Pateat answer again.':

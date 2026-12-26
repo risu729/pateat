@@ -627,6 +627,11 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         const remaining = (answering.get(documentId) ?? 1) - 1;
         if (remaining > 0) answering.set(documentId, remaining);
         else answering.delete(documentId);
+        try {
+          options.finished?.();
+        } catch {
+          // Never changes the answer.
+        }
       }
     },
   };

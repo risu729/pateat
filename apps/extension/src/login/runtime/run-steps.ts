@@ -66,6 +66,7 @@ import {
 import { widenSentLink } from "./sent-link";
 import { readOperator } from "./site-operator";
 import { expire, readStepValues, type StepSecrets } from "./step-values";
+import { allowWindows, windowsOver } from "./login-windows";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
 import { applyReply, matchReply, recordReply } from "./step-reply";
 import type { Runtime } from "./state";
@@ -86,6 +87,8 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
       await change(rt, run, final ? { type: "RETRY", final: true } : { type: "RETRY" });
     }
   } catch (error) {
+    if (error instanceof DocumentGone)
+      windowsOver(rt, run.live.document.tabId, run.metadata.operationId, "page-left");
     if (current(rt, run) && !terminal(run.metadata)) {
       run.metadata = recoverLoginAttempt(run.metadata);
       // A submit that replaced the document is how most logins go on: the next document
@@ -524,6 +527,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (operation.step.kind === "fill" || operation.step.kind === "click")
         await pause(rt, "before-delivery");
       if (!current(rt, run)) return;
+      // Before the last checks, which nothing may follow (`deliverStep`).
+      await allowWindows(rt, run, operation);
+      if (!current(rt, run)) return;
       const latest = await timed(rt, run, "checkMs", () => allowed(rt, run));
       if (!latest) return;
       // Values belong to the snapshot that authorized them; a replacement withdraws them.
@@ -534,6 +540,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (await askedAfterAll(rt, run, operation)) return;
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
+      if (!run.delivered)
+        windowsOver(rt, run.live.document.tabId, operation.operationId, "not-pressed");
       const { values, chosen, expected, list } = secrets;
       for (const entry of values) entry.value = "";
       if (rt.chosenSecrets.get(run.metadata.id)?.values === chosen)

@@ -25,6 +25,8 @@ test("only the production manifest of the packaged version is released", () => {
   };
   verifyManifest(manifest, "0.1.0");
   verifyManifest({ ...manifest, permissions: ["storage", "offscreen", "alarms", "idle"] }, "0.1.0");
+  // Asked for in the settings only (ADR 0009 amendment of 2026-12-26).
+  verifyManifest({ ...manifest, optional_permissions: ["contentSettings"] }, "0.1.0");
   // No build may use native messaging, even alongside the reviewed permissions.
   const messaging = {
     ...manifest,
