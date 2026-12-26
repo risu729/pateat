@@ -220,6 +220,9 @@ A list on a web page, from which any browser agent could choose, was rejected.
 The page could not tell which agent a waiting tab belongs to, and an agent's
 click there can be refused as a sign-in of its own.
 
+The rule that a saved default is used where no account is named was replaced by
+[a later amendment](#amendment-the-agent-learns-how-a-login-ended-2026-12-26).
+
 ### Amendment: Fewer reads for one login (2026-12-25)
 
 A login in Lustret's browser took 53 seconds where ordinary Chrome took 5
@@ -344,6 +347,52 @@ these details:
 - Payment forms are not filled there for now. The owner decided at 08:27 UTC
   that cards and identities first serve logins only, and that payment forms
   follow later.
+
+### Amendment: The agent learns how a login ended (2026-12-26)
+
+The agent of a managed browser learned about a login only while it waited for an
+account. One that ended with `retry-limit`, or a sign-in form that no login
+started on, left the agent waiting for nothing. A saved default was also used
+without a word where several items matched, so an agent that forgot to name the
+account signed in with another one. The owner called both a problem at 13:59
+UTC, and at 14:08 UTC approved the following for the managed build:
+
+- The extension also tells the host that a login runs, why it failed and why
+  none started. It says nothing after a sign-in or on a page without a sign-in
+  form. The owner's concern was that more answers would bring the agent useless
+  ones, so only what changes its next step is sent. The states are in the
+  [wire table](../architecture.md#managed-catalog-sessions).
+- Several matching items stop a login that starts without a named account, also
+  where a default is saved. The agent sees the default marked and first, and
+  names it itself if the request points to no other account.
+
+The owner had first suggested a popup in the page. A site could read it there,
+so the browser's host shows the reasons on its own page instead.
+
+An agent chose these details:
+
+- A login that goes on keeps its account: on later pages, after its site was
+  asked to switch accounts, on a site's next origin, and at an identity
+  provider.
+- If the matching items cannot be listed, the default is used as before.
+  Otherwise one item whose URI cannot be evaluated would stop every site with a
+  default.
+- An account that the page itself shows still picks one of several items where
+  no default is saved. It is the account this browser last used there.
+- A tab that asks after a rejected or stopped login is not filled with the
+  default where several items match.
+- An identity provider's own login says only that it waits for a person. The
+  site's sign-in says how both ended.
+- On a page that shows no sign-in form but an identity provider's button that
+  the login would press, several matching items stop the login too.
+- Why a login failed or never started outlives a restart of the service worker,
+  as the page does not say it again.
+- A passkey request without a login still uses the default. Such a request
+  comes from the agent's own click.
+- A result that nobody can tell is no failure. The agent sees the page. A
+  sign-in form or an error page that answers the login is one.
+- A `reason` is a code of the log. It holds no text of a page, no username and
+  no item name.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

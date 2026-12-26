@@ -1,5 +1,6 @@
 import { ssoChild } from "./sso-state";
 import { ssoChildChanged } from "./sso/flow";
+import { agentLoginFailed, agentProgressKept, reportToAgent } from "./agent-account";
 import { personPick } from "./page-permission";
 import {
   attemptPlan,
@@ -27,6 +28,7 @@ import { terminal, idle } from "./attempt-state";
 import { probeMode, ENTRY_NEXT_PAGE_MS, RELOGIN_WINDOW_MS } from "./constants";
 import {
   PICKS_KEY,
+  AGENT_PROGRESS_KEY,
   CHOICES_KEY,
   STOPPED_ASKS_KEY,
   RESTARTS_KEY,
@@ -78,7 +80,11 @@ export function spinning(rt: Runtime, tabId: number) {
 }
 
 /** Reports about `source`'s document; only the tab's own page gets its URL (ADR 0019). */
-export const report = (rt: Runtime, source: { frameId: number }, value: LoginReport) => {
+export const report = (
+  rt: Runtime,
+  source: { frameId: number; documentId?: string },
+  value: LoginReport,
+) => {
   try {
     // A report that names its page's URL, even as none, keeps it.
     const page = rt.documents.get(frameKey({ tabId: value.tabId, frameId: 0 }));
@@ -89,6 +95,7 @@ export const report = (rt: Runtime, source: { frameId: number }, value: LoginRep
           ? page.url
           : undefined;
     const { url: _named, ...rest } = value;
+    reportToAgent(rt, value, source.documentId);
     rt.options.report?.(url ? { ...rest, url } : rest);
   } catch {
     // A report must never change the answer.
@@ -213,6 +220,7 @@ export async function saveSession(
       value: [...rt.picked.values()].filter((pick) => !pick.manual || pick.attemptId !== undefined),
     },
     { key: CHOICES_KEY, value: [...rt.pending.values()] },
+    { key: AGENT_PROGRESS_KEY, value: agentProgressKept(rt) },
     { key: STOPPED_ASKS_KEY, value: scopes(rt, rt.stoppedAsks) },
     { key: RESTARTS_KEY, value: scopes(rt, rt.restarts) },
     { key: REJECTED_ASKS_KEY, value: scopes(rt, rt.rejectedAsks) },
@@ -671,6 +679,9 @@ export async function withdrawSwitch(rt: Runtime, run: Execution): Promise<void>
     return;
   run.metadata = withdrawAccountSwitch(run.metadata);
   await save(rt, run);
+  // The log has the switch; only the agent is told that nothing follows it.
+  if (run.metadata.outcome === "wrong-account")
+    agentLoginFailed(rt, run.live.document, run.metadata.outcome);
   await publish(rt, run.live, run.metadata);
 }
 

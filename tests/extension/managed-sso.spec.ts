@@ -23,6 +23,7 @@ const held = (
   uri: string,
   values: Record<string, string>,
   fields: string[] = [],
+  match: 0 | 1 = 1,
 ): HeldItem => ({
   metadata: {
     id,
@@ -35,23 +36,38 @@ const held = (
     username: "login.username" in values,
     password: "login.password" in values,
     totp: false,
-    uris: [{ uri, match: null }],
+    uris: [{ uri, match }],
     fields: fields.map((name) => ({ name, type: 0, linkedId: null, code: false })),
     credentials: [],
   },
   values,
 });
-/** Two accounts on the IdP's site; the site's item names the first one's username. */
-const items = (sso: string, own: Record<string, string> = {}) => [
-  held(rpItem, `${rp}/`, { "login.username": "test_username", "custom.0": sso, ...own }, ["SSO"]),
-  held(idpItem, `${idp}/`, {
-    "login.username": "test_username",
-    "login.password": "test_password",
-  }),
-  held(otherItem, `${idp}/`, {
-    "login.username": "other_username",
-    "login.password": "other_password",
-  }),
+/**
+ * Two accounts on the IdP's site; the site's item names the first one's username. By host each
+ * matches its own site only, by domain (`0`) all three match both.
+ */
+const items = (sso: string, own: Record<string, string> = {}, match: 0 | 1 = 1) => [
+  held(
+    rpItem,
+    `${rp}/`,
+    { "login.username": "test_username", "custom.0": sso, ...own },
+    ["SSO"],
+    match,
+  ),
+  held(
+    idpItem,
+    `${idp}/`,
+    { "login.username": "test_username", "login.password": "test_password" },
+    [],
+    match,
+  ),
+  held(
+    otherItem,
+    `${idp}/`,
+    { "login.username": "other_username", "login.password": "other_password" },
+    [],
+    match,
+  ),
 ];
 
 const byId = (value: string) => ({ by: "id" as const, value });
@@ -228,3 +244,39 @@ for (const [form, vaultItems, mappings] of [
       await rm(profile, { recursive: true, force: true });
     }
   });
+
+test("the managed build asks for the account before it presses an identity provider's button", async () => {
+  const service = await startSyncService();
+  const host = await startHost(service);
+  const own = { "login.password": "own_password" };
+  host.state.vault.items = items("[Example] test_username", own, 0);
+  const profile = await mkdtemp(join(tmpdir(), "pateat-managed-sso-"));
+  let context: BrowserContext | undefined;
+  try {
+    await publish(service, [mapping]);
+    context = await launch(profile, host.port);
+    const submitted = await serve(context);
+    const page = await context.newPage();
+    await page.goto(`${rp}/login`);
+    const notices = () => [...host.state.notices.values()];
+    await expect.poll(notices).toMatchObject([
+      {
+        state: "choose_account",
+        accounts: [{ id: rpItem, default: true }, { id: idpItem }, { id: otherItem }],
+      },
+    ]);
+    expect(page.url()).toBe(`${rp}/login`);
+    expect(submitted).toEqual([]);
+
+    host.state.accounts = [rpItem];
+    await page.reload();
+    await expect(page.locator("#authenticated")).toBeVisible();
+    expect(submitted).toEqual(["username=test_username&password=test_password"]);
+    await expect.poll(notices).toEqual([]);
+  } finally {
+    await context?.close();
+    await host.close();
+    await service.close();
+    await rm(profile, { recursive: true, force: true });
+  }
+});

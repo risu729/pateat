@@ -1,3 +1,4 @@
+import { agentPageShown } from "./agent-account";
 import { ssoRefresh } from "./sso/moved";
 import { ssoAdmit } from "./sso/flow";
 import { offerSso } from "./sso/entry";
@@ -283,6 +284,7 @@ export async function admit(
     linkOfferMoved(rt, document.tabId, { documentId: document.documentId, url });
   // So does a code's wait of a page after a login (ADR 0035, 2026-12-25).
   if (document.frameId === 0) confirmCodeMoved(rt, live);
+  agentPageShown(rt, live);
   // The tab that opened this one, and its login that had submitted by now (ADR 0022).
   if (document.frameId === 0) noteOpenedTab(rt, live, openerTabId);
   // Only a recorded page can be asked whose session it shows: a card verification form of a

@@ -1,3 +1,4 @@
+import { agentSsoStarted } from "../agent-account";
 import { pickInUse } from "../hold";
 import { holdInterrupted, interruptedAdmit, releaseInterrupted } from "./interrupted";
 import { admitAsksAgain, ssoAsksAgain } from "./asks-again";
@@ -442,6 +443,7 @@ export async function beginSso(
           : { labeled: true }),
       };
     await rt.sso.write();
+    agentSsoStarted(rt, ctx.document);
     if (!(await ssoPress(rt, work, ctx.live, target, "rp-entry")))
       throw new Error(work.stopReason ?? "sso-entry-stopped");
     return { ok: false as const, reason: "sso-in-progress" };

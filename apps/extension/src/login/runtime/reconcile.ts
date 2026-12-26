@@ -1,3 +1,4 @@
+import { pageToAgent } from "./agent-account";
 import * as v from "valibot";
 import {
   attemptPlan,
@@ -639,6 +640,7 @@ export function notePage(
   state: Awaited<ReturnType<typeof signInState>>,
 ): void {
   if (!state || !current(rt, run)) return;
+  pageToAgent(rt, run, { formShown: state.formShown === true, errorPage: state.errorPage });
   // An SSO flow's IdP login has no line of its own: the tab's status is the flow's.
   if (!ssoChild(rt.sso, run.metadata))
     rt.badge.errorPage?.(run.live.document.tabId, state.errorPage);

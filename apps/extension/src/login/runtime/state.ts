@@ -11,6 +11,7 @@ import { createConfirmState } from "./confirm-state";
 import { sessionValue, trustedRecord } from "../../storage";
 import { CODE_PAGES_KEY, createCodePages } from "./code-pages";
 import { createConfirmCodeState } from "./confirm-code-wait";
+import type { TabProgress } from "../agent-progress";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 import { DEFAULT_PROBE_ORIGIN, DEMO_PROBE_ACCOUNT, type ProbeAccount } from "../dummy";
 import { createLoginPauses, LOGIN_PAUSES_KEY } from "../pause";
@@ -625,12 +626,21 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   let appliedPolicy: PausingSettings | undefined = undefined;
 
   /**
-   * The page of each waiting tab and what the agent of a managed browser was last told of it
-   * (ADR 0093).
+   * The page of each tab that the agent of a managed browser was told of, and what it was
+   * last told (ADR 0093).
    */
   const agentTold = new Map<number, { page: string | undefined; key?: string }>();
+  /**
+   * How the sign-in of each such tab goes while it waits for no account; `page` is the top
+   * document that was shown then, and `asked` the document that was sent to the model.
+   */
+  const agentProgress = new Map<
+    number,
+    TabProgress & { site: string; page: string | undefined; asked?: string | undefined }
+  >();
   return {
     agentTold,
+    agentProgress,
     settings,
     options,
     fields,

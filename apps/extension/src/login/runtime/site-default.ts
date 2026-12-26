@@ -50,6 +50,8 @@ export function defaultDecides(
   { snapshot, catalog }: Extract<SettingsResponse, { ok: true }>,
   origin: string,
 ): boolean {
+  // In a managed browser the agent may not have known of the other accounts (ADR 0093).
+  if (rt.options.agentAccounts) return false;
   const saved = snapshot.settings.siteDefaults.find((entry) => entry.origin === origin);
   if (!saved || catalog.settingsSyncPending) return false;
   if (savedDefault(rt, catalog, saved).lost === "gone") return false;

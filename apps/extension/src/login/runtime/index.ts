@@ -16,6 +16,7 @@ import { armSiteWait, dropKept, quietly } from "./session-store";
 import { endLostSiteWaits, endSiteWaits } from "./site-wait";
 import {
   PICKS_KEY,
+  AGENT_PROGRESS_KEY,
   CHOICES_KEY,
   STOPPED_ASKS_KEY,
   RESTARTS_KEY,
@@ -39,6 +40,7 @@ import {
   REFUSED_PROPOSALS_KEY,
   pickedAccountSchema,
   pendingChoiceSchema,
+  agentProgressSchema,
   askSchema,
   reloginSchema,
   codeStartSchema,
@@ -67,7 +69,7 @@ import { saveSession } from "./attempt";
 import { loadMethods, restoreMethods } from "./methods";
 import { terminal } from "./attempt-state";
 import { BINDING_REVIEWS_KEY, bindingReviewStateSchema } from "./binding-review-state";
-import { agentPageLeft } from "./agent-account";
+import { agentPageLeft, dropAgentPage, tellAgent, tellOpenTabs } from "./agent-account";
 import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
@@ -315,6 +317,7 @@ function startRuntime(rt: Runtime) {
       BINDING_REVIEWS_KEY,
       PICKS_KEY,
       CHOICES_KEY,
+      AGENT_PROGRESS_KEY,
       STOPPED_ASKS_KEY,
       RESTARTS_KEY,
       REJECTED_ASKS_KEY,
@@ -353,6 +356,11 @@ function startRuntime(rt: Runtime) {
           choiceBadge(entry.candidates, entry.ask, entry.paused),
         );
       }
+    const progress = v.safeParse(v.array(agentProgressSchema), stored[AGENT_PROGRESS_KEY] ?? []);
+    // A page that reported again meanwhile knows better.
+    if (progress.success)
+      for (const { tabId, page, ...entry } of progress.output)
+        if (!rt.agentProgress.has(tabId)) rt.agentProgress.set(tabId, { ...entry, page });
     const stopped = v.safeParse(v.array(askSchema), stored[STOPPED_ASKS_KEY] ?? []);
     if (stopped.success)
       for (const entry of stopped.output) rt.stoppedAsks.add(recordKey(entry.tabId, entry.origin));
@@ -569,12 +577,15 @@ function startRuntime(rt: Runtime) {
     if (change.url !== undefined) linkOfferMoved(rt, tabId, { url: change.url });
     if (change.url !== undefined) confirmCodeLeft(rt, tabId, change.url);
     // Nobody opens the popup of a managed browser, which would drop a choice whose page is
-    // gone, so the agent would be told of it for good (ADR 0093).
+    // gone, so the agent would be told of it for good, as of a login that failed (ADR 0093).
     const { url } = change;
     if (rt.options.agentAccounts && url !== undefined)
       void (async () => {
         await rt.vars.sessionLoaded;
-        if (agentPageLeft(rt, tabId, url)) clearChoice(rt, tabId);
+        if (!agentPageLeft(rt, tabId, url)) return;
+        dropAgentPage(rt, tabId);
+        if (rt.pending.has(tabId)) clearChoice(rt, tabId);
+        else await tellAgent(rt, tabId);
       })();
   });
 
@@ -675,6 +686,8 @@ function startRuntime(rt: Runtime) {
     .query({})
     .then((tabs) => Promise.all(tabs.map((tab: Browser.tabs.Tab) => showTabPause(rt, tab))))
     .catch(() => undefined);
+
+  void tellOpenTabs(rt).catch(() => undefined);
 
   // A worker restart does not reinstall content scripts. Rebind browser-provided
   // document identity before reconciling, without restoring pending side effects.

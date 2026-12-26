@@ -1,5 +1,6 @@
 import { getItemEligibility, type LocalSettings, type VaultCatalog } from "@pateat/contracts";
 import * as v from "valibot";
+import type { AgentProgress } from "../login/agent-progress";
 
 // The browser's host answers both requests itself. They never reach Recludat, so they do not
 // wait behind the vault's own requests (`connectRecludat`).
@@ -38,17 +39,20 @@ const namedSchema = v.strictObject({
   accounts: v.pipe(v.array(v.pipe(v.string(), v.uuid())), v.maxLength(20)),
 });
 
-/** Why a tab's sign-in waits, as the agent is told. */
-export type AgentNotice = {
+/** How a tab's sign-in goes, or why it waits, as the agent is told. */
+export type AgentNotice = AgentChoice | ({ site: string } & AgentProgress);
+
+export type AgentChoice = {
   /** Host of the page that asks for the account, from its document's origin. */
   site: string;
   /**
-   * `choose_account`: several items match. `unknown_account`: the agent named an item this
+   * `choose_account`: several items match and the agent named none. `unknown_account`: the agent named an item this
    * browser may not use. The others start no login whichever account is named, except after
    * `rejected` for a password refused on an earlier visit (ADR 0085): another one may.
    */
   state: "choose_account" | "unknown_account" | "rejected" | "stopped" | "paused";
-  accounts: { id: string; name: string; username: string | null }[];
+  /** `default` marks the one that the settings use where nobody names another. */
+  accounts: { id: string; name: string; username: string | null; default?: true }[];
   /** How many more match than are listed. */
   more?: number;
 };
@@ -57,7 +61,7 @@ export interface AgentAccounts {
   /** The vault items the agent named for this browser; throws when the host does not answer. */
   named(): Promise<readonly string[]>;
   /**
-   * Tells the host why `tabId` waits, or that it no longer does. `named` is what the agent had
+   * Tells the host how the sign-in of `tabId` goes, or that there is nothing to tell. `named` is what the agent had
    * named by then: the host hides a notice that a later choice has answered.
    */
   tell(tabId: number, notice: AgentNotice | undefined, named?: readonly string[]): Promise<void>;
