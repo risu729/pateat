@@ -362,6 +362,8 @@ export async function pickFor(
     waitedMs: Math.max(0, Date.now() - waiting.at),
   };
   rt.picked.set(request.tabId, pick);
+  // It goes before the account of the login that moved the tab here, also where it starts none.
+  rt.movedAccounts.delete(request.tabId);
   clearChoice(rt, request.tabId);
   let gone = false;
   try {

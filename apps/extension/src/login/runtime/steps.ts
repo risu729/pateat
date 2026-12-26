@@ -794,6 +794,8 @@ export interface AccountPlace {
   readonly beside?: readonly LoginFieldTarget[];
   /** The page is a chooser's list: the only account it lists counts instead. */
   readonly list?: boolean;
+  /** A new login starts there, with the account of the one that moved the tab (`movedAccount`). */
+  readonly moved?: boolean;
 }
 
 /**

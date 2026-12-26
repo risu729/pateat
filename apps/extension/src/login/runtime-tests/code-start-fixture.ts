@@ -24,6 +24,7 @@ export function codeStartFixture(fake: ReturnType<typeof createBrowserFake>) {
     origin,
     connectionId,
     itemId,
+    otherItemId,
     target,
     recipe,
     savedBinding,
@@ -153,11 +154,16 @@ export function codeStartFixture(fake: ReturnType<typeof createBrowserFake>) {
   }
 
   type Live = NonNullable<Parameters<typeof harness>[1]>;
-  function start(recipes: LoginRecipe[], live: Live = {}, { totp = true } = {}) {
+  function start(
+    recipes: LoginRecipe[],
+    live: Live = {},
+    { totp = true } = {},
+    settings: Parameters<typeof harness>[0] = {},
+  ) {
     const reports: LoginReport[] = [];
     const waits = codeWaits();
     const h = harness(
-      { bindings: recipes.map((used) => ({ ...savedBinding, recipeId: used.id })) },
+      { bindings: recipes.map((used) => ({ ...savedBinding, recipeId: used.id })), ...settings },
       {
         username: true,
         passkeys: vi.fn(async () => ({ passkey: true, discoverable: false })),
@@ -280,6 +286,7 @@ export function codeStartFixture(fake: ReturnType<typeof createBrowserFake>) {
     origin,
     connectionId,
     itemId,
+    otherItemId,
     target,
     recipe,
     harness,

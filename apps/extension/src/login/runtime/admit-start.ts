@@ -41,6 +41,7 @@ import {
 } from "./admit-start-policy";
 import { planStart, type AllowedPlan, type PlanScope, type StartPlan } from "./admit-plan";
 import { refuseStart, repairStart, watchRefused } from "./admit-unfit";
+import { forgetMovedAccount, startMovedAccount } from "./moved-account";
 import { chooseOnList, type ListChoice } from "./admit-list";
 import { masterPasswordFor, startPathOf } from "./admit-ready";
 import {
@@ -100,6 +101,16 @@ function nativePick(rt: Runtime, ctx: AdmitStartContext): boolean {
 }
 
 const pickedByPerson = (source: string | undefined) => source === "pick" || source === "switch";
+
+/**
+ * The answer where the chosen account cannot log in. The one of the login that moved the tab
+ * here is forgotten, and the page admitted again without it, which leaves the choice to the
+ * person (ADR 0028 amendment of 2026-12-26).
+ */
+const unlessMoved = (rt: Runtime, ctx: AdmitStartContext, refused: Readiness): Readiness =>
+  refused.reason !== "stale-document" && forgetMovedAccount(rt, ctx.document)
+    ? { ok: false, reason: CHOICE_SAVED }
+    : refused;
 
 export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<Readiness> {
   const savedBefore = rt.vars.remembered;
@@ -223,6 +234,8 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   let { plan } = planned;
 
   if (!plan.ok) {
+    // Nor is a recipe repaired, or a binding shown for review, for an account nobody chose here.
+    if (forgetMovedAccount(rt, ctx.document)) return { ok: false, reason: CHOICE_SAVED };
     // A generated recipe the chosen item cannot run, where it holds what a route the recipe
     // lacks needs (also `sent`, ADR 0092 delivery 8), may be repaired in this visit.
     const missing = "unfit" in plan && ctx.handler === undefined ? plan.unfit : undefined;
@@ -278,9 +291,13 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     !("fillOnly" in plan || "signInFill" in plan)
   ) {
     const chosen = await chooseOnList(rt, ctx, chooser, plan, scope, deferred);
-    if ("refused" in chosen) return chosen.refused;
+    if ("refused" in chosen) return unlessMoved(rt, ctx, chosen.refused);
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
     ({ plan, click, listMiss } = chosen);
+    // Such a login would only end there, as the list neither shows the account nor has a button
+    // for another one.
+    if (click === "none" && forgetMovedAccount(rt, ctx.document))
+      return { ok: false, reason: CHOICE_SAVED };
   }
 
   // The vault account whose master password this new login was started with, if any.
@@ -373,7 +390,12 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     rt.sso.triedMethod(ctx.document.tabId, plan.account) !== undefined &&
     signsInAnew(ctx, plan)
   )
-    return ctx.refuse("sso-interrupted");
+    return unlessMoved(rt, ctx, await ctx.refuse("sso-interrupted"));
+
+  // A pick made meanwhile in the popup goes first.
+  const moved = !ctx.previous && "chosen" in plan && plan.chosen?.moved === true;
+  if (moved && !rt.movedAccounts.has(ctx.document.tabId))
+    return { ok: false, reason: CHOICE_SAVED };
 
   const startedBy: StartedBy = { start, click, listMiss, typedFor };
   // The person may have asked for the page's code since the admission read the login's record
@@ -385,7 +407,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   const attempt = previous
     ? resumeAttempt(rt, ctx, previous, plan, scope)
     : startAttempt(rt, ctx, plan, scope, startedBy);
-  if ("refused" in attempt) return attempt.refused;
+  if ("refused" in attempt) return unlessMoved(rt, ctx, await attempt.refused);
   const { metadata } = attempt;
 
   const run: Execution = {
@@ -462,6 +484,12 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     run,
     "stored" in plan ? plan.stored : undefined,
   );
+
+  if (
+    !ctx.previous &&
+    startMovedAccount(rt, ctx.document, metadata.id, moved ? plan.account : undefined)
+  )
+    sessionChanged = true;
 
   const pick = rt.picked.get(ctx.document.tabId);
 

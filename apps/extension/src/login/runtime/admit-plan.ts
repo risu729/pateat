@@ -149,6 +149,7 @@ export async function planStart(
     const place = {
       beside: fresh && !onList ? passwordStart(route, ctx.live.path, from) : [],
       list: fresh && onList && !fill && ctx.document.frameId === 0,
+      moved: !ctx.previous,
     };
     let planned = await planFor(rt, snapshot, ctx.live, route, {
       place,
@@ -273,6 +274,7 @@ export async function planStart(
   let viaPasskey = false;
   if (passkeyRoute && !(plan.ok && ("fillOnly" in plan || "signInFill" in plan))) {
     const pressed = await planFor(rt, snapshot, ctx.live, passkeyRoute, {
+      place: { moved: true },
       ...(asking ? { asking } : {}),
       ...(pausedStart ? { paused: true } : {}),
       ...(pageRequest ? { pageRequest } : {}),
@@ -314,6 +316,7 @@ export async function planStart(
     const alone =
       bare &&
       (await planFor(rt, snapshot, ctx.live, bare, {
+        place: { moved: true },
         ...(asking ? { asking } : {}),
         ...(fill ? { fill } : {}),
         ...(pageRequest ? { pageRequest } : {}),

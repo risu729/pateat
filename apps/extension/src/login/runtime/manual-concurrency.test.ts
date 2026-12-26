@@ -64,6 +64,7 @@ function harness() {
     documents: new Map([[frameKey(live.document), live]]),
     pending: new Map(),
     picked: new Map(),
+    movedAccounts: new Map(),
     manualStarts: new Map(),
     admitting: new Map(),
     hellos: new Map(),

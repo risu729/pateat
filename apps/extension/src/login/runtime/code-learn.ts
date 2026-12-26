@@ -1,5 +1,6 @@
 import {
   handlerStartSteps,
+  recipeSlots,
   runsLogin,
   sameLoginTarget,
   type LoginAccount,
@@ -61,11 +62,18 @@ export const startsLogin = async (
   kind: CodeStartKind,
 ): Promise<boolean> => (await handled(rt, live.document.origin, live.path, kind)).length > 0;
 
+/** Whether the recipe types the account alone, so that what its site asks for next is open. */
+const asksAccountAlone = (recipe: LoginRecipe): boolean => {
+  const slots = recipeSlots(recipe);
+  return slots.length === 1 && slots[0] === "username";
+};
+
 /**
  * The login recipe a code page is learned for: the one with a step on the page's path, or else
- * the origin's only one, in each of its layouts. A list's branches (ADR 0028) are none, as no
- * login starts in the middle of one. Undefined where several would do, and on a path a
- * `confirm` or `unclear` recipe starts on (ADR 0035).
+ * the origin's only one, or of several the only one that types the account alone, as a code is
+ * asked for after it (amendment of 2026-12-26); in each of its layouts. A list's branches (ADR
+ * 0028) are none, as no login starts in the middle of one. None where several would do, and on a
+ * path a `confirm` or `unclear` recipe starts on (ADR 0035).
  */
 async function layoutsFor(rt: Runtime, origin: string, path: string): Promise<LoginRecipe[]> {
   const routes = (await routesOf(rt, origin)) ?? [];
@@ -81,8 +89,18 @@ async function layoutsFor(rt: Runtime, origin: string, path: string): Promise<Lo
   );
   const layouts = own.filter((recipe) => recipe !== undefined);
   const here = layouts.filter((recipe) => recipe.steps.some((step) => step.path === path));
-  const ids = new Set((here.length ? here : layouts).map((recipe) => recipe.id));
-  return ids.size === 1 ? layouts.filter((recipe) => ids.has(recipe.id)) : [];
+  const idsOf = (recipes: LoginRecipe[]) => [...new Set(recipes.map((recipe) => recipe.id))];
+  const only = (ids: string[]) => (ids.length === 1 ? ids[0] : undefined);
+  const ids = idsOf(layouts);
+  const id = here.length
+    ? only(idsOf(here))
+    : (only(ids) ??
+      only(
+        ids.filter((one) =>
+          layouts.filter((recipe) => recipe.id === one).every((recipe) => asksAccountAlone(recipe)),
+        ),
+      ));
+  return layouts.filter((recipe) => recipe.id === id);
 }
 
 /**
@@ -122,7 +140,10 @@ export async function codeStartOn(
     if (await showsNow(rt, live, step)) return undefined;
   for (const recipe of layouts) {
     // oxlint-disable-next-line no-await-in-loop -- the first layout that fits the account
-    const plan = await planFor(rt, snapshot, live, recipe, { handlerStart: true });
+    const plan = await planFor(rt, snapshot, live, recipe, {
+      handlerStart: true,
+      place: { moved: true },
+    });
     if (plan.ok && handlerPlanMiss(plan, kind, { waits: rt.codeWaits !== undefined }) === undefined)
       return { recipe, account: plan.account };
   }

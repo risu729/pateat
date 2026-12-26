@@ -39,12 +39,13 @@ export async function signedInMiss(
  * owner's choice "fill in and submit both"). Only in the tab's top document, with no login
  * record of the tab left, so a watched or stopped login is never released this way,
  * outside a chooser's list, while the handler still shows as its readiness asks, the
- * handlers of one recipe alone show, and no signed-in marker of the origin's recipes shows,
- * which a site that mails a code to a signed-in person may show beside it. A code handler
- * also starts nothing on a path a `confirm` recipe starts on (ADR 0035), nor while an
- * earlier code start of the site holds it (`codeStartsHeld`), unless
- * the person asked for this login. Then `recipe`, `handler`, `start` and, when several
- * layouts' handlers show, `layoutChoices` are set, and the login is planned as any new one
+ * handlers of one recipe alone show, or the same sent code's of several (amendment of
+ * 2026-12-26), and no signed-in marker of the origin's recipes shows, which a site that mails
+ * a code to a signed-in person may show beside it. A code handler also starts nothing on a
+ * path a `confirm` recipe starts on (ADR 0035), nor while an earlier code start of the site
+ * holds it (`codeStartsHeld`), unless the person asked for this login. Then `recipe`,
+ * `handler`, `start` and, when several layouts' handlers show, `layoutChoices` are set, and
+ * the login is planned as any new one
  * (`handlerPlanMiss`). Otherwise the page is not started, and why is logged as
  * `login.refused` `not-started` `handler-<why>`. Answers a refusal only for a stale
  * document.
@@ -87,10 +88,15 @@ export async function admitHandlerStart(
     }
   if (stale()) return stale();
   if (!shown.length) return miss("missing");
-  // Two recipes' handlers start neither, as two first steps do (ADR 0013). Of one recipe's
+  // Two recipes' handlers start neither, as two first steps do (ADR 0013), unless a sent code's
+  // are the same in every part (amendment of 2026-12-26; which code an authenticator app's
+  // types depends on the recipe's bindings too). Of those, and of one recipe's
   // layouts whose handler shows, the first whose plan passes for the account is taken, as
   // among a later step's layouts (ADR 0060).
-  if (new Set(shown.map((entry) => entry.recipe.id)).size > 1) return miss("ambiguous");
+  if (new Set(shown.map((entry) => entry.recipe.id)).size > 1) {
+    const handlers = shown.map(({ recipe, handler }) => JSON.stringify(recipe.handlers?.[handler]));
+    if (at.kind !== "sent-code" || new Set(handlers).size > 1) return miss("ambiguous");
+  }
   if (at.kind !== "passkey") {
     const confirm = await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path);
     if (stale()) return stale();
@@ -103,7 +109,8 @@ export async function admitHandlerStart(
   ctx.recipe = shown[0]!.recipe;
   ctx.handler = shown[0]!.handler;
   ctx.layoutChoices = shown.length > 1 ? shown : [];
-  ctx.layoutCount = Math.max(ctx.layoutCount, shown.length);
+  const layouts = shown.filter(({ recipe }) => recipe.id === shown[0]!.recipe.id);
+  ctx.layoutCount = Math.max(ctx.layoutCount, layouts.length);
   ctx.later = undefined;
   ctx.start = { path: at.path };
   return undefined;

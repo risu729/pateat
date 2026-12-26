@@ -671,6 +671,8 @@ export type Choice = {
   source: AccountSource;
   candidates?: number;
   pick?: PickedAccount;
+  /** With `site-value`: of the login that moved the tab here (ADR 0028, 2026-12-26). */
+  moved?: true;
   /** While the tab asks: fill the page without any step with an effect (ADR 0021 D). */
   fillOnly?: true;
   /** With `fillOnly`: the accounts the tab offers once the fill ends. */

@@ -42,6 +42,7 @@ import { type PendingChoice, type PickedAccount } from "./session-schemas";
 import { quietly } from "./session-store";
 import { pageUsernames } from "./field-read";
 import { pickInUse, recordFor } from "./hold";
+import { movedAccount } from "./moved-account";
 import { signInPermission } from "./page-permission";
 import { parkedFor, reviewRequests } from "./passkey";
 import { agentAccount } from "./agent-account";
@@ -438,6 +439,8 @@ export async function choose(
     if (rt.picked.get(live.document.tabId) !== picked)
       return choose(rt, snapshot, live, asking, paused, fill, place, confirm, resuming);
     if (shown && rt.documents.get(frameKey(live.document)) === live) {
+      // It goes first, also once it could not log in.
+      rt.movedAccounts.delete(live.document.tabId);
       const site: PickedAccount = {
         tabId: live.document.tabId,
         origin: live.document.origin,
@@ -462,6 +465,21 @@ export async function choose(
         pick: site,
       };
     }
+    // Else the account of the tab's login that just moved here goes on (ADR 0028 amendment of
+    // 2026-12-26). It becomes a pick once its login starts (`startMovedAccount`).
+    const moved =
+      place.moved && signInPermission(snapshot.snapshot.settings, live).permission === "auto"
+        ? movedAccount(rt, live, candidates)
+        : undefined;
+    if (moved)
+      return {
+        connectionId: moved.connectionId,
+        itemId: moved.itemId,
+        saved: false,
+        source: "site-value",
+        candidates: candidates.length,
+        moved: true,
+      };
   }
   if (candidates.length > 1)
     return {
