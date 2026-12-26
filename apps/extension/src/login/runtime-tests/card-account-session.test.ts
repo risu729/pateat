@@ -218,7 +218,7 @@ describe("a card verification form on another host than the tab's login", () => 
         ok: true as const,
         data: uriMatch({
           targetOrigin: new URL(url).origin,
-          ...(url.startsWith(host)
+          ...(new URL(url).origin === host
             ? { candidates: [{ itemId: otherItemId, matches: [{ uriIndex: 0, match: 0 }] }] }
             : {}),
         }),
