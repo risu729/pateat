@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/risu729/pateat/compare/v0.6.0...v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **extension:** fill the new page when a page is reloaded before its fill ([#2492](https://github.com/risu729/pateat/issues/2492)) ([4d0491f](https://github.com/risu729/pateat/commit/4d0491f45f6d4b86e2be4afe4d5fe022e0841e5e)), refs [#2486](https://github.com/risu729/pateat/issues/2486)
+* **extension:** give each managed vault read its turn before its time starts ([#2490](https://github.com/risu729/pateat/issues/2490)) ([f012c78](https://github.com/risu729/pateat/commit/f012c781481c3171222a7b2b9f1438e3f5712ce1)), refs [#2486](https://github.com/risu729/pateat/issues/2486)
+
 ## [0.6.0](https://github.com/risu729/pateat/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 
