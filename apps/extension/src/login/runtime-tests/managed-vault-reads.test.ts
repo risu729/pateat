@@ -74,6 +74,7 @@ describe("the reads of a managed vault in one login", () => {
     fake.state.messages = [];
     fake.state.present = undefined;
     fake.state.signs = undefined;
+    fake.state.pageChanges = undefined;
   });
   afterEach(() => {
     for (const listener of fake.state.removed.splice(0)) listener(1);
@@ -93,7 +94,10 @@ describe("the reads of a managed vault in one login", () => {
     expect(h.heldSettings).toHaveBeenCalledTimes(5);
   });
 
-  /** A login whose page shows a CAPTCHA after the press, once it has read the page often. */
+  /**
+   * A login whose page shows a CAPTCHA after the press, once it has read the page often: the
+   * page's reading changes all the time, so each of its waits for the CAPTCHA ends at once.
+   */
   async function waiting() {
     fake.state.present = new Set(["password", "login"]);
     fake.state.signs = {
@@ -104,6 +108,8 @@ describe("the reads of a managed vault in one login", () => {
       invalid: false,
       alert: false,
     };
+    let changes = 0;
+    fake.state.pageChanges = () => (changes += 1);
     const h = fixture();
     await h.hello();
     const states = () => fake.state.messages.filter(({ type }) => type === "login.state").length;

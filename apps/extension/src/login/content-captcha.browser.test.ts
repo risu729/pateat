@@ -168,3 +168,56 @@ test("misses an element that is not clickable for another reason beside the CAPT
     detail: "target-missing",
   });
 });
+
+// The owner on 2026-12-26: wait as long as the page shows the CAPTCHA unsolved, without the
+// worker reading the page over and over (ADR 0029 amendment of 2026-12-26).
+async function stateOnceSettled(captchaWithinMs: number) {
+  const token = sent.find((entry) => typeof entry["token"] === "string")?.["token"];
+  const message = { version: 1, token, type: "login.state", captchaWithinMs };
+  let answer: unknown;
+  for (const listener of listeners)
+    listener(message, { id: "synthetic-extension" }, (reply) => {
+      answer = reply;
+    });
+  return { answered: () => answer };
+}
+
+test("answers a CAPTCHA wait only once Turnstile wrote its token", async () => {
+  await install(page());
+  const wait = await stateOnceSettled(60_000);
+  // The page changes without the CAPTCHA passing: still unanswered.
+  document.getElementById("email")!.setAttribute("placeholder", "synthetic");
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(wait.answered()).toBeUndefined();
+  // Turnstile writes its token and the page turns its button on.
+  (document.querySelector('[name="cf-turnstile-response"]') as HTMLInputElement).value =
+    "synthetic-token";
+  document.getElementById("send")!.removeAttribute("disabled");
+  await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(wait.answered()).toMatchObject({ ok: true, signs: { captcha: true } });
+  expect(wait.answered()).not.toHaveProperty("signs.captchaUnsolved");
+});
+
+test("answers a CAPTCHA wait at its bound, and at once when nothing is unsolved", async () => {
+  await install(page());
+  const bounded = await stateOnceSettled(300);
+  await vi.waitFor(() => expect(bounded.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(bounded.answered()).toMatchObject({ ok: true, signs: { captchaUnsolved: true } });
+  uninstall?.();
+  sent.length = 0;
+  listeners.length = 0;
+  await install(page("synthetic-token"));
+  const solved = await stateOnceSettled(60_000);
+  await vi.waitFor(() => expect(solved.answered()).toBeDefined(), { timeout: 500 });
+});
+
+test("answers a CAPTCHA wait when the page's reading changes beside the unsolved CAPTCHA", async () => {
+  await install(page());
+  const wait = await stateOnceSettled(60_000);
+  // The site goes on to its password beside the CAPTCHA, which the worker reads at once.
+  const password = document.createElement("input");
+  password.type = "password";
+  document.querySelector("form")!.append(password);
+  await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(wait.answered()).toMatchObject({ signs: { password: true, captchaUnsolved: true } });
+});

@@ -11,7 +11,13 @@ import {
   transitionLoginAttempt,
   type LoginTarget,
 } from "@pateat/contracts";
-import { stateResultSchema, CAPTCHA_WAIT_MS, HELD_CLICK_WAIT_MS, type InPlaceNext } from "../wire";
+import {
+  stateResultSchema,
+  CAPTCHA_ROUND_MS,
+  CAPTCHA_WAIT_MS,
+  HELD_CLICK_WAIT_MS,
+  type InPlaceNext,
+} from "../wire";
 import {
   decideSignInState,
   reachedReturnTarget,
@@ -40,6 +46,7 @@ import { sentCodeLeft } from "./sent-code";
 import { readField } from "./field-read";
 import { onSentPage } from "./sent-route";
 import { wentOnUnasked } from "./passkey-unasked";
+import { armSiteWait } from "./session-store";
 import type { Runtime } from "./state";
 
 /**
@@ -453,6 +460,30 @@ async function stateSigns(rt: Runtime, run: Execution) {
 }
 
 /**
+ * Waits in the login's document until a CAPTCHA the person has not solved passes or goes,
+ * `CAPTCHA_ROUND_MS` at most: the page checks it again only when it changes, so the worker
+ * reads nothing meanwhile, and is kept up, as no read resets its idle timeout (ADR 0029
+ * amendment of 2026-12-26). A page that cannot be read ends it at once.
+ */
+async function captchaSettles(rt: Runtime, run: Execution): Promise<void> {
+  const started = Date.now();
+  rt.vars.captchaWaits += 1;
+  armSiteWait(rt);
+  try {
+    await send(rt, run.live, { type: "login.state", captchaWithinMs: CAPTCHA_ROUND_MS });
+  } catch {
+    // The document went: the next round reads where the login is.
+  } finally {
+    rt.vars.captchaWaits -= 1;
+    armSiteWait(rt);
+  }
+  // A page that answers at once, as one whose CAPTCHA passed just then, is read no more
+  // often than every half second, as before (ADR 0029, S4).
+  const left = started + 500 - Date.now();
+  if (left > 0) await new Promise<void>((resolve) => setTimeout(resolve, left));
+}
+
+/**
  * A click left to the person under a CAPTCHA whose CAPTCHA passed, by itself as Cloudflare
  * Turnstile does in a background tab or solved by the person, while its button shows
  * pressable on the step's path: the login goes back to that click, which its steps then
@@ -466,26 +497,26 @@ async function stateSigns(rt: Runtime, run: Execution) {
 async function pressAfterCaptcha(
   rt: Runtime,
   run: Execution,
-  seen: { unsolved: boolean; since: number; pressed: boolean },
+  seen: { unsolved: boolean; now: boolean; since: number; pressed: boolean },
 ): Promise<boolean> {
+  seen.now = false;
   const { stepIndex } = run.metadata;
   const step = attemptPlan(run.recipe, run.metadata)?.[stepIndex]?.step;
-  if (
-    run.heldForCaptcha !== true ||
-    run.heldClick !== stepIndex ||
-    run.metadata.captchaPressed === true ||
-    step?.kind !== "click"
-  )
+  if (run.heldForCaptcha !== true || run.heldClick !== stepIndex || step?.kind !== "click")
     return false;
   const readAt = Date.now();
   const signs = await stateSigns(rt, run);
   if (!signs || !current(rt, run)) return false;
-  // A press made while the CAPTCHA was still unsolved sent nothing the site took.
+  // A press made while the CAPTCHA was still unsolved sent nothing the site took. One that
+  // asks again after Pateat's own press is read too, so its wait lasts as long, but is the
+  // person's to press.
   if (signs.captchaUnsolved === true) {
     seen.unsolved = true;
+    seen.now = true;
     seen.since = readAt;
     return false;
   }
+  if (run.metadata.captchaPressed === true) return false;
   if (!seen.unsolved || personPressed(rt, run, seen)) return false;
   const observed = await observe(rt, run, stepTargets(step), ["clickable"]);
   if (!observed || observed.path !== step.path || observed.targets[0] !== "unique") return false;
@@ -566,7 +597,8 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   const budget = () => (run.metadata.operationEffect === "advance" ? stepWaitMs(rt) : 3000);
   let until = Date.now() + budget();
   // A held click's button may show this long before the page is left to the person; one
-  // left to them under a CAPTCHA as long as they may take to solve it (ADR 0029, S4).
+  // left to them under a CAPTCHA as long as they may take to solve it (ADR 0029, S4), and
+  // however long a CAPTCHA still shows unsolved (amendment of 2026-12-26).
   const holdUntil =
     Date.now() + (run.heldForCaptcha === true ? CAPTCHA_WAIT_MS : HELD_CLICK_WAIT_MS);
   // The wait for the person of this result, if any: that one began, what the page waits
@@ -574,9 +606,11 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // document of the login reads its own result in its own call.
   let waiting: { wait?: "unsolved" | "after" | "address"; until: number } | undefined;
   run.addressWaiting = false;
-  // Whether a click held under a CAPTCHA read it unsolved, when it last did, and whether
-  // the person pressed since.
-  const seen = { unsolved: false, since: Date.now(), pressed: false };
+  // Whether a click held under a CAPTCHA read it unsolved, in this round too, when it last
+  // did, and whether the person pressed since.
+  const seen = { unsolved: false, now: false, since: Date.now(), pressed: false };
+  // When the result's wait last read its CAPTCHA unsolved.
+  let lastUnsolved = Date.now();
   // An SSO hop's document the tab has left is read no more: the tab's next page resumes the
   // login (ADR 0026, amendment of 2026-11-20). Nor is the one that just showed a failure:
   // the login goes on with the tab's next page (ADR 0029 amendment of 2026-12-25).
@@ -590,11 +624,15 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   while (current(rt, run) && observing()) {
     let settle = Date.now() >= until;
+    // Whether this round read the page's CAPTCHA unsolved for the result's wait.
+    let unsolvedRead = false;
     // Once the result would settle, a page that waits for the person (`formWait`) is
     // neither settled nor judged, but still read every round, so a next step or a sign-in
     // that shows meanwhile goes on as usual.
     if (settle) {
       const read = await formWait(rt, run, waiting !== undefined);
+      unsolvedRead = read === "unsolved";
+      if (unsolvedRead) lastUnsolved = Date.now();
       if (!current(rt, run) || !observing()) return;
       // A page that could not be read this round changes nothing about a running wait.
       const wait = read === "unread" ? waiting?.wait : read === "decides" ? undefined : read;
@@ -610,7 +648,15 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
           const kept = waiting !== undefined && onSentPage(rt, run) ? waiting.until : undefined;
           waiting = { wait, until: kept ?? Date.now() + CAPTCHA_WAIT_MS };
         }
-        if (Date.now() >= waiting.until) {
+        // A CAPTCHA still unsolved waits for the person however long they take, as long as
+        // the document shows it (amendment of 2026-12-26). Readings that fail keep it for
+        // the bound after the last that read it, so a document that went without a new one
+        // ends.
+        const bound =
+          read === "unread" && wait === "unsolved"
+            ? Math.max(waiting.until, lastUnsolved + CAPTCHA_WAIT_MS)
+            : waiting.until;
+        if (!unsolvedRead && Date.now() >= bound) {
           await change(rt, run, {
             type: "OBSERVED",
             result: "challenge",
@@ -651,7 +697,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
       continue;
     }
     if (waiting?.wait && !held) {
-      await sleep(500);
+      // The page itself tells when its unsolved CAPTCHA passes or goes.
+      if (unsolvedRead) await captchaSettles(rt, run);
+      else await sleep(500);
       continue;
     }
     // A held button gone means the person pressed it (ADR 0019); the site's answer to the
@@ -660,7 +708,11 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     if (held) {
       if (await pressAfterCaptcha(rt, run, seen)) return;
       if (!current(rt, run) || !observing()) return;
-      const expired = Date.now() >= holdUntil;
+      // A CAPTCHA this round read unsolved keeps the click the person's, however long; once it
+      // passed or went, the person has the whole bound from the last reading that had it.
+      const expired =
+        !seen.now &&
+        Date.now() >= Math.max(holdUntil, seen.unsolved ? seen.since + CAPTCHA_WAIT_MS : 0);
       // The page's passkey button led to no request: on to the password (ADR 0034).
       if (await wentOnUnasked(rt, run, expired)) return;
       if (!current(rt, run) || !observing()) return;
@@ -672,9 +724,13 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
         });
         return;
       }
-      // Once the button is gone, the result gets the usual budget.
+      // Once the button is gone, the result gets the usual budget, counted from the end of a
+      // wait in the page, which tells itself when its unsolved CAPTCHA passes or goes.
       until = Math.max(until, Date.now() + 3000);
-      await sleep(500);
+      if (seen.now) {
+        await captchaSettles(rt, run);
+        until = Math.max(until, Date.now() + 3000);
+      } else await sleep(500);
       continue;
     }
     // A failed observation leaves the attempt for its next document to reconcile.

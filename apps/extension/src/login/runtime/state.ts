@@ -755,6 +755,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       // Chrome may retain an alarm from the previous worker; first synchronize it.
       siteWaitAt: Number.NaN,
       siteWaitAwake: false,
+      captchaWaits: 0,
       sessionRead: undefined!,
       sessionLoaded: undefined!,
       loaded: undefined!,
@@ -781,6 +782,11 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       siteWaitAt: number | undefined;
       /** Whether `keepAwake` was last told that a login waits for the site. */
       siteWaitAwake: boolean;
+      /**
+       * How many logins wait in the page for the person's CAPTCHA (`captchaSettles`): the
+       * worker is kept up meanwhile, as no read of the page resets its idle timeout.
+       */
+      captchaWaits: number;
       sessionRead: Promise<void>;
       sessionLoaded: Promise<void>;
       loaded: Promise<void>;

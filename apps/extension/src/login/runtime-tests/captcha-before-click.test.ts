@@ -306,7 +306,8 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       await until(() => clicks("login") === 2);
       fake.state.signs = unsolved;
       fake.state.disabled = new Set(["login"]);
-      await vi.advanceTimersByTimeAsync(300_000);
+      // Longer than ten minutes: it waits as long as the CAPTCHA shows unsolved.
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
       expect(status()![0]).toMatchObject({ state: "awaiting-result", retries: 0 });
       // Passing again is the person's to press now, and the login goes on after it.
       fake.state.signs = passed;
@@ -472,6 +473,7 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       await until(() => clicks("login") === 1);
       await vi.advanceTimersByTimeAsync(60_000);
       // The person presses Enter before solving it: the site takes nothing.
+      fake.state.pagePresses += 1;
       await h.login.handle(
         {
           version: 1,
@@ -552,7 +554,51 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       await until(settled("watching", "challenge"), 10_000);
       expect(service.judge).not.toHaveBeenCalled();
     });
-    it("ends as a challenge when the button still shows after ten minutes", async () => {
+    // The owner on 2026-12-26: wait as long as the page shows the CAPTCHA unsolved.
+    it("keeps the click the person's past ten minutes while the CAPTCHA stays unsolved", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      const unsolved = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true as const,
+        invalid: false,
+        alert: false,
+      };
+      const { captchaUnsolved: _solved, ...passed } = unsolved;
+      fake.state.signs = unsolved;
+      const service = generation(async () => ({ verdict: "signed-in" }));
+      const h = harness({}, { generation: service });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result", retries: 0 });
+      // The page itself tells when its CAPTCHA passes: the worker reads it about once a minute.
+      const reads = () =>
+        fake.state.messages.filter((entry) => entry.type === "login.state").length;
+      const before = reads();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(reads() - before).toBeLessThanOrEqual(15);
+      // The person solves it after 35 minutes: Pateat presses once, as after a quick tick.
+      fake.state.signs = passed;
+      fake.state.disabled = new Set();
+      fake.state.onExecute = async (message) => {
+        const step = (
+          message["operation"] as { step: { kind: string; target?: { value: string } } }
+        ).step;
+        if (step.kind !== "click" || step.target?.value !== "login") return;
+        fake.state.signs = undefined;
+        fake.state.observedPath = "/home";
+        fake.state.present = new Set(["logout"]);
+        fake.state.extracted = { "signed-in": homePage };
+      };
+      await until(settled("authenticated"));
+      expect(clicks("login")).toBe(2);
+    });
+    it("ends as a challenge when the button still shows after ten minutes without an unsolved CAPTCHA", async () => {
       vi.useFakeTimers();
       captchaOnLogin();
       const service = generation();

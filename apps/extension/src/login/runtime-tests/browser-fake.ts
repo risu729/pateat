@@ -122,6 +122,10 @@ export function createBrowserFake() {
     responses: undefined as undefined | { quietMs?: number; changed?: true },
     /** Whether the document says it has finished loading, with its signs. */
     loaded: true,
+    /** The person's own presses in the page, which end its wait for a CAPTCHA as a change does. */
+    pagePresses: 0,
+    /** Something else of the page's reading that changes, each time it is called; none unset. */
+    pageChanges: undefined as undefined | (() => unknown),
     /** The HTTP status of an error page the document says it is, with its signs. */
     errorStatus: undefined as number | undefined,
     /** `chrome.storage.session`. */
@@ -531,6 +535,27 @@ export function createBrowserFake() {
         if (message["type"] === "login.terms.hosts" && state.termsHosts !== undefined)
           return { ok: true, ...state.termsHosts };
         if (message["type"] === "login.responses") return { ok: true, ...state.responses };
+        if (message["type"] === "login.state" && typeof message["captchaWithinMs"] === "number") {
+          // As the page does: answers once its CAPTCHA no longer shows unsolved or its signs
+          // change, or at the bound.
+          const bound = Date.now() + message["captchaWithinMs"];
+          const signs = () =>
+            typeof state.signs === "function" ? state.signs(message) : state.signs;
+          const reading = () =>
+            JSON.stringify([
+              signs(),
+              state.loaded,
+              state.errorStatus,
+              state.pagePresses,
+              state.pageChanges?.(),
+            ]);
+          const first = reading();
+          const waits = () => signs()?.["captchaUnsolved"] === true && reading() === first;
+          while (Date.now() < bound && waits())
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          return { ok: false };
+        }
         if (message["type"] === "login.state")
           return state.signs
             ? {
