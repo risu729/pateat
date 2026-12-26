@@ -152,7 +152,7 @@ const busySelector = '[aria-busy="true"], [role="progressbar"], progress';
  * A `submit` event that may be only the page's own check of its field, as a form library sends
  * once the field is left (ADR 0027 amendment of 2026-12-26): its button does not show and asks
  * for no validation. Whether the page kept the form back and took the button away again shows
- * only once the event is over ({@link onlyChecked}).
+ * only once the code that sent the event is done ({@link onlyChecked}).
  */
 const mayOnlyCheck = ({ submitter }: SubmitEvent) =>
   isHtmlElement(submitter) && submitter.hasAttribute("formnovalidate") && !visible(submitter);
@@ -263,11 +263,17 @@ export function watchCodeSubmission(
   };
   /** Submit events of the form that are signs unless they turn out as {@link onlyChecked}. */
   const checks: SubmitEvent[] = [];
+  const readChecks = () => {
+    if (!checks.splice(0).every(onlyChecked)) event = true;
+  };
   const onSubmit = (submitted: Event) => {
     const { target } = submitted;
     if (target !== form && !(isNode(target) && containsAcross(target, input))) return;
-    if (submitted instanceof SubmitEvent && mayOnlyCheck(submitted)) checks.push(submitted);
-    else event = true;
+    if (submitted instanceof SubmitEvent && mayOnlyCheck(submitted)) {
+      checks.push(submitted);
+      // Once the page's own code that sent it is done, and before it renders anything later.
+      queueMicrotask(readChecks);
+    } else event = true;
   };
   const navigation = (page.defaultView as { navigation?: EventTarget } | null)?.navigation;
   const controller = new AbortController();
@@ -300,8 +306,7 @@ export function watchCodeSubmission(
       const typed = typedAt ?? at;
       const first = !checked;
       checked = true;
-      if (!checks.every(onlyChecked)) event = true;
-      checks.length = 0;
+      readChecks();
       // `path` is a step's, as observations carry it (ADR 0039).
       if (event || observedPath(page.location.pathname) !== path) return true;
       const fields = matches(field);

@@ -109,6 +109,17 @@ describe("watchCodeSubmission (ADR 0027)", () => {
     watch.stop();
   });
 
+  it("takes a submission whose hidden button goes only later for the page's own", async () => {
+    const { watch, type, form } = codePage('<button id="verify">Verify</button>');
+    form.addEventListener("submit", (submitted) => submitted.preventDefault());
+    type();
+    check(form, { kept: true });
+    await settle();
+    form.querySelector("button:not(#verify)")!.remove();
+    expect(watch.submitted()).toBe(true);
+    watch.stop();
+  });
+
   it("takes a hidden button's submission the page let through for the page's own", () => {
     const { watch, type, form } = codePage('<button id="verify">Verify</button>');
     // Such a form outside a dialog sends nothing, so the test's document stays.
