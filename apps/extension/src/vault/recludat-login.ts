@@ -53,6 +53,54 @@ export type RecludatLaunch = {
   connections: readonly RecludatRegistration[];
 };
 
+/** Gives each read its turn. The vault answers one request at a time and is read anew for each,
+ * so the reads of several tabs would only wait inside each other's time. While both wait, one
+ * with `first` and one without take turns, so neither waits for all of the other. A read that
+ * `cancel` ends before its turn never starts. */
+function createTurns() {
+  type Turn = { first: boolean; start(): void };
+  const waiting: Turn[] = [];
+  let busy = false;
+  let lastFirst = false;
+  const next = () => {
+    const due = waiting.findIndex(({ first }) => first !== lastFirst);
+    const [turn] = waiting.splice(Math.max(due, 0), 1);
+    busy = turn !== undefined;
+    if (!turn) return;
+    lastFirst = turn.first;
+    turn.start();
+  };
+  return async <T>(
+    read: () => Promise<T>,
+    { first = false, cancel }: { first?: boolean; cancel?: AbortSignal | undefined } = {},
+  ): Promise<T> => {
+    cancel?.throwIfAborted();
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const turn: Turn = { first, start: resolve };
+    const leave = () => {
+      const index = waiting.indexOf(turn);
+      // Its turn may have come in the same moment, and is then given on below.
+      if (index < 0) return;
+      waiting.splice(index, 1);
+      reject(cancel?.reason);
+    };
+    waiting.push(turn);
+    if (!busy) next();
+    cancel?.addEventListener("abort", leave, { once: true });
+    try {
+      await promise;
+    } finally {
+      cancel?.removeEventListener("abort", leave);
+    }
+    try {
+      cancel?.throwIfAborted();
+      return await read();
+    } finally {
+      next();
+    }
+  };
+}
+
 /** Runs `read` for at most as long as a login's operation is valid. What it leaves running at
  * its end is cancelled, so it cannot hold up the reads after it. */
 async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -71,20 +119,15 @@ async function limited<T>(read: (signal: AbortSignal) => Promise<T>): Promise<T>
 }
 
 /** Callers that arrive before a read starts share it. Nobody is given a read that had
- * started before they asked, as a connection may have been revoked since. */
-function shareNext<T>(read: () => Promise<T>) {
-  let last: Promise<unknown> = Promise.resolve();
+ * started before they asked, as a connection may have been revoked since. `turn` says when
+ * a read starts. */
+function shareNext<T>(turn: (read: () => Promise<T>) => Promise<T>, read: () => Promise<T>) {
   let next: Promise<T> | undefined;
-  return () => {
-    if (next) return next;
-    const turn = last.then(() => {
+  return () =>
+    (next ??= turn(() => {
       next = undefined;
       return read();
-    });
-    next = turn;
-    last = turn.catch(() => undefined);
-    return turn;
-  };
+    }));
 }
 
 /**
@@ -115,6 +158,9 @@ export function createRecludatLogin({
 }) {
   const set = createRecludatConnectionSet(hosts);
   const runner = serialRegexRunner(regex);
+  // A read's time starts with its turn. Before, the reads of about eight tabs used it up while
+  // they waited, and each that ran out dropped the catalog the others were made from.
+  const inTurn = createTurns();
   /** The metadata the last `catalog` answer was made from. */
   const held = new Map<string, AdmittedCatalog>();
   /** When those reads began, for `heldCatalog`. */
@@ -124,22 +170,27 @@ export function createRecludatLogin({
   const reads = new Map(
     hosts.map(({ connectionId }) => [
       connectionId,
-      shareNext(async () => {
-        try {
-          const began = nowMs();
-          const source = await limited(async (signal) => {
-            const { ready, connections } = await launch();
-            if (!ready) throw new Error("unavailable");
-            return set.metadata(connections, connectionId, signal);
-          });
-          held.set(connectionId, source);
-          heldSince.set(connectionId, began);
-          return source;
-        } catch (error) {
-          held.delete(connectionId);
-          throw error;
-        }
-      }),
+      // A login that has its values checks the metadata once more, and a one-time code among them
+      // grows old meanwhile.
+      shareNext<AdmittedCatalog>(
+        (read) => inTurn(read, { first: true }),
+        async () => {
+          try {
+            const began = nowMs();
+            const source = await limited(async (signal) => {
+              const { ready, connections } = await launch();
+              if (!ready) throw new Error("unavailable");
+              return set.metadata(connections, connectionId, signal);
+            });
+            held.set(connectionId, source);
+            heldSince.set(connectionId, began);
+            return source;
+          } catch (error) {
+            held.delete(connectionId);
+            throw error;
+          }
+        },
+      ),
     ]),
   );
 
@@ -290,13 +341,18 @@ export function createRecludatLogin({
   }
 
   // Every failure is a `RemoteReadError`, also one of the settings. The runtime takes any
-  // other error for the local vault's and goes on without comparing the username.
+  // other error for the local vault's and goes on without comparing the username. `first` is
+  // for a passkey request, which has a limited time for all of its reads.
   async function remote<T>(
     read: (signal: AbortSignal) => Promise<T>,
     cancel?: AbortSignal,
+    first = false,
   ): Promise<T> {
     try {
-      return await limited((limit) => read(cancel ? AbortSignal.any([limit, cancel]) : limit));
+      return await inTurn(
+        () => limited((limit) => read(cancel ? AbortSignal.any([limit, cancel]) : limit)),
+        { first, cancel },
+      );
     } catch (error) {
       throw error instanceof RemoteReadError ? error : new RemoteReadError(false);
     }
@@ -333,58 +389,66 @@ export function createRecludatLogin({
       return item && [...new Set(item.credentials.map(({ rpId }) => rpId))];
     },
     usernames: (connection, itemIds, cancel, page) =>
-      remote(async (signal) => {
-        const asked = itemIds.map((itemId) => ({ connection, itemId }));
-        const backend = pageBackend(requestScope(page, signal), [connection], () => null);
-        const names = await backend.pageUsernames(asked, signal, page.rpId);
-        return Object.fromEntries(itemIds.map((id, index) => [id, names[index] ?? null]));
-      }, cancel),
+      remote(
+        async (signal) => {
+          const asked = itemIds.map((itemId) => ({ connection, itemId }));
+          const backend = pageBackend(requestScope(page, signal), [connection], () => null);
+          const names = await backend.pageUsernames(asked, signal, page.rpId);
+          return Object.fromEntries(itemIds.map((id, index) => [id, names[index] ?? null]));
+        },
+        cancel,
+        true,
+      ),
     /**
      * Recludat signs for the request itself, after the same choice. Its reply is used only
      * for the very data the passkey runtime asked to sign.
      */
     sign: (candidate, authenticatorData, clientDataHash, cancel, page) =>
-      remote(async (signal) => {
-        const { connectionId, itemId, snapshotId, credentialId } = candidate;
-        const { documentId } = page.document;
-        // Without a login the backend also holds the choice to the saved site default.
-        const attempt = page.login ? { id: documentId, connectionId, itemId, snapshotId } : null;
-        const read = hosts.map(({ connectionId: id }) => ({
-          id,
-          quarantinedItemIds: [...(blocked.get(id) ?? [])],
-        }));
-        const backend = pageBackend(requestScope(page, signal), read, () => attempt);
-        const found = await backend.candidates(
-          {
-            kind: "assertion",
-            // The backend and Recludat each check it as the page sent it.
-            request: page.request as BridgedGetRequest,
-            userActivation: page.userActivation,
-            // The runtime admits such an RP ID only when its RP lists the page.
-            relatedRpId: needsRelatedOrigins(page.document.origin, page.rpId)
-              ? page.rpId
-              : undefined,
-          },
-          signal,
-          true,
-        );
-        const choice = found.kind === "ready" ? found.preferred : undefined;
-        if (choice?.connectionId !== connectionId || choice.id !== itemId)
-          throw new Error("unavailable");
-        const reply = await backend.use(choice, signal);
-        if (reply.kind !== "assertion" || reply.credentialId !== credentialId)
-          throw new Error("unavailable");
-        const clientData = fromBase64Url(reply.clientDataJSON);
-        const signature = fromBase64Url(reply.signature);
-        if (
-          !clientData ||
-          !signature ||
-          reply.authenticatorData !== toBase64Url(authenticatorData) ||
-          !equalBytes(await sha256(clientData), clientDataHash)
-        )
-          throw new Error("unavailable");
-        return signature;
-      }, cancel),
+      remote(
+        async (signal) => {
+          const { connectionId, itemId, snapshotId, credentialId } = candidate;
+          const { documentId } = page.document;
+          // Without a login the backend also holds the choice to the saved site default.
+          const attempt = page.login ? { id: documentId, connectionId, itemId, snapshotId } : null;
+          const read = hosts.map(({ connectionId: id }) => ({
+            id,
+            quarantinedItemIds: [...(blocked.get(id) ?? [])],
+          }));
+          const backend = pageBackend(requestScope(page, signal), read, () => attempt);
+          const found = await backend.candidates(
+            {
+              kind: "assertion",
+              // The backend and Recludat each check it as the page sent it.
+              request: page.request as BridgedGetRequest,
+              userActivation: page.userActivation,
+              // The runtime admits such an RP ID only when its RP lists the page.
+              relatedRpId: needsRelatedOrigins(page.document.origin, page.rpId)
+                ? page.rpId
+                : undefined,
+            },
+            signal,
+            true,
+          );
+          const choice = found.kind === "ready" ? found.preferred : undefined;
+          if (choice?.connectionId !== connectionId || choice.id !== itemId)
+            throw new Error("unavailable");
+          const reply = await backend.use(choice, signal);
+          if (reply.kind !== "assertion" || reply.credentialId !== credentialId)
+            throw new Error("unavailable");
+          const clientData = fromBase64Url(reply.clientDataJSON);
+          const signature = fromBase64Url(reply.signature);
+          if (
+            !clientData ||
+            !signature ||
+            reply.authenticatorData !== toBase64Url(authenticatorData) ||
+            !equalBytes(await sha256(clientData), clientDataHash)
+          )
+            throw new Error("unavailable");
+          return signature;
+        },
+        cancel,
+        true,
+      ),
   } satisfies PasskeyVault;
 
   const sso = createRecludatSso({

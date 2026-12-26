@@ -20,7 +20,9 @@ repeated reads of the vault during a login. The
 [passkey amendment](#amendment-autofill-and-related-origin-passkeys-2026-12-26)
 answers the two kinds of passkey request that were left to the browser. The
 [cards amendment](#amendment-cards-and-identities-2026-12-26) adds cards and
-identities to its vault. This amends
+identities to its vault. The
+[turns amendment](#amendment-reads-of-several-tabs-take-turns-2026-12-26) lets
+several tabs sign in at the same time. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -393,6 +395,35 @@ An agent chose these details:
   sign-in form or an error page that answers the login is one.
 - A `reason` is a code of the log. It holds no text of a page, no username and
   no item name.
+
+### Amendment: Reads of several tabs take turns (2026-12-26)
+
+An agent opened about ten sites at the same time in Lustret's browser, and the
+logins on several of them ended without a value typed
+([issue 2486](https://github.com/risu729/pateat/issues/2486)). Recludat
+answers one request at a time, in about two seconds or more. A read's 15 seconds
+began when it was asked for, so they passed while the reads of the other tabs
+ran. A read that ran out of time also dropped the metadata that the other tabs
+used, and each of their checks then became a request too. The log shows logins
+that waited three times 15 seconds for one value and then ended `retry-limit`.
+An agent chose these details:
+
+- The reads of all tabs and connections stand in one queue. The 15 seconds of a
+  read begin with its turn.
+- Reads of the metadata and those of a passkey request take turns with all other
+  reads while both wait. A login that already has its values reads the metadata
+  once more before it types them. A one-time code among them would grow old
+  behind the values of eight other tabs.
+- A passkey request that ends while its read waits leaves the queue.
+- The 15 seconds of a step's operation start again after the check that follows
+  its intent. The click that submits a typed one-time code is the exception, as
+  before ([ADR 0027](0027-per-account-login-routes.md)). It ends the login when
+  that check takes longer.
+
+The number of requests stays the same, so eight logins at the same time still
+take longer than one. Recludat could answer several waiting requests from one
+read of the vault. That changes what a request proves, so it is left for its own
+decision.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

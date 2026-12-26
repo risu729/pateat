@@ -537,6 +537,29 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         expect(codeFills()).toHaveLength(1);
         expect(clicks("verify")).toBe(0);
       }, 10_000);
+      it("never clicks the code's button once the check after its intent took over 15 seconds", async () => {
+        onClick({ login: toCode, verify: toHome });
+        const now = Date.now.bind(Date);
+        let offset = 0;
+        const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + offset);
+        const set = fake.browser.storage.local.set;
+        fake.browser.storage.local.set = async (stored: Record<string, unknown>) => {
+          const [record] = (stored["pateat.login-attempts.v5"] ?? []) as Record<string, unknown>[];
+          if (record?.["state"] === "submit-intent" && record["stepIndex"] === 3) offset = 16_000;
+          await set(stored);
+        };
+        try {
+          const { h } = start(coded);
+          expect(await h.hello()).toEqual({ ok: true });
+          await vi.waitFor(() => expect(offset).toBe(16_000));
+          await vi.waitFor(() => expect(status()).toMatchObject([{ state: "reconciling" }]));
+        } finally {
+          fake.browser.storage.local.set = set;
+          clock.mockRestore();
+        }
+        expect(codeFills()).toHaveLength(1);
+        expect(clicks("verify")).toBe(0);
+      });
       it("never clicks the code's button when it returns only after the wait failed", async () => {
         onClick({ login: toCode, verify: toHome });
         let waits = 0;

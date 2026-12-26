@@ -1,6 +1,7 @@
 import {
   attemptPlan,
   fillOnlyStops,
+  deliverLoginOperation,
   nextLoginOperation,
   loginStepEffect,
   onSignInPage,
@@ -468,6 +469,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await change(rt, run, { type: "MUTATION_INTENT", operationId: operation.operationId });
     const authorized = await timed(rt, run, "checkMs", () => allowed(rt, run));
     if (!authorized) return;
+    // A managed vault answers one read at a time, so the check waits for those of other tabs,
+    // and the operation's time starts again after it (ADR 0093 amendment of 2026-12-26). A typed
+    // code's click gets no more time here either (ADR 0027).
+    if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
+      run.operation = operation = deliverLoginOperation(operation);
     if (
       !validateLoginOperation(
         operation,

@@ -139,6 +139,78 @@ describe("the reads of a managed vault in one login", () => {
     expect(Date.now() - from).toBeLessThan(HELD_MS + 2_000);
   });
 
+  it.each([
+    ["the time of one operation", 3_000],
+    ["that time for a single check", 9_000],
+  ])("signs in while eight other tabs read the vault for longer than %s", async (_what, takes) => {
+    const h = fixture();
+    // The client sends one request at a time, and each of them reads the whole vault.
+    let last: Promise<unknown> = Promise.resolve();
+    let running = 0;
+    const request = <Args extends unknown[], T>(answer: (...args: Args) => Promise<T>) =>
+      vi.fn(async (...args: Args) => {
+        running += 1;
+        expect(running).toBe(1);
+        const turn = last.then(() => new Promise((resolve) => setTimeout(resolve, takes)));
+        last = turn;
+        await turn;
+        running -= 1;
+        return answer(...args);
+      });
+    h.vault.scan.mockImplementation(request(h.vault.scan.getMockImplementation()!));
+    h.vault.field.mockImplementation(request(h.vault.field.getMockImplementation()!));
+    h.vault.usernames.mockImplementation(request(h.vault.usernames.getMockImplementation()!));
+    const catalog = () => h.managed.metadata.catalog(structuredClone(h.settings));
+    const page = {
+      document: { tabId: 2, frameId: 0, documentId: "other", origin },
+      topDocumentId: "other",
+      url: `${origin}/signin`,
+      topUrl: `${origin}/signin`,
+      incognito: false,
+    };
+    const tab = async () => {
+      for (let round = 0; round < 3; round += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const [connection] = (await catalog()).connections;
+        expect(connection).toMatchObject({ state: "ready" });
+        // eslint-disable-next-line no-await-in-loop
+        const names = await h.managed.usernames([{ connection: connection!, itemId }], {
+          page: () => page,
+        });
+        expect(names).toEqual([`synthetic ${connectionId} ${itemId}`]);
+      }
+    };
+    const others = Promise.all(Array.from({ length: 8 }, tab));
+    await h.hello();
+    await vi.waitFor(
+      () => expect(recorded()).toMatchObject([{ state: "authenticated", retries: 0 }]),
+      { timeout: 900_000 },
+    );
+    await others;
+  });
+
+  it("starts no read whose passkey request ended while it waited", async () => {
+    const h = fixture();
+    const catalog = h.managed.metadata.catalog(structuredClone(h.settings));
+    const [connection] = (await catalog).connections;
+    const page = {
+      document: { tabId: 1, documentId: "document", origin },
+      url: `${origin}/signin`,
+      incognito: false,
+      rpId: new URL(origin).hostname,
+    } as Parameters<typeof h.managed.passkeys.usernames>[3];
+    const running = h.managed.metadata.catalog(structuredClone(h.settings));
+    const ended = new AbortController();
+    const queued = h.managed.passkeys.usernames(connection!, [itemId], ended.signal, page);
+    ended.abort();
+    await expect(queued).rejects.toThrow("Unavailable remote value");
+    await running;
+    expect(h.vault.usernames).not.toHaveBeenCalled();
+    expect((await h.managed.metadata.catalog(h.settings)).connections).toMatchObject([
+      { state: "ready" },
+    ]);
+  });
+
   it("goes on with a vault that changed elsewhere before the step", async () => {
     const h = fixture();
     h.afterCheck(() => h.vault.change([loginItem(), loginItem({ id: userId, uris: [] })]));

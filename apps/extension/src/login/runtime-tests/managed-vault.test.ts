@@ -347,12 +347,16 @@ describe("the account a page names among managed accounts", () => {
     const h = ambiguous([items(2), []]);
     fake.state.siteAccount = { ok: true, index: 0 };
     const answer = h.mine.usernames.getMockImplementation()!;
+    let next: Promise<unknown> | undefined;
     h.mine.usernames.mockImplementationOnce(async (...args) => {
       h.mine.usernames.mockRejectedValue(new Error("synthetic outage"));
-      await h.hello({ documentId: "next-document" });
+      // Its own reads wait for this one.
+      next = h.hello({ documentId: "next-document" });
+      await wait(100);
       return answer(...args);
     });
     await h.hello();
+    await next;
     expect(h.mine.usernames).toHaveBeenCalledTimes(2);
     expect(compared()).toEqual([]);
   });
