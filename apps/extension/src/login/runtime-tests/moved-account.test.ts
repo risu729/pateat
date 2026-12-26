@@ -459,7 +459,7 @@ describe.each([
 
   it("is not used where its item does not match the page", async () => {
     const run = await pressed({}, (url) =>
-      url.startsWith(auth) ? [itemId] : [itemId, otherItemId],
+      new URL(url).origin === auth ? [itemId] : [itemId, otherItemId],
     );
     expect(await goes(run)).toEqual({ ok: true });
     await vi.waitFor(() => expect(there()).toMatchObject({ account: { itemId } }));
