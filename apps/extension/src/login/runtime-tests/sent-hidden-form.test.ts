@@ -608,6 +608,90 @@ describe("an email form the `sent` route's press hid in its own document", () =>
     expect(fake.state.tabUpdates).toEqual([]);
   }, 12_000);
 
+  // The owner's Chrome, 2026-12-26: Zenn's 「確認コードを送信」 waited 32 minutes beside an
+  // unsolved Turnstile; its code then came after the login's wait had run out on the service,
+  // and fumi was told the mail was not Pateat's (ADR 0029 amendment of 2026-12-26).
+  it("registers its wait anew while its press waits for the person's CAPTCHA, and types the code", async () => {
+    vi.useFakeTimers();
+    try {
+      const unsolved = { ...quiet, password: false, captcha: true, captchaUnsolved: true };
+      fake.state.signs = unsolved;
+      fake.state.disabled = new Set(["continue"]);
+      fake.state.awaitReply = (readiness) =>
+        fake.state.disabled.has("continue") && JSON.stringify(readiness).includes('"continue"')
+          ? ({ ok: false, reason: "timeout", miss: "not-clickable" } as { ok: boolean })
+          : undefined;
+      let mailed = false;
+      fake.state.onExecute = async (message) => {
+        const { step } = message["operation"] as {
+          step: { kind: string; target?: { value: string } };
+        };
+        fake.state.executeReply =
+          step.kind === "click" && step.target?.value === "continue" && fake.state.disabled.size
+            ? { ok: false, reason: "captcha" }
+            : undefined;
+        if (fake.state.executeReply) return;
+        if (step.target?.value === "continue") {
+          saysSent("hidden", "code", "verify");
+          fake.state.codeSent = new Set(["code"]);
+          fake.state.signs = quiet;
+          mailed = true;
+        }
+        if (step.target?.value === "verify") {
+          fake.state.observedPath = "/home";
+          fake.state.present = new Set(["logout"]);
+          fake.state.hiddenInputs = new Set();
+        }
+      };
+      const { h, codeWaits } = signIn(
+        { verdict: "challenge", recipe: recipeWith([sentCode], 2) },
+        { handlers: [sentCode] },
+      );
+      let registered = 0;
+      codeWaits.registerCodeWait.mockImplementation(async (request) => ({
+        kind: "registered",
+        handle: {
+          id: `synthetic-wait-${(registered += 1)}`,
+          expires: Date.now() + 10 * 60_000,
+          site: "login.example",
+          channel: request.channel,
+          kind: request.kind,
+        },
+      }));
+      // The service answers a wait with the code once the site sent it, while the wait lasts.
+      codeWaits.awaitCodeWait.mockImplementation(
+        (handle, { signal } = {}) =>
+          new Promise((resolve) => {
+            const check = () => {
+              if (signal?.aborted) return resolve({ status: "stopped" });
+              if (Date.now() >= handle.expires) return resolve({ status: "expired" });
+              if (mailed) return resolve({ kind: "any", value: "482910", url: null, ...source });
+              setTimeout(check, 100);
+            };
+            check();
+          }),
+      );
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(codeWaits.registerCodeWait).toHaveBeenCalledTimes(1);
+      // The person comes back half an hour later.
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(status()).toMatchObject([{ route: "sent", state: "awaiting-result" }]);
+      expect(codeWaits.registerCodeWait.mock.calls.length).toBeGreaterThanOrEqual(4);
+      // The CAPTCHA passes: Pateat presses once, the code comes, and it is typed.
+      fake.state.signs = { ...quiet, captcha: true };
+      fake.state.disabled = new Set();
+      for (let spent = 0; status()?.[0]?.["state"] !== "authenticated"; spent += 100) {
+        if (spent > 60_000) throw new Error("not authenticated in fake time");
+        // eslint-disable-next-line no-await-in-loop
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(typed()).toEqual(["username", "sent-code"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("types a mailed code on a path that has a link page too, each target read as its own", async () => {
     mailsCode();
     const { h, judge, handlerReports } = signIn(

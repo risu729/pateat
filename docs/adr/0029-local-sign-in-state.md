@@ -2592,6 +2592,20 @@ Decision (the owner's choice; the details are an agent's):
   Pateat still never solves or clicks the CAPTCHA itself: its frame is the
   service's, an untrusted click is not taken as the person's, and a trusted one
   needs the `debugger` permission and is what the service is there to stop.
+- **The code's wait goes on too.** The service keeps the login's wait for a sent
+  code ten minutes from its registration (`CODE_WAIT_MS`,
+  [ADR 0092](0092-codes-and-links-sent-to-the-person.md)), and the wait of the
+  `sent` route's press is registered before the press. On the owner's Chrome on
+  `a996d77b`, 2026-12-26, Zenn's 「確認コードを送信」 waited from 13:27 UTC
+  beside an unsolved Turnstile; the owner ticked it at about 13:59, Pateat
+  pressed the button, and the code came at 13:59, but the wait had ended at
+  13:37, so the service told fumi the mail was not Pateat's and nothing was
+  typed. While the page waits for the person's CAPTCHA, a wait that brought
+  nothing yet is registered anew once less than five minutes of it are left
+  (`renewHeldWait`), more than a round of the page's wait, so a press just after
+  the CAPTCHA passed leaves the code minutes to come, whoever presses; and a
+  press finds a wait whose time on the service ran out registered anew instead
+  of used again, unless its code or link came already.
 
 Known limits: a tab left open on an unsolved CAPTCHA keeps the login, and the
 worker, up for as long as it stays open. A worker that Chrome stops anyway loses

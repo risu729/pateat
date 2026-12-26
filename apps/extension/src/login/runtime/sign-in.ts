@@ -45,6 +45,7 @@ import { watchedCode } from "./watched-code";
 import { sentCodeLeft } from "./sent-code";
 import { readField } from "./field-read";
 import { onSentPage } from "./sent-route";
+import { renewHeldWait } from "./sent-code-register";
 import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
 import type { Runtime } from "./state";
@@ -463,10 +464,13 @@ async function stateSigns(rt: Runtime, run: Execution) {
  * Waits in the login's document until a CAPTCHA the person has not solved passes or goes,
  * `CAPTCHA_ROUND_MS` at most: the page checks it again only when it changes, so the worker
  * reads nothing meanwhile, and is kept up, as no read resets its idle timeout (ADR 0029
- * amendment of 2026-12-26). A page that cannot be read ends it at once.
+ * amendment of 2026-12-26). The login's wait for a sent code is registered anew before it
+ * runs out (`renewHeldWait`). A page that cannot be read ends it at once.
  */
 async function captchaSettles(rt: Runtime, run: Execution): Promise<void> {
   const started = Date.now();
+  // The press that makes the site send its code may come long after the login's wait began.
+  await renewHeldWait(rt, run);
   rt.vars.captchaWaits += 1;
   armSiteWait(rt);
   try {
