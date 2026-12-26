@@ -408,10 +408,10 @@ into; that login had another cause.
   incognito pause. Automatic login is off there by default (E).
 - Closing the browser still ends every pause: at `runtime.onStartup` those the
   copy brought back are dropped, and one set since stays. Checks made from then
-  on wait for that. A tab that was refused as paused before Chrome sent the
-  event loses its badge and announces again, as after Resume.
+  on wait for that. The site's tabs lose their badge and announce again, as
+  after Resume.
 - A copy that cannot be read counts every site as paused, as the session storage
   does. One that cannot be written is removed instead, so it brings back no
   pause that was resumed; a running pause then ends with the next reload.
-- The site of a pause that ran out stays in the copy until the next pause,
-  Resume, reload or browser start.
+- The site of a pause that ran out stays in the copy until the next pause or
+  Resume, a browser start, or a reload while no other pause runs.

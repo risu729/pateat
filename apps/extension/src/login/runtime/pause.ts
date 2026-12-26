@@ -180,31 +180,6 @@ export async function showTabPause(rt: Runtime, tab: Browser.tabs.Tab): Promise<
   rt.badge.paused?.(tab.id, await pauseOf(rt, { url: tab.url, incognito: tab.incognito }));
 }
 
-/**
- * The browser just started: the pauses from before end, and the site's tabs that came back
- * and were refused as paused meanwhile announce again (ADR 0062 amendment of 2026-12-26).
- */
-export async function pausesOfLastBrowser(rt: Runtime): Promise<void> {
-  const ended = new Set(await rt.pauses.browserStarted());
-  if (!ended.size) return;
-  const tabs = await browser.tabs.query({}).catch(() => []);
-  await Promise.all(
-    tabs.map(async (tab: Browser.tabs.Tab) => {
-      const site = tab.url === undefined ? undefined : pauseSite(tab.url);
-      if (tab.id === undefined || site === undefined || !ended.has(site)) return;
-      await showTabPause(rt, tab);
-      if (
-        rt.documents
-          .values()
-          .some((live) => live.document.tabId === tab.id && live.reason === "paused")
-      )
-        await browser.tabs
-          .sendMessage(tab.id, { version: 1, type: "login.reconnect" })
-          .catch(() => undefined);
-    }),
-  );
-}
-
 /** Shows the pause of `url`'s site, or its end, on the badge of each of its tabs. */
 export async function showPause(
   rt: Runtime,
@@ -307,6 +282,39 @@ export async function stopForPause(rt: Runtime, run: Execution): Promise<void> {
   await publish(rt, run.live);
 }
 
+/** Has the tabs of a site that is paused no more announce again; `resumed` when a pause ended now. */
+function announceUnpaused(rt: Runtime, ids: ReadonlySet<number>, resumed: boolean): void {
+  for (const id of ids) {
+    // A choice offered because of the pause ends; the page's announcement decides anew.
+    const hadChoice = rt.pending.get(id)?.paused === true;
+    if (hadChoice) clearChoice(rt, id);
+    // Every frame announces again, so the site's pages log in at once; after a pause
+    // that ran out by itself, those still refused as paused do.
+    if (
+      resumed ||
+      hadChoice ||
+      rt.documents.values().some((live) => live.document.tabId === id && live.reason === "paused")
+    )
+      void browser.tabs
+        .sendMessage(id, { version: 1, type: "login.reconnect" })
+        .catch(() => undefined);
+  }
+}
+
+/**
+ * The browser just started: the pauses from before end as with Resume, so the tabs that came
+ * back with it and asked too early announce again (ADR 0062 amendment of 2026-12-26).
+ */
+export async function pausesOfLastBrowser(rt: Runtime): Promise<void> {
+  for (const site of await rt.pauses.browserStarted()) {
+    const url = `https://${site}/`;
+    // eslint-disable-next-line no-await-in-loop
+    await showPause(rt, url, false);
+    // eslint-disable-next-line no-await-in-loop
+    announceUnpaused(rt, await pausedTabs(rt, url, false), true);
+  }
+}
+
 /**
  * Pauses automatic login of the tab's registrable site for `length`, in every tab of the
  * tab's window kind, or resumes it without one (ADR 0062). A pause stops the site's running automatic
@@ -406,22 +414,7 @@ export async function pauseFor(
       )
         stopping.push(stopForPause(rt, run));
     await Promise.all(stopping);
-  } else
-    for (const id of ids) {
-      // A choice offered because of the pause ends; the page's announcement decides anew.
-      const hadChoice = rt.pending.get(id)?.paused === true;
-      if (hadChoice) clearChoice(rt, id);
-      // Every frame announces again, so the site's pages log in at once; after a pause
-      // that ran out by itself, those still refused as paused do.
-      if (
-        resumed ||
-        hadChoice ||
-        rt.documents.values().some((live) => live.document.tabId === id && live.reason === "paused")
-      )
-        void browser.tabs
-          .sendMessage(id, { version: 1, type: "login.reconnect" })
-          .catch(() => undefined);
-    }
+  } else announceUnpaused(rt, ids, resumed);
   return { ok: true, ...(until === undefined ? {} : { until }) };
 }
 

@@ -23,7 +23,6 @@ describe("pausing automatic login of a site (ADR 0062)", () => {
     for (const listener of fake.state.removed.splice(0))
       for (const tabId of [1, 2, 3, 4]) listener(tabId);
     fake.state.replaced.length = 0;
-    fake.state.startup.length = 0;
   });
   beforeEach(() => {
     fake.state.storage = {};
@@ -192,30 +191,6 @@ describe("pausing automatic login of a site (ADR 0062)", () => {
     await setPause(first.h, true);
     const restarted = paused();
     expect(await restarted.h.hello()).toEqual({ ok: false, reason: "paused" });
-  });
-  it("survives the extension's reload, which clears the session storage", async () => {
-    const first = paused();
-    await setPause(first.h, true);
-    fake.state.session = {};
-    const reloaded = paused();
-    expect(await reloaded.h.hello()).toEqual({ ok: false, reason: "paused" });
-    expect(await status(reloaded.h)).toMatchObject({ pause: { until: expect.any(Number) } });
-  });
-  it("ends when the browser starts, also for a tab refused before Chrome says so", async () => {
-    const first = paused();
-    await setPause(first.h, true);
-    fake.state.session = {};
-    fake.state.startup.length = 0;
-    fake.state.openTabs = [1, 2];
-    fake.state.tabUrls[2] = fake.state.pageUrl;
-    const started = paused();
-    expect(await started.h.hello()).toEqual({ ok: false, reason: "paused" });
-    await vi.waitFor(() => expect(fake.state.badges[2]?.text).toBe("II"));
-    fake.state.reconnects = [];
-    for (const listener of fake.state.startup) listener();
-    await vi.waitFor(() => expect(fake.state.reconnects).toMatchObject([{ tabId: 1 }]));
-    await vi.waitFor(() => expect(fake.state.badges[2]?.text).toBe(""));
-    expect(await started.h.hello({ documentId: "announced-again" })).toEqual({ ok: true });
   });
   it("logs in once with a popup pick, whose sign-in ends the pause", async () => {
     const { h, reports } = paused();

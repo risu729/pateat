@@ -211,12 +211,13 @@ export function createLoginPauses(
       return [];
     }
     const ended = [...pauses].filter(([, entry]) => restored.has(entry));
-    restored.clear();
     if (ended.length)
       await commit((draft) => {
         for (const [entryKey, entry] of ended)
           if (draft.get(entryKey) === entry) draft.delete(entryKey);
       });
+    // Kept until the write landed, so a failed one can be tried again.
+    restored.clear();
     return ended.map(([, entry]) => entry.site);
   }
   const kinds = (incognito: boolean | undefined) =>
