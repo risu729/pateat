@@ -5,6 +5,7 @@ const { createConfirmCodeState } = await import("./confirm-code-wait");
 const { sentCodeOver } = await import("./sent-code");
 const {
   awaitFirstCode,
+  dropEarlierWait,
   leadsToSentCode,
   MAX_FIRST_CODE_WAITS,
   mayLeadToFirstCode,
@@ -68,6 +69,38 @@ describe("a wait for the first code page", () => {
     expect(indexes(run())).toEqual([1, 3]);
     // The password's steps never run for an item without one.
     expect(indexes(run({ stopAt: 2 }))).toEqual([1]);
+  });
+
+  it("is not asked for anew by a click that only goes on after a submit", () => {
+    const after = [...steps, click("continue", "advance")];
+    const { metadata } = run() as { metadata: object };
+    const login = {
+      recipe: recipe(undefined, { steps: after, maxSubmissions: 3 }),
+      metadata,
+    } as never;
+    expect(after.flatMap((_, at) => (mayLeadToFirstCode(login, at) ? [at] : []))).toEqual([1, 3]);
+  });
+
+  it("is not asked for where the login follows a mailed link", () => {
+    const { metadata } = run() as { metadata: object };
+    const address = { slots: ["username"], steps: steps.slice(0, 2), maxSubmissions: 1 };
+    const link = { kind: "link", path: "/sent" };
+    const sent = { path: "/signin", target: id("next") };
+    const login = { recipe: recipe([link], { ...address, sent }), metadata } as never;
+    expect(indexes(login)).toEqual([]);
+    expect(leadsToSentCode(login, 1)).toBe(true);
+  });
+
+  it.each([
+    ["one no page asked for yet", { first: true }, []],
+    ["one a page asked for", {}, ["one"]],
+    ["one the person stopped", { stopped: true, ended: true }, ["one"]],
+  ])("drops at the login's next click only %s", (_name, more, kept) => {
+    const { rt, sentCodes, login, waiting } = setup();
+    const handle = { id: "earlier", expires: Date.now() + 600_000 };
+    sentCodes.set("one", { handle, kind: "code", controller: new AbortController(), ...more });
+    dropEarlierWait(rt, login("one", 1));
+    expect(waiting()).toEqual(kept);
   });
 
   it.each([{ fillOnly: true }, { signInFill: true }, { ssoHandoff: true }, { route: "sent" }])(

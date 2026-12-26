@@ -2747,9 +2747,10 @@ service just before the route's last submitting step, or its last that advances
 when none submits (`apps/extension/src/login/runtime/sent-code-register.ts`),
 with the page's title read then, or when the handler is chosen if none was
 registered. Every `password` login that is not one of those three registers one
-beside each earlier step of its own that goes to the site too, submitting or
-only advancing, whatever page the recipe expects next, in place of the one of
-the step before, unless its recipe waits for a link (below). That step does not
+beside each other step of its own that goes to the site, and the last one too
+where the recipe knows no code page, submitting or only advancing (not after a
+submit), whatever page the recipe expects next, in place of the one of the step
+before, unless its recipe waits for a link (below). That step does not
 wait for it (`awaitFirstCode`,
 [ADR 0092 amendment of 2026-12-26](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-26-a-login-waits-from-its-first-click)):
 at most four at once, not shown until a code page takes it over. Without one (no

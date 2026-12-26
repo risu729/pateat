@@ -32,7 +32,7 @@ import type { Execution, LiveDocument } from "./types";
 
 // When a login's wait for a code sent to the person is registered, and for what (ADR 0092):
 // before the click that leads to a code page the recipe knows, on such a page, or, before any
-// page is known to ask for one, beside the login's first click that goes to the site.
+// page is known to ask for one, beside each click of the login that goes to the site.
 
 /**
  * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
@@ -125,17 +125,21 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
  * Whether the plan step at `index` is a click from which on a password login waits for a code
  * before any page asks for one (ADR 0092, owner, 2026-12-26): each of its own steps that goes
  * to the site, the address's "Continue" as well as the password's submit, whatever page the
- * recipe expects next. Each starts the wait anew (`awaitFirstCode`).
+ * recipe expects next. Each starts the wait anew (`awaitFirstCode`), so one that only goes on
+ * after a submit does not count: the code the submit sent may still come.
  */
 export function mayLeadToFirstCode(run: Execution, index: number): boolean {
   if (run.metadata.route !== "password" || fillsOnly(run)) return false;
   // A wait for a link is registered where the recipe says one is sent.
   if ((sentWaitOf(run)?.kind ?? "code") !== "code") return false;
   if (run.metadata.stopAt !== undefined && index >= run.metadata.stopAt) return false;
-  const entry = attemptPlan(run.recipe, run.metadata)?.[index];
-  if (!entry || entry.handler !== undefined) return false;
-  const effect = loginStepEffect(entry.step);
-  return effect === "advance" || effect === "submit";
+  const effects = (attemptPlan(run.recipe, run.metadata) ?? []).map((entry) =>
+    entry.handler === undefined ? loginStepEffect(entry.step) : undefined,
+  );
+  const effect = effects[index];
+  return (
+    effect === "submit" || (effect === "advance" && !effects.slice(0, index).includes("submit"))
+  );
 }
 
 /**

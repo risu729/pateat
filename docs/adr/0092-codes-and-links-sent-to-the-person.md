@@ -2572,7 +2572,9 @@ How it is built is an agent's choice:
 - **Each click starts it anew**, in place of the one of the click before: a code
   sent before the password is not the one asked for after it, and two codes
   would spoil one wait. The click that leads to a code page the recipe knows
-  registers its wait as before, and holds until it stands.
+  registers its wait as before, and holds until it stands. A click that only
+  goes on after one that submits keeps the submit's wait, whose code may still
+  come.
 - **The code page may come early.** When a page asks for the code right after an
   earlier click, it takes that click's wait over. So such a code is found too, a
   limit of the amendment on a route that submits nothing.
@@ -2600,7 +2602,9 @@ How it is built is an agent's choice:
   is when the login then moves to another origin, which ends it, when the
   password's click follows, and for the code in a mail that also holds a link
   the login's page turns out to wait for.
-- A code sent after the address but asked for only after the password is the
-  person's, as before.
+- A code sent after the address but asked for only after the password was not
+  typed before either.
+- When the service cannot be reached to remove a click's wait, the next one
+  stands beside it, and a code then goes to neither: fumi notifies the person.
 
 Tested with synthetic pages, unit tests only; not yet checked on a real site.
