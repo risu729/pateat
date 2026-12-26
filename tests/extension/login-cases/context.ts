@@ -33,6 +33,8 @@ export type LoginCaseContext = {
   inactiveTab: (worker: Worker, url: string) => Promise<{ id: number }>;
   stateLogs: (worker: Worker) => ReturnType<typeof logs>;
   checkedAgain: (options: Page, count: number) => Promise<void>;
+  /** How many observations of its documents' pages the logins got back. */
+  observations: (options: Page) => Promise<number>;
   SHORT_STEP_WAIT_MS: 2000;
   clicks: (page: Page) => Promise<number>;
   control: (

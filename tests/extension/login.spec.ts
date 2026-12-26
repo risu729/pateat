@@ -298,7 +298,7 @@ registerLifecycle({
   startLoginFixture,
   send,
   configure,
-  checkedAgain,
+  observations,
   SHORT_STEP_WAIT_MS,
   clicks,
   expectWatchingWithoutAttempt,

@@ -8,7 +8,7 @@ export function registerLifecycle({
   startLoginFixture,
   send,
   configure,
-  checkedAgain,
+  observations,
   SHORT_STEP_WAIT_MS,
   clicks,
   expectWatchingWithoutAttempt,
@@ -20,7 +20,7 @@ export function registerLifecycle({
   | "startLoginFixture"
   | "send"
   | "configure"
-  | "checkedAgain"
+  | "observations"
   | "SHORT_STEP_WAIT_MS"
   | "clicks"
   | "expectWatchingWithoutAttempt"
@@ -435,8 +435,11 @@ export function registerLifecycle({
           .poll(async () => (await status()).attempts)
           .toMatchObject([{ state: "awaiting-result", submissions: 1 }]);
         await expect(page.locator("#password")).not.toHaveValue("");
-        // Cover several reconciliation checks before the negative assertions.
-        await checkedAgain(options, 6);
+        // While the CAPTCHA shows unsolved the page watches it itself, so the worker does not
+        // read it over and over (ADR 0029 amendment of 2026-12-26).
+        const read = await observations(options);
+        await page.waitForTimeout(3000);
+        expect((await observations(options)) - read).toBeLessThanOrEqual(2);
         expect(await clicks(page)).toBe(0);
         await expect(page.locator("#authenticated")).toHaveCount(0);
         expect((await status()).attempts).toMatchObject([{ state: "awaiting-result" }]);
