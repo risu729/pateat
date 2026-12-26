@@ -466,6 +466,22 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
         ),
       },
     ];
+  // Only that it may have happened: a blocked window gives an extension no event (ADR 0029
+  // amendment of 2026-12-26). The site's own error, if any, may be about that window. The
+  // worker says so of the page as it shows now, also while its passkey button still holds the
+  // login and once that hold ended as `challenge`: the site asks for no other step then.
+  const windowHint: StatusLine[] = login.passkeyFormShown
+    ? [
+        {
+          id: "login-window",
+          tone: "warn",
+          text: t(
+            "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.",
+          ),
+        },
+      ]
+    : [];
+  if (windowHint.length && login.cause !== "failure-shown") return windowHint;
   // Not a failure the page showed, which says more: only what the site answered.
   if (login.errorPage && outcome === "unknown-submit" && login.cause !== "failure-shown")
     return [
@@ -488,6 +504,7 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
           "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
         ),
       },
+      ...windowHint,
     ];
   if (login.state === "watching" || (login.state === "reconciling" && login.settled))
     return [

@@ -243,6 +243,22 @@ describe("the page after the account's username whose field is marked new-passwo
     expect(await state()).toMatchObject({ ok: true, signs: { alert: true } });
   });
 
+  it("says that a modal dialog without the sign-in fields is open over them", async () => {
+    await open(main(passwordPage));
+    const state = () => command({ type: "login.state", own: [id("inputField")] });
+    expect(await state()).not.toHaveProperty("modal");
+    const dialog = document.createElement("dialog");
+    dialog.textContent = "Approve the sign-in on your phone";
+    document.body.append(dialog);
+    expect(await state()).not.toHaveProperty("modal");
+    dialog.showModal();
+    expect(await state()).toMatchObject({ ok: true, modal: true });
+    // The sign-in form's own dialog is none.
+    dialog.append(input());
+    expect(await state()).not.toHaveProperty("modal");
+    dialog.remove();
+  });
+
   it("describes the page with the field, so the service is asked about it", async () => {
     await open(main(passwordPage));
     const described = (await command({ type: "login.extract", page: "login", shown: true })) as {

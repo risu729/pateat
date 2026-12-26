@@ -142,7 +142,7 @@ export function createBrowserFake() {
     /**
      * Whether `hiddenInputs` sit in a closed dialog while another modal dialog that holds
      * none of them is open: those are then unusable for `input-unless-modal` too (ADR 0029
-     * amendment of 2026-12-09).
+     * amendment of 2026-12-09). `login.state` then says the same of the sign-in form's.
      */
     modal: false,
     /**
@@ -531,6 +531,7 @@ export function createBrowserFake() {
                 ok: true,
                 signs: typeof state.signs === "function" ? state.signs(message) : state.signs,
                 loaded: state.loaded,
+                ...(state.modal && message["own"] ? { modal: true } : {}),
                 ...(state.errorStatus === undefined ? {} : { errorStatus: state.errorStatus }),
               }
             : { ok: false };

@@ -10,6 +10,7 @@ import {
   type StatusResponse,
 } from "../choice-wire";
 import { observedPath } from "../../observation/path";
+import { windowMayBeBlocked } from "./blocked-window";
 import { recordKey, choiceBadge, frameKey, clipCodes } from "./steps";
 import { rejectedElsewhere, recordFor, heldElsewhere, tabAttempt } from "./hold";
 import { type PendingChoice, type PickedAccount } from "./session-schemas";
@@ -238,10 +239,11 @@ export async function popupStatus(
   const pausedTill = typeof till === "number" ? till : undefined;
   const pageOrigin = page.origin;
   const path = observedPath(page.pathname);
-  const [starts, entries, routes] = await Promise.all([
+  const [starts, entries, routes, passkeyFormShown] = await Promise.all([
     rt.recipes.starts(pageOrigin).catch(() => []),
     rt.recipes.entries(pageOrigin).catch(() => []),
     routesOf(rt, pageOrigin),
+    windowMayBeBlocked(rt, tabId),
   ]);
   // A later step a login may start at counts as a start on its path (ADR 0049), and so
   // does the first page of a recipe generated as a verification (ADR 0035).
@@ -299,6 +301,7 @@ export async function popupStatus(
               cause: known.login.cause,
             }),
             ...(known.login.formShown ? { formShown: true as const } : {}),
+            ...(passkeyFormShown ? { passkeyFormShown: true as const } : {}),
             ...(known.login.errorPage ? { errorPage: known.login.errorPage } : {}),
             ...(known.login.unconfirmed ? { unconfirmed: true as const } : {}),
             ...(known.login.fillOnly ? { fillOnly: true as const } : {}),

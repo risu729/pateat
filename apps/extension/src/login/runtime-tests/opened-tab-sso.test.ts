@@ -18,6 +18,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 const { ssoReturnFixture } = await import("./sso-return-fixture");
 const { endOpenersLogin, noteOpenedTab } = await import("../runtime/opened-tab");
+const { windowMayBeBlocked } = await import("../runtime/blocked-window");
 const { recordKey } = await import("../runtime/steps");
 const { rp, idp, target, delivery, harness, idpChild, step, fill, click } = ssoReturnFixture(
   fake,
@@ -103,4 +104,40 @@ describe("a page of an opened tab beside an SSO flow", () => {
     expect(delivery).not.toHaveBeenCalled();
     expect(h.rt.persisted.get(recordKey(5, rp))).toBe(login);
   });
+});
+
+// The tab's status is the flow's, so its IdP login gives no hint that Chrome may have blocked
+// a window (ADR 0029 amendment of 2026-12-26).
+it("gives no hint of a blocked window for the identity provider's login", async () => {
+  const h = await harness();
+  const { live } = h.page(idp, "idp-page", "/authsvc");
+  const run = idpChild(h, live);
+  step(run, [...fill("user"), ...click("next")]);
+  run.metadata = { ...run.metadata, route: "passkey" };
+  const at = Date.now() - 60_000;
+  h.rt.effects.set(7, {
+    attemptId: run.metadata.id,
+    at,
+    document: live.document,
+    submits: true,
+    passkey: true,
+    request: true,
+  });
+  h.rt.passkeyAnswers.set(`7 ${idp}`, { at, rpId: "idp.test", documentId: "idp-page" });
+  const signs = { password: true, code: false, captcha: false, invalid: false, alert: false };
+  delivery.mockImplementation(async (_tabId, message) =>
+    message["type"] === "login.state"
+      ? { ok: true, loaded: true, signs }
+      : {
+          path: "/authsvc",
+          targets: (message["targets"] as { value: string }[]).map(({ value }) =>
+            value === "signed-in" ? "missing" : "unique",
+          ),
+        },
+  );
+  expect(await windowMayBeBlocked(h.rt, 7)).toBe(false);
+  // The same login outside a flow gives it.
+  h.rt.sso.children.clear();
+  delete run.metadata.ssoChild;
+  expect(await windowMayBeBlocked(h.rt, 7)).toBe(true);
 });

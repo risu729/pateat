@@ -57,6 +57,15 @@ function openersLogin(
 }
 
 /**
+ * A tab, or a new page in one, that the tab `openerTabId` opened after its login's last step:
+ * Chrome blocked no window of that step (`mayBeBlocked`).
+ */
+export function openedSinceStep(rt: Runtime, openerTabId: number): void {
+  const effect = rt.effects.get(openerTabId);
+  if (effect) effect.openedTab = true;
+}
+
+/**
  * Keeps which tab opened the tab of `live`, its new top page, and the login of that tab that
  * had submitted when the page first announced itself. A window the site names keeps its
  * opener while its page changes, and Chrome drops the opener of a tab moved to another
@@ -74,6 +83,7 @@ export function noteOpenedTab(rt: Runtime, live: LiveDocument, opener: number | 
   const known = pages.find((page) => page.documentId === documentId);
   const login = known ? undefined : openersLogin(rt, openerTabId, origin);
   const page = known ?? { documentId, ...(login ? { attemptId: login.id } : {}) };
+  if (!known) openedSinceStep(rt, openerTabId);
   rt.openedTabs.set(tabId, {
     tabId,
     openerTabId,

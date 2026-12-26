@@ -211,6 +211,12 @@ from the handlers
 ([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site),
 the same day).
 
+Amended on 2026-12-26 (agent change, not confirmed by the owner;
+[#2210](https://github.com/risu729/pateat/issues/2210), implemented): the popup
+says that Chrome may have blocked a window when the sign-in form still shows
+where Pateat's passkey went; see
+[the amendment below](#amendment-a-window-chrome-may-have-blocked-2026-12-26).
+
 Date: 2026-10-12
 
 ## Context
@@ -2461,3 +2467,65 @@ What follows from it:
 Not chosen: removing the row as the request fails. A Worker that is stopped
 during the call removes nothing, and a page the model fails on would be sent
 again on every reload.
+
+## Amendment: a window Chrome may have blocked (2026-12-26)
+
+Some sites open their signed-in screen in a new window after a passkey sign-in
+([#2210](https://github.com/risu729/pateat/issues/2210)). Pateat's own press of
+the page's passkey button carries no user activation, so Chrome's pop-up blocker
+stops that window: the site takes the passkey, its sign-in form and passkey
+button go on showing in the same document, and no tab opens. An extension
+without the `contentSettings` permission gets no event for a blocked window. The
+person fixes it for good by allowing pop-ups for the site once.
+
+Decision (agent change, not confirmed by the owner): the popup gives a hint,
+which changes no result and no badge and asks for no permission. Nothing about
+it is stored: each time the popup asks for the page's status, once a second
+while it is open, the worker decides from that moment's state
+(`apps/extension/src/login/runtime/blocked-window.ts`).
+
+- **The login.** It took the `passkey` route, has not ended, and Pateat's answer
+  to its step went to the document the login still runs in, at least
+  `REQUEST_HOLD_MS` (15 seconds) ago, the time a site gets to take one where the
+  page's own request was answered
+  ([ADR 0034](0034-answer-page-passkey-requests.md)). An SSO flow's login at its
+  IdP has no line.
+- **No window.** Since that step the login's tab opened no tab, and no tab it
+  had opened showed a new page, as a named window that is used again does.
+  Chrome names no opener for a popup window, so any popup window opened since
+  counts. The login's last step in memory keeps only that one was seen
+  (`openedTab`).
+- **The page.** It is read then, and only when the two points above hold. It
+  shows an input of the sign-in form and neither a sign of another step (S3 to
+  S5) nor a signed-in marker of the recipe (E1). The reading is its own
+  (`showsForm`): the login's readings check its settings and vault again and end
+  it when they changed, which opening the popup must not do. So it reads no
+  vault, and looks neither for the username (E2) nor for the return URL (E3) or
+  another layout's markers. A failure beside the form (F1,
+  F2) does not matter: the site may show its own error about the window.
+  The passkey button alone is no form. A modal dialog open without the form in
+  it (`modal` in the answer to `login.state`) may ask for an approval on a
+  phone, which no other sign shows. A page that is gone or does not answer
+  within a second gives the status without the hint, and is not asked again
+  until it answered.
+- **What the popup says.** "The passkey was sent, but the sign-in form still
+  shows. Chrome may have blocked a window the site tried to open: if the address
+  bar shows a blocked pop-up icon, allow pop-ups for this site there and log in
+  again." It takes the place of the line of a result not known yet, of a login
+  that runs, as while the passkey button still holds it
+  ([ADR 0027](0027-per-account-login-routes.md)), and of one that waits for the
+  site's other step, as after that hold. Under the line of a failure shown, as
+  after an answer to the page's own request, it stands as a second line.
+
+Not chosen: noting it as the result settles or during the hold. A stored reading
+goes on showing after the page signed in in place, and reading the page during
+the hold costs messages while nobody looks.
+
+Known limits: a second step that leaves the form in view and shows none of these
+signs, such as text beside the form that asks for an approval on a phone, gets
+the hint too, which only says what may have happened. So does a passkey the site
+rejected with an error beside its form, and a page used again in a popup window
+that was open before the login, whose opener Chrome does not name. A worker that
+restarted no longer knows where the passkey went, so it gives no hint; Chrome
+may stop an idle one half a minute after the hold ended. Tested on synthetic
+pages; not checked on a real site yet.

@@ -1111,12 +1111,14 @@ login on the site (logging in, logged in, waiting on a second step, a result not
 known yet whose next pages are checked, for a watched login or one whose result
 settled as unknown, or that the sign-in form still showed after submitting, so
 the saved username and password should be checked (ADR 0029 amendment of
-2026-12-24), or the HTTP status of an error page the site answered the sign-in
-with (ADR 0029 amendment of 2026-12-25), an ended sign-in that could not be
-confirmed, or why it did not start, stopped or did not succeed, with a note that
-a broken recipe is not made again automatically), and a refusal the badge shows,
-such as "the vault item has neither a password nor a passkey". While the tab's
-login waits for a code sent to the person
+2026-12-24), or that it still shows where Pateat's passkey went, so Chrome may
+have blocked a window of the site (ADR 0029 amendment of 2026-12-26), or the
+HTTP status of an error page the site answered the sign-in with (ADR 0029
+amendment of 2026-12-25), an ended sign-in that could not be confirmed, or why
+it did not start, stopped or did not succeed, with a note that a broken recipe
+is not made again automatically), and a refusal the badge shows, such as "the
+vault item has neither a password nor a passkey". While the tab's login waits
+for a code sent to the person
 ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup),
 `apps/extension/src/popup/code-wait.tsx`), the login's line says what it waits
 for and the minutes left from the wait's `expires`, as "Waiting for the code

@@ -10,6 +10,7 @@ import { change, current, send } from "./attempt";
 import { terminal } from "./attempt-state";
 import { REQUEST_WAIT_MS } from "./constants";
 import { missNow } from "./markers";
+import { openedSinceStep } from "./opened-tab";
 import { fallBack, passkeyAsked } from "./passkey";
 import { repairAsking } from "./repair-run";
 import { readSignInState } from "./sign-in";
@@ -79,6 +80,7 @@ const asksOf = (rt: Runtime, run: Execution) =>
  * hold the request the bridge does not tie to the login: it counts as one of the page.
  */
 export function openedElsewhere(rt: Runtime, tabId: number): void {
+  openedSinceStep(rt, tabId);
   const run = rt.attempts.get(tabId);
   if (run) passkeyAsked(rt, tabId, run.live.document.origin, false);
 }
