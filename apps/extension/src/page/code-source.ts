@@ -269,6 +269,15 @@ export function codeApprovesOther(
 }
 
 /**
+ * The texts {@link codeApprovesOther} reads of a code `field`: the page's title and first-level
+ * headings, the headings of the field's part of the page and the words near the field.
+ */
+export const codePurposeTexts = (field: HTMLElement): string[] => [
+  ...titleTexts(field),
+  ...statementTexts(field),
+];
+
+/**
  * Whether the page of `field` names a transfer, a payment, an order, a withdrawal, a deposit,
  * a sale, a donation or an exchange in the texts {@link codeApprovesOther} reads (ADR 0035 amendment of 2026-12-25). Words of a
  * change, as 変更, 削除 and "change", do not count. An amount without such words is

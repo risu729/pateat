@@ -3508,13 +3508,14 @@ code
 4. The page types the code and then presses the button once it is enabled: two
    `login.execute` commands with `codeStart` `moved-totp`, bound to the document
    and path. Before each the document reads its own words, inputs and shown
-   account, and asks the worker, which runs `check` again
-   (`authorizeMovedCode`), at most 60 seconds after the password for the typing.
-   Before the first the login's record is stored with `codeTyped`, which keeps
-   any later page of it from typing another code, and the site's code pages are
-   held for 10 minutes (`holdCodeStarts`), so a refused code's page starts no
-   new login by that origin's own recipe. A page that sends the code by itself,
-   or goes away with it, is not pressed.
+   account, and whether the code's form shows an amount (elsewhere on the page
+   it may be an advert's, `codeShowsAmount`), and asks the worker, which runs
+   `check` again (`authorizeMovedCode`), at most 60 seconds after the password
+   for the typing. Before the first the login's record is stored with
+   `codeTyped`, which keeps any later page of it from typing another code, and
+   the site's code pages are held for 10 minutes (`holdCodeStarts`), so a
+   refused code's page starts no new login by that origin's own recipe. A page
+   that sends the code by itself, or goes away with it, is not pressed.
 5. The code counts as the login's credential step from then on
    (`lastCredential`), so the tab's next quiet page completes the login. For a
    page that changes in place, `login.code.gone` waits for the input to go away;
@@ -5618,10 +5619,14 @@ judgement's `purpose` says whether the page only checks the person.
 `apps/extension/src/login/card-verify.ts` fills it with the card kept for the
 tab's login, and `apps/extension/src/login/runtime/card-account.ts` finds that
 login (the confirmed one of the page's origin, else the registrable domain's
-only one whose item matches the page) and reads and writes its two
+only one whose item matches the page, else, in a tab without a login of the
+origin, the account the page tells by the rule of a code after the login,
+[ADR 0035 amendment of 2026-12-26](adr/0035-page-kinds-per-site.md#amendment-2026-12-26-the-kept-card-in-a-tab-where-no-login-ran))
+and reads and writes its two
 [detail links](adr/0061-personal-details-during-a-login.md#amendment-2026-12-25-card-links-used-after-a-login).
 The person's **Fill** writes them; `card.unlink` (popup only) removes them.
-Where none was ever kept, `apps/extension/src/login/card-pick.ts` chooses a card
+Where none was ever kept and the tab has a confirmed login,
+`apps/extension/src/login/card-pick.ts` chooses a card
 ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)):
 the site's default card, else the one card whose name the page's host and the
 login item's name decide (`card-name.ts`), else the one the AI chooses from the

@@ -676,4 +676,15 @@ describe("showsMaskedNumber", () => {
     expect(pageSigns(document, { username: "1234560287" }).username).toBe(false);
     expect(pageSigns(document, { username: "1234560287", masked: true }).username).toBe(true);
   });
+
+  it("tells of another account the header shows, only when asked masked", () => {
+    const shows = (text: string, masked = false) => {
+      document.body.innerHTML = `<header>${text}</header><main><form><input></form></main>`;
+      return pageSigns(document, { username: "sora@example.com", masked }).other;
+    };
+    expect(shows("umi@example.com", true)).toBe(true);
+    expect(shows("umi@example.com")).toBeUndefined();
+    expect(shows("sora@example.com", true)).toBeUndefined();
+    expect(shows("My page", true)).toBeUndefined();
+  });
 });

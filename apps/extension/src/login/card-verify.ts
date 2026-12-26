@@ -43,10 +43,13 @@ const SINCE_LIMIT = 4;
 /** A card item on this device. */
 type Card = { connectionId: string; itemId: string };
 
-/** The tab's confirmed login a card verification form belongs to, as its runtime finds it. */
+/**
+ * The login a card verification form belongs to, as its runtime finds it: the tab's confirmed
+ * one, or the one the page is signed in with in a tab where none ran (2026-12-26).
+ */
 export type CardAccount = {
-  /** The login's ID. */
-  loginId: string;
+  /** The ID of the tab's confirmed login; none where no login of the page's origin ran. */
+  loginId?: string;
   /** Whose links the page reads: its origin and the login item's vault account and ID. */
   owner: DetailOwner;
   /** The login item's vault connection on this device, and its label, for the popup only. */
@@ -60,7 +63,7 @@ export type CardAccount = {
 
 /** What the login's runtime knows and keeps for a card verification form (`card-account.ts`). */
 export type CardLogin = {
-  /** The confirmed login of the tab that its `page` (origin and path) belongs to, if one does. */
+  /** The login that the tab's `page` (origin and path) belongs to, if one is known. */
   account(tabId: number, page: string): Promise<CardAccount | undefined>;
   /** Whether no login, confirmation fill, account switch or press of the person holds the tab. */
   free(tabId: number, documentId: string, account: CardAccount): boolean;
@@ -425,6 +428,8 @@ export function createCardVerify(options: {
       return;
     }
     if (last && wasSent(last, page, account.owner.itemId)) return;
+    // Nor is a card guessed where only the page says whose it is: the person chooses once.
+    if (!linked && account.loginId === undefined) return;
     const { by, ...card } = linked
       ? { ...linked, by: undefined }
       : ((await pick?.choose(tabId, state, account)) ?? { by: undefined });
@@ -437,7 +442,8 @@ export function createCardVerify(options: {
         async current() {
           const now = await login.account(tabId, page);
           return (
-            now?.loginId === account.loginId &&
+            now !== undefined &&
+            now.loginId === account.loginId &&
             sameDetailOwner(now.owner, account.owner) &&
             now.linked?.connectionId === linked?.connectionId &&
             now.linked?.itemId === linked?.itemId &&

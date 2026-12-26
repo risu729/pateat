@@ -1,4 +1,6 @@
-import { queryAll } from "./shadow";
+import { codePart } from "../observation/extract-near-text";
+import { codePurposeTexts } from "./code-source";
+import { containsAcross, formOf, queryAll } from "./shadow";
 import { renderedText, shown } from "./text";
 
 /** How much of a form's, and of a whole page's, text is read for an amount. */
@@ -62,14 +64,34 @@ export function showsAnyAmount(element: Element): boolean {
  * value of each shown input, select and textarea, as a read-only amount. A page with more
  * text than is read counts as showing one. Only this flag leaves the function.
  */
-export function pageShowsAmount(document: Document): boolean {
-  const text = renderedText(document.body, pageReadLimit) ?? "";
-  if (text.length > pageReadLimit || amountIn(text)) return true;
-  return queryAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
-    document,
+export const pageShowsAmount = (document: Document): boolean =>
+  areaShowsAmount(document.body, () => true);
+
+/**
+ * {@link pageShowsAmount} of the code `field`'s own form or, without one, its own part of the
+ * page (`codePart`), or in the texts that say what the code is for (`codePurposeTexts`): the
+ * rest of the page may show an advert's price (ADR 0022 amendment of 2026-12-26). The whole
+ * page counts where the field has neither form nor part.
+ */
+export function codeShowsAmount(field: HTMLInputElement): boolean {
+  if (codePurposeTexts(field).some(amountIn)) return true;
+  const form = formOf(field);
+  if (form) return areaShowsAmount(form, (control) => formOf(control) === form);
+  const part = codePart(field)?.area;
+  return part
+    ? areaShowsAmount(part, (control) => containsAcross(part, control))
+    : pageShowsAmount(field.ownerDocument);
+}
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** Whether the text of `area`, or the value of a shown control that is its own, has an amount. */
+function areaShowsAmount(area: Element, own: (control: Control) => boolean): boolean {
+  if (showsAnyAmount(area)) return true;
+  return queryAll<Control>(
+    area.ownerDocument,
     "input:not([type='hidden' i], [type='password' i]), select, textarea",
   ).some((control) => {
-    if (!shown(control)) return false;
+    if (!own(control) || !shown(control)) return false;
     const value =
       control instanceof HTMLSelectElement
         ? (control.selectedOptions[0]?.text ?? "")

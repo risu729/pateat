@@ -35,6 +35,9 @@ built, with synthetic tests only.
 [A further one](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from)
 adds the last four digits of the bank account the card is paid from, built and
 tested the same way.
+[The amendment of 2026-12-26](#amendment-2026-12-26-the-kept-card-in-a-tab-where-no-login-ran)
+fills the kept card also in a tab where no login ran, when the page tells whose
+session it is.
 Deliveries 2 and 3 conservatively leave code
 inputs and software keyboards to the person;
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
@@ -3329,7 +3332,9 @@ tested on synthetic pages only.
   no login of that origin, it is the only confirmed login of the registrable
   domain, when its item matches the page's URL. With none, or with two accounts,
   nothing is automatic. A login of the page's own origin that is not confirmed
-  gives none.
+  gives none. Since
+  [2026-12-26](#amendment-2026-12-26-the-kept-card-in-a-tab-where-no-login-ran)
+  a tab without a login of the origin takes the account the page tells.
 - The choice is kept as the two links of
   [ADR 0061](0061-personal-details-during-a-login.md#the-link-to-the-value),
   `card-expiry` to `card.expMonth` and `card-code` to `card.code`, for that
@@ -3848,3 +3853,78 @@ allows it. A page for which an account is found stays this rule's, which presses
 nothing. The document reports an authenticator app's field too, but only as a
 page a login may start at; this rule still never fills one. The wait of a page
 being learned stands beside this rule's waits, one per site.
+
+## Amendment 2026-12-26: the kept card in a tab where no login ran
+
+Implemented; tested with a fake browser and on synthetic pages only.
+
+Evidence ([#2383](https://github.com/risu729/pateat/issues/2383), 2026-12-26):
+Pateat logged in to JP BANKカードWEB at 09:03 UTC and filled the expiry date and
+the security code. At 09:21 the session was still valid, the owner opened the
+page in a new tab, and nothing was filled, because
+["Whose card"](#whose-card) wanted a confirmed login of that tab.
+
+Decision (owner, 2026-12-26): "choose once, then automatic" holds there too.
+
+Every other choice here was made by an agent and is not confirmed by the owner.
+
+### Whose session
+
+Where the tab has no login of the page's origin, the rule for
+[a code sent to the person after the login](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
+finds the account, by the same function (`confirmCodeAccount`):
+
+- the one matching account whose username the page shows;
+- else the page's only matching account, when the page also shows a signed-in
+  marker of the origin's recipes or has a `confirm` recipe on its path.
+
+A card's code is worth more than a mailed code that the person still sends, so
+the only matching account is held to more. It does not count where the page's
+header, navigation or first headings show another account, nor where the tab has
+a login on another host of the site, whose session the page may be. With neither
+answer the page gets nothing.
+
+A tab with a login of the origin keeps the rule of 2026-12-25, also where that
+login failed or is not confirmed: the page alone then decides nothing.
+
+### What differs from a tab with a login
+
+- **Only a card already kept goes in.** No card is chosen by its name or by the
+  AI, and no card name is sent. A wrong guess costs one of the few tries an
+  issuer allows, and here the login itself is inferred. The person chooses the
+  card once in the popup, whose **Fill** now keeps it in such a tab too, or
+  Pateat chooses it after a login.
+- **The checks before the values.** The account is read from the page again just
+  before the values are given. Another account, no account, or a login that
+  began in the tab since then stops the fill.
+- **Private windows, pauses, exclusions and settings** count as before.
+- **The bank account's digits** come from the vault account of the login found
+  this way, by the rule of
+  [2026-12-25](#amendment-2026-12-25-the-last-four-digits-of-the-bank-account-a-card-is-paid-from),
+  which did not change.
+- **A refusal** forgets the kept card as before, since it is recorded with the
+  login item, not with the tab's login.
+- The page can be asked only once the worker knows its document, so its
+  announcement looks at the form again.
+
+### Limits
+
+- Only an email address or a number can be compared with an account the page
+  shows. For an item with another username, or none, the page's only matching
+  account counts whatever the page shows. So on a computer that several people
+  use, another person's session at the issuer would get the kept card's expiry
+  date and security code typed in; nothing is pressed.
+- A signed-in marker that appears after the look is not waited for. The next
+  look at the page finds it.
+- "Once per login and tab" holds per tab. A card the site refused without Pateat
+  seeing it, as in a tab closed right after, is given again in the next one.
+
+### The bank account's digits on the same page
+
+The page also asks for the last four digits of the account the card is paid
+from. A test with the structure of the real page
+(`apps/extension/src/login/content-card-bank.browser.test.ts`) passes without a
+change of the code. The input's locator is the label `[number]`, its masked
+placeholder `1234`. A disabled input in a hidden row has the same placeholder,
+but only shown inputs count, so the locator finds one input, at the fill too. If
+the hidden row showed, the locator would find two and nothing would be typed.
