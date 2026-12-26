@@ -261,6 +261,24 @@ async function signIn({ h }: Worker, during?: () => Promise<void>) {
   );
   fake.state.onExecute = undefined;
 }
+
+/** The tab shows the site's sign-in page again and logs in anew, as {@link signIn} does. */
+async function signInAgain(run: Worker, during?: () => Promise<void>) {
+  const { h } = run;
+  shown.form = false;
+  await load("sign-in-again", "/signin");
+  fake.state.present = new Set(["password", "login"]);
+  fake.state.onExecute = async (message) => {
+    if ((message["operation"] as LoginOperation).step.kind !== "click") return;
+    await during?.();
+    fake.state.present = new Set(["authenticated"]);
+  };
+  expect(await h.hello({ documentId: "sign-in-again" })).toEqual({ ok: true });
+  await vi.waitFor(() => expect(stored()[0]).toMatchObject({ state: "authenticated" }));
+  await settled(h);
+  fake.state.onExecute = undefined;
+  shown.form = true;
+}
 /** The two saved links, as an earlier login's choice left them. */
 const chosen = (): Partial<LocalSettings> => ({
   detailLinks: (
@@ -362,6 +380,55 @@ describe("a card verification form after a login, in the worker", () => {
     await vi.waitFor(() => expect(fills()).toHaveLength(1));
     expect(fills()).toMatchObject([{ documentId: "document-a", granted: twoValues }]);
     expect(run.judge).toHaveBeenCalledOnce();
+  });
+
+  it("is filled again in the same tab after a new login, once", async () => {
+    const run = worker();
+    await signIn(run);
+    await load("check-1");
+    await vi.waitFor(() => expect(run.judge).toHaveBeenCalledOnce());
+    await expect(press()).resolves.toMatchObject({ ok: true, remembered: "saved" });
+    await signInAgain(run);
+    await load("check-2");
+    await vi.waitFor(() => expect(fills()).toHaveLength(2));
+    expect(fills()[1]).toMatchObject({ documentId: "check-2", granted: twoValues });
+    await vi.waitFor(() => expect(run.lines.at(-1)).toMatchObject({ outcome: "filled" }));
+    await load("check-3");
+    expect(await ensure()).toMatchObject({ ready: true, verify: { linked: true } });
+    expect(fills()).toHaveLength(2);
+  });
+
+  it("is filled again by the site's default card, when judged before the new login's end", async () => {
+    const run = worker({
+      cardSiteDefaults: [
+        {
+          site: "login.example",
+          provider: "bitwarden",
+          server: "cloud-us",
+          userId: "70000000-0000-4000-8000-000000000001",
+          itemId: cardId,
+        },
+      ],
+    });
+    await signIn(run);
+    await load("check-1");
+    await vi.waitFor(() =>
+      expect(run.lines.at(-1)).toMatchObject({ outcome: "filled", by: "site-default" }),
+    );
+    await submit();
+    shown.form = false;
+    await load("done", "/done");
+    await vi.waitFor(() => expect(links(run)).toEqual(linked));
+    await signInAgain(run, async () => {
+      shown.form = true;
+      await load("sign-in-again");
+      expect(await ensure()).toMatchObject({ ready: true });
+      expect(fills()).toHaveLength(1);
+    });
+    await vi.waitFor(() => expect(fills()).toHaveLength(2));
+    expect(fills()[1]).toMatchObject({ documentId: "sign-in-again", granted: twoValues });
+    expect(run.lines.map(({ outcome }) => outcome)).not.toContain("refused");
+    expect(links(run)).toEqual(linked);
   });
 
   it("learns of a refusal when the worker stopped between the fill and the submission", async () => {

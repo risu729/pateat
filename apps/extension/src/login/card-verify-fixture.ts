@@ -49,6 +49,17 @@ export function asks({
   });
 }
 
+export const DONE = `${SHOP}/done`;
+/** The page after the form: judged, with no card input. */
+export function done(documentId = "top-2", page = DONE): CardTabState {
+  const after = asks({ documentId, page, verifies: false });
+  after.documents = after.documents.map((entry) => ({
+    ...entry,
+    judgement: { outcome: "abstained", source: "call", reason: "no-card-form" } as never,
+  }));
+  return after;
+}
+
 /** {@link asks}, asking for the paying bank account's last four digits too. */
 export function asksAccount(options: Parameters<typeof asks>[0] = {}): CardTabState {
   const next = asks(options);

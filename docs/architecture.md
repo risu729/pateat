@@ -1473,7 +1473,7 @@ not a setting but a secret, a sign-in, this device's own data or a cache:
 | Passwords a site refused, of items that also sign in with SSO ([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-refused-password-is-not-sent-again)) | `storage.local` `pateat.login.refused-passwords.v1` | At most 200 entries of a site's origin with an item's connection ID, ID and revision date, never a value: another device may hold the item at another revision, and at worst sends the password once itself |
 | Payment pages' card judgements ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)) | `storage.local` `pateat.card-forms.v3`, and each tab's card state in `storage.session` `pateat.card-form-tabs.v1` | A judgement is no setting but this device's cache of what the model answered; another device judges the page again. It names the shops the person pays on, which stay off the service |
 | The last card fills ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-popups-fill)) | `storage.local` `pateat.card-uses.v1` | Device data like the official extension's `lastUsedDate`, which orders the popup's cards and is the card shortcut's last choice: each card item's connection and item ID with the time of its last successful fill here, never a card's value or name |
-| Each tab's last fill of a card verification form ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)) | `storage.session` `pateat.card-verifies.v1` | The tab's document, origin and path, the fill's ID, the IDs of the card item, the login item and the item that gave a bank account's last digits, whether the values were submitted and refused and the page then moved on without the form, up to four documents and pages the tab showed since, up to 32 documents and paths filled before, and up to 32 sites with the login item whose values their pages were given, for at most 100 tabs, so a restarted worker neither fills a page twice nor misses a refusal; no value, name or digit. The card itself is kept as the login item's detail links, which sync |
+| Each tab's last fill of a card verification form ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)) | `storage.session` `pateat.card-verifies.v1` | The tab's document, origin and path, the fill's ID, the IDs of the card item, the login item and the item that gave a bank account's last digits, whether the values were submitted and refused and the page then moved on without the form, up to four documents and pages the tab showed since, up to 32 documents and paths filled before, and up to 32 sites, each with the login item and the ID of the login whose values its pages were given, for at most 100 tabs, so a restarted worker neither fills a page twice nor misses a refusal; no value, name or digit. The card itself is kept as the login item's detail links, which sync |
 | The logins no card is chosen for any more, the tries and kept links of a guessed card, and the AI's choices of a card ([ADR 0035](adr/0035-page-kinds-per-site.md#how-often-a-guess-is-made)) | `storage.local` `pateat.card-picks.v1` | SHA-256 digests of a page origin with a login item, for some with the item IDs of the cards tried there (two at most) and of the one its links were guessed as, with what chose it, and digests of a question's names and items with the chosen card's item ID or none, at most 1,000 of each, the oldest dropped first; no name, site or value. They say what this device did or asked; the card itself syncs as the login item's detail links |
 | The pages the AI was asked to choose a card for ([ADR 0035](adr/0035-page-kinds-per-site.md#the-question-to-the-ai)) | `storage.session` `pateat.card-choice-asks.v1` | SHA-256 digests of a question with a document and its path, at most 256, the oldest dropped first, so a restarted worker does not ask again for a page that got no answer |
 | Each tab's last card fill still in its page ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-fill-watches.v1` | The tab's top document, the fill's ID and its documents' frame and document IDs, for at most the fill's 10-minute watch, so a second press of the card shortcut opens the popup; no card, value or host |
@@ -5662,19 +5662,22 @@ origin, the account the page tells by the rule of a code after the login,
 and reads and writes its two
 [detail links](adr/0061-personal-details-during-a-login.md#amendment-2026-12-25-card-links-used-after-a-login).
 The person's **Fill** writes them; `card.unlink` (popup only) removes them.
-Where none was ever kept and the tab has a confirmed login,
+Where none was ever kept,
 `apps/extension/src/login/card-pick.ts` chooses a card
 ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-card-chosen-by-its-name-or-by-the-ai)):
 the site's default card, else the one card whose name the page's host and the
-login item's name decide (`card-name.ts`), else the one the AI chooses from the
-cards' names (`apps/extension/src/service/card-choice.ts`,
+login item's name decide (`card-name.ts`), else, in a tab with a confirmed
+login, the one the AI chooses from the cards' names
+(`apps/extension/src/service/card-choice.ts`,
 `POST /v1/card-choices`, role `card-choice`), the only request that holds item
 names. It becomes the login's links only once the tab's next page shows no card
-input after the submission, and only where none exist then. Until then such a
-guess is given at most twice for the login, each try written before the page
-gets a value; once submitted, the form coming back in the tab refuses it, also
-after another page
-([ADR 0035](adr/0035-page-kinds-per-site.md#how-often-a-guess-is-made)).
+input after the submission, and only where none exist then. Until then the AI's
+choice is given at most twice for the login, each try written before the page
+gets a value; the other two have no such limit. Once submitted, the form coming
+back in the tab refuses the card, also after another page
+([ADR 0035](adr/0035-page-kinds-per-site.md#how-often-a-guess-is-made)); for one
+the AI did not choose, not after a new login there
+([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-26-a-card-that-is-sure-needs-no-click)).
 The automatic fill is the popup's **Fill** marked `auto`: the same checks, one
 per document and path, `confirm` set to `fill`, no re-prompt card, and nothing
 running in the tab. Its `card.fill.document` names only an expiry date, a
@@ -5693,7 +5696,8 @@ site asking again, removes the links. The background tells the card forms of
 each top document that announces itself on the `login` channel, which is how the
 next one is known. The worker keeps that a page is given the values before it
 gives them, seen submitted or not, and leaves any later form of that login in
-the tab to the popup's **Fill**. A filled page whose script moves on to another
+the tab to the popup's **Fill**, until a new login of the item is confirmed
+there. A filled page whose script moves on to another
 path without the form sends `card.fill.left`, and a later document that asks
 again is then no refusal. A confirmation fill asks the document (`card.code`)
 whether an input it would put the password into is the one judged a security

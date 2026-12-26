@@ -3,24 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
 const { SHOP, TAB } = await import("./card-fill-fixture");
-const { account, asks, device, PAGE, verifying } = await import("./card-verify-fixture");
+const { account, asks, device, done, DONE, PAGE, verifying } =
+  await import("./card-verify-fixture");
 
 // ADR 0035, second card amendment of 2026-12-25: a card verification form filled with a
 // card the person never chose, kept as the login's once the site took its values. What
 // chooses it is in `card-pick.test.ts`. Synthetic pages, labels and values only.
 
 const byName = { itemId: "card-1", by: "name" as const };
+const byAi = { itemId: "card-1", by: "ai" as const };
 const owner = account("login-1").owner;
-const DONE = `${SHOP}/done`;
-/** The page after the form: judged, with no card input. */
-const done = (documentId = "top-2", page = DONE) => {
-  const after = asks({ documentId, page, verifies: false });
-  after.documents = after.documents.map((entry) => ({
-    ...entry,
-    judgement: { outcome: "abstained", source: "call", reason: "no-card-form" } as never,
-  }));
-  return after;
-};
 /** A document's answer to `card.ask`, whether it shows a card hint. */
 const answers = (
   run: ReturnType<typeof verifying>,
@@ -312,7 +304,6 @@ describe("the person's say over a card chosen without them", () => {
 });
 
 describe("the tries of a guess", () => {
-  const byAi = { itemId: "card-1", by: "ai" as const };
   /** The login's form in a new tab, or a restarted browser: only the device's record lasts. */
   const anew = (kept: ReturnType<typeof device>, options: Parameters<typeof verifying>[0] = {}) =>
     verifying({ pick: byAi, device: kept, ...options });
@@ -480,12 +471,26 @@ describe("a guess the site does not take", () => {
     expect(run.marked.size).toBe(0);
   });
 
-  it("is refused where the tab's login is not known any more", async () => {
-    const run = await submitted();
+  it("is refused where the tab's login is not known any more, when the AI chose it", async () => {
+    const run = await submitted({ pick: byAi });
     await run.visit("between", between);
     run.tab.login = undefined;
     await run.load(asks({ documentId: "top-3" }));
     expect(run.closed).toEqual(new Set(["login-1"]));
+  });
+
+  it("is refused by the same login's form only, once that is known again, when it is sure", async () => {
+    const run = await submitted();
+    await run.visit("between", between);
+    run.tab.login = undefined;
+    await run.load(asks({ documentId: "top-3" }));
+    expect(run.closed.size).toBe(0);
+    expect(run.filled()).toHaveLength(1);
+    run.tab.login = "login-1";
+    await run.verify.fillLinkedCard(TAB);
+    expect(run.lines.at(-1)).toMatchObject({ outcome: "refused", reason: "asked-again" });
+    expect(run.closed).toEqual(new Set(["login-1"]));
+    expect(run.filled()).toHaveLength(1);
   });
 });
 

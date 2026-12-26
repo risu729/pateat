@@ -541,8 +541,9 @@ username of one of your logins for it, or you have only one login for it and the
 page shows that you are logged in. The AI chooses no card in such a tab, so
 choose one in the popup if Pateat keeps none yet and the names do not decide it.
 
-In a tab where Pateat filled the card once, it fills it again only after a new
-login there or in a new tab. Before that, press **Fill** in the popup.
+In a tab where Pateat filled the card once, it fills it again only after Pateat
+logs you in there anew, or in a new tab. Before that, press **Fill** in the
+popup.
 
 Some of these pages also ask for the last four digits of the bank account the
 card is paid from. Pateat fills them together with the other two, without

@@ -186,8 +186,8 @@ const entrySchema = v.strictObject({
    * The sites, each with the login item the page belonged to where it was known, whose
    * form was given the values in the tab, the latest last: they may have been sent unseen
    * and refused, so only the person fills a form of theirs that comes there later, until a
-   * new login of that item is confirmed in the tab (owner, 2026-12-26): `loginId` was its
-   * login then.
+   * new login of that item is confirmed in the tab (owner, 2026-12-26). One entry is kept
+   * for each `loginId`, the login they were given for.
    */
   sent: v.pipe(
     v.array(v.strictObject({ site: pageSchema, itemId: v.optional(id), loginId: v.optional(id) })),
@@ -354,7 +354,9 @@ export function createCardVerify(options: {
     const itemId = entry.owner?.itemId;
     const { loginId } = entry;
     entry.sent = [
-      ...entry.sent.filter((sent) => sent.site !== site || sent.itemId !== itemId),
+      ...entry.sent.filter(
+        (sent) => sent.site !== site || sent.itemId !== itemId || sent.loginId !== loginId,
+      ),
       {
         site,
         ...(itemId === undefined ? {} : { itemId }),
@@ -363,19 +365,17 @@ export function createCardVerify(options: {
     ].slice(-TRIED_LIMIT);
   }
 
-  /** Whether `now` is a login confirmed in the tab since one of `before` was the page's. */
-  const newLogin = (before: { loginId?: string | undefined }, now: CardAccount) =>
-    now.loginId !== undefined && now.loginId !== before.loginId;
-
   /**
-   * Whether the page's site was given values for the login in the entry's tab, with no new
-   * login there since. Values given while no login was known may be of any.
+   * Whether the page's site was given values for `now` in the entry's tab: for this very
+   * login, so not once a new one is confirmed there. Where the tab's login is not known,
+   * any values its item's page was given count, and those of an unknown item always do.
    */
   const wasSent = (entry: Entry, page: string, now: CardAccount) =>
     entry.sent.some(
-      (sent) =>
-        sent.site === siteOf(page) &&
-        (sent.itemId === undefined || (sent.itemId === now.owner.itemId && !newLogin(sent, now))),
+      ({ site, itemId, loginId }) =>
+        site === siteOf(page) &&
+        (itemId === undefined ||
+          (itemId === now.owner.itemId && (now.loginId === undefined || loginId === now.loginId))),
     );
 
   /**
@@ -386,7 +386,10 @@ export function createCardVerify(options: {
    * says nothing for sure: the card stays, and only the person fills the form (`wasSent`).
    * So it does without a submission seen, which may be a reload. A guess has less to say for
    * it: once submitted, the login's form coming back in the tab refuses it, whatever page
-   * was between. After a new login that holds only for a card the AI chose.
+   * was between. A form shown for another login than the one submitted for refuses only a
+   * card the AI chose. Where the values were given for a confirmed login, nothing is read of
+   * any other card while the tab has none, as before a new one is confirmed; but a guess that
+   * the form came back for is not kept either.
    */
   async function readRefusal(entry: Entry, state: CardTabState): Promise<void> {
     const { since, submitted } = entry;
@@ -394,23 +397,35 @@ export function createCardVerify(options: {
     if (!since || !submitted) return;
     if (entry.documentId === documentId && entry.page === page && !(entry.picked && since.back))
       return;
+    /** Whether `now` is the login submitted for; undefined while that cannot be told. */
+    const sameLogin = (now: CardAccount | undefined) =>
+      entry.loginId !== undefined && now?.loginId === undefined
+        ? undefined
+        : now?.loginId === entry.loginId;
     if (entry.picked) {
       if (siteOf(entry.page) !== siteOf(page)) return;
       const { owner } = entry;
       const now = await login.account(entry.tabId, page);
       // The form of another login of the site, once that is known, says nothing of this
-      // one's card; where none is known, the guess is refused to be safe.
+      // one's card; where none is known, the AI's guess is refused to be safe.
       if (now && owner && !sameDetailOwner({ ...now.owner, origin: owner.origin }, owner)) return;
-      if (!now || entry.picked === "ai" || !newLogin(entry, now))
-        return refuse(entry, "asked-again");
-      endWatch(entry);
+      if (entry.picked === "ai") return refuse(entry, "asked-again");
+      const same = now && sameLogin(now);
+      if (same) return refuse(entry, "asked-again");
+      if (same === undefined) delete entry.guess;
+      else endWatch(entry);
       return saveQuietly();
     }
     const between =
       entry.documentId === documentId
         ? since.pages.some((shown) => shown !== page)
         : entry.left === true || since.documents.some((shown) => shown !== documentId);
-    if (!between && siteOf(entry.page) === siteOf(page)) return refuse(entry, "asked-again");
+    if (!between && siteOf(entry.page) === siteOf(page)) {
+      // Values given in a tab without a login may be of the one confirmed only now.
+      const same = entry.loginId === undefined || sameLogin(await login.account(entry.tabId, page));
+      if (same === undefined) return;
+      if (same) return refuse(entry, "asked-again");
+    }
     endWatch(entry);
     await saveQuietly();
   }
