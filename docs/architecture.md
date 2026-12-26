@@ -2909,7 +2909,9 @@ once the route's fill fields are hidden on its path or gone from it, not only
 disabled
 ([ADR 0092 amendment of 2026-12-24](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-a-link-page-that-also-takes-a-code)),
 and on the `password` route once the loaded page has shown no password input for
-a second. Such a login registers a wait for the link before its press when the
+a second, nor, for an item with a passkey and no password, a passkey request
+([ADR 0092 amendment of 2026-12-26](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-26-a-mailed-link-for-an-item-with-a-passkey-alone)).
+Such a login registers a wait for the link before its press when the
 recipe knows the page. The login ends `challenge` there, watched, and keeps its
 wait; when the link comes it is opened once with `chrome.tabs.update` in the
 login's tab, only while the same login is watched in the same top document, the

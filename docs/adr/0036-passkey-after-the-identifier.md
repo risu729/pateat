@@ -47,7 +47,11 @@ after the identifier's Continue, without a passkey. Amended on 2026-12-25 by the
 owner (03:43 UTC,
 [below](#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)):
 a login whose item holds a password and a passkey presses its page's passkey
-button too, before it types the password or a code.
+button too, before it types the password or a code. Amended on 2026-12-26 by
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-26-a-mailed-link-for-an-item-with-a-passkey-alone)
+(agent change, not confirmed by the owner): a login whose stop lies just past
+its last step opens a sign-in link the site mails, where the page after the
+identifier says one was sent and asks for neither a password nor a passkey.
 
 Date: 2026-10-13
 
