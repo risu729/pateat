@@ -266,6 +266,7 @@ describe("production login document admission", () => {
         // offered nothing, because the page resumed the stopped record.
         const h = harness({}, { uris: async () => ({ ok: true, data: both }) });
         fake.state.onAwait = () => {
+          h.settings.settings.siteDefaults = [];
           h.settings.revision += 1;
         };
         expect(await h.hello()).toEqual({ ok: true });

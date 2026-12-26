@@ -484,12 +484,14 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
       expect(service.generate).toHaveBeenCalledTimes(1);
       expect(service.judge).not.toHaveBeenCalled();
     });
-    it("stops at a settings sync during the request and never fills the continued page", async () => {
+    it("stops at a settings sync during the request that no longer plans its account", async () => {
       inPlace();
       let h!: ReturnType<typeof harness>;
       const next = continuedOn("/signin");
       const service = generation(async () => {
         h.recipes.recipe.mockResolvedValue(next);
+        h.settings.settings.accountPolicies = [];
+        h.settings.revision += 1;
         h.login.settingsChanged("synced");
         return { outcome: "recipe", recipe: next };
       });
@@ -831,10 +833,14 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
       inPlace();
       let h!: ReturnType<typeof harness>;
       const next = continuedOn("/signin");
+      let before!: LocalSettings["accountPolicies"];
       const service = generation(async () => {
         h.recipes.recipe.mockResolvedValue(next);
-        // A settings save lands while the model answers.
-        await h.store.update(undefined, "settings-save", (snapshot) => snapshot);
+        // A settings save that turns the vault off lands while the model answers.
+        await h.store.update(undefined, "settings-save", (snapshot) => {
+          before = snapshot.settings.accountPolicies;
+          return { ...snapshot, settings: { ...snapshot.settings, accountPolicies: [] } };
+        });
         return { outcome: "recipe", recipe: next };
       });
       h = start(service);
@@ -844,6 +850,11 @@ describe("continuing a generated recipe after its final advance (ADR 0018)", () 
       // Next submitted, so the form shown again in a new document never starts a login that
       // presses it again (#292 releases only a login that submitted nothing): the tab asks
       // and the form is only filled, with no Next and no request (ADR 0021 D).
+      // The vault is turned on again before the form shows once more.
+      await h.store.update(undefined, "settings-save", (snapshot) => ({
+        ...snapshot,
+        settings: { ...snapshot.settings, accountPolicies: before },
+      }));
       fake.state.gone.add("synthetic-document");
       onClick(() => undefined);
       fake.state.present = new Set(["email", "next"]);

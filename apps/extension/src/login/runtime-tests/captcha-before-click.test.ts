@@ -362,6 +362,53 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       expect(clicks("login")).toBe(2);
       expect(status()![0]).toMatchObject({ captchaPressed: true });
     });
+    it("presses after the CAPTCHA passed although a vault sync saved the settings meanwhile", async () => {
+      // zenn.dev, 2026-12-26 at 09:20 UTC in the owner's Chrome: a vault sync during the
+      // wait for the person stopped the login, so its press never came (owner, ADR 0027).
+      vi.useFakeTimers();
+      captchaOnLogin();
+      disabledLogin();
+      const unsolved = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true as const,
+        invalid: false,
+        alert: false,
+      };
+      const { captchaUnsolved: _solved, ...passed } = unsolved;
+      fake.state.signs = unsolved;
+      const service = generation(async () => ({ verdict: "signed-in" }));
+      const h = harness({}, { generation: service });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      // Another item of the vault changed: the sync writes a settings revision.
+      h.settings.revision += 1;
+      h.settings.changes = [
+        ...(h.settings.changes ?? []),
+        { revision: h.settings.revision, cause: "automatic-vault-sync" },
+      ];
+      h.login.settingsChanged("saved", "automatic-vault-sync");
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(status()![0]).not.toMatchObject({ outcome: "policy-changed" });
+      fake.state.signs = passed;
+      fake.state.disabled = new Set();
+      fake.state.onExecute = async (message) => {
+        const step = (
+          message["operation"] as { step: { kind: string; target?: { value: string } } }
+        ).step;
+        if (step.kind !== "click" || step.target?.value !== "login") return;
+        fake.state.signs = undefined;
+        fake.state.observedPath = "/home";
+        fake.state.present = new Set(["logout"]);
+        fake.state.extracted = { "signed-in": homePage };
+      };
+      await until(settled("authenticated"));
+      expect(clicks("login")).toBe(2);
+      expect(status()![0]).toMatchObject({ captchaPressed: true, policyRevision: 2 });
+    });
     it("does not press again after the person pressed the button themselves", async () => {
       vi.useFakeTimers();
       captchaOnLogin();

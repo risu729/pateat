@@ -343,8 +343,9 @@ export const loginAttemptEventSchema = v.variant("type", [
    */
   v.strictObject({ type: v.literal("POLICY_CHANGED"), undelivered: v.optional(identifier) }),
   /**
-   * A watched login, which only reads, still has its account under newer settings: it
-   * keeps watching under their revision (ADR 0027).
+   * The login still has its account on its page under newer settings, as after a vault
+   * sync or a change for another site: it goes on under their revision (ADR 0027, amended
+   * 2026-12-26 for any login, not only a watched one).
    */
   v.strictObject({
     type: v.literal("POLICY_REVISED"),

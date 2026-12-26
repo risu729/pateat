@@ -11,7 +11,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, connectionId, itemId, target, recipe, liveItemPolicy, harness } =
+const { origin, connectionId, itemId, target, recipe, liveItemPolicy, liveAccountPolicy, harness } =
   createRuntimeTestHarness(fake);
 
 describe("the start page's passkey route (ADR 0027)", () => {
@@ -166,11 +166,12 @@ describe("the start page's passkey route (ADR 0027)", () => {
     });
     it.each<[string, (h: ReturnType<typeof harness>) => void, Record<string, unknown>]>([
       [
-        "a settings revision",
+        "a settings revision that turns the vault off",
         (h) => {
           h.settings.revision += 1;
+          h.settings.settings.accountPolicies = [liveAccountPolicy({ enabled: false })];
         },
-        { cause: "settings-revision" },
+        { cause: "plan" },
       ],
       [
         "the item's exclusion",

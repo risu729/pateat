@@ -220,7 +220,7 @@ export function registerWatchedAttempts({
       ).toMatchObject({ state: "blocked", outcome: "unknown-submit" });
     });
 
-    it("takes newer settings over only while watched", () => {
+    it("takes newer settings over, watched or not (ADR 0027, amended 2026-12-26)", () => {
       const watching = transitionLoginAttempt(awaiting(), observed("challenge"), 1000);
       const revised = {
         type: "POLICY_REVISED" as const,
@@ -235,9 +235,13 @@ export function registerWatchedAttempts({
         expect(
           transitionLoginAttempt(watching, { type: "POLICY_REVISED", policyRevision }),
         ).toEqual(watching);
-      // A login that still issues steps is stopped by newer settings instead.
+      // A login that still issues steps takes them over too, once its runtime checked that
+      // they still plan its account.
       const pending = awaiting();
-      expect(transitionLoginAttempt(pending, { ...revised, policyRevision: 9 })).toEqual(pending);
+      expect(transitionLoginAttempt(pending, { ...revised, policyRevision: 9 })).toEqual({
+        ...pending,
+        policyRevision: 9,
+      });
     });
 
     it("watches a frame's challenge (ADR 0086) and the passkey route's (owner, 2026-11-08)", () => {

@@ -188,6 +188,7 @@ describe("a page handler not entered (ADR 0066 amendment of 2026-11-07)", () => 
     const reads = fake.state.messages.length;
     const later = setInterval(() => {
       if (handlerRead(reads)) {
+        h.settings.settings.accountPolicies = [];
         h.settings.revision += 1;
         clearInterval(later);
       }

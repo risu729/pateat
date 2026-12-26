@@ -1,7 +1,6 @@
 import {
   attemptPlan,
   identifierFirstSteps,
-  onlyChoicesSince,
   routeSteps,
   transitionLoginAttempt,
   TOTP_HANDLER_SLOT,
@@ -138,7 +137,9 @@ export async function typeIdentifierFirst(
   if (observed.path !== button.path || observed.checks?.[0] !== "not-clickable") return false;
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
   if (!current(rt, run) || run.metadata !== metadata) return false;
-  if (!snapshot.ok || !onlyChoicesSince(snapshot.snapshot, metadata.policyRevision)) return false;
+  // Newer settings count as long as they still plan the account (ADR 0027, amended
+  // 2026-12-26).
+  if (!snapshot.ok || snapshot.snapshot.revision < metadata.policyRevision) return false;
   const plan = await planFor(rt, snapshot, run.live, recipe, {
     route: { route: "password", variant: 0 },
   });

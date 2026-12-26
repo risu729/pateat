@@ -4126,18 +4126,23 @@ any other becomes `origin:7d2b91aa` or `rp:7d2b91aa`. The rule applies when the
 entry is written, so a site set up later keeps its earlier pseudonymous entries,
 also in a download with site addresses included.
 
-The causes of `policy-changed` are `settings-synced` and `settings-saved` (the
-settings changed while the login ran; a watched login is checked against them
-instead), `settings-revision` (a check found a settings revision other than the
-login's, also when a page resumes the login; a watched login whose account the
-newer revision still allows takes it over instead; a newer revision of only
-choices does not count, see [choice-only revisions](#choice-only-revisions)),
-`settings-unavailable`, `plan` (the settings or vault no longer allow the
-login's account on this page, with the plan's refusal reason such as
-`connection-disabled`, or `account-changed`), `vault-replaced` (a vault sync
-replaced the snapshot that authorized a value before it was delivered),
-`field-unavailable` (a vault field could not be read) and `recipe-changed` (a
-page resumed the login after its cached recipe stopped running it).
+The causes of `policy-changed` are `settings-revision` (a check found a settings
+revision older than the login's that a second read did not resolve, or a newer
+one that turns the page to filling only or back; a newer revision that still
+allows the login's account on its page is taken over instead, for every login
+since 2026-12-26
+([ADR 0027](adr/0027-per-account-login-routes.md#amendment-2026-12-26-newer-settings-stop-a-login-only-when-they-change-it)),
+also when a page resumes the login; a newer revision of only choices does not
+count, see [choice-only revisions](#choice-only-revisions)), `paused` (a pause
+or a new exclusion rule covers the page), `settings-unavailable`, `plan` (the
+settings or vault no longer allow the login's account on this page, with the
+plan's refusal reason such as `connection-disabled`, or `account-changed`),
+`settings-synced` and `settings-saved` (logged only before 2026-12-26, when any
+saved or synced settings stopped a login that was not watched), `vault-replaced`
+(a vault sync replaced the snapshot that authorized a value before it was
+delivered), `field-unavailable` (a vault field could not be read) and
+`recipe-changed` (a page resumed the login after its cached recipe stopped
+running it).
 
 Other login events, judgement, handler, recipe generation and passkey events are
 limited to 30 per minute per tab and origin, since one login writes 6 to 8 of
