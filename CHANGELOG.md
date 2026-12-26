@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.3](https://github.com/risu729/pateat/compare/v0.6.2...v0.6.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **api:** keep a mailed link's page whose code input the judge does not name ([#2498](https://github.com/risu729/pateat/issues/2498)) ([456de91](https://github.com/risu729/pateat/commit/456de91ff4286b62a48cda843bee72ce0e554297)), refs [#2486](https://github.com/risu729/pateat/issues/2486)
+* **extension:** keep a timed pause across the extension's reload ([#2501](https://github.com/risu729/pateat/issues/2501)) ([3899c17](https://github.com/risu729/pateat/commit/3899c17d08c0619eb96ab61f191727115a8c63cf))
+* **extension:** let Log in now replace a login that only waits for the person ([#2500](https://github.com/risu729/pateat/issues/2500)) ([ab823a9](https://github.com/risu729/pateat/commit/ab823a9130d0a0986ba3655df5d0d31327abd3a5))
+* **extension:** open a mailed link for an item with a passkey alone ([#2502](https://github.com/risu729/pateat/issues/2502)) ([a386167](https://github.com/risu729/pateat/commit/a386167f80a4eb9240b0e7d67d62cae1c7de1904))
+
 ## [0.6.2](https://github.com/risu729/pateat/compare/v0.6.1...v0.6.2) (2026-12-26)
 
 
