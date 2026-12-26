@@ -29,6 +29,11 @@ several inputs as a login does
 ([ADR 0089](0089-identifiers-split-over-several-inputs.md),
 [below](#amendment-2026-11-21-an-identifier-split-over-several-inputs)).
 
+Amended on 2026-12-26 by an agent, not confirmed by the owner
+([below](#amendment-2026-12-26-a-login-that-waits-for-the-person)): **Log in
+now** replaces the tab's own login that only waits for the person after a
+`challenge`.
+
 Date: 2026-11-11
 
 ## Context
@@ -322,3 +327,34 @@ steps as a login does, so a value the inputs cannot take ends the request as the
 login would (`identifier-unfit`). A **Fill** on a confirmation page is a
 confirmation fill (ADR 0035): such a value never reaches the page, and the fill
 stops before it sends the step, with no cause of its own.
+
+## Amendment 2026-12-26: a login that waits for the person
+
+Decided by an agent as a fix, not confirmed by the owner. It replaces "challenge
+watches … remain protected from concurrent logins"
+([Decision](#decision)) and the same words under
+[Interaction with page permissions](#interaction-with-page-permissions) for the
+tab's own login.
+
+Evidence (the owner's Chrome, 2026-12-26, 20:59 UTC): on `chatgpt.com` a login
+had ended at `challenge` and was watched
+([ADR 0027](0027-per-account-login-routes.md#watching-after-a-challenge)). For
+the 10 minutes of its watch the popup offered no account and said "Another login
+is still running. Finish or stop it, then try again.", though nothing ran and
+the popup has no control that stops such a login. Only closing the tab ended it.
+A login whose result settled as unknown, or that saw a failure, could already be
+replaced.
+
+- **The same tab.** A login watched after a `challenge` gives way to the
+  person's request, as a settled one does: it runs nothing, so no two logins go
+  on at once. Its record is removed and the new login starts on the page.
+- **Still refused** (`login-running`): a watched login whose page is being read,
+  one that still waits for a code or link sent to the person, whose wait the
+  popup can stop
+  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)), and one with a later
+  page, a passkey page or a code page of another origin of its own to go on
+  with.
+- **Another tab.** A watched login of the site in another tab still holds the
+  site (`origin-busy`), as the owner decided on 2026-10-23 so that no second
+  code is sent. The popup now says so and what to do: "A login in another tab
+  still holds this site. Finish it there or close that tab, then try again."

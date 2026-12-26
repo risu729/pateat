@@ -209,6 +209,67 @@ describe("manual retry versus a settled scheduler", () => {
   });
 });
 
+/** A login that stopped at a `challenge` and only waits for the person (ADR 0027). */
+function watched(tabId: number): Execution {
+  const run = settled(tabId);
+  run.metadata.state = "watching";
+  run.metadata.outcome = "challenge";
+  delete run.metadata.settled;
+  run.metadata.watch = { since: Date.now(), documentId: "old", pages: 0 };
+  return run;
+}
+
+describe("a pick over a login that waits for the person", () => {
+  function waiting(tabId: number) {
+    const { rt } = harness();
+    Object.assign(rt, { passkeyPages: new Map(), movedCodes: new Map() });
+    const old = watched(tabId);
+    rt.attempts.set(tabId, old);
+    rt.persisted.set(recordKey(tabId, origin), old.metadata);
+    return { rt, old };
+  }
+
+  it("replaces the tab's own watched login", async () => {
+    const { rt } = waiting(1);
+    const pick = await request(rt);
+    expect(await manualStart(rt, pick)).toMatchObject({ ok: true, state: "evaluating" });
+    expect(rt.attempts.has(1)).toBe(false);
+    expect(rt.persisted.has(recordKey(1, origin))).toBe(false);
+    expect(calls.reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves another tab's watched login, which still holds the site", async () => {
+    const { rt, old } = waiting(2);
+    expect(await manualOffer(rt, 1)).toMatchObject({ targets: [], reason: "origin-busy" });
+    expect(rt.attempts.get(2)).toBe(old);
+  });
+
+  it.each(["a sent code", "a later page", "a passkey", "a code on another origin", "a look"])(
+    "is refused while the login waits for %s",
+    async (what) => {
+      const { rt, old } = waiting(1);
+      const { id } = old.metadata;
+      const entry = { attemptId: id } as never;
+      if (what === "a sent code")
+        rt.sentCodes.set(id, { tabId: 1, handle: { expires: Date.now() + 60_000 } } as never);
+      if (what === "a later page") rt.continuations.set(id, {} as never);
+      if (what === "a passkey") rt.passkeyPages.set(1, entry);
+      if (what === "a code on another origin") rt.movedCodes.set(1, entry);
+      if (what === "a look") old.running = true;
+      expect(await manualOffer(rt, 1)).toMatchObject({ targets: [], reason: "login-running" });
+    },
+  );
+
+  it("is offered once the code's wait has passed", async () => {
+    const { rt, old } = waiting(1);
+    rt.sentCodes.set(old.metadata.id, {
+      tabId: 1,
+      handle: { expires: Date.now() - 60 * 60_000 },
+    } as never);
+    expect(await request(rt)).toMatchObject({ itemId: "item" });
+  });
+});
+
 it("does not drive a retained settled observer beside an attached manual attempt", async () => {
   const { rt, live } = harness();
   const old = settled(2);

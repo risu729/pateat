@@ -9,6 +9,7 @@ import { manualHeldElsewhere, tabAttempt, recordFor } from "./hold";
 import { terminal, passiveFillWaiting } from "./attempt-state";
 import { forget } from "./session-store";
 import { forgetSentCode } from "./sent-code";
+import { sentCodeWaits } from "./sent-code-shown";
 import { MANUAL_START_MS, endManual, manualTimedOut, type ManualStart } from "./manual-scope";
 import { cancelSso, ssoWaiting } from "./sso/flow";
 import { endConfirmPick } from "./confirm-pick-scope";
@@ -29,11 +30,28 @@ const passiveRetryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptM
   rt.passkeyPages.get(live.document.tabId)?.attemptId !== record.id &&
   rt.movedCodes.get(live.document.tabId)?.attemptId !== record.id &&
   !rt.options.passkeyActive?.(live.document.documentId);
+/**
+ * A login watched after a `challenge` runs nothing: it only waits for the person, who may
+ * start over with this or another account instead (ADR 0088 amendment of 2026-12-26), as
+ * after a failure shown. One that still waits for a mailed or texted code, or has a page
+ * or a passkey of its own to go on with, is not replaced.
+ */
+const watchRetryable = (rt: Runtime, record: LoginAttemptMetadata) => {
+  if (record.state !== "watching") return false;
+  if (record.failureShown === true) return true;
+  const { tabId } = record.document;
+  const wait = rt.sentCodes.get(record.id);
+  return (
+    !(wait && sentCodeWaits(wait)) &&
+    !rt.continuations.has(record.id) &&
+    rt.passkeyPages.get(tabId)?.attemptId !== record.id &&
+    rt.movedCodes.get(tabId)?.attemptId !== record.id
+  );
+};
 const retryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptMetadata) =>
   terminal(record) ||
   (record.state === "reconciling" && record.settled === true) ||
-  // After a failure shown the person may start another account at once, as when it settled.
-  (record.state === "watching" && record.failureShown === true) ||
+  watchRetryable(rt, record) ||
   passiveRetryable(rt, live, record) ||
   // An SSO flow that only waits on its RP page is not active reconciliation (ADR 0026).
   ssoWaiting(rt, live, record);

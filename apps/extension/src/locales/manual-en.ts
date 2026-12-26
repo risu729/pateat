@@ -15,6 +15,8 @@ export const manualEn = {
     "No eligible account matches this page. Check the item's site address and sync the vault.",
   "Another login is still running. Finish or stop it, then try again.":
     "Another login is still running. Finish or stop it, then try again.",
+  "A login in another tab still holds this site. Finish it there or close that tab, then try again.":
+    "A login in another tab still holds this site. Finish it there or close that tab, then try again.",
   "The page changed or is not ready. Reload it, then try again.":
     "The page changed or is not ready. Reload it, then try again.",
   "No login form could be used on this page. Open the site's sign-in page and try again.":

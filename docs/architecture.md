@@ -1339,16 +1339,20 @@ It lists the current admitted page and eligible embedded forms separately. Its
 offer fingerprints the exact document, URL, frame and containing page; the
 worker checks the offer again before using the account. The request can retry
 its own ended or settled-unknown login and bypass automatic pauses, the
-repeat-login guard and other tabs' ended-record cooldowns. Active logins,
-challenge watches and account switches still hold it. No other tab's record is
-removed. A cached non-login judgement is checked again through the normal
-recipe-repair route; it is never executed as a sign-in recipe. An explicit
-first-page generation bypasses the device's and service's automatic ten-minute
-retry cooldown; in-flight request deduplication, recipe revision checks, daily
-repair limits and spending limits remain. All site access, item eligibility,
-frame URI matching, vault unlock, master-password re-prompt, field policy and
-form destination checks still apply. A verification page under `confirm: fill`
-offers **Fill** in its place
+repeat-login guard and other tabs' ended-record cooldowns. It also replaces the
+tab's own login that is only watched after a `challenge`, unless that login
+still waits for a code or link sent to the person, or has a later page, a
+passkey page or a code page of another origin to go on with
+([amended 2026-12-26](adr/0088-popup-manual-login.md#amendment-2026-12-26-a-login-that-waits-for-the-person)).
+Active logins, another tab's challenge watch and account switches still hold it.
+No other tab's record is removed. A cached non-login judgement is checked again
+through the normal recipe-repair route; it is never executed as a sign-in
+recipe. An explicit first-page generation bypasses the device's and service's
+automatic ten-minute retry cooldown; in-flight request deduplication, recipe
+revision checks, daily repair limits and spending limits remain. All site
+access, item eligibility, frame URI matching, vault unlock, master-password
+re-prompt, field policy and form destination checks still apply. A verification
+page under `confirm: fill` offers **Fill** in its place
 ([Filling confirmation pages after authentication](#filling-confirmation-pages-after-authentication)).
 
 Pending manual authority is held only in memory for the chosen page, for at most
