@@ -301,24 +301,68 @@ describe("the first code page of a site (ADR 0092)", () => {
       fake.state.present = new Set(["username", "login"]);
     });
 
-    it("waits from the first click on, once a login", async () => {
-      const waits = codeWaits();
-      const run = login(waits, afterAddress(verify), onlyAddress(password));
+    /** Each wait of its own, as the service gives them, with what it was asked for. */
+    const numbered = () => {
+      let count = 0;
+      const waits = codeWaits(async () => ({
+        kind: "registered",
+        handle: { ...handle, id: `wait-${++count}`, expires: Date.now() + 600_000 },
+      }));
+      const channels = () => waits.registerCodeWait.mock.calls.map(([asked]) => asked.channel);
+      const removed = () => waits.removeCodeWait.mock.calls.map(([gone]) => gone.id);
+      return { waits, channels, removed };
+    };
+    const known = () => onlyAddress({ ...password, handlers: [sentCode] });
+
+    it.each([
+      ["knows no code page", () => onlyAddress(password), "any"],
+      ["knows the code page", known, "sms"],
+    ])("types a code asked for right after the address, and %s", async (_name, of, channel) => {
+      const { waits, channels } = numbered();
+      const run = login(waits, verify, of());
       expect(await run.h.hello()).toEqual({ ok: true });
       await run.reach("authenticated");
       expect(waits.clicksAtRegister).toEqual([[]]);
+      expect(channels()).toEqual([channel]);
+      expect(typedCodes()).toEqual(["482913"]);
+      expect(clicks()).toEqual(["login", "confirm"]);
+    });
+
+    it.each([
+      ["knows no code page", () => onlyAddress(password)],
+      ["knows the code page", known],
+    ])("waits anew from the password's click on, and %s", async (_name, of) => {
+      const { waits, removed } = numbered();
+      const run = login(waits, afterAddress(verify), of());
+      expect(await run.h.hello()).toEqual({ ok: true });
+      await run.reach("authenticated");
+      expect(waits.clicksAtRegister).toEqual([[], ["login"]]);
+      // The code typed is the second wait's: the first was given up at that click.
+      expect(removed()).toEqual(["wait-1"]);
+      expect(waits.awaitCodeWait.mock.calls.map(([wait]) => wait.id)).toEqual(["wait-2"]);
       expect(typedCodes()).toEqual(["482913"]);
       expect(clicks()).toEqual(["login", "send", "confirm"]);
     });
 
-    it("keeps that wait for a code page the recipe knows", async () => {
-      const waits = codeWaits();
-      const known = onlyAddress({ ...password, handlers: [sentCode] });
-      const run = login(waits, afterAddress(verify), known);
+    it("does not hold the password's click for the address's registration", async () => {
+      const never = Promise.withResolvers<CodeWaitRegistration>();
+      let asked = 0;
+      const waits = codeWaits(async () =>
+        asked++
+          ? { kind: "registered", handle: { ...handle, expires: Date.now() + 600_000 } }
+          : never.promise,
+      );
+      const run = login(waits, afterAddress(verify), known());
       expect(await run.h.hello()).toEqual({ ok: true });
       await run.reach("authenticated");
-      expect(waits.clicksAtRegister).toEqual([[]]);
       expect(typedCodes()).toEqual(["482913"]);
+      never.resolve({
+        kind: "registered",
+        handle: { ...handle, id: "late", expires: Date.now() + 600_000 },
+      });
+      await vi.waitFor(() =>
+        expect(waits.removeCodeWait).toHaveBeenCalledWith(expect.objectContaining({ id: "late" })),
+      );
     });
   });
 

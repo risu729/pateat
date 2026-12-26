@@ -99,7 +99,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    */
   const sentCodes = new Map<string, SentCodeWait>();
   /**
-   * The registrations under way of waits for a code page not known yet, by login ID
+   * The registrations under way of waits that no page asked for yet, by login ID
    * (`awaitFirstCode`): the login's code page waits for its own.
    */
   const firstCodes = new Map<string, { site: string; done: Promise<unknown> }>();

@@ -260,8 +260,8 @@ handler, the wait is registered just before the click that leads to it: the
 route's last click that submits, such as the password's, or its last one that
 goes on when it submits nothing
 ([amendment of 2026-12-25](#amendment-2026-12-25-a-route-that-submits-nothing)).
-Before a recipe knows such a page, it is registered
-beside the login's first click that goes to the site, without holding the click
+Beside each other click of a password login that goes to the site one is
+registered too, without holding the click, as any may lead to such a page
 ([amendment of 2026-12-26](#amendment-2026-12-26-a-login-waits-from-its-first-click)).
 
 ### Matching
@@ -583,7 +583,8 @@ confirmed by the owner:
   changes.
 - **When the wait is registered**: just before the route's last submitting step
   (or, since 2026-12-25, the last that advances on a route that submits
-  nothing), in a login whose recipe has a `sent-code` handler; never in a
+  nothing, and since 2026-12-26 a wait of its own beside each earlier click), in
+  a login whose recipe has a `sent-code` handler; never in a
   fill-only login, a sign-in fill or an SSO hand-off. A login that reaches the
   handler without a wait (none could be registered then) registers it when the
   handler is chosen. The wait's `channel` is the handlers' one channel, else
@@ -1640,6 +1641,9 @@ registered only then, never saw the SMS, because fumi offers a source once. The
 recipe already had its signed-in markers from logins without a code, so nothing
 in it tells which login will be the first to meet a code page.
 
+Which click the wait stands beside is replaced by
+[the amendment of 2026-12-26](#amendment-2026-12-26-a-login-waits-from-its-first-click).
+
 **The wait.** A login of the `password` route whose recipe has no `sent-code`
 and no `code-destination` handler registers a wait beside its last click that
 submits: a `code` on `any` channel, with the page's title, the site and its
@@ -2148,7 +2152,8 @@ still be learned as the route's next one.
 - The first link of a site may still be the person's to open. Where the recipe
   knows the `sent` button, the wait beside the first press takes a code only,
   since a link it took could be lost where the recipe cannot learn the page.
-  Elsewhere the wait starts once the judge named the page, and a mail that came
+  (Since 2026-12-26 every first press has such a wait, known or not.) Elsewhere
+  a wait for a link starts once the judge named the page, and a mail that came
   before is not matched. The next login opens the link.
 - On a site with both kinds of account, a login that ends on the password page
   registered a wait for a link that never comes, and the popup shows it. Once
@@ -2556,19 +2561,23 @@ had left such a click without a wait, as most lead to a password page.
 
 How it is built is an agent's choice:
 
-- **From the first click on.** A login of the `password` route registers its
-  wait beside the first of its own steps that goes to the site, submitting or
-  only advancing, whatever page the recipe expects next: a password page, a code
-  page it knows, or none. A click on a list of accounts counts. It is the wait
-  of [the first code page](#amendment-2026-12-25-the-first-code-page-of-a-site)
-  in every other way: the click does not wait for it, the person does not see it
+- **From the first click on.** A login of the `password` route registers a wait
+  beside each of its own steps that goes to the site, submitting or only
+  advancing, whatever page the recipe expects next: a password page, a code page
+  it knows, or none. A click on a list of accounts counts. It is the wait of
+  [the first code page](#amendment-2026-12-25-the-first-code-page-of-a-site) in
+  every other way: the click does not wait for it, the person does not see it
   until a page asks for the code, it ends with its login, at most four stand at
-  once and none beside another wait of the site. One a login, unless its
-  registration failed: a later click then tries again.
-- **A known code page takes it over** just before the click that leads there,
-  which still waits for a registration under way. So a code mailed after an
-  earlier click is found too, a limit of the amendment on a route that submits
-  nothing.
+  once and none beside another wait of the site.
+- **Each click starts it anew**, in place of the one of the click before: a code
+  sent before the password is not the one asked for after it, and two codes
+  would spoil one wait. The click that leads to a code page the recipe knows
+  registers its wait as before, and holds until it stands.
+- **The code page may come early.** When a page asks for the code right after an
+  earlier click, it takes that click's wait over. So such a code is found too, a
+  limit of the amendment on a route that submits nothing.
+- **Its channel** is that of the recipe's code pages where it knows any, else
+  `any`.
 - **Not longer than fumi waits.** fumi waits at most 5,000 ms for an answer, and
   here the page was known only 10 seconds after the mail, so holding the answer
   until then would not have helped. A wait that stands before the mail comes
@@ -2581,16 +2590,17 @@ How it is built is an agent's choice:
 
 **Costs, accepted.**
 
-- The two requests of a login without a code page, and the page's title, now
-  also go out for a login that ends without a submitting click, such as one that
-  goes on with a passkey after the address.
+- The two requests of a login without a code page, and the page's title, now go
+  out for each click to the site, also in a login that goes on with a passkey
+  after the address.
 - While a login runs, mail and SMS with a code that name no site reach the model
   check, which delays fumi's answer by up to 3,500 ms.
-- When a login moves to another origin after the click it ends, and so does its
-  wait. A code taken before that is not typed: fumi does not notify the person
-  of it, and Pateat's popup says that a code came.
-- A site that mails one code after the address and another after the password
-  gives the wait two, which leaves the page to the person. No such site is
-  known.
+- A code taken by a wait whose page never asks for it is not typed: fumi does
+  not notify the person of it, and Pateat's popup says that a code came. So it
+  is when the login then moves to another origin, which ends it, when the
+  password's click follows, and for the code in a mail that also holds a link
+  the login's page turns out to wait for.
+- A code sent after the address but asked for only after the password is the
+  person's, as before.
 
 Tested with synthetic pages, unit tests only; not yet checked on a real site.

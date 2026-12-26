@@ -125,7 +125,7 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
  * Whether the plan step at `index` is a click from which on a password login waits for a code
  * before any page asks for one (ADR 0092, owner, 2026-12-26): each of its own steps that goes
  * to the site, the address's "Continue" as well as the password's submit, whatever page the
- * recipe expects next. Such a wait is registered once a login (`awaitFirstCode`).
+ * recipe expects next. Each starts the wait anew (`awaitFirstCode`).
  */
 export function mayLeadToFirstCode(run: Execution, index: number): boolean {
   if (run.metadata.route !== "password" || fillsOnly(run)) return false;
@@ -472,7 +472,7 @@ export async function registerSentCode(
 }
 
 /**
- * Drops the waits of other logins of the site that know no code page yet, and those of its
+ * Drops the waits of other logins of the site that no page asked for yet, and those of its
  * pages after a login (`confirm`): a code that fits two waits is given to neither, and this
  * login's page asks for it while theirs only may.
  */
@@ -484,7 +484,19 @@ function dropFirstCodes(rt: Runtime, run: Execution): void {
 }
 
 /**
- * How many waits for a code page not known yet may stand at once in this browser: half of the
+ * Drops the wait that an earlier click of the login registered before any page asked for a
+ * code (`awaitFirstCode`), as the login's next click to the site gets its own: a code sent
+ * before the password is not the one asked for after it, and two codes would spoil one wait.
+ * That of a login that starts at the code page (`takeStartWait`) is the page's and stays.
+ */
+export function dropEarlierWait(rt: Runtime, run: Execution): void {
+  const { id } = run.metadata;
+  if (startsAtSentCode(run)) return;
+  if (rt.firstCodes.has(id) || rt.sentCodes.get(id)?.first) forgetSentCode(rt, id);
+}
+
+/**
+ * How many waits that no page asked for yet may stand at once in this browser: half of the
  * eight the service holds for one owner over all browsers, so that many tabs logging in
  * together leave room for the waits of known code pages.
  */
@@ -507,7 +519,9 @@ export const loginCodeWaits = (rt: Runtime, site: string): boolean =>
  */
 export function awaitFirstCode(rt: Runtime, run: Execution): void {
   const { id } = run.metadata;
-  if (!rt.codeWaits || rt.sentCodes.has(id) || rt.firstCodes.has(id)) return;
+  if (!rt.codeWaits) return;
+  dropEarlierWait(rt, run);
+  if (rt.sentCodes.has(id)) return;
   sweepSentCodes(rt);
   // A page after a login gives way to a login of its site (ADR 0035, 2026-12-25).
   endConfirmCodes(rt, { site: registrableSite(run.recipe.origin) }, "login");
@@ -521,7 +535,9 @@ export function awaitFirstCode(rt: Runtime, run: Execution): void {
     const now = goingOn(rt, id);
     return now !== undefined && !idle(now);
   };
-  const done: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, {
+  // A code of a channel no known page of the recipe names is the person's.
+  const channel = sentWaitOf(run)?.channel ?? "any";
+  const done: Promise<unknown> = register(rt, run, { kind: "code", channel }, stands, {
     first: true,
   })
     .then((wait) => {

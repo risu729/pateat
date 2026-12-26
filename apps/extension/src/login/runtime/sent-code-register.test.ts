@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
 vi.mock("wxt/browser", () => ({ browser: {} }));
 const { createConfirmCodeState } = await import("./confirm-code-wait");
+const { sentCodeOver } = await import("./sent-code");
 const {
   awaitFirstCode,
   leadsToSentCode,
@@ -179,6 +180,18 @@ describe("a wait for the first code page", () => {
     await registered(first);
     await registerSentCode(rt, login("known", 2, [smsPage]));
     expect(waiting()).toEqual(["known"]);
+    expect(removed()).toEqual(["wait-1"]);
+  });
+
+  it("keeps no other login waiting once its own ended during the registration", async () => {
+    const { rt, first, login, waiting, removed } = setup();
+    awaitFirstCode(rt, login("one", 1));
+    const pending = registered(first);
+    sentCodeOver(rt, { id: "one", state: "blocked", outcome: "left-origin" } as never);
+    awaitFirstCode(rt, login("two", 2));
+    await pending;
+    await registered(first);
+    expect(waiting()).toEqual(["two"]);
     expect(removed()).toEqual(["wait-1"]);
   });
 
