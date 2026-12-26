@@ -162,8 +162,8 @@ async function siteSetting(origin: string, incognito: boolean) {
   const setting = async (primaryUrl: string) =>
     (await popups()!.get({ primaryUrl, incognito })).setting;
   if ((await setting(`${origin}/`)) === "allow") return "site-allowed" as const;
-  // A host no rule names (RFC 2606).
-  const elsewhere = await setting(`${new URL(origin).protocol}//pateat.invalid/`);
+  // A host no rule names (RFC 2606), and not the managed browser's own (ADR 0093).
+  const elsewhere = await setting(`${new URL(origin).protocol}//no-rule.invalid/`);
   return elsewhere === "allow" ? ("site-blocked" as const) : undefined;
 }
 
