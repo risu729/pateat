@@ -75,7 +75,11 @@ authenticator app's code alone is held too. Amended on 2026-12-25 (an agent's
 choice within the owner's decision of 2026-12-24, not confirmed by the owner;
 [#2063](https://github.com/risu729/pateat/issues/2063); local tests only):
 [a code page the recipe does not know yet is learned when it opens](#amendment-2026-12-25-a-code-page-learned-when-it-opens),
-and the login starts there at once.
+and the login starts there at once. Amended on 2026-12-26 (an agent's choice,
+not confirmed by the owner;
+[#2063](https://github.com/risu729/pateat/issues/2063),
+[#2261](https://github.com/risu729/pateat/issues/2261); local tests only):
+[a passkey page is learned also when its button is the one the recipe's own form presses](#amendment-2026-12-26-a-passkey-page-whose-button-the-form-also-has).
 
 Date: 2026-10-18
 
@@ -492,17 +496,18 @@ nothing for another account.
    goes on, such as Continue or Verify, is that button when a heading says the
    page goes on with a passkey or security key. The service checks the answered
    button by rule 2 again against the headings sent, beside ADR 0053's checks.
-4. **What is written.** Only an answer of a `sign-in` page whose submission
-   is not irreversible writes: a confirmation before an action never starts a
-   login ([ADR 0035](0035-page-kinds-per-site.md)). The button becomes a
-   `passkey` handler on the page's path in every layout of the recipe that
-   starts on that path and is not passkey-only, unless the layout already has a
-   `passkey` handler on the path (kept, with what a judgement learned there),
-   already names the button anywhere (a step, a button, a handler or a marker,
-   as an identifier-first Continue) or holds the most handlers (16), as the
-   judge adds none there. Nothing else changes, no layout is added, and the
-   revision goes up by one. Provenance is the call's, as `handler:<index>` of
-   each layout ([ADR 0060](0060-recipe-layouts.md#generation-provenance)). An
+4. **What is written.** Only an answer of a `sign-in` page whose submission is
+   not irreversible writes: a confirmation before an action never starts a login
+   ([ADR 0035](0035-page-kinds-per-site.md)). The button becomes a `passkey`
+   handler on the page's path in every layout of the recipe that starts on that
+   path and is not passkey-only, unless the layout already has a `passkey`
+   handler on the path (kept, with what a judgement learned there), already
+   names the button anywhere (a step, a button, a handler or a marker; since the
+   [amendment of 2026-12-26](#amendment-2026-12-26-a-passkey-page-whose-button-the-form-also-has)
+   not as the click that sends a form's fields) or holds the most handlers (16),
+   as the judge adds none there. Nothing else changes, no layout is added, and
+   the revision goes up by one. Provenance is the call's, as `handler:<index>`
+   of each layout ([ADR 0060](0060-recipe-layouts.md#generation-provenance)). An
    answer that adds nothing writes nothing and still spends the day's repair, as
    any repair that reached the model. A passkey-only request without `repair`
    still needs a button whose own words name a passkey.
@@ -747,8 +752,9 @@ Consequences:
 
 - JAL's page is learned after one paid call (about $0.02), and the login starts
   there at once and on each later visit.
-- The handler is not added to the layout that already presses "ログイン" as a
-  step (the number's own page), by rule 4 of the 2026-12-20 amendment.
+- The handler was not added to the layout that already presses "ログイン" as a
+  step (the number's own page), by rule 4 of the 2026-12-20 amendment, until the
+  [amendment of 2026-12-26](#amendment-2026-12-26-a-passkey-page-whose-button-the-form-also-has).
 - Known limit: a repair for the button that adds nothing holds the recipe for
   the day (ADR 0041), so a changed form shown there after it is repaired the
   next day.
@@ -1066,3 +1072,90 @@ own (`packages/inference/src/completion-direct.ts`):
   the same question. Clef answers no judge request.
 - Only a page on the recipe's own origin is judged so, on the `password` route
   and never for a branch of a list.
+
+## Amendment 2026-12-26: a passkey page whose button the form also has
+
+Status: an agent's choice after
+[#2063](https://github.com/risu729/pateat/issues/2063) and
+[#2261](https://github.com/risu729/pateat/issues/2261), not confirmed by the
+owner. Implemented; local tests only, not checked on the real site. Amends rule
+4 of the
+[amendment of 2026-12-20](#amendment-2026-12-20-a-passkey-handler-learned-from-the-start-page).
+
+Context: on 2026-12-26 at 09:01 UTC (the owner's Chrome) JAL showed its passkey
+page at `https://jallogin.jal.co.jp/contents/login` again. The page went for
+repair and the model named "ログイン" as its passkey button, but the service
+wrote nothing. The recipe had been learned again after a revocation, and its
+only layout fills the member number on that path and presses "ログイン" to send
+it. Rule 4 gives no handler to a layout that names the button. On 2026-12-25 the
+page was learned only because the recipe had a second layout without that
+button. So the page could never be learned, and one paid call a day was spent on
+it.
+
+Rule 4 has a reason: a handler was entered once its button showed, and that
+button also shows on the form's own page. A login that had just sent the number
+would have taken the page, while the site still answered, for the passkey's, and
+pressed the button a second time. The check of a bare step button beside a field
+([ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25),
+rule 8) came later and does not close this: a form that locks its field while it
+sends it shows no field to type in either.
+
+Decision:
+
+1. **What is written.** A layout that names the button only as the click that
+   sends the fields a step typed on the same page takes the handler too, when
+   the answered button is a step button under a heading that names the passkey
+   (rule 2 of the 2026-12-20 amendment). A click without such a field, or one
+   whose fields are all entered on the page's software keyboard and so may be
+   read-only, still keeps the handler out, and so does the button in any other
+   place: another handler, a marker, the account switch or the `passkey` route.
+2. **Which page it is.** A `passkey` handler whose button a step of its layout
+   clicks on the same path (`pressesStepButton`) counts as shown only while the
+   page reads as the one it was learned on (`passkey-heading-button`): a heading
+   names the passkey sign-in, the button is one of its enabled step buttons, and
+   the page has no field but a read-only one that shows a value. This holds at a
+   start, before a step of a running login, on the page after its click, and
+   once more in the task that presses the button. The form's page fails it
+   whether its field is empty, filled, locked or not drawn yet, as its heading
+   names no passkey. One whose heading does fails it too while its field shows,
+   unless that is read-only with a value. Every other handler is read as before.
+3. **A running login.** After the number's click the login does not hold that
+   button, as it holds a handler's, so the passkey page in the same document
+   enters the handler and its button is pressed once. The number's page shown
+   again after that press is the person's (`challenge`), as for any handler
+   whose page shows again.
+4. **Beside other rules.** A repair counts such a handler as the page's own only
+   where it shows by rule 2. A `totp` or `sent-code` handler may still be
+   learned with the same button on that path, since its page has a field. The
+   judge adds no `passkey` handler with a step's button, as before: the next
+   start on the page learns it.
+
+Not chosen: a layout of its own for the passkey page. Its only step would be the
+same button, so it would match the form's page too, and it would take one of the
+recipe's three places.
+
+**The day's repair.** The repair that wrote nothing on 2026-12-26 holds the
+recipe until the next UTC day in two places, each per recipe and device and
+whatever the revision: on the device (`pateat.recipe-repairs.v1`) and in the
+service (`recipe_repairs`, [ADR 0041](0041-repair-stale-recipes.md)). A new
+release ends neither, so a recipe held that day learns the page from 00:00 UTC
+of the next one. This stays: to end the hold with its reason, both would have to
+record which rules refused the answer, with a D1 migration and a number to raise
+by hand with each such change, for less than a day.
+
+Consequences:
+
+- JAL's page is learned after one more paid call (about $0.02), and the login
+  starts there at once and on each later visit.
+- An extension older than this amendment reads the recipe, whose format did not
+  change, but does not check the heading: it could press the button once more on
+  a form that locks its field while it sends it.
+- Known limit: a form's own page whose heading names the passkey too, as an
+  offer, and that locks its field with the value in it while it sends it reads
+  as the passkey's, so its button is pressed once more.
+- Known limit: a code page whose button is the same one too, on the same path
+  right after the passkey's press, is the person's: the login still reads that
+  button as the passkey's. A code page with a button of its own is typed as on
+  any other page.
+- Known limit: a page that changes its heading, so that it no longer names a
+  passkey, is the person's again, as it is not learned either.

@@ -4,6 +4,7 @@ import {
   deliverLoginOperation,
   loginStepEffect,
   isDetailSlot,
+  pressesStepButton,
   type LoginOperation,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
@@ -63,6 +64,10 @@ export function deliverStep(
     operation.step.kind === "click" &&
     ownHandler !== undefined &&
     run.recipe.handlers?.[ownHandler]?.kind === "email-code";
+  // And a `passkey` handler's whose button a step of the recipe clicks there too, while its
+  // page is the passkey's (ADR 0049 amendment of 2026-12-26).
+  const entered = ownHandler === undefined ? undefined : run.recipe.handlers?.[ownHandler];
+  const passkeyPage = entered !== undefined && pressesStepButton(run.recipe, entered);
   run.delivered = true;
   const { tabId } = run.live.document;
   if (values.some((entry) => entry.secret === "password")) {
@@ -197,6 +202,7 @@ export function deliverStep(
       ...(passwordChoice ? { passwordChoice: true as const } : {}),
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
       ...(emailCodeChoice ? { emailCodeChoice: true as const } : {}),
+      ...(passkeyPage ? { passkeyPage: true as const } : {}),
       ...(codeChosen ? { codeChosen } : {}),
       // A frame may be taken away once its code is accepted, with no sign before, and its
       // answer must have left by then: only the page itself waits for a dialog.

@@ -156,7 +156,9 @@ security key request that followed the password, the tab moved to the signed-in
 send automatically" on a decision card; implemented): right after the password,
 a page on another origin of the same site that asks for the authenticator app's
 code gets the code of the login's own item, once; see
-[the dated amendment](#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site).
+[the dated amendment](#amendment-2026-12-25-an-authenticator-apps-code-on-another-origin-of-the-site),
+and [that of 2026-12-26](#amendment-2026-12-26-an-advert-beside-the-codes-form)
+for a price an advert shows there.
 
 ## Context
 
@@ -802,7 +804,9 @@ starts.
 presses, as for a login that starts at a code page
 ([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)):
 the input is empty before the typing, the page asks for nothing else, its words
-name no amount and no other approval, and it shows no other account. It must
+name no other approval, the code's form and headings show no amount
+([amended 2026-12-26](#amendment-2026-12-26-an-advert-beside-the-codes-form):
+before, the whole page), and it shows no other account. It must
 also not say that the code was sent. A page that names no source of its code is
 accepted, as after any step of a login.
 
@@ -1008,3 +1012,47 @@ new, so the service needs no change first.
   same document gets no automatic help there.
 
 Tested on synthetic pages only; not tried on the site.
+
+## Amendment 2026-12-26: an advert beside the code's form
+
+Status: an agent's choice after
+[#2423](https://github.com/risu729/pateat/issues/2423), not confirmed by the
+owner. Implemented; tested on a synthetic page laid out as Docker's.
+
+Evidence (the owner's managed browser, 2026-12-26 at 09:23 UTC, from the
+service's problem log): Docker's code page showed a banner above the code's
+form, "LIMITED TIME Get $30 of inference/month + $250 in compute. All for
+$20/mo." Pateat typed nothing (`login.moved-code`, `refused`, `code-page`),
+because an amount anywhere on the page counted as a payment to confirm. Without
+the banner the same page passes.
+
+**The rule.** On a page that the login's own password just led to, on another
+origin of the site (`codeStart` `moved-totp`), an amount counts only in the
+code's own form (its text, or the value of a shown control of it) and in the
+texts that say what the code is for: the title, the first-level headings, the
+headings of the field's part of the page and the words at the field.
+Without a form the field's own part of the page counts, as the description of a
+page finds it (`codePart`), and without such a part the whole page
+(`codeShowsAmount` in `apps/extension/src/page/amount.ts`). The check before the
+fill and the one before the press use the same rule.
+
+**Why only here.** The login typed the password seconds before, so the page is
+known to be its next step. Everywhere else the whole page still counts: a login
+that starts at a code page, a code page Pateat learns, and a code after the
+login. There, nothing but the page says what the code is for.
+
+**What stays.** Words that say the code approves something else, as a payment or
+a transfer, still refuse the page (`codeApprovesOther`), and so does another
+text input. Judging such a page never looked at amounts, so nothing changed
+there.
+
+**Alternatives not taken.**
+
+- Leaving out elements that look like adverts. No mark of one holds across
+  sites.
+- No amount check at all on such a page. A form that states an amount beside its
+  code asks to approve it.
+
+**Known limits.** An amount outside the form without words of a payment no
+longer refuses the page when it stands neither in a heading nor at the field, as
+in a summary beside the form. An advert inside the code's form still does.

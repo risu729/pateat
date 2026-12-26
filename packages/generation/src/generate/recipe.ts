@@ -1,6 +1,7 @@
 import {
   advancesUsername,
   isGeneratedRecipeId,
+  headingPasskeyButton,
   namesPasskey,
   loginStepEffect,
   parseRecipeBranch,
@@ -633,7 +634,10 @@ export async function generateRecipe(
       value.irreversible === "yes"
     )
       return unchanged();
-    const written = passkeyHandlerWrite(repaired, path, value.passkeyTarget);
+    const button = observation.candidates.find((candidate) => candidate.id === value.passkeyButton);
+    const written = passkeyHandlerWrite(repaired, path, value.passkeyTarget, {
+      headed: button !== undefined && headingPasskeyButton(button, observation.headings),
+    });
     if (written.kind === "same") return unchanged();
     const recipe = document(written.recipe);
     if (!recipe) return failed("recipe-invalid");

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { pageShowsAmount, showsAmount } from "./amount";
+import { codeShowsAmount, pageShowsAmount, showsAmount } from "./amount";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -109,5 +109,42 @@ describe("pageShowsAmount (ADR 0049 amendment of 2026-12-24)", () => {
     expect(page(words(3_900))).toBe(false);
     expect(page(`${words(3_900)}<p>¥1,000</p>`)).toBe(true);
     expect(page(words(25_000))).toBe(true);
+  });
+});
+
+describe("codeShowsAmount (ADR 0022 amendment of 2026-12-26)", () => {
+  const advert = "<aside><h2>Limited time</h2><p>All for $20/mo.</p></aside>";
+  const code = "<label>Code <input name=code></label>";
+  const amount = (html: string) => {
+    document.body.innerHTML = html;
+    return codeShowsAmount(document.querySelector<HTMLInputElement>("[name=code]")!);
+  };
+
+  it.each<[string, string, boolean]>([
+    ["an advert outside the form", `${advert}<form>${code}</form>`, false],
+    ["text in the form", `<form><p>$1,200</p>${code}</form>`, true],
+    ["a control's value in the form", `<form><input readonly value="$5">${code}</form>`, true],
+    ["a hidden control in the form", `<form><input type=hidden value="$5">${code}</form>`, false],
+    ["a control of another form", `<form>${code}</form><input readonly value="$5">`, false],
+    [
+      "a control the form owns from outside it",
+      `<form id=f>${code}</form><input form=f readonly value="$5">`,
+      true,
+    ],
+    ["an advert outside the field's part", `${advert}<main><h1>Code</h1>${code}</main>`, false],
+    ["text in the field's part", `<main><h1>Code</h1><p>$1,200</p>${code}</main>`, true],
+    [
+      "a control's value outside the field's part",
+      `<select><option>$5</select><main><h1>Code</h1>${code}</main>`,
+      false,
+    ],
+    [
+      "a control's value in the field's part",
+      `<main><h1>Code</h1><select><option>$5</select>${code}</main>`,
+      true,
+    ],
+    ["the whole page around a field in no part", `<p>$20</p><div>${code}</div>`, true],
+  ])("reads %s", (_, html, found) => {
+    expect(amount(html)).toBe(found);
   });
 });

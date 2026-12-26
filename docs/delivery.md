@@ -368,8 +368,10 @@ with release-plz (owner, 2026-11-03 03:19 UTC:
 2. Merging the release PR is the release. On that push the same job tags
    `v<version>` at the merge commit and creates a draft GitHub Release with the
    changelog section. The owner authorized an agent to merge the release PR
-   ("I think an agent may merge the release-please PR"). Review it under
-   the [merge rules](#merging) and check both builds before merging.
+   ("I think an agent may merge the release-please PR"), and on 2026-12-26
+   08:50 UTC chose that later releases are published without asking once CI
+   passes. Review it under the [merge rules](#merging) and check both builds
+   before merging: a dry run on the head that is merged.
 3. The `Pack` job (read-only token) checks out that commit, installs the locked
    tools and dependencies, runs `mise run check:sdk-source` and
    `mise run //apps/extension:zip` with `PATEAT_RELEASE=true`, the release build

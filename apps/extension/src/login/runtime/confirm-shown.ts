@@ -23,6 +23,8 @@ export type ShownConfirmAccount = {
   source: "shown" | "only";
   /** For `only`: the `confirmScopeKey` its scope was found with. */
   scopeKey?: string;
+  /** For `only`: the page shows an account that is not this one's username. */
+  other?: true;
 };
 
 /**
@@ -72,6 +74,7 @@ export async function shownConfirmAccount(
   if (reads.length > MAX_HINT_USERNAMES) return undefined;
   if (!reads.length && !only) return undefined;
   const shown: { connectionId: string; itemId: string }[] = [];
+  let other = false;
   if (!here()) return undefined;
   const left = reads.values();
   try {
@@ -91,6 +94,7 @@ export async function shownConfirmAccount(
         if (!parsed.success || !parsed.output.ok) return undefined;
         if (parsed.output.signs.username === true)
           shown.push({ connectionId: connection.id, itemId });
+        other ||= parsed.output.signs.other === true;
       }
       // Before the next account is read.
       if (!here()) return undefined;
@@ -119,5 +123,6 @@ export async function shownConfirmAccount(
     },
     source: found.source,
     ...(found.source === "only" && after !== undefined ? { scopeKey: after } : {}),
+    ...(found.source === "only" && other ? { other } : {}),
   };
 }

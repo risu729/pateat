@@ -2,7 +2,6 @@ import {
   attemptPlan,
   loginStepEffect,
   type LocalSettings,
-  sameLoginTarget,
   type LoginAttemptMetadata,
   type LoginRecipe,
   type LoginRoute,
@@ -32,8 +31,8 @@ import type { Runtime } from "./state";
 import type { Execution, LiveDocument } from "./types";
 
 // When a login's wait for a code sent to the person is registered, and for what (ADR 0092):
-// before the click that leads to a code page the recipe knows, on such a page, or, for a
-// recipe that knows none, beside the click that may lead to the first one.
+// before the click that leads to a code page the recipe knows, on such a page, or, before any
+// page is known to ask for one, beside each click of the login that goes to the site.
 
 /**
  * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
@@ -97,18 +96,6 @@ function lastPress(run: Execution, index: number): "submit" | "advance" | undefi
   return index >= 0 && effects.lastIndexOf(effect) === index ? effect : undefined;
 }
 
-/** Whether the plan step at `index` presses the button that the recipe says sends a code. */
-function pressesSend(run: Execution, index: number): boolean {
-  const { sent } = run.recipe;
-  const step = attemptPlan(run.recipe, run.metadata)?.[index]?.step;
-  return (
-    sent !== undefined &&
-    step?.kind === "click" &&
-    step.path === sent.path &&
-    sameLoginTarget(step.target, sent.target)
-  );
-}
-
 /** A login that only fills, or whose page another login's hop fills, never reaches a code page. */
 const fillsOnly = ({ metadata }: Execution): boolean =>
   metadata.fillOnly === true || metadata.signInFill === true || metadata.ssoHandoff === true;
@@ -135,18 +122,23 @@ export function leadsToSentCode(run: Execution, index: number): boolean {
 }
 
 /**
- * Whether the plan step at `index` may lead to a code page the recipe does not know yet (ADR
- * 0092 amendment of 2026-12-25): the password route's last step that submits, in a login whose
- * recipe has no `sent-code` or `code-destination` handler. One that only advances counts when
- * the recipe says it sends a code, as most lead to the password's page.
+ * Whether the plan step at `index` is a click from which on a password login waits for a code
+ * before any page asks for one (ADR 0092, owner, 2026-12-26): each of its own steps that goes
+ * to the site, the address's "Continue" as well as the password's submit, whatever page the
+ * recipe expects next. Each starts the wait anew (`awaitFirstCode`), so one that only goes on
+ * after a submit does not count: the code the submit sent may still come.
  */
 export function mayLeadToFirstCode(run: Execution, index: number): boolean {
-  const press = lastPress(run, index);
+  if (run.metadata.route !== "password" || fillsOnly(run)) return false;
+  // A wait for a link is registered where the recipe says one is sent.
+  if ((sentWaitOf(run)?.kind ?? "code") !== "code") return false;
+  if (run.metadata.stopAt !== undefined && index >= run.metadata.stopAt) return false;
+  const effects = (attemptPlan(run.recipe, run.metadata) ?? []).map((entry) =>
+    entry.handler === undefined ? loginStepEffect(entry.step) : undefined,
+  );
+  const effect = effects[index];
   return (
-    run.metadata.route === "password" &&
-    sentWaitOf(run) === undefined &&
-    !fillsOnly(run) &&
-    (press === "submit" || (press === "advance" && pressesSend(run, index)))
+    effect === "submit" || (effect === "advance" && !effects.slice(0, index).includes("submit"))
   );
 }
 
@@ -484,7 +476,7 @@ export async function registerSentCode(
 }
 
 /**
- * Drops the waits of other logins of the site that know no code page yet, and those of its
+ * Drops the waits of other logins of the site that no page asked for yet, and those of its
  * pages after a login (`confirm`): a code that fits two waits is given to neither, and this
  * login's page asks for it while theirs only may.
  */
@@ -496,7 +488,19 @@ function dropFirstCodes(rt: Runtime, run: Execution): void {
 }
 
 /**
- * How many waits for a code page not known yet may stand at once in this browser: half of the
+ * Drops the wait that an earlier click of the login registered before any page asked for a
+ * code (`awaitFirstCode`), as the login's next click to the site gets its own: a code sent
+ * before the password is not the one asked for after it, and two codes would spoil one wait.
+ * That of a login that starts at the code page (`takeStartWait`) is the page's and stays.
+ */
+export function dropEarlierWait(rt: Runtime, run: Execution): void {
+  const { id } = run.metadata;
+  if (startsAtSentCode(run)) return;
+  if (rt.firstCodes.has(id) || rt.sentCodes.get(id)?.first) forgetSentCode(rt, id);
+}
+
+/**
+ * How many waits that no page asked for yet may stand at once in this browser: half of the
  * eight the service holds for one owner over all browsers, so that many tabs logging in
  * together leave room for the waits of known code pages.
  */
@@ -510,8 +514,8 @@ export const loginCodeWaits = (rt: Runtime, site: string): boolean =>
   [...rt.sentCodes.values()].some((wait) => !wait.confirm && !wait.ended && wait.site === site);
 
 /**
- * Registers a wait for a code page the recipe does not know yet, beside the click that may
- * lead to it (`mayLeadToFirstCode`, ADR 0092 amendment of 2026-12-25): a site can send its
+ * Registers a wait before any page is known to ask for a code, beside a click that may lead to
+ * one (`mayLeadToFirstCode`, ADR 0092 amendments of 2026-12-25 and 2026-12-26): a site can send its
  * code before the judge names the page, and fumi offers a source once. The click does not
  * wait for it, and the person does not see it, as most logins send no code. It ends with its
  * login, or once the login is left to the person, as any wait does (`sentCodeChanged`). None
@@ -519,7 +523,9 @@ export const loginCodeWaits = (rt: Runtime, site: string): boolean =>
  */
 export function awaitFirstCode(rt: Runtime, run: Execution): void {
   const { id } = run.metadata;
-  if (!rt.codeWaits || rt.sentCodes.has(id) || rt.firstCodes.has(id)) return;
+  if (!rt.codeWaits) return;
+  dropEarlierWait(rt, run);
+  if (rt.sentCodes.has(id)) return;
   sweepSentCodes(rt);
   // A page after a login gives way to a login of its site (ADR 0035, 2026-12-25).
   endConfirmCodes(rt, { site: registrableSite(run.recipe.origin) }, "login");
@@ -533,7 +539,9 @@ export function awaitFirstCode(rt: Runtime, run: Execution): void {
     const now = goingOn(rt, id);
     return now !== undefined && !idle(now);
   };
-  const done: Promise<unknown> = register(rt, run, { kind: "code", channel: "any" }, stands, {
+  // A code of a channel no known page of the recipe names is the person's.
+  const channel = sentWaitOf(run)?.channel ?? "any";
+  const done: Promise<unknown> = register(rt, run, { kind: "code", channel }, stands, {
     first: true,
   })
     .then((wait) => {

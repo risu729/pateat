@@ -489,6 +489,18 @@ describe("judged totp handler (ADR 0027)", () => {
     });
   });
 
+  it("accepts a code page's button that a passkey handler shares with a step, no other's", () => {
+    const beside = (button: LoginTarget) =>
+      addHandler(
+        { ...recipe, handlers: [{ kind: "passkey", path: "/pw", target: button }] },
+        { origin, path: "/pw", candidates: [codeInput("otp"), candidate("in", button)] },
+        totp(target("otp"), button),
+      );
+    // The passkey handler with the password page's own button (ADR 0049, 2026-12-26).
+    expect(beside(signIn).ok).toBe(true);
+    expect(beside(verify)).toEqual({ ok: false, reason: "step-target" });
+  });
+
   it("accepts the first input of a code split into one input per digit, and no other", () => {
     const boxes = Array.from({ length: 6 }, (_, index) =>
       codeInput(`otp-${index + 1}`, { maxLength: 1 }),

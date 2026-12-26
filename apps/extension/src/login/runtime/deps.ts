@@ -516,8 +516,8 @@ export type LoginRuntimeOptions = {
   /** The card judgement of the tabs' pages (ADR 0035 amendment of 2026-12-25). */
   cardPage?: {
     /**
-     * Told once a login of the tab is confirmed, or a confirmation fill of it ended: a card
-     * verification form it shows may be filled now.
+     * Told once a login of the tab is confirmed, a confirmation fill of it ended, or its page
+     * is known in a tab without a login: a card verification form it shows may be filled now.
      */
     ready(tabId: number): void;
     /**

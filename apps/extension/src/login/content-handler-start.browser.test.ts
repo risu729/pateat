@@ -82,10 +82,13 @@ const announced = () =>
   sent.flatMap((message) =>
     message["start"] ? [message["start"] as { path: string; handler?: string }] : [],
   );
-async function show(html: string) {
+async function show(html: string, watched: object[] = starts) {
   history.replaceState(null, "", "/ui/signin");
   document.body.innerHTML = html;
-  replies.push(refused, () => ({ ok: true }));
+  replies.push(
+    () => ({ ...refused(), starts: watched }),
+    () => ({ ok: true }),
+  );
   uninstall = installLoginContent();
   await vi.advanceTimersByTimeAsync(300);
   return announced();
@@ -209,6 +212,80 @@ describe("a page that shows a passkey handler alone (ADR 0049 amendment of 2026-
       expect(answer).toMatchObject({ ok: false, reason: "wrong-account" });
       expect(pressed).not.toHaveBeenCalled();
     });
+  });
+});
+
+// JAL's login path, 2026-12-26: the member number's page and the passkey's have one button.
+describe("a handler whose button a step clicks on the same path (ADR 0049 amendment of 2026-12-26)", () => {
+  const button = { by: "text" as const, value: "ログイン" };
+  const watched = [
+    { path: "/ui/signin", require: "writable", targets: [{ by: "id", value: "number" }] },
+    {
+      path: "/ui/signin",
+      require: "clickable",
+      targets: [button],
+      handler: "passkey",
+      stepButton: true,
+    },
+  ];
+  const page = (heading: string, field: string, after = "") => `<main><h1>${heading}</h1><form>
+    <input id="number" type="text" autocomplete="username" ${field}>
+    <button type="button">ログイン</button></form>${after}</main>`;
+  const passkeyHeading = "パスキーで会員ログイン";
+  const namedPage = page(
+    passkeyHeading,
+    'value="000000000" readonly',
+    '<button type="button">パスワードでログイン</button>',
+  );
+
+  it("starts on the passkey page", async () => {
+    expect(await show(namedPage, watched)).toEqual([{ path: "/ui/signin", handler: "passkey" }]);
+  });
+
+  it.each([
+    ["whose field is not enabled yet", page("会員ログイン", "disabled")],
+    ["that took the number", page("会員ログイン", 'value="000000000" readonly')],
+    ["that locked its field, below that heading", page(passkeyHeading, 'value="0" disabled')],
+    ["that has not drawn its field yet", "<main><button>ログイン</button></main>"],
+  ])("starts nothing on the number's page %s", async (_name, html) => {
+    expect(await show(html, watched)).toEqual([]);
+  });
+
+  it.each([
+    ["presses the button of the passkey page", namedPage, true],
+    ["never presses the number page's", page("会員ログイン", 'value="000000000"'), false],
+    ["never presses one of a page that took the number", page("会員ログイン", "readonly"), false],
+  ])("%s", async (_name, html, presses) => {
+    await show(html, watched);
+    const pressed = vi.fn();
+    document.querySelector("button")!.addEventListener("click", pressed);
+    const message = {
+      version: 1,
+      type: "login.execute",
+      token: sent.find((entry) => typeof entry["token"] === "string")?.["token"],
+      operation: {
+        version: 1,
+        attemptId: "attempt-handler",
+        operationId: `operation-handler-${++operations}`,
+        policyRevision: 1,
+        expiresAt: Date.now() + 60_000,
+        document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-handler" },
+        stepIndex: 2,
+        step: { kind: "click", path: "/ui/signin", target: button, purpose: "submit" },
+      },
+      values: [],
+      passkeyPage: true,
+    };
+    const answer: { value?: unknown } = {};
+    for (const listener of listeners)
+      listener(message, { id: "synthetic-extension" }, (value) => (answer.value = value));
+    for (let tick = 0; tick < 100 && answer.value === undefined; tick += 1)
+      // oxlint-disable-next-line no-await-in-loop -- the press answers in fake time
+      await vi.advanceTimersByTimeAsync(100);
+    expect(answer.value).toMatchObject(
+      presses ? { ok: true } : { ok: false, reason: "structural-mismatch" },
+    );
+    expect(pressed).toHaveBeenCalledTimes(presses ? 1 : 0);
   });
 });
 

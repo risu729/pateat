@@ -8,7 +8,7 @@ import {
 } from "@pateat/contracts";
 import { acceptsSecret } from "./inputs";
 import { identifierAsked, identifierInput } from "../page/identifier-field";
-import { pageShowsAmount } from "../page/amount";
+import { codeShowsAmount, pageShowsAmount } from "../page/amount";
 import { codeApprovesOther, codeFieldSource } from "../page/code-source";
 import { splitCodeOf } from "../page/code-submission";
 import { autocompleteTokens, findTargets, visible } from "../page/targets";
@@ -295,7 +295,17 @@ export function stepMiss(readiness: LoginReadiness): LaterMiss | undefined {
   if (readiness.later && credentialInputs(readiness.targets).identifier) return "identifier";
   // A `passkey` handler starts no login while the page shows a field to type text in, as
   // a code page beside its Verify button does (ADR 0049 amendment of 2026-12-19).
-  if (readiness.handler === "passkey") return typesText() ? "text-input" : undefined;
+  // One whose button also takes the recipe's own form a step on starts one only on a page
+  // that reads as the passkey's (amendment of 2026-12-26).
+  if (readiness.handler === "passkey") {
+    if (typesText()) return "text-input";
+    return readiness.stepButton &&
+      readiness.targets.some(
+        (target) => targetState(document, target, "passkey-heading-button") !== "unique",
+      )
+      ? "target"
+      : undefined;
+  }
   if (readiness.handler) return codeStartMiss(readiness, readiness.handler);
   const miss = readiness.absent && passwordAloneMiss(readiness.targets, readiness.absent);
   if (miss || !readiness.alone) return miss;
@@ -420,7 +430,9 @@ export function codeFillMiss(
     codeFieldSource(field, { statement: false }) !== (kind === "totp" ? "authenticator" : "sent")
   )
     return kind === "totp" ? "code-unnamed" : "code-not-sent";
-  return codePageMiss(field, button && matches(button)[0]) ? "code-page" : undefined;
+  return codePageMiss(field, button && matches(button)[0], kind === "moved-totp")
+    ? "code-page"
+    : undefined;
 }
 export type CodePageMiss = "text-input" | "approval" | "amount";
 /**
@@ -429,12 +441,18 @@ export type CodePageMiss = "text-input" | "approval" | "amount";
  * for something else too; `approval`, its words say the code approves something else, as a
  * transfer or a changed address; `amount`, it shows an amount, as a payment to confirm.
  * Read again just before the code goes in and before its button is pressed, since the code
- * may come minutes after the start.
+ * may come minutes after the start. With `moved`, the login's own password just led to the
+ * page, so an amount counts only in the code's own form, the headings and the words at the
+ * field, not elsewhere, as an advert's (`codeShowsAmount`, ADR 0022 amendment of 2026-12-26).
  */
-export function codePageMiss(field: HTMLInputElement, button?: Element): CodePageMiss | undefined {
+export function codePageMiss(
+  field: HTMLInputElement,
+  button?: Element,
+  moved = false,
+): CodePageMiss | undefined {
   if (typesText(splitCodeOf(field, writable) ?? [field])) return "text-input";
   if (codeApprovesOther(field, button)) return "approval";
-  return pageShowsAmount(document) ? "amount" : undefined;
+  return (moved ? codeShowsAmount(field) : pageShowsAmount(document)) ? "amount" : undefined;
 }
 /**
  * What a login could start at on the page now: `step`, a first or later step or a list, or

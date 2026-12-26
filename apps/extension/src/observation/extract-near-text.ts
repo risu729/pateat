@@ -192,7 +192,10 @@ const maxPartHeadings = 3;
  * is not read either. A heading inside a live region is left out, as the observation's
  * near texts leave out such text.
  */
-export function nearCodeHeadings(field: HTMLElement): string[] {
+export const nearCodeHeadings = (field: HTMLElement): string[] => codePart(field)?.headings ?? [];
+
+/** That part of the page and its headings, if there is one: {@link nearCodeHeadings}. */
+export function codePart(field: HTMLElement): { area: Element; headings: string[] } | undefined {
   const read = (area: Element) =>
     queryAll(area, headingElements)
       .filter((heading) => !closestAcross(heading, liveRegions))
@@ -212,9 +215,9 @@ export function nearCodeHeadings(field: HTMLElement): string[] {
     )
       break;
     const headings = read(area);
-    if (headings.length) return headings;
+    if (headings.length) return { area, headings };
   }
-  return [];
+  return undefined;
 }
 
 /**

@@ -534,6 +534,12 @@ under **Card details** and press **Fill**. From then on Pateat uses that one. It
 chooses no card by itself again for a login on a site where you chose or stopped
 one, where the site refused one, or after its two tries.
 
+Pateat also fills the card it keeps when you open the page in a new tab where
+you are still logged in. It must know whose page it is: the page shows the
+username of one of your logins for it, or you have only one login for it and the
+page shows that you are logged in. It never chooses a card itself in such a tab,
+so choose one in the popup if it keeps none yet.
+
 Some of these pages also ask for the last four digits of the bank account the
 card is paid from. Pateat fills them together with the other two, without
 asking, when the text beside the input names the bank and exactly one item in

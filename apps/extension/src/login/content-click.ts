@@ -1,7 +1,14 @@
 import { isButton, modalOf, openModals } from "../page/text";
 import { pressElement } from "../page/script-url-click";
 import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
-import { keyable, passwordChoice, pressable, targetCheck, writable } from "../page/target-state";
+import {
+  keyable,
+  passwordChoice,
+  pressable,
+  targetCheck,
+  targetState,
+  writable,
+} from "../page/target-state";
 import {
   answersShown,
   chooseDestination,
@@ -91,6 +98,13 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     // amendment of 2026-12-25).
     if (command.emailCodeChoice && emailCodeButton(document, step.target) !== target)
       return fail("structural-mismatch", "target-missing");
+    // And a `passkey` handler's button that a step of the recipe clicks on the same path too,
+    // on any page but the passkey's (ADR 0049 amendment of 2026-12-26).
+    if (
+      command.passkeyPage &&
+      targetState(document, step.target, "passkey-heading-button") !== "unique"
+    )
+      return fail("structural-mismatch", "target-missing");
     element = target;
   }
   // A click that submits a form sends it, through the button's own `formaction` too,
@@ -155,9 +169,10 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // So may the page the person's own steps led to (ADR 0092 amendment of 2026-12-24).
   if (command.codeStart || command.codeChosen === "person") {
     const code = formInputs.find((input) => fills.has(input));
-    if (!code || codePageMiss(code, element)) return fail("structural-mismatch", "code-page");
-    if (command.codeStart === "moved-totp" && codeFieldSource(code) === "sent")
-      return fail("structural-mismatch", "code-sent");
+    const moved = command.codeStart === "moved-totp";
+    if (!code || codePageMiss(code, element, moved))
+      return fail("structural-mismatch", "code-page");
+    if (moved && codeFieldSource(code) === "sent") return fail("structural-mismatch", "code-sent");
   }
   // The page after the account's username, whose password input is marked `new-password`,
   // is read once more: one that no longer reads as it was learned gets no press, nor does one

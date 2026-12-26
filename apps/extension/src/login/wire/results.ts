@@ -436,6 +436,8 @@ export const stateResultSchema = v.variant("ok", [
       /** Why `alert` does not hold on a sign-in form shown again, for the log only. */
       alertMiss: v.optional(v.picklist(alertMisses)),
       username: v.optional(v.boolean()),
+      /** With a `masked` account: the page shows another one (`pageShowsOther`). */
+      other: v.optional(v.literal(true)),
     }),
     /** With `own` asked: `code` holds only because of the login's own sign-in inputs. */
     ownCode: v.optional(v.literal(true)),
