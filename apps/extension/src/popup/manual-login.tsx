@@ -30,6 +30,9 @@ export function manualReason(reason: string | undefined, t: TFunction, fill = fa
         "No eligible account matches this page. Check the item's site address and sync the vault.",
       );
     case "origin-busy":
+      return t(
+        "A login in another tab still holds this site. Finish it there or close that tab, then try again.",
+      );
     case "login-running":
     case "tab-busy":
     case "preparing":
