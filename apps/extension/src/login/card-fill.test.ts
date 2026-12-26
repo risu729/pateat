@@ -655,4 +655,27 @@ describe("the popup's card Fill", () => {
     expect(run.sent).not.toContainEqual({ documentId: "top-1", type: "card.fill.frame" });
     expect(run.notes).toEqual([]);
   });
+  it("names the page each read is for, until the tab leaves it", async () => {
+    const pages: unknown[] = [];
+    const run = setup({
+      onRead(fieldId, scope) {
+        expect(scope?.detail).toBe(true);
+        // Another query of the same page is no other page.
+        run.fill.tabUpdated(TAB, `${SHOP}/checkout?step=done`);
+        pages.push(scope?.page());
+        if (fieldId !== "card.number") return;
+        run.fill.tabUpdated(TAB, `${SHOP}/thanks`);
+        pages.push(scope?.page());
+      },
+    });
+    await run.press();
+    expect(pages[0]).toEqual({
+      document: { tabId: TAB, frameId: 0, documentId: "top-1", origin: SHOP },
+      topDocumentId: "top-1",
+      url: `${SHOP}/checkout`,
+      topUrl: `${SHOP}/checkout`,
+      incognito: true,
+    });
+    expect(pages).toContain(undefined);
+  });
 });

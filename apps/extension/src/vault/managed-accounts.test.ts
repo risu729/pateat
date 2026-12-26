@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { itemId, secondId } from "./__fixtures__/recludat";
-import { createAgentAccounts, type AgentNotice } from "./managed-accounts";
+import { createDefaultSettings } from "@pateat/contracts";
+import { setAccountPolicy } from "./__fixtures__/policy";
+import { connection, itemId, secondId } from "./__fixtures__/recludat";
+import { createAgentAccounts, everyNamedUsable, type AgentNotice } from "./managed-accounts";
 
 const notice: AgentNotice = {
   site: "login.example",
@@ -34,6 +36,22 @@ describe("the accounts an agent names for its browser", () => {
       referrerPolicy: "no-referrer",
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it("takes no card or identity for an account an agent may name", () => {
+    const item = (id: string, fieldId: string) => ({
+      id,
+      label: "Synthetic",
+      allowedOrigins: [],
+      groupIds: [],
+      fields: [{ id: fieldId, label: fieldId, name: null, kind: "text" as const }],
+    });
+    const items = [item(itemId, "login.username"), item(secondId, "card.number")];
+    const catalog = { connections: [{ ...connection, id: "primary", items, groups: [] }] };
+    const settings = setAccountPolicy(createDefaultSettings(catalog), connection);
+    expect(everyNamedUsable(settings, catalog, [itemId])).toBe(true);
+    expect(everyNamedUsable(settings, catalog, [secondId])).toBe(false);
+    expect(everyNamedUsable(settings, catalog, [itemId, secondId])).toBe(false);
   });
 
   it.each([

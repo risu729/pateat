@@ -61,7 +61,8 @@ export function createCardFormsRuntime(options: {
   report: CardFormsOptions["report"];
   /** The login's field sources, which also hold the vault's cards. */
   fields: CardFillOptions["fields"];
-  askMasterPassword: NonNullable<CardFillOptions["askMasterPassword"]>;
+  /** Left out where nobody can type it: a card that asks for it is then not filled. */
+  askMasterPassword?: NonNullable<CardFillOptions["askMasterPassword"]>;
   reportFill: CardFillOptions["report"];
   /** The toolbar badge, which shows what the shortcut's last press did in each tab. */
   badge: Pick<LoginBadge, "card">;
@@ -139,7 +140,7 @@ export function createCardFormsRuntime(options: {
       // The tab holds another fill's values now; the shortcut names its own card again.
       notices.clear(done.tabId);
     },
-    askMasterPassword: options.askMasterPassword,
+    ...(options.askMasterPassword ? { askMasterPassword: options.askMasterPassword } : {}),
     report: options.reportFill,
     reports,
     pause: options.pause,

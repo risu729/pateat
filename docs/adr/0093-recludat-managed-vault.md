@@ -18,8 +18,9 @@ tells the agent why a sign-in waits and lets it name the account. The
 [reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25) leaves out
 repeated reads of the vault during a login. The
 [passkey amendment](#amendment-autofill-and-related-origin-passkeys-2026-12-26)
-answers the two kinds of passkey request that were left to the browser. This
-amends
+answers the two kinds of passkey request that were left to the browser. The
+[cards amendment](#amendment-cards-and-identities-2026-12-26) adds cards and
+identities to its vault. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -314,6 +315,32 @@ browsers do the same, covers this too. An agent chose these details:
   ordinary Chrome. That of an item that matches only a frame's URL can reach
   that frame's content script. No password or code is released this way.
 - Recludat never knew the page of such a read, so nothing changes there.
+
+### Amendment: Cards and identities (2026-12-26)
+
+The managed vault held only logins. A login step that asked for the last digits
+of a phone number, a birth date or a card's security code stopped, and so did a
+card verification form after a login. Ordinary Chrome fills these. The owner
+chose at 07:22 UTC that Lustret's Pateat also gets cards and identities, knowing
+that whoever takes over Lustret can then read the card numbers. An agent chose
+these details:
+
+- Recludat releases a card's six fields, an identity's phone number and the
+  custom fields of both. Pateat fills nothing else of an identity. The owner was
+  not asked about secure notes, so the managed vault holds none.
+- The catalog names which of these fields hold a value. An older Recludat does
+  not. Its cards and identities are left out, as an empty field could not be
+  told from a filled one.
+- The runtime chooses the item by the rules of ADR 0035 and ADR 0061, and the
+  vault source does not match it with the page, as cards and identities have no
+  saved URI. It still checks the launch, the registration, the settings, the
+  exact catalog and that the page stays the same. Such a read never gives a
+  login's username, password or code.
+- For a login, the managed browser ignores Bitwarden's re-prompt. For a card or
+  an identity it does not: such an item gives nothing where Pateat asks for the
+  master password, as nobody can type it there.
+- Values that are filled can be read by the agent that controls the browser, as
+  a filled username can. When a payment form may be filled there is not decided.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

@@ -26,13 +26,18 @@ export function pageOf(rt: Runtime, live: LiveDocument): Page | undefined {
   };
 }
 
-/** Reads one field of a running login's own item, with the page a remote source checks. */
+/**
+ * Reads one field of a running login's own item, or with `detail` of another item that gives
+ * its page a detail (ADR 0061), with the page a remote source checks.
+ */
 export function readField(
   rt: Runtime,
   run: Execution,
   request: LoginFieldRequest,
+  detail = false,
 ): Promise<string | undefined> {
   return rt.fields(request, {
+    detail,
     page() {
       const page = current(rt, run) ? pageOf(rt, run.live) : undefined;
       return page && { ...page, attemptId: run.metadata.id };

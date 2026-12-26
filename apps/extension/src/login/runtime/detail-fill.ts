@@ -773,7 +773,7 @@ export async function detailFill(
   )
     return "unavailable";
   const read = await readDetail(
-    (request) => readField(rt, run, request),
+    (request) => readField(rt, run, request, source.itemId !== run.metadata.account.itemId),
     run.metadata.account,
     authorized.connection,
     field.detail,

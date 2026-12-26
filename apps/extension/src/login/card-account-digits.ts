@@ -11,7 +11,7 @@ import { cardAccountAnswerSchema } from "./card-fill-wire";
 import { judgedTop, type CardTabState } from "./card-form-state";
 import type { CardLogin } from "./card-verify";
 import { detailValue } from "./details";
-import type { LoginFieldSource } from "./vault";
+import type { LoginFieldScope, LoginFieldSource } from "./vault";
 
 // The last four digits of the bank account a card is paid from, on a card verification form
 // (ADR 0035 amendment of 2026-12-25, owner 17:46 UTC, "Automatic when the bank name
@@ -95,10 +95,13 @@ export type AccountDigits = {
   miss: AccountDigitsMiss;
   /** Whether the page, the login and the vault still name the same source, if there was one. */
   current(vault: AccountDigitsVault): Promise<boolean>;
-  /** The last four digits, read now, and whose they are; no other digit leaves this function. */
-  read(): Promise<
-    { connectionId: string; itemId: string; label: string; last4: string } | undefined
-  >;
+  /**
+   * The last four digits, read now for the page of `scope`, and whose they are; no other
+   * digit leaves this function.
+   */
+  read(
+    scope?: LoginFieldScope,
+  ): Promise<{ connectionId: string; itemId: string; label: string; last4: string } | undefined>;
 };
 
 /**
@@ -148,9 +151,11 @@ export function createAccountDigits(options: {
       current: async (now) =>
         connectionIn(now)?.snapshotId === connection.snapshotId &&
         JSON.stringify(await find(now)) === JSON.stringify(found),
-      async read() {
+      async read(scope) {
         const account = { origin: new URL(state.top.page).origin, connectionId, itemId };
-        const value = await options.fields({ account, connection, fieldId }).catch(() => undefined);
+        const value = await options
+          .fields({ account, connection, fieldId }, scope)
+          .catch(() => undefined);
         const last4 =
           value === undefined ? undefined : detailValue("account-last-4", undefined, value);
         return last4 === undefined ? undefined : { connectionId, itemId, label, last4 };

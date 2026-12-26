@@ -43,7 +43,7 @@ import { confirmFills, createCardSections, documentDetails, fillDocuments } from
 import type { CardUses } from "./card-uses";
 import type { CardLogin, CardVerifyHooks } from "./card-verify";
 import { detailValue } from "./details";
-import type { LoginFieldSource } from "./vault";
+import type { LoginFieldScope, LoginFieldSource } from "./vault";
 
 // The popup's card **Fill** in the worker (ADR 0035 amendment of 2026-12-11): only on the
 // person's press, except a card verification form's expiry date and security code, which
@@ -166,6 +166,8 @@ export function createCardFill(options: {
    * one with what gives it up, as the person's own press takes the tab from it.
    */
   const filling = new Map<number, { ended: Promise<void>; withdraw?: () => void }>();
+  /** What ends the reads of the fill that a tab runs, once the tab shows another page. */
+  const reading = new Map<number, { page: string; left: boolean }>();
   const accountDigits = createAccountDigits({
     login: options.login,
     fields: options.fields,
@@ -199,6 +201,7 @@ export function createCardFill(options: {
     allowed: readonly string[],
     item: VaultItemMetadata,
     details: ReadonlySet<CardDetail>,
+    scope: LoginFieldScope,
   ): Promise<CardValues | undefined> {
     const values: CardValues = {};
     for (const detail of details)
@@ -211,7 +214,7 @@ export function createCardFill(options: {
         let value: string | undefined;
         try {
           // eslint-disable-next-line no-await-in-loop
-          value = await options.fields({ account, connection, fieldId });
+          value = await options.fields({ account, connection, fieldId }, scope);
         } catch {
           return undefined;
         }
@@ -274,6 +277,7 @@ export function createCardFill(options: {
       return await fillOnce(request, report, auto, withdrawn.signal);
     } finally {
       filling.delete(request.tabId);
+      reading.delete(request.tabId);
       release();
     }
   }
@@ -434,9 +438,28 @@ export function createCardFill(options: {
     };
     if (auto && !(await current())) return fail("page-changed");
     const details = new Set(documents.flatMap(documentDetails));
-    const values = await readCard(account, connection, eligibility.fieldIds, item, details);
+    // The page a remote source checks each read against. `current` reads the tab again
+    // before any value is given.
+    const shown = { page: state.top.page, left: false };
+    reading.set(tabId, shown);
+    const incognito = (await tab(tabId).catch(() => undefined))?.incognito ?? true;
+    const top = request.documentId;
+    const scope: LoginFieldScope = {
+      detail: true,
+      page: () =>
+        shown.left || withdrawn.aborted
+          ? undefined
+          : {
+              document: { tabId, frameId: 0, documentId: top, origin: topOrigin },
+              topDocumentId: top,
+              url: shown.page,
+              topUrl: shown.page,
+              incognito,
+            },
+    };
+    const values = await readCard(account, connection, eligibility.fieldIds, item, details, scope);
     if (!values) return fail("unavailable");
-    const paying = await digits?.read();
+    const paying = await digits?.read(scope);
     if (paying) values[ACCOUNT_LAST_4] = paying.last4;
     try {
       if (verification) {
@@ -592,12 +615,16 @@ export function createCardFill(options: {
      */
     fill: (request: CardFillRequest, marker: CardFillMarker | CardFillAuto) =>
       fill({ version: 1, type: "card.fill", ...request }, marker),
-    /** The tab moved to another URL or closed: its hint goes with the page. */
+    /** The tab moved to another URL or closed: its hint and a fill's reads end with the page. */
     tabUpdated(tabId: number, url: string | undefined): void {
       if (hinted.get(tabId) !== cardStatePage(url)) hinted.delete(tabId);
+      const read = reading.get(tabId);
+      if (read && read.page !== cardStatePage(url)) read.left = true;
     },
     tabRemoved(tabId: number): void {
       hinted.delete(tabId);
+      const read = reading.get(tabId);
+      if (read) read.left = true;
     },
   };
 }

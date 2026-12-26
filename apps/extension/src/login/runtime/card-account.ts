@@ -13,6 +13,7 @@ import { detailOwner, refusalKey, removeRefused, sameLink, writeDetailLinks } fr
 import { recordFor, switchingElsewhere, tabAttempt } from "./hold";
 import { manualPending } from "./manual-scope";
 import { itemMatchesUrl } from "./plan";
+import { heldSettings } from "./plan-2";
 import { frameKey, siteOf } from "./steps";
 import type { Runtime } from "./state";
 
@@ -92,9 +93,7 @@ async function cardAccount(
   await rt.vars.sessionLoaded;
   await rt.confirmFill.loaded;
   if (!rt.confirmFill.healthy || !rt.vars.storageHealthy) return undefined;
-  const snapshot = await rt.settings
-    .handle({ version: 1, type: "settings.get" })
-    .catch(() => undefined);
+  const snapshot = await heldSettings(rt).catch(() => undefined);
   if (!snapshot?.ok) return undefined;
   const login = await confirmedLogin(rt, tabId, page, snapshot);
   if (!login) return undefined;

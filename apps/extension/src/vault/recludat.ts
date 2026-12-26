@@ -16,6 +16,7 @@ import {
 } from "./recludat-catalog";
 import {
   admitField,
+  detailGrant,
   fieldChoices,
   passkeyUsernames,
   usernameGrants,
@@ -97,8 +98,9 @@ function admitIntent(input: Intent): Intent {
 
 // A changed candidate set under an unchanged generation is a protocol error. Compare
 // the metadata that could affect the choice, without keeping every item in the handle.
-function catalogDigest({ snapshot, logins, uriContext }: AdmittedCatalog) {
-  return sha256(new TextEncoder().encode(canonicalJson([snapshot, logins, uriContext])));
+function catalogDigest({ snapshot, logins, details, uriContext }: AdmittedCatalog) {
+  const compared = canonicalJson([snapshot, logins, details, uriContext]);
+  return sha256(new TextEncoder().encode(compared));
 }
 
 /** One managed login attempt. Keep this object and its choices inside the trusted
@@ -412,6 +414,38 @@ export function createRecludatAttempt<
     if (!active(version, cancellation)) throw new Error("unavailable");
     return reads.map(({ connection, itemId }) => values.get(connection.id)?.get(itemId));
   }
+  /** One value of an item that the runtime chose for a detail (`detailGrant`). As with
+   * `pageUsernames`, the item need not match the page, which must stay the same. */
+  async function detailField(
+    { account: { connectionId, itemId, origin }, connection, fieldId, code }: LoginFieldRequest,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const version = ++generation;
+    signal?.throwIfAborted();
+    if (code || connection.id !== connectionId || !registered(connection, itemId))
+      throw new Error("unavailable");
+    const ctx = await current();
+    const context = canonicalJson(ctx);
+    if (!context || ctx.attempt || ctx.destination !== origin || !active(version, signal))
+      throw new Error("unavailable");
+    const { sources, signal: cancellation, confirm, exchanged } = await scan(ctx, signal, true);
+    if (!active(version, cancellation)) throw new Error("unavailable");
+    const source = combineCatalogs(sources);
+    const snapshot = source.byId.get(connectionId)?.snapshot;
+    const grant = detailGrant(source, ctx, { connectionId, itemId, slot: fieldId });
+    if (!snapshot || !grant || connection.snapshotId !== snapshot.snapshotId)
+      throw new Error("unavailable");
+    await check(context, version, cancellation);
+    if (!active(version, cancellation)) throw new Error("unavailable");
+    const { client } = lookup(connectionId)!;
+    const raw = await client.field(snapshot, itemId, grant.slot, false, cancellation);
+    // The exchange has just confirmed its own connection.
+    const all = connectionId !== exchanged;
+    await check(context, version, cancellation, (cancel) => confirm(cancel, all));
+    const value = admitField(raw, grant, nowMs());
+    if (value.kind !== "text" || !active(version, cancellation)) throw new Error("unavailable");
+    return value.value;
+  }
   // Re-check the executor's exact account and snapshot against the live document.
   // In a set, only the resolved choice holds a grant for the login executor.
   const loginField = async (
@@ -451,5 +485,5 @@ export function createRecludatAttempt<
     if (!active(version, held.signal) || scope?.signal?.aborted) return undefined;
     return value.kind === "text" || value.kind === "otp" ? value.value : undefined;
   };
-  return { ...backend, loginField, pageUsernames };
+  return { ...backend, loginField, detailField, pageUsernames };
 }

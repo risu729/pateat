@@ -737,19 +737,28 @@ set to the ordinary login runtime. It supplies what the local vault does:
   `unavailable`, so the runtime does not take another account's item for the
   only match. A connection that the settings turn off is not read. Callers
   waiting for a read share the next one.
+  Beside the logins, a catalog lists the cards and identities whose filled
+  fields Recludat names, never a secure note.
 - `heldCatalog` returns the last answer of `metadata.catalog` without a request.
   It returns none before the first read, after a failed one, 30 seconds after
   the last one began, or while the launch may not read. The first two checks of
   a login step, before its intent, use it, and so do the checks before a login
   reads its page. The checks after the intent, before the step's values are read
   and again before it goes to the page, always read the vault. So does the scope
-  check of a sign-in through an identity provider, at each of the four.
+  check of a sign-in through an identity provider, at each of the four. The card
+  judgement and a card's fill use it too. Each value of the card is then read
+  with that catalog, and Recludat refuses it once the vault has changed.
 - `uris` matches the items of that same snapshot against the page. The
   runtime then applies its usual rules, saved site defaults and "Ask every
   time".
-- `fields` reads one value for a step of a running login. The runtime passes
-  the login's page with the request, and the source checks it again before and
-  after the exchange. Requests from anywhere else get no value yet. Examples are
+- `fields` reads one value for a step of a running login. The runtime passes the
+  login's page with the request, and the source checks it again before and after
+  the exchange. A detail (ADR 0035, ADR 0061) comes from another item: a card,
+  an identity, or the login item of a bank whose account number a card
+  verification form asks for. The runtime chose that item by its own rules, so
+  the source does not match it with the page, and a card's fill passes the page
+  without a running login. The source gives no login's password, username or
+  code as a detail. Requests from anywhere else get no value yet. Examples are
   the popup's fills, which the managed build does not have, and the shape of a
   custom field that is offered for a new recipe.
 - [`sso`](../apps/extension/src/vault/recludat-sso.ts) reads the `SSO` fields
@@ -856,6 +865,8 @@ request and one of a related origin.
 [Another test](../tests/extension/managed-sso.spec.ts) signs in through a
 synthetic identity provider, once from a URL and once from a label with a saved
 provider account.
+[Another test](../tests/extension/managed-details.spec.ts) fills the last digits
+of an identity's phone number on the page after the password.
 
 [One more test](../tests/extension/managed-generation.spec.ts) has a new site
 analysed by a stand-in for Claude and signs in with the resulting recipe. The
@@ -864,10 +875,12 @@ username is hidden from both pages that are sent.
 These cases are not done yet:
 
 - The vault timeout setting has no effect. The browser's host ends the launch.
-- The managed vault holds only logins. A login step that asks for a personal
-  detail gets it from the login item's own custom fields, such as the answer to
-  a secret question, but never from an identity, a card or a secure note. A card
-  fill finds no card.
+- The managed vault holds no secure notes, so a birth date in one is not found.
+- A card verification form after a login is filled by the card that ADR 0035
+  chooses. A payment form is not: only the popup's **Fill** and the keyboard
+  shortcut fill one, and the managed browser has neither.
+- An identity or a card with Bitwarden's re-prompt gives nothing where Pateat
+  asks for the master password, as nobody can type it there.
 - No automatic test runs the build in Lustret's container. In a local trial on
   2026-12-23, the CRX of a
   [release dry run](https://github.com/risu729/pateat/actions/runs/51458888275)
