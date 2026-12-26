@@ -804,11 +804,16 @@ set to the ordinary login runtime. It supplies what the local vault does:
 
 A managed read of a value or a catalog is cancelled after 15 seconds, the
 validity of a login's operation (`LOGIN_OPERATION_MS`). A late answer is
-dropped. Closing the tab does not cancel it earlier. Scans of one connection
-run in turn, and a value read waits for its turn as a scan does. A cancelled
-read holds the next one for at most one more second, so that its failure does
-not discard the newer result. A caller that finds a
-catalog read running waits for that one and for its own.
+dropped. Closing the tab does not cancel it earlier. The reads of all tabs and
+connections run one after another, and the 15 seconds of each begin with its
+turn. They take the stored settings outside the settings store's queue
+(`readStored`), as a save waits in it for the catalog. A `settings.get` does not
+hold that queue while its catalog is read. While both kinds wait, reads of a
+catalog or for a passkey request take turns with all others. A passkey request
+that ends takes its waiting read out of the queue. A cancelled read holds the
+next one for at most one more second, so that its failure does not discard the
+newer result. A caller that finds a catalog read running waits for that one and
+for its own.
 
 A managed read that gives no value fails instead of returning nothing
 (`RemoteReadError`). Nothing was typed, so an expired one lets a fill be tried
@@ -3623,9 +3628,10 @@ arise only from recipes written by hand.
   fill-only login), so with 100 records a new tab and origin pair is refused
   `attempt-limit`. So is the next login of a tab whose record ended
   `account-switched`, though it reuses that record's place.
-- A step's operation is valid for 15 seconds from when the worker builds it, and
-  again from when it delivers it to the page, after the step's policy check and
-  vault reads
+- A step's operation is valid for 15 seconds from when the worker builds it,
+  again from the end of the policy check that follows its intent (except for the
+  click that submits a typed one-time code), and again from when the worker
+  delivers it to the page, after the step's vault reads and last policy check
   ([ADR 0026](adr/0026-sign-in-through-identity-providers.md#amendment-2026-11-21-an-idp-steps-operation-counts-from-its-delivery)).
   A `wait` step therefore ends at whichever comes first, its own `timeoutMs` or
   that limit, so a `wait` of 15,000 ms always ends a little early. A page whose

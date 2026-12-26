@@ -487,9 +487,9 @@ describe("production login document admission", () => {
     );
     expect(h.fields).toHaveBeenCalled();
   });
-  it("tries a fill again whose operation expired before it went to the page", async () => {
-    // The first fill's operation expires while its authorization is read, as on a slow
-    // worker: nothing reached the page, so it is no submission to observe.
+  it("fills although the check after its intent took longer than its operation is valid", async () => {
+    // As with a managed vault whose other reads run first, or on a slow worker. The check has
+    // just read the settings and the vault again, so the operation's time starts after it.
     const now = Date.now.bind(Date);
     let offset = 0;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + offset);
@@ -500,28 +500,15 @@ describe("production login document admission", () => {
         offset = 16_000;
       await set(values);
     };
-    const report = vi.fn<(report: LoginReport) => void>();
     try {
-      const h = harness({}, { report });
+      const h = harness();
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() =>
         expect(fake.state.storage["pateat.login-attempts.v5"]).toMatchObject([
-          { state: "authenticated", retries: 1, submissions: 1 },
+          { state: "authenticated", retries: 0, submissions: 1 },
         ]),
       );
-      expect(report).toHaveBeenCalledWith(
-        expect.objectContaining({
-          state: "retryable",
-          outcome: "timeout",
-          cause: "operation-invalid",
-        }),
-      );
-      expect(
-        report.mock.calls.some(
-          ([entry]) => entry.type === "attempt" && entry.state === "reconciling",
-        ),
-      ).toBe(false);
-      // The expired operation never reached the page; only the retry's fill and click did.
+      expect(offset).toBe(16_000);
       expect(fake.state.messages.filter((entry) => entry.type === "login.execute")).toHaveLength(2);
     } finally {
       fake.browser.storage.local.set = set;

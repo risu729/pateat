@@ -20,7 +20,9 @@ repeated reads of the vault during a login. The
 [passkey amendment](#amendment-autofill-and-related-origin-passkeys-2026-12-26)
 answers the two kinds of passkey request that were left to the browser. The
 [cards amendment](#amendment-cards-and-identities-2026-12-26) adds cards and
-identities to its vault. This amends
+identities to its vault. The
+[turns amendment](#amendment-reads-of-several-tabs-take-turns-2026-12-26) lets
+several tabs sign in at the same time. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -393,6 +395,54 @@ An agent chose these details:
   sign-in form or an error page that answers the login is one.
 - A `reason` is a code of the log. It holds no text of a page, no username and
   no item name.
+
+### Amendment: Reads of several tabs take turns (2026-12-26)
+
+An agent opened about ten sites at the same time in Lustret's browser, and the
+logins on several of them ended without a value typed
+([issue 2486](https://github.com/risu729/pateat/issues/2486)). Recludat
+answers one request at a time, in about two seconds or more. A read's 15 seconds
+began when it was asked for, so they passed while the reads of the other tabs
+ran. A read that ran out of time also dropped the metadata that the other tabs
+used, and each of their checks then became a request too. The log shows logins
+that waited three times 15 seconds for one value and then ended `retry-limit`.
+An agent chose these details:
+
+- The reads of all tabs and connections stand in one queue. The 15 seconds of a
+  read begin with its turn.
+- A tab that asks for the settings with the metadata no longer holds the queue
+  of the settings store while the metadata is read. Before, no two tabs could
+  share a read of it. A save of the settings still holds that queue until it has
+  the metadata, which can take a few reads. The reads therefore take the stored
+  settings outside of it, or both queues would wait for each other. Settings
+  that were written while the metadata was read are checked with a new read of
+  it.
+- Reads of the metadata and those of a passkey request take turns with all other
+  reads while both wait. A login that already has its values reads the metadata
+  once more before it types them, and then waits for one other value at most,
+  and for the passkey requests that came before it.
+- An authenticator app's code is the last value that a step reads, after a
+  password in the same form and the username that the page is compared with. A
+  code that is 15 seconds old by the time of the last check is not typed. The
+  fill is tried again with a new one. This and the last point hold in every
+  build.
+- A passkey request that ends while its read waits leaves the queue.
+- The 15 seconds of a step's operation start again after the check that follows
+  its intent. The click that submits a typed one-time code is the exception, as
+  before ([ADR 0027](0027-per-account-login-routes.md)). When that check
+  takes longer, the click is not sent and the login only watches the page.
+- After the last check the page has 15 seconds of its own to ask whether the
+  step still holds and to do it, as before
+  ([ADR 0026](0026-sign-in-through-identity-providers.md)). A slow answer can
+  thus leave a code almost 30 seconds old when it is typed. A limit from the
+  read of the code would fail more logins of a slow vault, so there is none.
+
+Each value is still a request of its own, so eight logins at the same time still
+take longer than one. A page asks once more, within the 15 seconds of its step,
+whether the step still holds, so reads that take more than about five seconds
+each can still end a login. Recludat could answer several waiting requests from
+one read of the vault. That changes what a request proves, so it is left for its
+own decision.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

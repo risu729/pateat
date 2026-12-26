@@ -533,6 +533,38 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       report.mock.calls.flatMap(([value]) =>
         value.type === "handler" ? [[value.handler, value.kind, value.outcome, value.steps]] : [],
       );
+    it("reads a new code when the last check after the first took over 15 seconds", async () => {
+      onClick({ login: toCode, verify: toHome });
+      const h = harness({}, { passkeys: noPasskey });
+      withTotp(h);
+      const now = Date.now.bind(Date);
+      let offset = 0;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + offset);
+      let read = 0;
+      h.fields.mockImplementation(async ({ fieldId }) => {
+        if (fieldId !== "login.totp-code") return "synthetic-secret";
+        read += 1;
+        return `01234${read}`;
+      });
+      const answer = h.store.handle.getMockImplementation()!;
+      h.store.handle.mockImplementation(async () => {
+        if (read === 1 && offset === 0) offset = 16_000;
+        return answer();
+      });
+      h.recipes.recipe.mockResolvedValue(coded);
+      try {
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(
+          () => expect(status()).toMatchObject([{ state: "authenticated", retries: 1 }]),
+          { timeout: 6_000 },
+        );
+      } finally {
+        clock.mockRestore();
+      }
+      expect(codeFills().map((entry) => entry.values)).toEqual([
+        [{ slot: "totp", value: "012342", secret: "otp" }],
+      ]);
+    });
     it("fills the item's TOTP code into the code field and clicks its button once", async () => {
       onClick({ login: toCode, verify: toHome });
       const report = vi.fn<(report: LoginReport) => void>();

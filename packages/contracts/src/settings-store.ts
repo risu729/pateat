@@ -174,6 +174,9 @@ export function createSettingsStore(
   initialCatalog: VaultCatalog = typeof catalogSource === "function"
     ? { connections: [] }
     : catalogSource,
+  /** With `slowCatalog`, a `settings.get` lets the store go on while its catalog is read, and
+   * such reads may share one. For a source that takes seconds. */
+  { slowCatalog = false }: { slowCatalog?: boolean | undefined } = {},
 ) {
   let queue: Promise<unknown> = Promise.resolve();
   class CorruptSettings extends Error {}
@@ -186,8 +189,32 @@ export function createSettingsStore(
     }
     return { version: 1, revision: 0, settings: createDefaultSettings(initialCatalog) };
   }
+  const unreadable = (error: unknown) =>
+    error instanceof CorruptSettings
+      ? failure("storage-corrupt", "Stored settings are invalid. They were not replaced.")
+      : failure("storage-unavailable", "Local settings storage is unavailable.");
   async function catalogFor(snapshot: SettingsSnapshot) {
     return typeof catalogSource === "function" ? catalogSource(snapshot) : catalogSource;
+  }
+  /** Answers a `settings.get` whose snapshot is read in its turn, after every write asked for
+   * before, and whose catalog is not. One written while the catalog was read is answered
+   * instead, so that no check passes under settings that no longer hold. */
+  async function getSlowly(): Promise<SettingsResponse> {
+    try {
+      let snapshot = await read();
+      for (;;) {
+        // Each new round reads the catalog for settings written during the last one.
+        // eslint-disable-next-line no-await-in-loop
+        const catalog = await catalogFor(snapshot);
+        // eslint-disable-next-line no-await-in-loop
+        const latest = await readSnapshot();
+        if (latest.revision === snapshot.revision)
+          return { version: 1, ok: true, snapshot, catalog };
+        snapshot = latest;
+      }
+    } catch (error) {
+      return unreadable(error);
+    }
   }
   async function execute(request: SettingsRequest): Promise<SettingsResponse> {
     try {
@@ -195,9 +222,7 @@ export function createSettingsStore(
       try {
         snapshot = await readSnapshot();
       } catch (error) {
-        return error instanceof CorruptSettings
-          ? failure("storage-corrupt", "Stored settings are invalid. They were not replaced.")
-          : failure("storage-unavailable", "Local settings storage is unavailable.");
+        return unreadable(error);
       }
       if (request.type === "settings.save") {
         if (request.expectedRevision !== snapshot.revision)
@@ -262,16 +287,22 @@ export function createSettingsStore(
     await storage.write(next);
     return next;
   }
+  function read(): Promise<SettingsSnapshot> {
+    const pending = queue.then(readSnapshot);
+    queue = pending.then(
+      () => undefined,
+      () => undefined,
+    );
+    return pending;
+  }
   return {
     /** Background metadata read without loading the vault catalog. */
-    read(): Promise<SettingsSnapshot> {
-      const pending = queue.then(readSnapshot);
-      queue = pending.then(
-        () => undefined,
-        () => undefined,
-      );
-      return pending;
-    },
+    read,
+    /**
+     * The settings as last written, outside the queue. For the catalog source and what it
+     * waits for: a save waits for the catalog in the queue, so `read` would wait on itself.
+     */
+    readStored: readSnapshot,
     /**
      * Trusted background-only mutation; the options save contract cannot change field
      * policies. `cause` is recorded for a later save's revision conflict.
@@ -308,6 +339,7 @@ export function createSettingsStore(
           ),
         );
       }
+      if (slowCatalog && request.output.type === "settings.get") return getSlowly();
       const pending = queue.then(() => execute(request.output));
       queue = pending.then(
         () => undefined,

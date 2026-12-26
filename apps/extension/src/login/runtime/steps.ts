@@ -485,6 +485,28 @@ export function codeStep(
 }
 
 /**
+ * Whether the plan step at `index` is the click that sends a one-time code typed just before it,
+ * also one typed with a password in the same form. A late one could send an expired code.
+ */
+export function clicksAfterCode(
+  recipe: LoginRecipe,
+  metadata: LoginAttemptMetadata,
+  index: number,
+): boolean {
+  if (codeStep(recipe, metadata, index) === "click") return true;
+  const plan = attemptPlan(recipe, metadata);
+  const [before, entry] = [plan?.[index - 1], plan?.[index]];
+  return (
+    entry?.step.kind === "click" &&
+    entry.step.purpose === "submit" &&
+    before?.step.kind === "fill" &&
+    before.handler === entry.handler &&
+    before.step.path === entry.step.path &&
+    before.step.fields.some(({ slot }) => slot === TOTP_HANDLER_SLOT)
+  );
+}
+
+/**
  * Where the plan step at `index` stands in an entry the page may submit by itself: a TOTP
  * code's (`codeStep`, ADR 0027), or a route step's fill on a software keyboard followed on
  * the same path by its submit click, as a PIN pad that submits at its last digit

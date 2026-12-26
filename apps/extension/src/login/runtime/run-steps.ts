@@ -1,12 +1,15 @@
 import {
   attemptPlan,
   fillOnlyStops,
+  deliverLoginOperation,
   nextLoginOperation,
   loginStepEffect,
   onSignInPage,
   parseAttemptMetadata,
   passkeyAnswersRequest,
   recoverLoginAttempt,
+  LOGIN_OPERATION_MS,
+  TOTP_HANDLER_SLOT,
   WATCH_PATH_MAX,
   validateLoginOperation,
 } from "@pateat/contracts";
@@ -26,7 +29,7 @@ import {
   publish,
   endFillOnly,
 } from "./attempt";
-import { codeStep, pathNow, selfSubmitStep, inPlaceNext, stepReadiness } from "./steps";
+import { clicksAfterCode, pathNow, selfSubmitStep, inPlaceNext, stepReadiness } from "./steps";
 import {
   terminal,
   routedHere,
@@ -78,12 +81,12 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
   try {
     // A failure that changed nothing on the page is tried again from the same step, up
     // to the attempt's retry budget; a spent budget ends it `retry-limit` (owner
-    // decision, 2026-10-12). A TOTP code's click after the code is in is never retried:
-    // a late click could submit an expired code (ADR 0027).
+    // decision, 2026-10-12). The click that sends a typed code is never retried: a late
+    // click could submit an expired code (ADR 0027).
     for (;;) {
       await runSteps(rt, run);
       if (!current(rt, run) || run.metadata.state !== "retryable") return;
-      const final = codeStep(run.recipe, run.metadata, run.metadata.stepIndex) === "click";
+      const final = clicksAfterCode(run.recipe, run.metadata, run.metadata.stepIndex);
       await change(rt, run, final ? { type: "RETRY", final: true } : { type: "RETRY" });
     }
   } catch (error) {
@@ -411,6 +414,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             .slice(0, 2)
         : [];
     if (!current(rt, run) || run.metadata.state !== "ready") return;
+    const sendsCode = clicksAfterCode(run.recipe, run.metadata, stepIndex);
     // A code sent to the person is offered once: the wait exists before the click that
     // leads to its page (ADR 0092). Without one the code is the person's.
     const sentCode = leadsToSentCode(run, stepIndex);
@@ -423,7 +427,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // Its time starts now: a service that does not answer would use all of it up, and the
       // click would never go to the page. A typed code's click stays without more time, as a
       // late one could submit an expired code (ADR 0027).
-      if (codeStep(run.recipe, run.metadata, stepIndex) !== "click")
+      if (!sendsCode)
         operation =
           nextLoginOperation(run.metadata, run.recipe, run.live.document, operationId) ?? operation;
     }
@@ -468,6 +472,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await change(rt, run, { type: "MUTATION_INTENT", operationId: operation.operationId });
     const authorized = await timed(rt, run, "checkMs", () => allowed(rt, run));
     if (!authorized) return;
+    // A managed vault answers one read at a time, so the check waits for those of other tabs,
+    // and the operation's time starts again after it (ADR 0093 amendment of 2026-12-26). A typed
+    // code's click gets no more time here either (ADR 0027).
+    if (!sendsCode) run.operation = operation = deliverLoginOperation(operation);
     if (
       !validateLoginOperation(
         operation,
@@ -482,18 +490,24 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       return;
     }
     const secrets: StepSecrets = { values: [], chosen: new Map() };
+    // The item's one-time code grows old while anything else is read, so it is read last.
+    const fillsCode =
+      operation.step.kind === "fill" &&
+      operation.step.fields.some(({ slot }) => slot === TOTP_HANDLER_SLOT);
     let response: unknown;
     try {
-      if (
-        operation.step.kind === "fill" &&
-        !(await readStepValues(rt, run, operation, authorized, secrets))
-      )
-        return;
+      if (!fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
       // A fill of a secret without the username, or the press of a login that started at a
       // `passkey` handler, is compared with the account the page shows (`shownAccount`).
       let username: string | undefined;
       try {
-        username = await shownAccountUsername(rt, run, operation, authorized, secrets.values);
+        username = await shownAccountUsername(
+          rt,
+          run,
+          operation,
+          authorized,
+          fillsCode ? [{ secret: "otp" }] : secrets.values,
+        );
       } catch (error) {
         if (!(error instanceof RemoteReadError)) throw error;
         if (!current(rt, run)) return;
@@ -504,6 +518,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       }
       if (!current(rt, run)) return;
       if (username) secrets.expected = { username };
+      if (fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
       const onList = operation.stepIndex === 0 ? listOf(rt, run) : undefined;
@@ -535,6 +550,17 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // Values belong to the snapshot that authorized them; a replacement withdraws them.
       if (latest.connection.snapshotId !== authorized.connection.snapshotId) {
         await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
+        return;
+      }
+      // The last check may have waited for other tabs' reads. A new try reads a new code, and
+      // a typed one is not sent any more.
+      const { codeReadAt = Infinity } = secrets;
+      if (
+        sendsCode
+          ? Date.now() >= operation.expiresAt
+          : Date.now() - codeReadAt >= LOGIN_OPERATION_MS
+      ) {
+        await expire(rt, run, operation);
         return;
       }
       if (await askedAfterAll(rt, run, operation)) return;

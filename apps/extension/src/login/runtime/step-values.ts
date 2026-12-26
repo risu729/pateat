@@ -39,6 +39,8 @@ export interface StepSecrets {
    * characters of, at the positions it names (`login.characters`).
    */
   readonly chosen: Map<string, string>;
+  /** When the item's one-time code among the values was read. */
+  codeReadAt?: number;
   expected?: { username: string };
   list?: { username: string; others: string[] } & Record<string, unknown>;
 }
@@ -88,7 +90,12 @@ export async function readStepValues(
   const { step } = operation;
   if (step.kind !== "fill") return true;
   const { values, chosen } = secrets;
-  for (const field of step.fields) {
+  // The item's one-time code grows old while anything else is read, so it is read last.
+  const oneTime = (field: (typeof step.fields)[number]) => field.slot === TOTP_HANDLER_SLOT;
+  for (const field of [
+    ...step.fields.filter((entry) => !oneTime(entry)),
+    ...step.fields.filter(oneTime),
+  ]) {
     // A `sent-code` handler's code comes from the login's wait (ADR 0092).
     if (field.slot === SENT_CODE_HANDLER_SLOT) {
       const code = await sentCodeValue(rt, run, operation, authorized);
@@ -174,7 +181,6 @@ export async function readStepValues(
       return false;
     // Vault reads are serial so a denial stops before any later field is released.
     // The `totp` slot always fills a code made from its field, never the raw value.
-    const code = field.slot === TOTP_HANDLER_SLOT;
     let value: string | undefined;
     try {
       value = await timed(rt, run, "vaultMs", () =>
@@ -182,9 +188,10 @@ export async function readStepValues(
           account: run.metadata.account,
           connection: authorized.connection,
           fieldId: reference.fieldId,
-          ...(code ? { code: true as const } : {}),
+          ...(oneTime(field) ? { code: true as const } : {}),
         }),
       );
+      if (oneTime(field)) secrets.codeReadAt = Date.now();
     } catch (error) {
       // Nothing went to the page, so the fill is tried again as an expired one is.
       if (error instanceof RemoteReadError && error.expired) {
@@ -220,7 +227,7 @@ export async function readStepValues(
     }
     // A code, as any `totp` handler's fill, fills only a code input.
     const secret: LoginSecretKind | undefined =
-      code ||
+      oneTime(field) ||
       (codeStep(run.recipe, run.metadata, operation.stepIndex) === "fill" &&
         attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler !== undefined)
         ? "otp"
