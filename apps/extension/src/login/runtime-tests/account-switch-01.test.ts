@@ -574,6 +574,7 @@ describe("account switching from the popup (ADR 0063)", () => {
           pause: async () => Date.now() + 60 * 60_000,
           resume: async () => false,
           clearIncognito: async () => undefined,
+          browserStarted: async () => undefined,
         },
       });
       stop(h);

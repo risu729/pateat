@@ -9,6 +9,7 @@ import {
   isSupportedSite,
   type LocalSettings,
 } from "@pateat/contracts";
+import type { TrustedRecord } from "../storage";
 import { isoTime, isoTimeMs, isoTimeSchema } from "../time";
 import { PAUSE_LENGTHS, pauseLengthSchema, type PauseLength } from "./choice-wire";
 
@@ -16,6 +17,13 @@ export { PAUSE_LENGTHS, type PauseLength } from "./choice-wire";
 
 /** Paused sites, until the browser closes; never sent to the service or other devices. */
 export const LOGIN_PAUSES_KEY = "session:pateat.login-pauses.v1";
+
+/**
+ * The normal windows' pauses once more in `storage.local`: Chrome clears session storage when
+ * the extension is reloaded or updated, which ends no pause (ADR 0062 amendment of
+ * 2026-12-26). Incognito windows' sites are never written to disk.
+ */
+export const LOGIN_PAUSES_COPY_KEY = "pateat.login-pauses-copy.v1";
 
 /** Pauses kept at most; the one that ends first goes first. */
 const MAX_PAUSES = 256;
@@ -112,18 +120,45 @@ export type LoginPauses = ReturnType<typeof createLoginPauses>;
  * that could not be read is read again before any check or write, and nothing is written
  * until it was read, so a failed read never drops the pauses it holds. `incognito` is
  * `undefined` when the window kind is not known: either kind's pause then counts.
+ *
+ * `copy` brings back the pauses of normal windows after Chrome cleared the session storage
+ * with the extension's reload; `browserStarted` drops them after a browser start.
  */
 export function createLoginPauses(
   store: { getValue(): Promise<unknown>; setValue(value: unknown): Promise<void> },
   now: () => number = Date.now,
+  copy?: Pick<TrustedRecord<Pause[]>, "read" | "write" | "clear">,
 ) {
   const pauses = new Map<string, Pause>();
   const key = (site: string, incognito: boolean) => `${incognito ? "incognito" : "normal"} ${site}`;
+  /** The pauses `copy` brought back, until it is known whether the browser just started. */
+  const restored = new Set<Pause>();
+  /** What `copy` holds of pauses that still run, for a session storage without a value. */
+  async function restore(): Promise<Pause[]> {
+    const copied = await copy?.read();
+    const parsed = v.safeParse(storedSchema, copied);
+    const running = parsed.success
+      ? parsed.output.filter((entry) => !entry.incognito && isoTimeMs(entry.until) > now())
+      : [];
+    // The next worker of this browser session then reads them from there.
+    if (running.length) await store.setValue(running).catch(() => undefined);
+    else if (copied !== undefined) await copy?.clear().catch(() => undefined);
+    return running;
+  }
   /** Reads the store into memory; false when it could not be read. */
   async function read(): Promise<boolean> {
     let stored: unknown;
     try {
       stored = await store.getValue();
+      if (stored === null || stored === undefined) {
+        const running = await restore();
+        pauses.clear();
+        for (const entry of running) {
+          pauses.set(key(entry.site, entry.incognito), entry);
+          restored.add(entry);
+        }
+        return true;
+      }
     } catch {
       return false;
     }
@@ -155,6 +190,8 @@ export function createLoginPauses(
     await store.setValue(kept);
     pauses.clear();
     for (const entry of kept) pauses.set(key(entry.site, entry.incognito), entry);
+    // Without the copy a pause still runs until the extension is reloaded.
+    await copy?.write(kept.filter((entry) => !entry.incognito)).catch(() => undefined);
   }
   /** Saves after the writes before it, in order. */
   function commit(edit: (draft: Map<string, Pause>) => void): Promise<void> {
@@ -215,6 +252,21 @@ export function createLoginPauses(
       await commit((draft) => {
         for (const [entryKey, entry] of draft) if (entry.incognito) draft.delete(entryKey);
       });
+    },
+    /**
+     * The browser just started, which ends the pauses of the time before (ADR 0062): those
+     * the copy brought back go, and one set since stays.
+     */
+    async browserStarted(): Promise<void> {
+      if (!(await ready())) {
+        await copy?.clear();
+        return;
+      }
+      if (restored.size)
+        await commit((draft) => {
+          for (const [entryKey, entry] of draft) if (restored.has(entry)) draft.delete(entryKey);
+        });
+      restored.clear();
     },
     /**
      * Ends the pause of the site of `url`, of either window kind when `incognito` is not

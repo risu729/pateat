@@ -755,6 +755,7 @@ describe("codes sent to the person (ADR 0092)", () => {
             pause: async () => pausedTill,
             resume: async () => false,
             clearIncognito: async () => undefined,
+            browserStarted: async () => undefined,
           },
         },
       );

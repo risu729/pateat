@@ -595,6 +595,10 @@ function startRuntime(rt: Runtime) {
   });
 
   browser.windows?.onRemoved?.addListener(() => void incognitoClosed(rt));
+  // A pause outlives the extension's reload, not the browser (ADR 0062).
+  browser.runtime.onStartup?.addListener(
+    () => void rt.pauses.browserStarted().catch(() => undefined),
+  );
 
   // Chrome gives a tab a new ID when it discards it to save memory. It is the same tab to
   // the user: what the tab did moves to the new ID, and the gone page is forgotten as on
