@@ -180,6 +180,31 @@ export async function showTabPause(rt: Runtime, tab: Browser.tabs.Tab): Promise<
   rt.badge.paused?.(tab.id, await pauseOf(rt, { url: tab.url, incognito: tab.incognito }));
 }
 
+/**
+ * The browser just started: the pauses from before end, and the site's tabs that came back
+ * and were refused as paused meanwhile announce again (ADR 0062 amendment of 2026-12-26).
+ */
+export async function pausesOfLastBrowser(rt: Runtime): Promise<void> {
+  const ended = new Set(await rt.pauses.browserStarted());
+  if (!ended.size) return;
+  const tabs = await browser.tabs.query({}).catch(() => []);
+  await Promise.all(
+    tabs.map(async (tab: Browser.tabs.Tab) => {
+      const site = tab.url === undefined ? undefined : pauseSite(tab.url);
+      if (tab.id === undefined || site === undefined || !ended.has(site)) return;
+      await showTabPause(rt, tab);
+      if (
+        rt.documents
+          .values()
+          .some((live) => live.document.tabId === tab.id && live.reason === "paused")
+      )
+        await browser.tabs
+          .sendMessage(tab.id, { version: 1, type: "login.reconnect" })
+          .catch(() => undefined);
+    }),
+  );
+}
+
 /** Shows the pause of `url`'s site, or its end, on the badge of each of its tabs. */
 export async function showPause(
   rt: Runtime,

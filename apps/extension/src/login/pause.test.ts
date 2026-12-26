@@ -340,6 +340,28 @@ describe("a pause and the extension's reload (ADR 0062 amendment of 2026-12-26)"
     expect(session.box.value).toEqual(left);
     expect(box.value).toEqual(left);
   });
+  it("answers a check made while the browser's start ends the old pauses", async () => {
+    const { pauses } = await reloaded();
+    const started = pauses.browserStarted();
+    expect(await pauses.until([site], false)).toBeUndefined();
+    expect(await started).toEqual(["example.com"]);
+    expect(await pauses.browserStarted()).toEqual([]);
+  });
+  it("forgets the copy when the browser starts and the pauses cannot be read", async () => {
+    const { box, copy } = await reloaded();
+    const session = memory(null);
+    session.box.unreadable = 2;
+    const pauses = createLoginPauses(session.store, () => 10, copy);
+    expect(await pauses.browserStarted()).toEqual([]);
+    expect(box.value).toBeUndefined();
+  });
+  it("does not come back when the copy could not be written on Resume", async () => {
+    const { box, copy, pauses } = await reloaded();
+    box.fail = true;
+    expect(await pauses.resume(site, false)).toBe(true);
+    const next = createLoginPauses(memory(null).store, () => 20, copy);
+    expect(await next.until([site], false)).toBeUndefined();
+  });
   it("reads the session storage alone while it holds a value", async () => {
     const { copy } = local([
       { site: "example.com", incognito: false, length: "1h", until: "1970-01-01T01:00:00.000Z" },

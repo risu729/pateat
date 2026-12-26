@@ -51,7 +51,7 @@ import {
 import { choiceBadge, recordKey, reloginKey } from "./steps";
 import { armEntryTimer, asksEveryTime } from "./entry-press";
 import { probeMode } from "./constants";
-import { pausingSettings, showTabPause, pauseOf } from "./pause";
+import { pausesOfLastBrowser, pausingSettings, showTabPause, pauseOf } from "./pause";
 import { frameLeftInPlace, movedLogin } from "./moves";
 import { moveOpenedTab } from "./opened-tab";
 import { ssoTabLoaded } from "./sso-choices";
@@ -596,9 +596,7 @@ function startRuntime(rt: Runtime) {
 
   browser.windows?.onRemoved?.addListener(() => void incognitoClosed(rt));
   // A pause outlives the extension's reload, not the browser (ADR 0062).
-  browser.runtime.onStartup?.addListener(
-    () => void rt.pauses.browserStarted().catch(() => undefined),
-  );
+  browser.runtime.onStartup?.addListener(() => void pausesOfLastBrowser(rt).catch(() => undefined));
 
   // Chrome gives a tab a new ID when it discards it to save memory. It is the same tab to
   // the user: what the tab did moves to the new ID, and the gone page is forgotten as on

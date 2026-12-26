@@ -191,13 +191,33 @@ export function createLoginPauses(
     pauses.clear();
     for (const entry of kept) pauses.set(key(entry.site, entry.incognito), entry);
     // Without the copy a pause still runs until the extension is reloaded.
-    await copy?.write(kept.filter((entry) => !entry.incognito)).catch(() => undefined);
+    // An old one must not bring back a pause that was resumed.
+    await copy
+      ?.write(kept.filter((entry) => !entry.incognito))
+      .catch(() => copy.clear())
+      .catch(() => undefined);
   }
   /** Saves after the writes before it, in order. */
   function commit(edit: (draft: Map<string, Pause>) => void): Promise<void> {
     const write = writes.then(() => save(edit));
     writes = write.catch(() => undefined);
     return write;
+  }
+  /** The end of the pauses from before the browser started, while it is written. */
+  let starting: Promise<unknown> = Promise.resolve();
+  async function endRestored(): Promise<string[]> {
+    if (!(await ready())) {
+      await copy?.clear();
+      return [];
+    }
+    const ended = [...pauses].filter(([, entry]) => restored.has(entry));
+    restored.clear();
+    if (ended.length)
+      await commit((draft) => {
+        for (const [entryKey, entry] of ended)
+          if (draft.get(entryKey) === entry) draft.delete(entryKey);
+      });
+    return ended.map(([, entry]) => entry.site);
   }
   const kinds = (incognito: boolean | undefined) =>
     incognito === undefined ? [false, true] : [incognito];
@@ -216,6 +236,7 @@ export function createLoginPauses(
      * Throws when the store cannot be read.
      */
     async until(urls: readonly (string | URL | undefined)[], incognito: boolean | undefined) {
+      await starting;
       if (!(await ready())) throw new Error("The paused sites could not be read");
       const ends = urls.flatMap((url) =>
         kinds(incognito).flatMap((kind) => {
@@ -255,18 +276,13 @@ export function createLoginPauses(
     },
     /**
      * The browser just started, which ends the pauses of the time before (ADR 0062): those
-     * the copy brought back go, and one set since stays.
+     * the copy brought back go, and one set since stays. Checks wait for it. Returns the
+     * sites whose pause ended.
      */
-    async browserStarted(): Promise<void> {
-      if (!(await ready())) {
-        await copy?.clear();
-        return;
-      }
-      if (restored.size)
-        await commit((draft) => {
-          for (const [entryKey, entry] of draft) if (restored.has(entry)) draft.delete(entryKey);
-        });
-      restored.clear();
+    browserStarted(): Promise<string[]> {
+      const ending = endRestored();
+      starting = ending.catch(() => undefined);
+      return ending;
     },
     /**
      * Ends the pause of the site of `url`, of either window kind when `incognito` is not
