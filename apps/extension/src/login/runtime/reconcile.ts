@@ -159,7 +159,8 @@ export const unproven = (
  * a passkey answer, so the page is neither judged nor settled yet. A login with a stop
  * goes on at most to it (ADR 0036). The page after the final `advance` before a stop just
  * past the plan's last step takes the login to that stop at once when it asks for a
- * passkey (`asksPasskey`); otherwise it is continued as any login's page, or judged once
+ * passkey (`asksPasskey`); a page known to say that a sign-in link was mailed ends it
+ * `challenge` instead (ADR 0092). Otherwise it is continued as any login's page, or judged once
  * the step's wait ran out, and the login goes on to its stop when neither moved it on.
  * Returns `pressed` once it answered the page's stay-signed-in question instead of judging
  * it (ADR 0065 amendment of 2026-11-22).

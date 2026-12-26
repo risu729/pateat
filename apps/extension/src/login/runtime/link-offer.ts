@@ -228,6 +228,7 @@ async function open(
   wait.delivered = true;
   wait.came = "email";
   showSentCode(rt, wait, false);
+  rt.openedLinks.set(scope.tabId, scope.attemptId);
   const opened = await browser.tabs
     .update(scope.tabId, { url })
     .then(() => true)
@@ -244,6 +245,7 @@ async function open(
     })
     .catch(() => undefined);
   if (!opened) {
+    rt.openedLinks.delete(scope.tabId);
     log(rt, wait, scope, "withdrawn", "update-failed");
     return nothing;
   }

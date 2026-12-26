@@ -2657,11 +2657,22 @@ keeps the login out.
 
 - **The stop comes first where the page is its.** A page on the link page's path
   may be the password page or ask for a passkey by itself. Such a login enters
-  the link page only once the page has loaded and shown neither a password input
-  nor a passkey request for a second. Otherwise it goes to its stop, which
-  answers the request with the item's passkey.
+  the link page only once the page has loaded and for a second shown neither a
+  password input nor a passkey request: one still open, one the page parked at
+  any time, or one answered since the press. Otherwise it goes to its stop,
+  which answers the request with the item's passkey.
 - **After that second** a passkey request on the link page is not answered by
-  the stop.
+  the login. Before this change the login still judged the page then and went to
+  its stop, so a page that took up to about 13 seconds to ask was answered.
+- **After the link opened** the stop no longer counts (`openStop`). The rule
+  that the account's name does not prove a sign-in is for the page after the
+  identifier, not for the one the link opens. A restarted worker forgets this
+  and needs a learned marker or the judge.
+- **Any stop past the route's last step** qualifies, also that of a login that
+  went on after its recipe's passkey button
+  ([ADR 0060](0060-recipe-layouts.md)), whose item may hold a password.
+- As for an item with a password, a login whose recipe knows only the link page
+  waits for a link alone, so a code sent before the page shows is the person's.
 - The item still never takes the `sent` route: its passkey comes first wherever
   the page asks for one.
 

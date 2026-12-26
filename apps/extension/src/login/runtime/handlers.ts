@@ -18,6 +18,7 @@ import {
 } from "@pateat/contracts";
 import { type Execution, type DetailWait } from "./types";
 import { stopsPastPlan } from "./attempt-state";
+import { parkedFor } from "./passkey";
 import { asksPasskey, observe, passkeyStepAnswered } from "./reconcile";
 import { handlerOrder, codeFieldOf, markerProof, autoSubmitted } from "./steps";
 import { readSignInState, reconcileBounded } from "./sign-in";
@@ -552,13 +553,19 @@ export async function enterHandler(
   // password looks the same, also before it draws that input: a login that may type one goes
   // on to it, and enters the link page once the page, loaded, has shown none for as long as a
   // next page must show its own (ADR 0092 amendment of 2026-12-25). So does one with a stop
-  // just past its plan, for the password or the passkey request its stop is for (ADR 0036).
+  // just past its plan, for the password or the passkey its stop is for (ADR 0036): a request
+  // still open, one this page parked at any time or one answered since the step.
   const linkShown = shown.some((entry) => entry.handler.kind === "link");
   if ((typesPassword || stopsPastPlan(run.metadata)) && linkShown) {
     const reading = await readSignInState(rt, run);
     if (!current(rt, run)) return true;
     const { documentId } = run.live.document;
-    if (reading?.loaded !== true || reading.signs.s2 || asksPasskey(rt, run)) delete run.linkPage;
+    const passkeyAsked = () =>
+      !typesPassword &&
+      (reading?.signs.s5 === true ||
+        asksPasskey(rt, run) ||
+        parkedFor(rt, run.live.document) !== undefined);
+    if (reading?.loaded !== true || reading.signs.s2 || passkeyAsked()) delete run.linkPage;
     else if (run.linkPage?.documentId !== documentId || run.linkPage.path !== path)
       run.linkPage = { documentId, path, since: Date.now() };
     if (!run.linkPage || Date.now() - run.linkPage.since < CONTINUATION_STABLE_MS)
