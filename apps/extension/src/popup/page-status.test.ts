@@ -285,6 +285,44 @@ describe("pageStatusLines", () => {
     );
   });
 
+  it("says that Chrome may have blocked a window after a passkey (ADR 0029)", () => {
+    const hint = [
+      "login-window",
+      "warn",
+      "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.",
+    ];
+    for (const login of [
+      { state: "reconciling", settled: true as const },
+      { state: "reconciling" },
+    ]) {
+      const shown = { ...login, outcome: "unknown-submit", passkeyFormShown: true as const };
+      expect(lines({ login: shown }).slice(1)).toEqual([hint]);
+      // An error the site shows may be about that window, so the hint stands under its line.
+      expect(lines({ login: { ...shown, cause: "failure-shown" } }).slice(1)).toEqual([
+        ["login", "err", expect.stringMatching(/^The site showed an error/u)],
+        hint,
+      ]);
+    }
+    // A passkey button that still shows holds the login, then leaves it to the person: the
+    // line of a login that runs, or of another step of the site, would mislead.
+    for (const login of [
+      { state: "awaiting-result" },
+      { state: "watching", outcome: "challenge" },
+    ]) {
+      expect(lines({ login: { ...login, passkeyFormShown: true } }).slice(1)).toEqual([hint]);
+      expect(lines({ login }).slice(1)).not.toContainEqual(hint);
+    }
+    expect(lines({ login: { state: "watching", outcome: "challenge" } }).slice(1)).toEqual([
+      ["login", "warn", "Waiting for you to finish the site's other step, such as a code."],
+    ]);
+    // A later result of the login replaces it.
+    expect(
+      lines({
+        login: { state: "authenticated", outcome: "authenticated", passkeyFormShown: true },
+      }).slice(1),
+    ).toEqual([["login", "ok", "Logged in."]]);
+  });
+
   it("names the HTTP status of an error page the site answered the sign-in with", () => {
     const login = { state: "reconciling", outcome: "unknown-submit", errorPage: 403 };
     expect(lines({ login }).slice(1)).toEqual([

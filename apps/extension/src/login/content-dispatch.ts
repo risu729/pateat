@@ -4,7 +4,7 @@ import { browser } from "wxt/browser";
 import { formAccounts, showsOtherAccount, shownPasswordAccount } from "../page/accounts";
 import { findLogoutTargets, safeLogoutControl, shownLayers } from "../page/logout-controls";
 import { pressElement } from "../page/script-url-click";
-import { formOf, readingPage } from "../page/shadow";
+import { flatContains, formOf, readingPage } from "../page/shadow";
 import { codeMarked, keyable, targetCheck, targetState, writable } from "../page/target-state";
 import { identifierInput } from "../page/identifier-field";
 import { findKeypad, keypadField } from "../page/keypad";
@@ -891,15 +891,14 @@ export function createContentListener(context: ContentSession) {
             visible(input)
           );
         });
+        const own = command.own?.flatMap((target) => matches(target));
         return {
           ok: true,
           signs: swapped ? { ...signs, code: true } : signs,
-          ...(command.own &&
-          showsOnlyOwnCode(
-            document,
-            command.own.flatMap((target) => matches(target)),
-          )
-            ? { ownCode: true as const }
+          ...(own && showsOnlyOwnCode(document, own) ? { ownCode: true as const } : {}),
+          ...(own &&
+          openModals(document).some((modal) => !own.some((element) => flatContains(modal, element)))
+            ? { modal: true as const }
             : {}),
           loaded: document.readyState === "complete",
           // An empty document may still render its page, whatever its status.

@@ -361,6 +361,8 @@ export const en = {
     "The site showed an error after the sign-in. Pateat does not press sign-in again by itself; sign in on the page, or choose an account under Log in now.",
   "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.":
     "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
+  "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.":
+    "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.",
   "Logging in…": "Logging in…",
   "no reason was recorded": "no reason was recorded",
   "The login stopped: {{why}}.": "The login stopped: {{why}}.",
