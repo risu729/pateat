@@ -482,6 +482,28 @@ describe("production login document admission", () => {
           expect(await h.hello({}, false)).toMatchObject({ reason: "entry-blocked" });
           expect(reports("entry")[1]).toMatchObject({ outcome: "blocked", reason: "no-sign-in" });
         });
+        it.each([
+          ["asks the pressed page to announce again where its new URL shows a form", true, {}, 1],
+          ["leaves a stored first step there to announce itself", false, { start: true }, 0],
+          ["asks it again where a list of accounts shows", false, { list: { other: true } }, 1],
+        ])("%s", async (_name, signIn, more, times) => {
+          const { h } = await pressed();
+          fake.state.reconnects = [];
+          fake.state.entry.check = { ok: true, signIn, start: false, signUp: false, ...more };
+          fake.state.pageUrl = `${origin}/?return_to=%2Fbookmarks&email=true`;
+          await h.hello({}, false);
+          expect(presses()).toEqual([expect.objectContaining({ checked: true, opened: true })]);
+          expect(fake.state.reconnects).toHaveLength(times);
+        });
+        it("asks nothing of a new document that shows a form", async () => {
+          const { h } = await pressed();
+          fake.state.reconnects = [];
+          fake.state.entry.check = { ok: true, signIn: true, start: false, signUp: false };
+          fake.state.pageUrl = loginUrl;
+          await h.hello(next, false);
+          expect(presses()).toEqual([expect.objectContaining({ checked: true })]);
+          expect(fake.state.reconnects).toEqual([]);
+        });
         it("blocks a press whose tab showed no next page within 10 seconds", async () => {
           vi.useFakeTimers({ shouldAdvanceTime: true });
           const { reports } = await pressed();

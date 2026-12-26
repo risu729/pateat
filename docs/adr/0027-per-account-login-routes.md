@@ -288,6 +288,10 @@ origin of the site that asks for the authenticator app's code gets it, kept in
 the recipe's `movedCodes` and not as a `totp` handler, which stays bound to the
 recipe's own origin.
 
+Amended on 2026-12-26 (chosen by an agent, see
+[below](#amendment-2026-12-26-a-tel-input-longer-than-a-code)): the judge's code
+field may also be a tel input whose `maxlength` is over 10.
+
 Date: 2026-10-11
 
 ## Context
@@ -3518,3 +3522,41 @@ a submission. The rule names no site and no library.
 and shows no other sign for two seconds, now gets its button pressed as well.
 This widens the limitation "a silent submission" above, since such an event was
 a sign until now.
+
+## Amendment 2026-12-26: a tel input longer than a code
+
+**Problem** ([#2486](https://github.com/risu729/pateat/issues/2486)). Amazon's
+"Two-Step Verification" page takes the authenticator app's code in
+`<input type="tel" maxlength="20" autocomplete="off">`, labelled "Enter code:".
+The judge named it the code field with its button both times it was asked, and
+the service dropped the handler (`totpDropped: "not-code-field"`): a tel input
+was a code field with a `maxlength` of 1 to 10, and one the judge may name only
+without any
+([ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-18-a-mailed-codes-tel-input-with-no-id-name-or-label)).
+The judge also answered `unknown` for where the code comes from, since the
+page's sentence about the authenticator app is described only beside a code
+field.
+
+**Decision** (by an agent, not confirmed by the owner). A `maxlength` over 10
+says no more about a tel input than none does, so both are treated alike:
+
+- `judgedCodeInput` on the service and `judgedTelInput` in the extension's fill
+  rule for `otp` take a tel input without a `maxlength` or with one over 10,
+  whose `autocomplete` names nothing the description shows but `off`. As before,
+  only the judge's answer makes it a code field, and `isCodeField` is unchanged.
+- A page's only such input is its first code field (`firstCodeField`), so the
+  texts near it are described, and they say where the code comes from.
+- `mayHoldCode` takes one under a heading that asks for a code, so such a page
+  is not signed in.
+
+Two things stay as they were. A text input with a `maxlength` over 10 is still
+none, as it is as often a name or a search. And on a signed-in page, a tel input
+with a `maxlength` over 10 that nothing locates, or that is disabled, does not
+leave the description incomplete, as it is as often a phone number's.
+
+A page with a phone number's field of 11 or more characters and no
+`autocomplete` token now has the texts near that field described, as one without
+a `maxlength` already had.
+
+Checked with local tests, one of them in Chromium with a page built like
+Amazon's; not yet on the real site.

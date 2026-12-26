@@ -2224,7 +2224,9 @@ content. A provider password goes only into a password input, and a TOTP code
 only into a one-time-code or short numeric input, or a text input without an
 `autocomplete` token, whose `maxlength` is absent or 6 to 10 and whose
 `inputmode` is absent, `text` or `numeric`, or a tel input without `maxlength`
-([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)), or a number input,
+([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md)) or with one over 10
+([ADR 0027 amendment of 2026-12-26](adr/0027-per-account-login-routes.md#amendment-2026-12-26-a-tel-input-longer-than-a-code)),
+or a number input,
 which the service names only as a handler's code field the judge named (ADR 0027
 amendments
 [of 2026-11-07](adr/0027-per-account-login-routes.md#amendment-2026-11-07-code-inputs-the-judge-names-without-maxlength),
@@ -3100,25 +3102,30 @@ do a page that leaves the path or shows a signed-in marker or the rejection
 without the button before the click, and a new document after the fill. Each
 counts as the handler's click (`AUTO_SUBMITTED`); the code is never filled again
 or followed by a click. A route step that fills only the `totp` slot, followed
-by a click on the same path, is watched and settled the same way. A button
-rendered again at the same locator and a status message alone, such as a digit
-counter, are not signs, and a status message never refuses the code. While a
-handler's or the `passkey` route's clicked button, or the button of a code the
-page submitted itself, still shows in that document, the page is neither judged
-nor settled for up to two minutes; then it ends `challenge`. A sent code's page
-that then names an authenticator app beside its empty input, and does not say
-that a code was refused, is the next page: the hold ends, and that `sent-code`
-handler does not count as shown again (`sentCodeLeftForApp`). Once a sent code
-was typed on a path, a `totp` handler there needs such a page, in a new document
-too, and one that refused the sent code gets no app's code from this login. The
-`passkey` route's button whose press led to no passkey request ends no login:
-once an answer of the site to the page's scripts came back with an HTTP error
-after the press and three seconds passed since the last of them, or the two
-minutes ran out, the login goes on to the password variant it recorded, or to
-the SSO method chooser that picked the passkey, if the page still shows the same
-sign-in form without a failure, an unsolved CAPTCHA or a new modal dialog, the
-person did nothing in it and no embedded page, new tab or popup window may ask
-for a passkey (`apps/extension/src/login/runtime/passkey-unasked.ts`,
+by a click on the same path, is watched and settled the same way. A passkey
+button's click, a handler's or the route's, counts as done by the page too once
+Pateat answered the page's own request there with the login's item, and the
+button is not pressed
+([ADR 0034 amendment of 2026-12-26](adr/0034-answer-page-passkey-requests.md#amendment-a-request-in-place-of-the-buttons-press-2026-12-26)).
+A button rendered again at the same locator and a status message alone, such as
+a digit counter, are not signs, and a status message never refuses the code.
+While a handler's or the `passkey` route's clicked button, or the button of a
+code the page submitted itself, still shows in that document, the page is
+neither judged nor settled for up to two minutes; then it ends `challenge`. A
+sent code's page that then names an authenticator app beside its empty input,
+and does not say that a code was refused, is the next page: the hold ends, and
+that `sent-code` handler does not count as shown again (`sentCodeLeftForApp`).
+Once a sent code was typed on a path, a `totp` handler there needs such a page,
+in a new document too, and one that refused the sent code gets no app's code
+from this login. The `passkey` route's button whose press led to no passkey
+request ends no login: once an answer of the site to the page's scripts came
+back with an HTTP error after the press and three seconds passed since the last
+of them, or the two minutes ran out, the login goes on to the password variant
+it recorded, or to the SSO method chooser that picked the passkey, if the page
+still shows the same sign-in form without a failure, an unsolved CAPTCHA or a
+new modal dialog, the person did nothing in it and no embedded page, new tab or
+popup window may ask for a passkey
+(`apps/extension/src/login/runtime/passkey-unasked.ts`,
 [ADR 0034 amendment of 2026-12-25](adr/0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
 A new document of the tab that shows the `passkey` route's button
 again ends `challenge` at once, and so does one that shows a handler that
@@ -4632,7 +4639,9 @@ refuses that page, which is neither generated nor logged in to
 The pressed document is asked too, right after the press, whether a sign-in
 opened in place: a sign-in input, an identifier input that did not show before
 the press or a ready first step passes, and its first step waits for that
-answer; a form no recipe knows is then offered for generation.
+answer; a form no recipe knows is then offered for generation, also one that
+opened with another URL of the same document
+([ADR 0031, 2026-12-26](adr/0031-sign-in-entry-pages.md#amendment-2026-12-26-a-form-at-a-url-of-its-own-in-the-pressed-page)).
 The device keeps the block in `chrome.storage.local`
 (`pateat.login-entry-blocks.v1`, `apps/extension/src/service/entry-blocks.ts`,
 at most 100, the oldest going first), under the pairing it was made in, and a

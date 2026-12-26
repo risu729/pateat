@@ -8,10 +8,13 @@ import {
   launch,
   passkey,
   publish,
+  publishSettings,
   signedOver,
   site,
   startHost,
+  userHandle,
 } from "./managed-fixture";
+import { newLayoutKey, toLoginLayout } from "../../packages/contracts/src/index";
 import { startSyncService } from "./sync-service";
 
 // Passkey requests of a managed browser beyond the one a click makes (ADR 0093, amendment of
@@ -102,4 +105,193 @@ test("a managed browser signs for a site that the passkey's own site lists", asy
     checkSigned(await answer.textContent(), related);
     expect(lists).toHaveLength(1);
   });
+});
+
+/** Judges the page that asks for the authenticator app's code, and the signed-in one after it. */
+function judge(asked: string[]) {
+  return (path: string, payload: string): unknown => {
+    if (path === "/v1/oauth/token")
+      return { access_token: "synthetic-access-token", token_type: "Bearer", expires_in: 600 };
+    const { messages } = JSON.parse(payload) as {
+      messages: { content: string | { text?: string }[] }[];
+    };
+    const prompt = messages
+      .flatMap(({ content }) =>
+        typeof content === "string" ? [content] : content.map(({ text = "" }) => text),
+      )
+      .filter((text) => text.startsWith("{"))
+      .map(
+        (text) =>
+          JSON.parse(text) as {
+            task?: string;
+            observation: { path: string; candidates: { id: string; target: { value: string } }[] };
+          },
+      )
+      .find(({ task }) => task !== undefined);
+    if (!prompt) throw new Error("No synthetic prompt found");
+    const { observation } = prompt;
+    asked.push(observation.path);
+    const named = (value: string) =>
+      observation.candidates.find(({ target }) => target.value === value)!.id;
+    const result =
+      observation.path === "/mfa"
+        ? {
+            decision: "challenge",
+            code: { field: named("otp"), submit: named("confirm"), source: "authenticator-app" },
+          }
+        : { decision: "signed-in", marker: named("sign-out") };
+    return {
+      id: "msg_synthetic",
+      type: "message",
+      role: "assistant",
+      model: "claude-opus-5-5",
+      content: [{ type: "text", text: JSON.stringify({ result }) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    };
+  };
+}
+
+// As Amazon's pages (ADR 0034 and ADR 0027, amendments of 2026-12-26): the page after the user
+// name asks for the passkey while it loads and disables its button, and the next one takes the
+// authenticator app's code in a tel input longer than a code.
+test("a login goes on where its page asked for the passkey before the button was pressed", async () => {
+  const asked: string[] = [];
+  const service = await startSyncService({ claude: judge(asked) });
+  const host = await startHost(service);
+  host.state.vault = {
+    ...host.state.vault,
+    items: [
+      {
+        metadata: {
+          id: "44444444-4444-4444-8444-444444444444",
+          name: "Synthetic",
+          type: 1,
+          folder: null,
+          collections: [],
+          inactive: false,
+          reprompt: false,
+          username: true,
+          password: true,
+          totp: true,
+          uris: [{ uri: site, match: null }],
+          fields: [],
+          credentials: [
+            {
+              credentialId: "12345678-1234-4234-8234-123456789abc",
+              keyType: "public-key",
+              keyAlgorithm: "ECDSA",
+              keyCurve: "P-256",
+              rpId: new URL(site).hostname,
+              userHandle,
+              userName: "synthetic user",
+              counter: "0",
+              discoverable: "true",
+            },
+          ],
+        },
+        values: {
+          "login.username": "synthetic user",
+          "login.password": "synthetic password", // betterleaks:allow synthetic test vector
+          "login.totp-code": "012345",
+        },
+      },
+    ],
+  };
+  const profile = await mkdtemp(join(tmpdir(), "pateat-managed-test-"));
+  const context = await launch(profile, host.port);
+  try {
+    const target = (value: string) => ({ by: "id" as const, value });
+    const createdAt = Date.now();
+    const layout = {
+      version: 1 as const,
+      id: "synthetic-managed",
+      revision: 1,
+      origin: site,
+      pageKind: "sign-in" as const,
+      slots: ["username"],
+      steps: [
+        {
+          kind: "fill" as const,
+          path: "/login",
+          fields: [{ slot: "username", target: target("account") }],
+          effect: "prepare" as const,
+        },
+        {
+          kind: "click" as const,
+          path: "/login",
+          target: target("next"),
+          purpose: "advance" as const,
+        },
+      ],
+      handlers: [{ kind: "passkey" as const, path: "/claim", target: target("passkey") }],
+      maxSubmissions: 1,
+    };
+    const published = await service.request(`/v1/recipes/${layout.id}`, {
+      method: "PUT",
+      body: {
+        version: 1,
+        expectedRevision: 0,
+        state: "active",
+        recipe: {
+          version: 1,
+          id: layout.id,
+          revision: 1,
+          origin: site,
+          layouts: [toLoginLayout(layout, { key: newLayoutKey(createdAt, []), createdAt })],
+        },
+      },
+    });
+    expect(published.status).toBe(200);
+    await publishSettings(service);
+    const submitted: string[] = [];
+    const pages: Record<string, string> = {
+      "/login": `<h1>Sign in</h1><form method="post" action="/claim">
+        <label>Email or phone <input id="account" name="account" autocomplete="username"></label>
+        <button id="next">Continue</button>
+      </form>`,
+      "/claim": `<h1>Sign in</h1>
+        <form method="post" action="/password">
+          <label>Password <input id="password" name="password" type="password"></label>
+          <button id="login">Sign in</button>
+        </form>
+        <form id="signed" method="post" action="/mfa"><input type="hidden" name="passkey" value="1"></form>
+        <button id="passkey">Sign in with a passkey</button>
+        <script>
+          document.querySelector("#passkey").disabled = true;
+          const publicKey = {
+            challenge: new Uint8Array(32).fill(7),
+            rpId: location.hostname,
+            userVerification: "required",
+          };
+          navigator.credentials.get({ publicKey }).then(() => document.querySelector("#signed").submit());
+        </script>`,
+      "/mfa": `<h1>Two-Step Verification</h1><form method="post" action="/home">
+        <p>Please enter the One Time Password (OTP) generated by your Authenticator App</p>
+        <label for="otp">Enter code:</label>
+        <input id="otp" name="otp" type="tel" maxlength="20" autocomplete="off">
+        <button id="confirm">Sign in</button>
+      </form>`,
+      "/home": '<h1>Welcome</h1><button id="sign-out">Sign out</button>',
+    };
+    await context.route(`${site}/**`, async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") submitted.push(request.postData() ?? "");
+      await route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="en"><title>Synthetic</title>${pages[new URL(request.url()).pathname] ?? ""}</html>`,
+      });
+    });
+    const tab = await context.newPage();
+    await tab.goto(`${site}/login`);
+    await expect(tab.locator("#sign-out")).toBeVisible({ timeout: 30_000 });
+    expect(submitted).toEqual(["account=synthetic+user", "passkey=1", "otp=012345"]);
+    await expect.poll(() => asked, { timeout: 15_000 }).toEqual(["/mfa", "/home"]);
+  } finally {
+    await context.close();
+    await host.close();
+    await service.close();
+    await rm(profile, { recursive: true, force: true });
+  }
 });

@@ -216,7 +216,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   /**
    * By tab and origin: the last assertion the passkey bridge returned, its RP ID, the
    * document it went to, the vault item it was signed with and, when no login of the tab's
-   * origin ran, the top document it signed in.
+   * origin ran, the top document it signed in, else that login (`attemptId`).
    */
   const passkeyAnswers = new Map<
     string,
@@ -226,6 +226,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       documentId?: string;
       item?: { connectionId: string; itemId: string };
       signedIn?: string;
+      attemptId?: string;
     }
   >();
 

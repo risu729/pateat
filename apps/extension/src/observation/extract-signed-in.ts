@@ -48,8 +48,8 @@ import { transparentSubmits } from "./transparent-submit";
  * Whether a field the executor cannot fill may still be a sign-in field: a password or an
  * email field, one marked for a username, an email, a password or a one-time code, or a
  * short numeric field or a split code's box as a code goes in (the executor's rule). Read-only password fields
- * are common with software keyboards. The page's only tel input the judge may name a code
- * field counts too (`judgedTelInput`, `describeSignedIn`).
+ * are common with software keyboards. The page's only tel input without a `maxlength`, which
+ * the judge may name a code field, counts too (`judgedTelInput`, `describeSignedIn`).
  */
 function mayBeSignIn(input: HTMLInputElement): boolean {
   const hint = autocomplete(input);
@@ -186,9 +186,15 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   };
   // The page's only tel input the judge may name a code field counts as a sign-in field,
   // as its code's field; two or more, as a phone number's parts, do not (ADR 0092
-  // amendment of 2026-12-18), as the service reads only one (`firstCodeField`).
+  // amendment of 2026-12-18), as the service reads only one (`firstCodeField`). One that
+  // limits its length past a code's is as often a phone number's on a signed-in page, so it
+  // is described where something locates it, and leaves no page incomplete (ADR 0027
+  // amendment of 2026-12-26).
   const tels = fieldEntries.filter(
-    ({ draft: { element } }) => element instanceof HTMLInputElement && judgedTelInput(element),
+    ({ draft: { element } }) =>
+      element instanceof HTMLInputElement &&
+      judgedTelInput(element) &&
+      (element.maxLength < 0 || element.maxLength > 1024),
   );
   const loneTel = tels.length === 1 ? tels[0]!.draft.element : undefined;
   const signInField = (element: Element): element is HTMLInputElement =>

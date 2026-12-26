@@ -180,6 +180,7 @@ export function passkeyAnswered(
     ...(facts?.documentId !== undefined ? { documentId: facts.documentId } : {}),
     ...(item ? { item: { connectionId: item.connectionId, itemId: item.itemId } } : {}),
     ...(outside && facts?.documentId !== undefined ? { signedIn: facts.documentId } : {}),
+    ...(outside ? {} : { attemptId: running.id }),
   });
 }
 

@@ -301,6 +301,7 @@ describe("a page that asks for a one-time code", () => {
       { role: "text", maxLength: 6, autocomplete: "off" },
       { role: "password", maxLength: 6 },
       { role: "tel", maxLength: 6, autocomplete: "one-time-code" },
+      { role: "tel", maxLength: 20, autocomplete: "off" },
       { role: "number" },
     ] as const)
       expect(mayHoldCode(input)).toBe(true);
@@ -309,6 +310,7 @@ describe("a page that asks for a one-time code", () => {
       { role: "button" },
       { role: "text", maxLength: 3 },
       { role: "text", maxLength: 50 },
+      { role: "tel", maxLength: 3 },
       { role: "text", autocomplete: "username" },
       { role: "password", autocomplete: "current-password" },
     ] as const)

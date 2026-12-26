@@ -70,7 +70,11 @@ describe("secret input rule", () => {
     ["otp", input({ maxLength: 11 }), false],
     ["otp", input({ maxLength: 6, autocomplete: "username" }), false],
     ["otp", input({ type: "email" }), false],
-    ["otp", longTel, false],
+    // A tel input longer than a code, as Amazon's `maxlength="20"` (ADR 0027 amendment of
+    // 2026-12-26).
+    ["otp", longTel, true],
+    ["otp", input({ type: "tel", maxLength: 20, autocomplete: "off" }), true],
+    ["otp", input({ type: "tel", maxLength: 20, autocomplete: "tel" }), false],
     // A number input, as Qiita's code input, whatever its `maxlength`, which HTML ignores
     // there (ADR 0027 amendment of 2026-12-25).
     ["otp", input({ type: "number" }), true],

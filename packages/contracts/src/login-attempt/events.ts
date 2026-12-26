@@ -279,11 +279,16 @@ export const loginAttemptEventSchema = v.variant("type", [
    * page is settled and judged as after a click; the code is never filled again.
    * `routeStep` marks a route step's code rather than a `totp` handler's. The runtime checks that the
    * steps are such a code's fill and click.
+   *
+   * `passkey` marks the click of a passkey button instead, before it was sent (ADR 0034
+   * amendment of 2026-12-26): the page asked for the passkey by itself and Pateat answered
+   * with the login's item. The runtime checks the step and the answer.
    */
   v.strictObject({
     type: v.literal("AUTO_SUBMITTED"),
     operationId: identifier,
     routeStep: v.optional(v.literal(true)),
+    passkey: v.optional(v.literal(true)),
   }),
   /**
    * A login of an item without a password reached its stop (ADR 0036) and its document's

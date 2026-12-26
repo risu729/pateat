@@ -118,22 +118,33 @@ export function registerEntryPages({
       }
     });
 
-  for (const { name, stored, query, tasks } of [
+  for (const { name, stored, path, query, tasks } of [
     {
       name: "a page whose recipe is for that form, though its URL names no path",
       stored: true,
+      path: "/sign-in",
       query: "",
       tasks: ["entry", "judge-sign-in"],
     },
     {
       name: "a page that sent the visitor to sign in, whose form is generated then",
       stored: false,
+      path: "/sign-in",
       query: "&return_to=%2Fbookmarks",
       tasks: ["entry", "generate", "judge-sign-in"],
+    },
+    // As accounts.spacexsi.com's (#2486): its email form opens at another URL of the same page.
+    {
+      name: "a page whose form asks for the account alone at a URL of its own",
+      stored: false,
+      path: "/identifier",
+      query: "&login&return_to=%2Fbookmarks",
+      tasks: ["entry", "generate", "generate", "judge-sign-in"],
     },
   ])
     test(`a button that opens the sign-in form in place is pressed on ${name} (ADR 0031, amended 2026-12-25)`, async () => {
       test.setTimeout(90_000);
+      const ownUrl = path === "/identifier";
       const fixture = await startLoginFixture(0, { password, accountName: username });
       const claude = syntheticClaude();
       const service = await startSyncService({ claude: claude.answer });
@@ -144,7 +155,7 @@ export function registerEntryPages({
             await serveSite(browser.context, fixture);
             // The sign-in page shows only its buttons until "Login" is pressed, as JetBrains
             // Account's shows "Continue with email" (#2350).
-            await browser.context.route(`${site}/sign-in?**`, async (route) => {
+            await browser.context.route(`${site}${path}?**`, async (route) => {
               const { pathname, search } = new URL(route.request().url());
               const response = await route.fetch({ url: `${fixture.origin}${pathname}${search}` });
               const body = (await response.text()).replace(
@@ -156,8 +167,12 @@ export function registerEntryPages({
                   const place = document.createComment("form");
                   form.replaceWith(place);
                   document.querySelector(".email-way").addEventListener("click", () => {
-                    document.querySelector("#ways").remove();
-                    place.replaceWith(form);
+                    if (${ownUrl}) history.pushState(null, "", location.search + "&email=true");
+                    // Its form comes a moment after the URL, as a view an app loads.
+                    setTimeout(() => {
+                      document.querySelector("#ways").remove();
+                      place.replaceWith(form);
+                    }, ${ownUrl ? 1500 : 0});
                   });
                 }</script></body>`,
               );
@@ -203,9 +218,11 @@ export function registerEntryPages({
 
             const runId = fixture.createRun();
             const page = await browser.context.newPage();
-            await page.goto(`${site}/sign-in?runId=${runId}${query}`);
+            await page.goto(`${site}${path}?runId=${runId}${query}`);
             await expect(page.locator("#signed-in")).toBeVisible({ timeout: 60_000 });
-            expect(fixture.evidence(runId)).toMatchObject({ posts: 1, allMatched: true });
+            // The form that asks for the account alone reports no run of its own.
+            if (!ownUrl)
+              expect(fixture.evidence(runId)).toMatchObject({ posts: 1, allMatched: true });
             await expect
               .poll(() => send(options, { version: 1, type: "login.probe.status" }), {
                 timeout: SETTLE_MS,
@@ -220,7 +237,7 @@ export function registerEntryPages({
             expect(changes.map((change) => change.recipe)).toEqual(
               expect.arrayContaining([
                 expect.objectContaining({
-                  entry: { path: "/sign-in", target: { by: "text", value: "Login" } },
+                  entry: { path, target: { by: "text", value: "Login" } },
                 }),
                 expect.objectContaining({ layouts: expect.any(Array) }),
               ]),

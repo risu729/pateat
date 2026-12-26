@@ -85,6 +85,7 @@ import {
   passkeyAnswered,
   conditionalRequest,
 } from "./passkey";
+import { passkeyAnsweredStep } from "./passkey-answered-step";
 import { openedElsewhere } from "./passkey-unasked";
 import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
@@ -233,7 +234,11 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       rpId: string,
       item?: { connectionId: string; itemId: string },
       facts?: { silent?: true; incognito: boolean; documentId?: string },
-    ) => passkeyAnswered(rt, tabId, siteOrigin, rpId, item, facts),
+    ) => {
+      passkeyAnswered(rt, tabId, siteOrigin, rpId, item, facts);
+      // A failure to save the step ends that login elsewhere; the answer stays as it is.
+      void passkeyAnsweredStep(rt, tabId).catch(() => undefined);
+    },
     conditionalRequest: (input: {
       tabId: number;
       origin: string;

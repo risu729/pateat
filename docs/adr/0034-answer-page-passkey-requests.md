@@ -93,6 +93,11 @@ Amended on 2026-12-25 by the owner's decision at 03:43 UTC
 rule 6 goes back to the password only when nothing was sent to the site. A
 passkey the site refused after the answer leaves the login to the person.
 
+Amended on 2026-12-26 by an agent, not confirmed by the owner
+([the amendment below](#amendment-a-request-in-place-of-the-buttons-press-2026-12-26)):
+a passkey request the page made by itself, answered while the login stands at
+the page's passkey button, counts as that button's press.
+
 Date: 2026-10-12
 
 ## Context
@@ -699,3 +704,45 @@ Known limits:
 Not chosen: a button in the popup to go on with the password, which the owner
 was offered first; and going on after the two minutes alone, which would leave
 the person waiting on every such page.
+
+## Amendment: a request in place of the button's press (2026-12-26)
+
+**Problem** ([#2486](https://github.com/risu729/pateat/issues/2486)). Amazon's
+page after the user name, `/ax/claim`, asks for a passkey while it loads and
+disables its button "Sign in with a passkey" meanwhile. In Lustret on 2026-12-26
+(18:28, 18:39 and 18:55 UTC) a login that knew the button as its `passkey`
+handler waited for it to be enabled. The passkey bridge answered the page's own
+request with the login's item, as rule 4 of
+[ADR 0027](0027-per-account-login-routes.md) says, and the site went on to
+`/ap/mfa`. The login had recorded no step on the page it left, so the next page
+was not read as one after a step: it was never sent to the judge, and the login
+ended `unknown-submit` with the code field empty. A local copy of the two pages
+gave the same log.
+
+**Decision** (by an agent, not confirmed by the owner):
+
+1. **The answer counts as the press.** When the bridge answers a request while
+   the login stands at a click that asks for a passkey (a `passkey` handler's or
+   the `passkey` route's), that click is recorded as done by the page
+   (`AUTO_SUBMITTED` with `passkey`), as a code the page submits itself is. From
+   there the login goes on as after the press: the button is held, then the next
+   page is read, judged and continued.
+2. **Only the login's own answer in its own document counts**: signed with the
+   login's item, given to the document the login stands in, and after the
+   login's last effect step. An answer that came before the login got to the
+   button counts too. Any other answer leaves the login waiting for the button.
+3. **At once.** The step is recorded as the answer goes back, not when the wait
+   for the button ends, since the page may leave right after it.
+4. **The button is never pressed after it**, also when the page enables it
+   again. That page is the person's after the hold, as after a press that led
+   nowhere, since a passkey that was refused leads to no other try.
+5. **A press recorded but not sent yet**, as while the vault is read for it, is
+   not sent either, and counts as sent.
+
+The `passkey` route of a recipe without a button (rule 3 of the decision above)
+and a login at its stop
+([ADR 0036](0036-passkey-after-the-identifier.md)) answer the page's request
+themselves and stay as they were.
+
+Checked with local tests, one of them in Chromium with pages built like
+Amazon's; not yet on the real site.
