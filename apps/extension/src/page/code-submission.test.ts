@@ -63,6 +63,62 @@ describe("watchCodeSubmission (ADR 0027)", () => {
     },
   );
 
+  // OpenAI's code page (#1670) checks its field once it is left: its form library puts a hidden
+  // button in the form, submits the form with it, cancels that and takes the button out again.
+  const check = (
+    form: HTMLFormElement,
+    { novalidate = true, kept = false, hidden = true } = {},
+  ) => {
+    const button = document.createElement("button");
+    button.formNoValidate = novalidate;
+    button.hidden = hidden;
+    form.append(button);
+    form.requestSubmit(button);
+    if (!kept) button.remove();
+  };
+
+  it("takes no check the page makes of its field for a submission (#1670)", async () => {
+    const { watch, clock, type, form } = codePage('<button id="verify">Verify</button>');
+    form.addEventListener("submit", (submitted) => submitted.preventDefault());
+    type();
+    check(form);
+    expect(watch.submitted()).toBe(false);
+    clock.now = 1_900;
+    check(form);
+    await settle();
+    expect(watch.submitted()).toBe(false);
+    // The page's own submission still counts, with its button or with none.
+    form.requestSubmit();
+    expect(watch.submitted()).toBe(true);
+    watch.stop();
+  });
+
+  it.each([
+    ["that asks for validation", { novalidate: false }],
+    ["that stays in the form", { kept: true }],
+    ["that shows", { hidden: false }],
+  ])("takes a submission with a button %s for the page's own", (_name, button) => {
+    const { watch, type, form } = codePage('<button id="verify">Verify</button>');
+    form.addEventListener("submit", (submitted) => submitted.preventDefault());
+    type();
+    check(form, button);
+    expect(watch.submitted()).toBe(true);
+    // It stays one, also once its button is gone.
+    for (const other of form.querySelectorAll("button:not(#verify)")) other.remove();
+    expect(watch.submitted()).toBe(true);
+    watch.stop();
+  });
+
+  it("takes a hidden button's submission the page let through for the page's own", () => {
+    const { watch, type, form } = codePage('<button id="verify">Verify</button>');
+    // Such a form outside a dialog sends nothing, so the test's document stays.
+    form.method = "dialog";
+    type();
+    check(form);
+    expect(watch.submitted()).toBe(true);
+    watch.stop();
+  });
+
   it("counts a Verify button enabled in a microtask as enabled in time, however late the poll", async () => {
     const { watch, clock, type } = codePage(
       '<button id="verify" type="button" disabled>Verify</button>',

@@ -456,6 +456,26 @@ describe("a code page that changed since its login started (ADR 0049 of 2026-12-
     },
   );
 
+  // As OpenAI's page does (#1670): once the field is left, its form library submits the form with
+  // a hidden button of its own, cancels that and takes the button out again.
+  it("gets its button pressed after a code whose field the page checks as it is left", async () => {
+    const pressed = await started("sent-code");
+    const form = field().form!;
+    const submits = vi.fn((submitted: Event) => submitted.preventDefault());
+    form.addEventListener("submit", submits);
+    field().addEventListener("focusout", () => {
+      const check = document.createElement("button");
+      check.hidden = check.formNoValidate = true;
+      form.append(check);
+      form.requestSubmit(check);
+      check.remove();
+    });
+    expect(await fillCode("sent-code")).toMatchObject({ ok: true });
+    expect(submits).toHaveBeenCalledOnce();
+    expect(await pressCode("sent-code")).toMatchObject({ ok: true });
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
   it.each(["sent-code", "totp"] as const)(
     "gets no press after the %s once an amount was added",
     async (kind) => {

@@ -3485,3 +3485,32 @@ already read still belongs to the vault snapshot that authorized it: a sync
 between that read and its delivery withdraws it (`vault-replaced`), as before.
 The causes `settings-saved` and `settings-synced` are no longer logged for new
 logins.
+
+## Amendment 2026-12-26: a page that checks its code field with a submit event
+
+**Problem.** On 2026-12-26 in the owner's Chrome (build `a996d77b`), a ChatGPT
+login went on to `auth.openai.com/email-verification`, whose second mailed code
+Pateat typed ([issue 1670](https://github.com/risu729/pateat/issues/1670)). Then
+nothing was pressed: four minutes later the field still held the code,
+"Continue" was enabled, and the page had sent no request for it. The page's
+public script uses a form library that checks a field once it is left. For that
+the library puts a hidden button with `formnovalidate` into the form, calls
+`requestSubmit` with it, cancels the `submit` event and takes the button out
+again. The code's watch counted that event as the page submitting the code
+itself, so the login held the page and left "Continue" alone.
+
+**Decision** (by an agent, not confirmed by the owner). A `submit` event of the
+field's form is no sign of a submission when all of these hold:
+
+- its submitter does not show and has `formnovalidate`;
+- the page cancelled the event;
+- the submitter is out of the document once the event is over.
+
+Every other `submit` event stays a sign, one without a submitter or with the
+code's own button included, and so do all the other signs. The button is
+therefore still pressed only after the two seconds in which nothing else showed
+a submission. The rule names no site and no library.
+
+**Limitation.** A page that sends the code in the background from such an event,
+and shows no other sign for two seconds, gets its button pressed as well. That
+is the silent submission this ADR already accepts.
