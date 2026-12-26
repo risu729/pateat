@@ -83,7 +83,7 @@ import {
   forgetConfirmCodes,
   recheckConfirmCodes,
 } from "./confirm-code";
-import { tellAgent } from "./agent-account";
+import { forgetAgentTab } from "./agent-account";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
   pauseFor,
@@ -848,7 +848,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
     for (const key of map.keys()) if (key.startsWith(`${tabId} `)) map.delete(key);
   void rt.vars.sessionLoaded.then(async () => {
     let changed = rt.pending.delete(tabId);
-    if (changed) void tellAgent(rt, tabId);
+    forgetAgentTab(rt, tabId);
     if (rt.picked.delete(tabId)) changed = true;
     if (rt.detailOffers.delete(tabId)) changed = true;
     if (rt.pendingDetails.delete(tabId)) changed = true;

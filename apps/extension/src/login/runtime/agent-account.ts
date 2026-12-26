@@ -1,11 +1,27 @@
-import { isFieldExcluded, type SettingsResponse } from "@pateat/contracts";
-import { everyNamedUsable, retried, type AgentNotice } from "../../vault/managed-accounts";
+import {
+  isFieldExcluded,
+  siteDefaultConnection,
+  type LoginDocument,
+  type SettingsResponse,
+} from "@pateat/contracts";
+import { browser } from "wxt/browser";
+import {
+  everyNamedUsable,
+  retried,
+  type AgentAccounts,
+  type AgentChoice,
+  type AgentNotice,
+} from "../../vault/managed-accounts";
+import { nextProgress, pageProgress, type TabProgress } from "../agent-progress";
 import type { PageUsernameRead } from "../vault";
 import { siteCandidates } from "./choice-save";
 import { pageUsernames } from "./field-read";
 import type { PendingChoice } from "./session-schemas";
 import { frameKey } from "./steps";
-import type { LiveDocument, Refusal } from "./types";
+import type { LoginReport } from "./report";
+import { savedDefault } from "./site-default";
+import { ssoChild } from "./sso-state";
+import type { Execution, LiveDocument, Refusal } from "./types";
 import type { Runtime } from "./state";
 
 type Snapshot = Extract<SettingsResponse, { ok: true }>;
@@ -51,11 +67,20 @@ const states = {
   "one-time-pick": "stopped",
 } as const;
 
+/** Tells the origin's saved default from the other accounts. */
+function defaultOf(rt: Runtime, { snapshot, catalog }: Snapshot, origin: string) {
+  const stored = snapshot.settings.siteDefaults.find((entry) => entry.origin === origin);
+  const { usable } = savedDefault(rt, catalog, stored);
+  const mapped = usable && siteDefaultConnection(usable, catalog);
+  return ({ connectionId, itemId }: Item) =>
+    mapped?.ok === true && mapped.connectionId === connectionId && usable?.itemId === itemId;
+}
+
 async function noticeFor(
   rt: Runtime,
   waiting: PendingChoice,
   named: readonly string[],
-): Promise<AgentNotice | undefined> {
+): Promise<AgentChoice | undefined> {
   const site = new URL(waiting.document.origin).hostname;
   if (waiting.paused) return { site, state: "paused", accounts: [] };
   if (waiting.ask) return { site, state: states[waiting.ask], accounts: [] };
@@ -65,12 +90,22 @@ async function noticeFor(
   const { settings } = saved.snapshot;
   const { catalog } = saved;
   const reads: PageUsernameRead[] = [];
-  const accounts: AgentNotice["accounts"] = [];
-  for (const { connectionId, itemId } of waiting.candidates.slice(0, NOTICE_ACCOUNTS)) {
+  const accounts: AgentChoice["accounts"] = [];
+  const isDefault = defaultOf(rt, saved, waiting.document.origin);
+  const candidates = waiting.candidates.toSorted(
+    (left, right) => Number(isDefault(right)) - Number(isDefault(left)),
+  );
+  for (const candidate of candidates.slice(0, NOTICE_ACCOUNTS)) {
+    const { connectionId, itemId } = candidate;
     const connection = catalog.connections.find((entry) => entry.id === connectionId);
     const item = connection?.items.find((entry) => entry.id === itemId);
     if (!connection || !item) return undefined;
-    accounts.push({ id: itemId, name: item.label.slice(0, NAME_LENGTH), username: null });
+    accounts.push({
+      id: itemId,
+      name: item.label.slice(0, NAME_LENGTH),
+      username: null,
+      ...(isDefault(candidate) ? { default: true as const } : {}),
+    });
     if (!isFieldExcluded(settings, catalog, connectionId, itemId, "login.username"))
       reads.push({ connection, itemId });
   }
@@ -95,23 +130,50 @@ async function noticeFor(
   };
 }
 
-/** Tells the agent why the tab waits, or that it no longer waits. Without one, does nothing. */
-export async function tellAgent(rt: Runtime, tabId: number): Promise<void> {
-  const agent = rt.options.agentAccounts;
-  if (!agent) return;
-  const waiting = rt.pending.get(tabId);
-  if (!waiting) {
-    // The host may still hold what an earlier worker told it.
-    rt.agentTold.delete(tabId);
-    await agent.tell(tabId, undefined).catch(() => undefined);
-    return;
-  }
-  const live = rt.documents.get(frameKey(waiting.document));
+/** What the agent was told of the tab, now for the page of `live`. */
+function toldOf(rt: Runtime, tabId: number, live: LiveDocument | undefined) {
   const told: { page: string | undefined; key?: string } = rt.agentTold.get(tabId) ?? {
     page: undefined,
   };
   told.page = live?.topUrl ?? live?.url;
   rt.agentTold.set(tabId, told);
+  return told;
+}
+
+/** Tells the agent how the tab's sign-in goes, or that there is nothing to tell. */
+async function tellProgress(rt: Runtime, tabId: number, agent: AgentAccounts): Promise<void> {
+  const progress = rt.agentProgress.get(tabId);
+  const told = toldOf(rt, tabId, rt.documents.get(frameKey({ tabId, frameId: 0 })));
+  let notice: AgentNotice | undefined;
+  if (progress) {
+    const { asking: _asking, page: _page, ...rest } = progress;
+    notice = rest;
+  }
+  // The host may still hold what an earlier worker told it, so the first one always goes.
+  const key = JSON.stringify(notice ?? null);
+  if (told.key === key) return;
+  told.key = key;
+  try {
+    await agent.tell(tabId, notice);
+  } catch {
+    // The tab's next report tells it.
+    if (told.key === key) delete told.key;
+  }
+}
+
+/**
+ * Tells the agent why the tab waits for an account, else how its sign-in goes. Without an
+ * agent, does nothing.
+ */
+export async function tellAgent(rt: Runtime, tabId: number): Promise<void> {
+  const agent = rt.options.agentAccounts;
+  if (!agent) return;
+  const waiting = rt.pending.get(tabId);
+  if (!waiting) {
+    await tellProgress(rt, tabId, agent);
+    return;
+  }
+  const told = toldOf(rt, tabId, rt.documents.get(frameKey(waiting.document)));
   const waits = () => rt.pending.get(tabId) === waiting;
   let key: string | undefined;
   try {
@@ -134,9 +196,83 @@ export async function tellAgent(rt: Runtime, tabId: number): Promise<void> {
   }
 }
 
-/** Whether a waiting tab has left the page that waits, also for one that never reports. */
+function setProgress(rt: Runtime, tabId: number, origin: string, next: TabProgress | null): void {
+  const top = rt.documents.get(frameKey({ tabId, frameId: 0 }));
+  if (next)
+    rt.agentProgress.set(tabId, {
+      ...next,
+      site: new URL(origin).hostname,
+      page: top?.document.documentId,
+    });
+  else rt.agentProgress.delete(tabId);
+  void tellAgent(rt, tabId);
+}
+
+/** Reads a log report for how the tab's sign-in goes, as the badge does (ADR 0038). */
+export function reportToAgent(rt: Runtime, value: LoginReport): void {
+  if (!rt.options.agentAccounts) return;
+  const { tabId } = value;
+  // The offered choice says why the page was refused.
+  if (value.type === "refused" && rt.pending.has(tabId)) return;
+  const next = nextProgress(rt.agentProgress.get(tabId), value);
+  if (next !== undefined) setProgress(rt, tabId, value.origin, next);
+}
+
+/** Tells the agent of a sign-in form or an error page that answered the tab's login. */
+export function pageToAgent(
+  rt: Runtime,
+  run: Execution,
+  shown: Parameters<typeof pageProgress>[1],
+): void {
+  if (!rt.options.agentAccounts || run.metadata.outcome !== "unknown-submit") return;
+  if (ssoChild(rt.sso, run.metadata)) return;
+  const { tabId, origin } = run.live.document;
+  const next = pageProgress(rt.agentProgress.get(tabId), {
+    ...shown,
+    formShown: shown.formShown && run.metadata.route === "password",
+  });
+  if (next !== undefined) setProgress(rt, tabId, origin, next);
+}
+
+/** Drops what a page said of the tab's sign-in, once left. A login goes on over its pages. */
+export function dropAgentPage(rt: Runtime, tabId: number): void {
+  const progress = rt.agentProgress.get(tabId);
+  if (progress?.state !== "running" || progress.asking) rt.agentProgress.delete(tabId);
+}
+
+/** A new top document of the tab says itself how its sign-in goes, also on the same path. */
+export function agentPageShown(rt: Runtime, { document }: LiveDocument): void {
+  const progress = rt.agentProgress.get(document.tabId);
+  if (!progress || document.frameId !== 0 || progress.page === document.documentId) return;
+  dropAgentPage(rt, document.tabId);
+  void tellAgent(rt, document.tabId);
+}
+
+/**
+ * Withdraws what an earlier worker told of the open tabs, unless this one knows more by now:
+ * a page that shows no sign-in any more would not say so.
+ */
+export async function tellOpenTabs(rt: Runtime): Promise<void> {
+  if (!rt.options.agentAccounts) return;
+  const tabs = await browser.tabs.query({});
+  await rt.vars.sessionLoaded;
+  for (const { id } of tabs) if (id !== undefined) void tellAgent(rt, id);
+}
+
+/** Tells the agent that the tab signs in through an identity provider. */
+export function agentSsoStarted(rt: Runtime, { tabId, origin }: LoginDocument): void {
+  if (rt.options.agentAccounts) setProgress(rt, tabId, origin, { state: "running" });
+}
+
+/** Withdraws everything about a tab that is gone. */
+export function forgetAgentTab(rt: Runtime, tabId: number): void {
+  if (!rt.options.agentAccounts) return;
+  rt.agentProgress.delete(tabId);
+  void tellAgent(rt, tabId).finally(() => rt.agentTold.delete(tabId));
+}
+
+/** Whether a tab has left the page that the agent was told of, also for one that never reports. */
 export function agentPageLeft(rt: Runtime, tabId: number, url: string): boolean {
-  if (!rt.pending.has(tabId)) return false;
   const next = URL.parse(url);
   const page = URL.parse(rt.agentTold.get(tabId)?.page ?? "");
   // A worker that has just started knows no page. It asks every page to report again.

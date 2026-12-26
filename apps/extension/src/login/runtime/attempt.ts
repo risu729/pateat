@@ -1,5 +1,6 @@
 import { ssoChild } from "./sso-state";
 import { ssoChildChanged } from "./sso/flow";
+import { reportToAgent } from "./agent-account";
 import { personPick } from "./page-permission";
 import {
   attemptPlan,
@@ -89,6 +90,7 @@ export const report = (rt: Runtime, source: { frameId: number }, value: LoginRep
           ? page.url
           : undefined;
     const { url: _named, ...rest } = value;
+    reportToAgent(rt, value);
     rt.options.report?.(url ? { ...rest, url } : rest);
   } catch {
     // A report must never change the answer.

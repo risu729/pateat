@@ -67,7 +67,7 @@ import { saveSession } from "./attempt";
 import { loadMethods, restoreMethods } from "./methods";
 import { terminal } from "./attempt-state";
 import { BINDING_REVIEWS_KEY, bindingReviewStateSchema } from "./binding-review-state";
-import { agentPageLeft } from "./agent-account";
+import { agentPageLeft, dropAgentPage, tellAgent, tellOpenTabs } from "./agent-account";
 import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
@@ -569,12 +569,15 @@ function startRuntime(rt: Runtime) {
     if (change.url !== undefined) linkOfferMoved(rt, tabId, { url: change.url });
     if (change.url !== undefined) confirmCodeLeft(rt, tabId, change.url);
     // Nobody opens the popup of a managed browser, which would drop a choice whose page is
-    // gone, so the agent would be told of it for good (ADR 0093).
+    // gone, so the agent would be told of it for good, as of a login that failed (ADR 0093).
     const { url } = change;
     if (rt.options.agentAccounts && url !== undefined)
       void (async () => {
         await rt.vars.sessionLoaded;
-        if (agentPageLeft(rt, tabId, url)) clearChoice(rt, tabId);
+        if (!agentPageLeft(rt, tabId, url)) return;
+        dropAgentPage(rt, tabId);
+        if (rt.pending.has(tabId)) clearChoice(rt, tabId);
+        else await tellAgent(rt, tabId);
       })();
   });
 
@@ -675,6 +678,8 @@ function startRuntime(rt: Runtime) {
     .query({})
     .then((tabs) => Promise.all(tabs.map((tab: Browser.tabs.Tab) => showTabPause(rt, tab))))
     .catch(() => undefined);
+
+  void tellOpenTabs(rt).catch(() => undefined);
 
   // A worker restart does not reinstall content scripts. Rebind browser-provided
   // document identity before reconciling, without restoring pending side effects.

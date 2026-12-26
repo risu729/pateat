@@ -104,6 +104,7 @@ describe("a sign-in form still shown after the submission (ADR 0029)", () => {
       const live = { document: { tabId: 1, frameId: 0, documentId: "synthetic-document" } };
       const run = { live, metadata: { route } };
       const rt = {
+        options: {},
         badge: { formShown },
         sso: { children: new Map() },
         attempts: new Map([[1, run]]),

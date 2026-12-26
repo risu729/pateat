@@ -1,0 +1,144 @@
+import type { LoginReport } from "./runtime/report";
+
+/**
+ * How a tab's sign-in goes, as the agent of a managed browser is told while no account waits
+ * to be chosen (ADR 0093, amendment of 2026-12-26). Only what changes the agent's next step:
+ * nothing for a page without a sign-in form or for a login that signed in.
+ */
+export type AgentProgress =
+  /** With `reason` the login waits for a person, as at a CAPTCHA. */
+  { state: "running"; reason?: string } | { state: "failed" | "not_started"; reason: string };
+
+/** `asking`: only the model is asked about the page, so no login runs yet. */
+export type TabProgress = AgentProgress & { asking?: true };
+
+/**
+ * Refusals of a page that shows no form to sign in with, or that another login or a passkey
+ * signs in.
+ */
+const SILENT = new Set([
+  "closed-tab",
+  "duplicate-document",
+  "form-not-ready",
+  "generating",
+  "generation-in-progress",
+  "logged-in",
+  "manual-request-ended",
+  "passkey-signed-in",
+  "recipe-not-found",
+  "sso-in-progress",
+  "stale-document",
+  "tab-busy",
+]);
+
+/** Details of `not-started` for a page after a sign-in, or one that Pateat fills. */
+const SILENT_DETAILS = new Set([
+  "confirm-fill",
+  "confirm-fill-kept",
+  "confirm-filled",
+  "logged-in",
+]);
+
+/** Why a page with a sign-in form was not sent to the model, where only that explains it. */
+const UNSENT = new Set(["no-vault-match", "vault-unavailable"]);
+
+/**
+ * Outcomes that say nothing about whether the site signed the person in: a page of another
+ * origin is often the next one of the sign-in, and the page after a switch starts a login of
+ * its own. The agent sees the page.
+ */
+const UNDECIDED = new Set(["account-switched", "left-origin", "unknown-submit"]);
+
+/** Causes of a wait for the person (ADR 0029, S4). */
+const PERSON = new Set(["captcha-shown", "sign-in-shown"]);
+
+// What the browser's host accepts: a code of the log, never a sentence.
+const CODE = /^[a-z][a-z0-9:.-]{0,99}$/u;
+
+function code(reason: string, detail?: string): string {
+  const both = detail ? `${reason}:${detail}` : reason;
+  return CODE.test(both) ? both : CODE.test(reason) ? reason : "unknown";
+}
+
+type Report<Type extends LoginReport["type"]> = Extract<LoginReport, { type: Type }>;
+
+/** A login that runs, with what it waits for a person at. */
+function runs({ cause, outcome }: Report<"attempt">): TabProgress {
+  const reason = outcome === "challenge" ? outcome : cause && PERSON.has(cause) && cause;
+  return reason ? { state: "running", reason } : { state: "running" };
+}
+
+function afterAttempt(
+  before: TabProgress | undefined,
+  report: Report<"attempt">,
+): TabProgress | null | undefined {
+  // An identity provider's own login says only what it waits for: its parent, which ends
+  // with it, says how the sign-in ended.
+  if (report.ssoChild)
+    return before?.state === "running" && report.state !== "blocked" ? runs(report) : undefined;
+  // A later page names the login that ended before it once more.
+  if (report.repeat && report.state === "blocked") return undefined;
+  // One that only fills leaves the page to the agent, as if it never ran.
+  if (report.fillOnly || report.state === "authenticated") return null;
+  const { cause, outcome } = report;
+  if (cause === "failure-shown") return { state: "failed", reason: cause };
+  // A form or an error page that the site answered with was told before.
+  if (report.settled || UNDECIDED.has(outcome ?? ""))
+    return before?.state === "failed" ? undefined : null;
+  if (report.state === "blocked")
+    return { state: "failed", reason: code(outcome ?? "blocked", cause ?? report.reason) };
+  return runs(report);
+}
+
+function afterGeneration(
+  before: TabProgress | undefined,
+  report: Report<"generation">,
+): TabProgress | null | undefined {
+  const { outcome, reason } = report;
+  if (outcome === "sent") return { state: "running", asking: true };
+  if (outcome === "skipped")
+    return !report.page && UNSENT.has(reason ?? "")
+      ? { state: "not_started", reason: code(reason!, report.detail) }
+      : undefined;
+  // The answer about a page that the tab has left since.
+  if (!before?.asking) return undefined;
+  // The page starts its login with the recipe, or says why it does not. A page sent for the
+  // link to its sign-in shows no form.
+  if (outcome === "recipe" || report.page === "entry" || reason === "no-login-form") return null;
+  return { state: "not_started", reason: code(`generation-${outcome}`, reason) };
+}
+
+/**
+ * How the tab's sign-in goes after a log report about it: `null` once there is nothing to
+ * tell, `undefined` for a report that changes nothing.
+ */
+export function nextProgress(
+  before: TabProgress | undefined,
+  report: LoginReport,
+): TabProgress | null | undefined {
+  if (report.type === "start")
+    return report.fillOnly || report.fillMode ? null : { state: "running" };
+  if (report.type === "attempt") return afterAttempt(before, report);
+  if (report.type === "attempt-closed") return null;
+  // What the page or a frame of it says beside a login that runs or failed is not about it.
+  if (before && !before.asking && before.state !== "not_started") return undefined;
+  if (report.type === "generation") return afterGeneration(before, report);
+  if (report.type !== "refused" || report.unrelated || SILENT.has(report.reason)) return undefined;
+  const { reason, detail } = report;
+  if (reason !== "not-started") return { state: "not_started", reason: code(reason, detail) };
+  return SILENT_DETAILS.has(detail ?? "")
+    ? undefined
+    : { state: "not_started", reason: code(detail ?? reason) };
+}
+
+/** What the page a login's result settled on shows (ADR 0029): its form again, or an error. */
+export function pageProgress(
+  before: TabProgress | undefined,
+  { formShown, errorPage }: { formShown: boolean; errorPage: number | undefined },
+): TabProgress | null | undefined {
+  const page = /^(?:error-page:|sign-in-shown$)/u;
+  if (before?.state === "failed" && !page.test(before.reason)) return undefined;
+  if (errorPage !== undefined) return { state: "failed", reason: `error-page:${errorPage}` };
+  if (formShown) return { state: "failed", reason: "sign-in-shown" };
+  return before?.state === "failed" ? null : undefined;
+}

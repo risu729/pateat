@@ -15,6 +15,7 @@ import { extractResultSchema } from "../../wire";
 import { ssoInspectResultSchema, ssoLinksResultSchema } from "../../sso-operation-wire";
 import { choose } from "../choice-save";
 import { offerChoice } from "../choice";
+import { movedAccount } from "../moved-account";
 import { frameKey, acceptedObservation, documentKey } from "../steps";
 import { publish, saveSession, send } from "../attempt";
 import { startsFor } from "../generation-scope";
@@ -258,7 +259,9 @@ export async function offerSso(
       ? shows
       : ctx.document.frameId === 0 &&
         candidates.some(({ connectionId, itemId }) => ssoItem(saved, connectionId, itemId));
-    if (candidates.length && useful)
+    // The account of a login that just moved here goes on by itself.
+    const goesOn = rt.options.agentAccounts && movedAccount(rt, ctx.live, candidates);
+    if (candidates.length && useful && !goesOn)
       offerChoice(rt, ctx.document, candidates, chosen.ask ? "stopped-login" : undefined);
     return undefined;
   }

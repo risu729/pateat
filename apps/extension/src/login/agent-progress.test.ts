@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest";
+import { nextProgress, pageProgress, type TabProgress } from "./agent-progress";
+import type { LoginReport } from "./runtime/report";
+
+const page = { tabId: 1, origin: "https://login.example" };
+const recipe = { recipeId: "synthetic", recipeRevision: 1, route: "password" as const };
+const attempt = (changes: Partial<Extract<LoginReport, { type: "attempt" }>>): LoginReport => ({
+  type: "attempt",
+  ...page,
+  ...recipe,
+  state: "executing",
+  stepIndex: 0,
+  stepCount: 2,
+  ...changes,
+});
+const refused = (reason: string, detail?: string, more: object = {}): LoginReport => ({
+  type: "refused",
+  ...page,
+  reason,
+  ...(detail ? { detail } : {}),
+  ...more,
+});
+const generation = (
+  outcome: Extract<LoginReport, { type: "generation" }>["outcome"],
+  reason?: string,
+  more: object = {},
+): LoginReport => ({
+  type: "generation",
+  ...page,
+  outcome,
+  ...(reason ? { reason } : {}),
+  ...more,
+});
+const start: LoginReport = { type: "start", ...page, ...recipe };
+const running: TabProgress = { state: "running" };
+const asking: TabProgress = { state: "running", asking: true };
+const failed = (reason: string): TabProgress => ({ state: "failed", reason });
+const notStarted = (reason: string): TabProgress => ({ state: "not_started", reason });
+
+describe("what the agent is told of a login", () => {
+  it.each<[string, LoginReport, TabProgress | null | undefined]>([
+    ["a start", start, running],
+    ["a start that only fills", { ...start, fillMode: "sign-in-fill" }, null],
+    ["a step", attempt({}), running],
+    ["a step that is tried again", attempt({ state: "retryable", outcome: "timeout" }), running],
+    ["a sign-in", attempt({ state: "authenticated" }), null],
+    ["one that nothing proves", attempt({ state: "authenticated", unconfirmed: true }), null],
+    [
+      "an unsolved CAPTCHA",
+      attempt({ state: "awaiting-result", cause: "captcha-shown" }),
+      { state: "running", reason: "captcha-shown" },
+    ],
+    [
+      "a second factor",
+      attempt({ state: "watching", outcome: "challenge" }),
+      { state: "running", reason: "challenge" },
+    ],
+    [
+      "an end",
+      attempt({ state: "blocked", outcome: "retry-limit", cause: "elements-timeout" }),
+      failed("retry-limit:elements-timeout"),
+    ],
+    [
+      "an end without a cause",
+      attempt({ state: "blocked", outcome: "interrupted" }),
+      failed("interrupted"),
+    ],
+    [
+      "an end with a reason",
+      attempt({ state: "blocked", outcome: "interrupted", reason: "password-empty" }),
+      failed("interrupted:password-empty"),
+    ],
+    [
+      "a failure that the page shows",
+      attempt({ state: "awaiting-result", outcome: "unknown-submit", cause: "failure-shown" }),
+      failed("failure-shown"),
+    ],
+    [
+      "a result nobody knows",
+      attempt({ state: "awaiting-result", outcome: "unknown-submit", settled: true }),
+      null,
+    ],
+    ["a page of another origin", attempt({ state: "blocked", outcome: "left-origin" }), null],
+    ["a switch of the account", attempt({ state: "blocked", outcome: "account-switched" }), null],
+    ["an old end", attempt({ state: "blocked", outcome: "retry-limit", repeat: true }), undefined],
+    [
+      "the end of an identity provider's login",
+      attempt({ ssoChild: true, state: "blocked", outcome: "timeout" }),
+      undefined,
+    ],
+    [
+      "an identity provider's CAPTCHA",
+      attempt({ ssoChild: true, state: "awaiting-result", cause: "captcha-shown" }),
+      { state: "running", reason: "captcha-shown" },
+    ],
+    [
+      "an identity provider's sign-in",
+      attempt({ ssoChild: true, state: "authenticated" }),
+      running,
+    ],
+    ["a refused frame beside it", refused("no-route"), undefined],
+    ["a page asked about beside it", generation("sent"), undefined],
+  ])("reads %s", (_name, report, next) => {
+    expect(nextProgress(running, report)).toEqual(next);
+  });
+
+  it("hears nothing of an identity provider's login that outlives the sign-in", () => {
+    expect(nextProgress(undefined, attempt({ ssoChild: true }))).toBeUndefined();
+    expect(nextProgress(failed("cancelled"), attempt({ ssoChild: true }))).toBeUndefined();
+  });
+
+  it("keeps a failure when the login's watch ends without a result", () => {
+    const over = attempt({ state: "blocked", outcome: "unknown-submit" });
+    expect(nextProgress(failed("failure-shown"), over)).toBeUndefined();
+    expect(nextProgress(failed("failure-shown"), refused("origin-busy"))).toBeUndefined();
+    expect(nextProgress(failed("failure-shown"), start)).toEqual(running);
+  });
+
+  it("reads the page that a login's result settled on", () => {
+    const form = { formShown: true, errorPage: undefined };
+    const other = { formShown: false, errorPage: undefined };
+    expect(pageProgress(undefined, form)).toEqual(failed("sign-in-shown"));
+    expect(pageProgress(undefined, { ...form, errorPage: 503 })).toEqual(failed("error-page:503"));
+    expect(pageProgress(failed("sign-in-shown"), other)).toBeNull();
+    expect(pageProgress(undefined, other)).toBeUndefined();
+    expect(pageProgress(failed("failure-shown"), form)).toBeUndefined();
+  });
+});
+
+describe("what the agent is told of a page where no login runs", () => {
+  it.each<[string, LoginReport, TabProgress | null | undefined]>([
+    [
+      "no item",
+      refused("default-not-set", "no-uri-match"),
+      notStarted("default-not-set:no-uri-match"),
+    ],
+    [
+      "the same again",
+      refused("item-missing", undefined, { repeat: true }),
+      notStarted("item-missing"),
+    ],
+    [
+      "a form that did not start",
+      refused("not-started", "first-step-missing"),
+      notStarted("first-step-missing"),
+    ],
+    ["a detail that is no code", refused("no-route", "Text of a page"), notStarted("no-route")],
+    ["a reason that is no code", refused("Text of a page"), notStarted("unknown")],
+    ["ordinary browsing", refused("recipe-not-found", undefined, { unrelated: true }), undefined],
+    ["a page without the form", refused("form-not-ready"), undefined],
+    ["a signed-in page", refused("not-started", "logged-in"), undefined],
+    ["a page a passkey signs in", refused("passkey-signed-in"), undefined],
+    [
+      "an answer about a page left since",
+      generation("abstained", "insufficient-evidence"),
+      undefined,
+    ],
+    ["a page Pateat fills", refused("not-started", "confirm-filled"), undefined],
+    ["a page the model is asked about", generation("sent"), asking],
+    [
+      "a page not sent for want of an item",
+      generation("skipped", "no-vault-match", { detail: "no-item" }),
+      notStarted("no-vault-match:no-item"),
+    ],
+    ["a page not sent for another reason", generation("skipped", "after-sign-in"), undefined],
+    [
+      "a tab that closed",
+      {
+        type: "attempt-closed",
+        ...page,
+        ...recipe,
+        state: "ready",
+        stepIndex: 0,
+        stepCount: 1,
+        cause: "tab-closed",
+      },
+      null,
+    ],
+  ])("reads %s", (_name, report, next) => {
+    expect(nextProgress(undefined, report)).toEqual(next);
+  });
+
+  it.each<[string, LoginReport, TabProgress | null | undefined]>([
+    ["a recipe", generation("recipe"), null],
+    ["no sign-in form", generation("abstained", "no-login-form"), null],
+    [
+      "too little to go by",
+      generation("abstained", "insufficient-evidence"),
+      notStarted("generation-abstained:insufficient-evidence"),
+    ],
+    ["no answer", generation("failed", "timeout"), notStarted("generation-failed:timeout")],
+    ["no link to a sign-in", generation("abstained", "ambiguous", { page: "entry" }), null],
+    ["a refusal meanwhile", refused("origin-busy"), notStarted("origin-busy")],
+  ])("hears %s from the model", (_name, report, next) => {
+    expect(nextProgress(asking, report)).toEqual(next);
+  });
+});

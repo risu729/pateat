@@ -660,26 +660,47 @@ certificate. The managed build's Content Security Policy must allow the name.
 
 The last two never reach Recludat. The host answers them from its own record,
 and they do not wait behind the others. A notice says why the tab's sign-in
-waits. `named` repeats the accounts that were named by then. Once the agent has
-changed them, the host hides an `unknown_account` notice, and a `choose_account`
-one that lists a named account. A question in another tab stays:
+waits for an account, or how it goes. `named` repeats the accounts that were
+named by then. Once the agent has changed them, the host hides an
+`unknown_account` notice, and a `choose_account` one that lists a named account.
+A question in another tab stays:
 
 ```json
 {
   "site": "login.example",
   "state": "choose_account",
-  "accounts": [{ "id": "<item ID>", "name": "Work", "username": "a@login.example" }],
+  "accounts": [
+    { "id": "<item ID>", "name": "Work", "username": "a@login.example", "default": true }
+  ],
   "more": 3
 }
 ```
 
-`choose_account` lists up to 20 matching items, and `more` counts the rest.
+`choose_account` lists up to 20 matching items, and `more` counts the rest. The
+saved default comes first, with `default`.
 `unknown_account` lists them too, after the agent named an item this browser may
 not use. `rejected`, `stopped` and `paused` list none, because naming an account
 does not start that login. A `username` is `null` where the settings exclude it
 or it cannot be read.
 [ADR 0093](adr/0093-recludat-managed-vault.md#amendment-an-agent-names-the-account-2026-12-24)
 says what a named account changes.
+
+While no account has to be chosen, a notice holds one of these states. It is
+withdrawn once the login signed in, and when the page shows nothing to sign in
+with:
+
+| Notice | Meaning |
+| --- | --- |
+| `{"site":"…","state":"running"}` | A login runs, or the model is asked about the page |
+| `{"site":"…","state":"running","reason":"captcha-shown"}` | The login waits for a person. `challenge` is a second factor that Pateat cannot answer |
+| `{"site":"…","state":"failed","reason":"retry-limit:elements-timeout"}` | The login ended |
+| `{"site":"…","state":"not_started","reason":"default-not-set:no-uri-match"}` | A sign-in form shows, but no login started |
+
+A `reason` is an outcome or refusal code of the log, with its cause after a
+colon. The tab's next login replaces `failed` and `not_started`, and another
+page withdraws them.
+[ADR 0093](adr/0093-recludat-managed-vault.md#amendment-the-agent-learns-how-a-login-ended-2026-12-26)
+has the reasons.
 
 The host answers `session` from its launch record. The connection's fixed ID is
 not part of what Recludat gives it at launch, so the host adds it. It passes the

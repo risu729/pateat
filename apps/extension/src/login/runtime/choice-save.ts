@@ -358,8 +358,9 @@ export async function choose(
     // With one account to use, the saved default or the only match, the page is filled
     // without any click or submitting fill; the tab still asks (ADR 0021 D). A saved
     // default that cannot be used fills nothing, as it would refuse a login.
+    // Nor does the default where the agent may choose among several.
     const only = saved
-      ? mapped?.ok
+      ? mapped?.ok && (!rt.options.agentAccounts || listed.length === 1)
         ? listed[0]
         : undefined
       : listed.length === 1 && lost !== "unreadable"
@@ -380,6 +381,29 @@ export async function choose(
   if (agent) return "reason" in agent ? agent : { ...agent, saved: false, source: "named" };
   if (saved) {
     const connection = siteDefaultConnection(saved, snapshot.catalog);
+    // An agent that named no account may not know that the site has several (ADR 0093,
+    // amendment of 2026-12-26). A login that goes on after its site's account switch keeps
+    // the account it began with.
+    if (rt.options.agentAccounts && !resuming && !switched && connection.ok) {
+      const own = { connectionId: connection.connectionId, itemId: saved.itemId };
+      const several = await besideDefault(rt, snapshot, live, own, { paused, fill, confirm });
+      const moved =
+        several &&
+        place.moved &&
+        signInPermission(snapshot.snapshot.settings, live).permission === "auto"
+          ? movedAccount(rt, live, several)
+          : undefined;
+      if (moved)
+        return {
+          connectionId: moved.connectionId,
+          itemId: moved.itemId,
+          saved: false,
+          source: "site-value",
+          candidates: several!.length,
+          moved: true,
+        };
+      if (several) return { reason: "account-ambiguous", candidates: several.slice(0, 100) };
+    }
     return connection.ok
       ? {
           connectionId: connection.connectionId,
@@ -507,6 +531,34 @@ export async function choose(
     source: "match",
     candidates: candidates.length,
   };
+}
+
+/**
+ * The saved default and the site's other accounts, the default first, or `undefined` where
+ * there is no other one. Matches that cannot be listed leave the default alone, and a default
+ * whose item is gone is refused as before unless several others match.
+ */
+async function besideDefault(
+  rt: Runtime,
+  snapshot: Extract<SettingsResponse, { ok: true }>,
+  live: LiveDocument,
+  own: { connectionId: string; itemId: string },
+  page: { paused: boolean; fill: boolean; confirm: boolean },
+): Promise<{ connectionId: string; itemId: string }[] | undefined> {
+  if (!rt.uris) return undefined;
+  const found = await siteCandidates(rt, snapshot, live);
+  if ("reason" in found) return undefined;
+  const matches = ssoRunsOn(rt, snapshot, live, page)
+    ? found.candidates
+    : ownLogins(snapshot, found.candidates);
+  const others = matches
+    .filter((entry) => entry.connectionId !== own.connectionId || entry.itemId !== own.itemId)
+    .map(({ connectionId, itemId }) => ({ connectionId, itemId }));
+  const held = snapshot.catalog.connections
+    .find((entry) => entry.id === own.connectionId)
+    ?.items.some((item) => item.id === own.itemId && !item.inactive);
+  const listed = held ? [own, ...others] : others;
+  return listed.length > 1 ? listed : undefined;
 }
 
 /**
