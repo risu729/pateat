@@ -35,7 +35,9 @@ export async function chooseOnList(
   // An account the list itself named, unless its login started already, as before the site was
   // asked for another account. It is dropped where it cannot be taken, and the page announces
   // again and asks, as it is compared once.
-  const listed = plan.chosen?.source === "site-value" && !plan.chosen.pick?.attemptId;
+  // One taken over from the login that moved the tab here is not the list's.
+  const listed =
+    plan.chosen?.source === "site-value" && !plan.chosen.pick?.attemptId && !plan.chosen.moved;
   // Without the account's username nothing on the list can be compared with it.
   if (chosen === "unreadable" && !listed)
     return { refused: await ctx.refuse("field-unavailable", "list-username") };
@@ -51,7 +53,9 @@ export async function chooseOnList(
     // A button the chooser names that the list no longer shows, as on a list redesigned
     // or in another language, sends the list for repair while this login goes on
     // (ADR 0041 section 6).
-    if (chosen.other === "missing" || chosen.continue === "missing")
+    // Not while the account of the login that moved the tab here is tried: it is forgotten,
+    // and the login of the one the person picks sends the list.
+    if (!plan.chosen?.moved && (chosen.other === "missing" || chosen.continue === "missing"))
       void repairChooser(rt, ctx.live, chooser).catch(() => undefined);
   }
   // The list's own account is taken by its row only, and only where its branch can take it.
@@ -70,6 +74,7 @@ export async function chooseOnList(
     // Another branch's route has other slots, and is planned again for the same account.
     if (click === "other") {
       const replanned = await planFor(rt, snapshot, ctx.live, route, {
+        place: { moved: true },
         ...(asking ? { asking } : {}),
         ...(pageRequest ? { pageRequest } : {}),
         ...(pausedStart ? { paused: true } : {}),

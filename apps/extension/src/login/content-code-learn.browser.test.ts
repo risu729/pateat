@@ -295,3 +295,30 @@ describe("the age of the document a wait is registered on (ADR 0092 amendment of
     expect(after).toEqual({ ok: true, title: document.title.slice(0, 300) });
   });
 });
+
+// OpenAI's page on `auth.openai.com` after its code's dialog on `chatgpt.com` (#1670): the words
+// that say where the code went stand above the form, and other ways to go on below the button.
+describe("a mailed code's page that offers other ways too", () => {
+  const offers = `<main>
+    <h1>Check your inbox</h1>
+    <p>Enter the verification code we just sent to person@example.com</p>
+    <form method="post">
+      <label for="code-1">Code</label>
+      <input id="code-1" name="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      <button type="submit" name="intent" value="validate">Continue</button>
+      <button type="submit" name="intent" value="resend">Resend email</button>
+      <div>OR</div>
+      <button type="submit" name="intent" value="passkey">Continue with passkey</button>
+      <a href="#password">Continue with password</a>
+    </form>
+    <footer><a href="#terms">Terms of Use</a> <a href="#privacy">Privacy Policy</a></footer>
+  </main>`;
+
+  it("says that a login could start there, and takes its code", async () => {
+    await opens(offers);
+    await vi.waitFor(() => expect(told()).toHaveLength(1));
+    expect(told()[0]).toMatchObject({ field: { sent: true, start: "sent-code" } });
+    const button = { by: "text", value: "Continue" } as const;
+    expect(codeFillMiss($("#code-1"), "sent-code", button)).toBeUndefined();
+  });
+});

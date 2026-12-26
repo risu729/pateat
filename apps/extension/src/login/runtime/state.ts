@@ -48,6 +48,7 @@ import type { SettingsRuntime, LoginRuntimeOptions } from "./deps";
 import type { DetailFillGrant } from "./detail-popup";
 import type { BindingReviewState } from "./binding-review-state";
 import type { ManualStart } from "./manual-scope";
+import type { MovedAccount } from "./moved-account";
 import type { MovedCodePage } from "./moved-code";
 import type { PersonStep } from "./types";
 import type { SentCodeWait } from "./sent-code";
@@ -250,6 +251,12 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    * amendment of 2026-12-25). Kept in memory only: a restarted worker types no code there.
    */
   const movedCodes = new Map<number, MovedCodePage>();
+
+  /** By tab: the account of the login that just moved it to another origin. Memory only. */
+  const movedAccounts = new Map<number, MovedAccount>();
+
+  /** By tab: when a login last started with such an account (`ACCOUNTS_MOVED_KEY`). */
+  const accountsMoved = new Map<number, number>();
 
   /**
    * By tab: the check of a move to another origin after a passkey answer, a password
@@ -653,6 +660,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     personSteps,
     passkeyPages,
     movedCodes,
+    movedAccounts,
+    accountsMoved,
     siteMoves,
     moveJudgements,
     leftFrames,

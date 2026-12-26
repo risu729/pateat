@@ -613,6 +613,7 @@ export async function planFor(
             chosen: {
               source: chosen.source,
               ...(chosen.pick ? { pick: chosen.pick } : {}),
+              ...(chosen.moved ? { moved: true as const } : {}),
               ...(chosen.candidates === undefined ? {} : { candidates: chosen.candidates }),
             },
           }

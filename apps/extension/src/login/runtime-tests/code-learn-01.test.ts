@@ -22,6 +22,9 @@ vi.stubEnv("MODE", "production");
 const { codeStartFixture } = await import("./code-start-fixture");
 const {
   origin,
+  connectionId,
+  itemId,
+  otherItemId,
   target,
   recipe,
   uriMatch,
@@ -83,6 +86,7 @@ function learning({
   stored = true,
   codes,
   live = {},
+  settings = {},
   service = true,
   totp = true,
 }: {
@@ -93,6 +97,7 @@ function learning({
   stored?: boolean;
   codes?: Promise<CodeWaitResult>;
   live?: Parameters<typeof start>[1];
+  settings?: Parameters<typeof start>[3];
   service?: boolean;
   totp?: boolean;
 } = {}) {
@@ -120,6 +125,7 @@ function learning({
       ...live,
     },
     { totp },
+    settings,
   );
   const { h, waits } = run;
   if (codes) waits.awaitCodeWait.mockImplementation(async () => codes);
@@ -688,5 +694,61 @@ describe("the recipe a page is learned for", () => {
     expect(run.judge.mock.calls[0]![0]).toBe("synthetic-signin-2");
     run.answered();
     await vi.waitFor(() => expect(waitsOf(run.reports)).toContain("ended not-learned"));
+  }, 20_000);
+
+  // OpenAI's `auth.openai.com` has a recipe for the address and one for the password (#1670).
+  it("is the only one of several that types the account alone", async () => {
+    const [fill] = recipe.steps;
+    const address = plain({
+      id: "synthetic-address",
+      slots: ["username"],
+      steps: [
+        { ...fill, fields: [{ slot: "username", target: target("email") }] },
+        { kind: "click", path: "/signin", target: target("next"), purpose: "advance" },
+      ],
+    });
+    const run = learning({ before: [bare, address], stored: false });
+    await run.opens();
+    await vi.waitFor(() => expect(run.judge).toHaveBeenCalledOnce());
+    expect(run.judge.mock.calls[0]![0]).toBe(address.id);
+    run.answered();
+    await vi.waitFor(() => expect(waitsOf(run.reports)).toContain("ended not-learned"));
+    // Another recipe that does leaves the page to the person.
+    const second = plain({ ...address, id: "synthetic-address-2" });
+    const both = learning({ before: [bare, address, second] });
+    await both.opens(mailed, inTab(2, "second"));
+    await quiet();
+    expect(both.judge).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("starts with the account of the login that just moved the tab here, of several", async () => {
+    const candidates = [otherItemId, itemId].map((id) => ({
+      itemId: id,
+      matches: [{ uriIndex: 0, match: 0 as const }],
+    }));
+    const live = {
+      otherUsername: true,
+      uris: async () => ({ ok: true as const, data: uriMatch({ candidates }) }),
+    };
+    const settings = { siteDefaults: [] };
+    const asks = learning({ live, settings });
+    await asks.opens();
+    await quiet();
+    expect(asks.judge).not.toHaveBeenCalled();
+    for (const listener of fake.state.removed) listener(1);
+    const run = learning({ live, settings });
+    runtimes.at(-1)!.movedAccounts.set(1, {
+      attemptId: "synthetic-moved",
+      origin,
+      connectionId,
+      itemId,
+      at: Date.now() - 4000,
+    });
+    await run.opens();
+    await vi.waitFor(() => expect(run.judge).toHaveBeenCalledOnce());
+    expect(run.waits.registerCodeWait).toHaveBeenCalledOnce();
+    run.answered();
+    await settled({ state: "authenticated", account: { origin, connectionId, itemId } });
+    expect(executed()).toEqual(["sent-code:482913", "click:confirm"]);
   }, 20_000);
 });

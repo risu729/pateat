@@ -80,6 +80,10 @@ not confirmed by the owner;
 [#2063](https://github.com/risu729/pateat/issues/2063),
 [#2261](https://github.com/risu729/pateat/issues/2261); local tests only):
 [a passkey page is learned also when its button is the one the recipe's own form presses](#amendment-2026-12-26-a-passkey-page-whose-button-the-form-also-has).
+Amended on 2026-12-26 (an agent's choice, not confirmed by the owner;
+[#1670](https://github.com/risu729/pateat/issues/1670); local tests only):
+[a code page is learned on an origin with several recipes too](#amendment-2026-12-26-a-code-page-on-an-origin-with-several-recipes),
+for the one that types the account alone.
 
 Date: 2026-10-18
 
@@ -362,7 +366,9 @@ only when all of these hold:
    code never starts this way, and no signed-in marker of the origin's recipes.
 4. The handlers of one recipe alone show; among its layouts whose handler shows,
    the first whose plan passes for the account is taken, as among a later step's
-   layouts ([ADR 0060](0060-recipe-layouts.md)).
+   layouts ([ADR 0060](0060-recipe-layouts.md)). The same mailed or texted
+   code's of several recipes count as one
+   ([amended 2026-12-26](#amendment-2026-12-26-a-code-page-on-an-origin-with-several-recipes)).
 5. The account is planned as for any new login, on the `password` route, without
    the first page's passkey button, which is not there (as for a later start):
    the login's item must hold a passkey for the page (`passkey` among its
@@ -938,7 +944,8 @@ unchanged.
    "What else a code may do" below.
 2. **Which recipe.** The one login recipe with a step on the page's path, or
    else the origin's only one. With several, or with a `confirm` or `unclear`
-   recipe on the path, nothing is asked: the handler could go to the wrong one.
+   recipe on the path, nothing is asked: the handler could go to the wrong one
+   ([amended 2026-12-26](#amendment-2026-12-26-a-code-page-on-an-origin-with-several-recipes)).
 3. **When not.** Nothing is asked when no login could start: the site is held or
    at its limit of logins, asks which account to use every time, or shows a step
    a login starts at; no single item is the one a new login would use, or it
@@ -1003,7 +1010,8 @@ Consequences:
   registration or booking service whose brand is such a word, gets no start at a
   code page, also where one started before.
 - Known limit: an origin with several login recipes, none of them on the page's
-  path, learns nothing here.
+  path, learns nothing here
+  ([amended 2026-12-26](#amendment-2026-12-26-a-code-page-on-an-origin-with-several-recipes)).
 - Known limit: a worker that stops while the judge reads loses the wait. The
   document then reports its field again, and a code given to the first wait is
   the person's.
@@ -1159,3 +1167,43 @@ Consequences:
   any other page.
 - Known limit: a page that changes its heading, so that it no longer names a
   passkey, is the person's again, as it is not learned either.
+
+## Amendment 2026-12-26: a code page on an origin with several recipes
+
+An agent's choice, not confirmed by the owner.
+
+Context: `auth.openai.com` holds three recipes: a list of accounts, the address
+page and the password page. After the code of `chatgpt.com`'s own dialog the
+site moved the tab to `https://auth.openai.com/email-verification` on 2026-12-26
+at 10:28 UTC and mailed a second code
+([#1670](https://github.com/risu729/pateat/issues/1670)). No recipe has a step
+on that path, so by rule 2 of
+[a code page learned when it opens](#amendment-2026-12-25-a-code-page-learned-when-it-opens)
+nothing was learned, no wait stood and the code was the person's, as it would
+have been on every visit.
+
+Decision: where several login recipes would do and none has a step on the page's
+path, the page is learned for the only one that types the account alone, nothing
+but the username in all of its layouts and variants. What such a site asks for
+after the address is what the recipe does not say, and a mailed code is one of
+its answers. With none or several such recipes nothing is asked, as before. A
+list's branches still do not count.
+
+A login of another recipe, as the password page's, may reach the same code page
+and learn it for its own recipe, since a running login uses its own handlers
+only. Two recipes' handlers on a page started neither login. A handler of a
+mailed or texted code that is the same in every part in each of them now starts
+one, with the first recipe whose plan passes for the account, as among one
+recipe's layouts. Handlers that differ, and those of a passkey or an
+authenticator app, still start nothing.
+
+Which account the login uses is
+[ADR 0028](0028-account-chooser-login-pages.md#amendment-2026-12-26-the-account-of-the-login-that-moved-the-tab)'s
+question. All other rules of the two amendments on code pages hold, and the
+mailed code's wait still stands before the judge is asked.
+
+Known limit: such a page may also offer a passkey, as OpenAI's "Continue with
+passkey". A login that starts at a code page types the code and does not look
+for that button, which was so before.
+
+Tested with synthetic pages only; not yet checked on OpenAI.

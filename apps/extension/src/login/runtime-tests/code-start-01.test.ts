@@ -104,6 +104,32 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     expect(executed()).toEqual(["sent-code:482913"]);
   }, 20_000);
 
+  it("starts once where two recipes hold the same code handler", async () => {
+    const { handlerHello } = start([
+      withCode([sentHandler]),
+      withCode([sentHandler], { id: "synthetic-signin-2" }),
+    ]);
+    expect(await handlerHello()).toEqual({ ok: true });
+    await settled({ state: "authenticated", recipeId: recipe.id });
+    expect(executed()).toEqual(["sent-code:482913", "click:confirm"]);
+  }, 20_000);
+
+  it("starts with the second of them when the first cannot run for the account", async () => {
+    const slots = ["branch", "password"];
+    const [fill] = recipe.steps as unknown as [{ fields: { slot: string; target: unknown }[] }];
+    const first = withCode([sentHandler], {
+      id: "synthetic-signin-2",
+      slots,
+      steps: [
+        { ...fill, fields: [...fill.fields, { slot: "branch", target: target("branch") }] },
+        recipe.steps[1],
+      ],
+    });
+    const { handlerHello } = start([first, withCode([sentHandler])]);
+    expect(await handlerHello()).toEqual({ ok: true });
+    await settled({ state: "authenticated", recipeId: recipe.id });
+  }, 20_000);
+
   it("starts at the handler of the kind the page announced", async () => {
     // One input for either code, as Luma's page: the page's words chose the kind.
     const { handlerHello } = start([withCode([totpHandler, sentHandler])]);
@@ -156,6 +182,15 @@ describe("a code page that starts no login (ADR 0049 amendment of 2026-12-24)", 
     nothing(reports, "not-started handler-signed-in");
   });
 
+  it("where two recipes hold the same authenticator handler, whose codes may differ", async () => {
+    const { handlerHello, reports } = start([
+      withCode([totpHandler]),
+      withCode([totpHandler], { id: "synthetic-signin-2" }),
+    ]);
+    await handlerHello("totp");
+    nothing(reports, "not-started handler-ambiguous");
+  });
+
   it("once the handler no longer shows", async () => {
     const { handlerHello, reports } = start([withCode([sentHandler])]);
     fake.state.present = new Set(["code"]);
@@ -163,10 +198,10 @@ describe("a code page that starts no login (ADR 0049 amendment of 2026-12-24)", 
     nothing(reports, "not-started handler-missing");
   });
 
-  it("where two recipes' code handlers show", async () => {
+  it("where two recipes' code handlers show that differ", async () => {
     const { handlerHello, reports } = start([
       withCode([sentHandler]),
-      withCode([sentHandler], { id: "synthetic-signin-2" }),
+      withCode([{ ...sentHandler, channel: "sms" }], { id: "synthetic-signin-2" }),
     ]);
     await handlerHello();
     nothing(reports, "not-started handler-ambiguous");

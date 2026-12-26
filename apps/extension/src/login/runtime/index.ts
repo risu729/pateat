@@ -30,6 +30,7 @@ import {
   OPENED_TABS_KEY,
   OPENED_JUDGED_KEY,
   openedTabSchema,
+  ACCOUNTS_MOVED_KEY,
   CODE_STARTS_KEY,
   IDENTIFIER_STARTS_KEY,
   identifierStartSchema,
@@ -327,6 +328,7 @@ function startRuntime(rt: Runtime) {
       OPENED_TABS_KEY,
       OPENED_JUDGED_KEY,
       CODE_STARTS_KEY,
+      ACCOUNTS_MOVED_KEY,
       IDENTIFIER_STARTS_KEY,
       DETAIL_OFFERS_KEY,
       PENDING_DETAILS_KEY,
@@ -402,6 +404,11 @@ function startRuntime(rt: Runtime) {
     if (codes.success)
       for (const entry of codes.output)
         rt.codeStarts.set(reloginKey(entry.site, entry.incognito), entry);
+    const handed = v.safeParse(
+      v.array(v.tuple([v.number(), v.number()])),
+      stored[ACCOUNTS_MOVED_KEY] ?? [],
+    );
+    if (handed.success) for (const [tabId, at] of handed.output) rt.accountsMoved.set(tabId, at);
     const identifiers = v.safeParse(
       v.pipe(v.array(identifierStartSchema), v.maxLength(256)),
       stored[IDENTIFIER_STARTS_KEY] ?? [],
@@ -619,6 +626,12 @@ function startRuntime(rt: Runtime) {
         changed = true;
       }
       if (moveOpenedTab(rt, removed, added)) changed = true;
+      const handed = rt.accountsMoved.get(removed);
+      if (handed !== undefined) {
+        rt.accountsMoved.delete(removed);
+        rt.accountsMoved.set(added, handed);
+        changed = true;
+      }
       // A pick that started its login stays with that login; one for the gone page does not.
       const pick = rt.picked.get(removed);
       if (pick?.attemptId !== undefined) {

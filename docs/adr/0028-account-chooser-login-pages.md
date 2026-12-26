@@ -81,6 +81,11 @@ Amended on 2026-12-25 (an agent's choice):
 [a label with words stands for its button without words](#amendment-2026-12-25-a-row-whose-button-has-no-words),
 as in a row with an arrow button.
 
+Amended on 2026-12-26 (an agent's choice, not confirmed by the owner, local
+tests only): with several matching items and no default,
+[the account of the login that moved the tab](#amendment-2026-12-26-the-account-of-the-login-that-moved-the-tab)
+to another origin goes on in the login that starts there.
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -1248,3 +1253,73 @@ revoked once.
 
 Tested locally with the structure read in the owner's Chrome and made-up texts.
 Not yet checked on Wise, nor where "Log in to another account" leads.
+
+## Amendment 2026-12-26: the account of the login that moved the tab
+
+An agent's choice, not confirmed by the owner, for
+[#1670](https://github.com/risu729/pateat/issues/1670). On 2026-12-26 at 10:28
+UTC the owner picked an account in the popup on `chatgpt.com`. That login typed
+the address and the mailed code. The site then moved the tab to
+`https://auth.openai.com/email-verification`, which asks for a second code. Two
+items match that page and none is its default, so Pateat would have asked for
+the account again, though the page belongs to the sign-in that the pick started.
+
+A passkey request on such a page already takes the item of the login that moved
+there (owner, 2026-11-17, option D of
+[ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-login-that-moved-answers-the-passkey-request-there-2026-11-17)).
+The same now holds for a login that starts there:
+
+- **When.** The tab's last login ended because the tab moved to this page's
+  origin, and the new login chooses its account at most 30 seconds
+  (`SITE_MOVE_MS`) after the last step, or the last code, of the one that ended.
+  Any site counts, as for the passkey. Not after a login that only fills, that
+  is part of an SSO sign-in, that ran in a frame, or that was left to the person
+  before the move, as they may have gone there themselves.
+- **Until when.** A page that asked for its account within those 30 seconds may
+  still use it until two minutes after the step, as its form may not be ready,
+  or its code page be learned first. A page without a sign-in form or code page
+  asks for none, so one on the way changes nothing.
+- **Used once.** The next login of the tab uses the account up, whichever it
+  takes, so a later one in the same page, as after a logout, asks.
+- **Once in ten minutes a tab.** For 10 minutes after a login started with such
+  an account, the tab hands on no other, unless the person picked the account of
+  the login that ended in the popup. Two sites that send the tab back and forth
+  would otherwise be logged in to over and over; now the second move asks in the
+  popup, as before. A worker that restarted still knows it.
+- **When it cannot log in there,** as an item without a password at a password
+  form, or on a list that neither shows it nor has a button for another account,
+  it is forgotten and the popup asks, as before. No recipe is repaired for it.
+- **For which choice.** Only where the popup would ask: several items match the
+  page, the login's item is one of them, none is the site's default, and the
+  page is set to log in automatically. A paused site, a tab that asks, the
+  account the page itself shows and one the person picks there go first, as
+  before. An SSO sign-in is not offered for it by itself.
+- **How it is kept.** Like an account the page shows: for the login that starts
+  there, named `site-value` in the log, no pick of the person's, and never saved
+  as the default. A list of accounts that does not show it gets its button for
+  another account pressed, as for a default. From the login's start it takes the
+  place of the pick of the login that ended. Before, it is remembered in memory
+  only, so a worker that restarted then asks.
+
+The checks of the page stay: a page that shows another account gets nothing
+typed, and a mailed code for another address is not used.
+
+Accepted with it: a site that sends the tab on within the 30 seconds decides
+where the account is used next without a question, as a redirect to a page with
+a single match does already. The item has to match that page.
+
+Known limit: it is no pick of the person's, so where a login starts at a code
+page the site's 10 minutes after an earlier such start still hold
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)).
+A second account picked within them gets its second code typed by the person.
+
+Known limit: where one of the items signs in with an identity provider, the
+popup and the badge ask for the account from the page's first announcement until
+the login starts, as while a code page is learned.
+
+Not chosen: reading the address in the sentence that says where the code was
+sent. Some sites mask it, and where it stands differs from page to page. Nor
+does the item win over a saved default, which is the person's own choice for
+that site; a default for another account is then stopped by the page's account.
+
+Tested with synthetic pages only; not yet checked on OpenAI.

@@ -24,7 +24,7 @@ import { siteDefaultsMark } from "../switch";
 import { type LoginReport, type PolicyChange, type StopCause, type RouteChange } from "./report";
 import { frameKey, branchField, siteOf, pathNow, recordKey } from "./steps";
 import { terminal, idle } from "./attempt-state";
-import { probeMode, ENTRY_NEXT_PAGE_MS } from "./constants";
+import { probeMode, ENTRY_NEXT_PAGE_MS, RELOGIN_WINDOW_MS } from "./constants";
 import {
   PICKS_KEY,
   CHOICES_KEY,
@@ -39,6 +39,7 @@ import {
   NOTED_KEY,
   RELOGINS_KEY,
   OPENED_TABS_KEY,
+  ACCOUNTS_MOVED_KEY,
   CODE_STARTS_KEY,
   IDENTIFIER_STARTS_KEY,
   DETAIL_OFFERS_KEY,
@@ -224,6 +225,10 @@ export async function saveSession(
     { key: NOTED_KEY, value: [...rt.noted].map(([page, ids]) => [page, [...ids]]) },
     { key: RELOGINS_KEY, value: [...rt.relogins.values()] },
     { key: CODE_STARTS_KEY, value: [...rt.codeStarts.values()] },
+    {
+      key: ACCOUNTS_MOVED_KEY,
+      value: [...rt.accountsMoved].filter(([, at]) => Date.now() - at < RELOGIN_WINDOW_MS),
+    },
     { key: IDENTIFIER_STARTS_KEY, value: [...rt.identifierStarts.values()] },
     { key: DETAIL_OFFERS_KEY, value: [...rt.detailOffers.values()] },
     { key: PENDING_DETAILS_KEY, value: [...rt.pendingDetails.values()].flat() },

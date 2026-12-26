@@ -65,6 +65,13 @@ export const RELOGINS_KEY = "session:pateat.login-relogins.v1";
 export const CODE_STARTS_KEY = "session:pateat.login-code-starts.v1";
 
 /**
+ * By tab: when a login last started with the account of the one that moved the tab, so two
+ * sites that send the tab back and forth are not logged in to over and over (ADR 0028 amendment
+ * of 2026-12-26).
+ */
+export const ACCOUNTS_MOVED_KEY = "session:pateat.login-accounts-moved.v1";
+
+/**
  * When logins started that typed an account's username and pressed a page's Continue without
  * knowing where it leads, by site, item and incognito, so no more than two start by themselves
  * in a while (ADR 0092 amendment of 2026-12-25).

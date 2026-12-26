@@ -316,6 +316,7 @@ async function startManual(rt: Runtime, request: ManualStartRequest): Promise<Ma
       return refuse(latest ?? "page-changed");
     }
     rt.picked.set(tabId, pick);
+    rt.movedAccounts.delete(tabId);
     clearChoice(rt, tabId);
     // No login of the tab is left by now, so a method chosen before, by the chooser or for a
     // request that ended, counts no more: the person is offered the methods again (ADR 0085).

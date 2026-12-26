@@ -9,6 +9,7 @@ import { noteSignedIn, reportAttempt } from "./attempt";
 import { siteWaitOver, watchOver } from "./attempt-state";
 import { remember } from "./choice-save";
 import { WATCH_MS } from "./constants";
+import { noteMovedAccount } from "./moved-account";
 import { answeredOutside } from "./moves";
 import { endPickedPause } from "./pause";
 import { countRelogin, signedInNow } from "./relogin";
@@ -50,6 +51,7 @@ export async function endMove(
     },
     endedAt,
   );
+  noteMovedAccount(rt, before, ended, moved);
   return storeEnd(rt, { incognito, origin: moved.origin }, run, before, ended, { endedAt });
 }
 
