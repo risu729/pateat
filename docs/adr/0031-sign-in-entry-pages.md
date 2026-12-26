@@ -94,6 +94,9 @@ Amended on 2026-12-25 (owner, 09:39 UTC):
 Amended on 2026-12-25 (an agent's choice):
 [on a page that remembers accounts, the entry is the button for another one](#amendment-2026-12-25-a-page-that-remembers-accounts).
 
+Amended on 2026-12-26 (an agent's fix):
+[a form that opens at a URL of its own is taken up at once](#amendment-2026-12-26-a-form-at-a-url-of-its-own-in-the-pressed-page).
+
 Date: 2026-10-12
 
 ## Context
@@ -845,7 +848,27 @@ owner's Chrome showed during the check was not recorded.
 Known limits: a signed-in page whose menu shows the account beside a control for
 another one passes too, so that entry is kept. A list that the pressed page
 opens without a new URL is still no sign-in. One it opens at a new URL without
-loading passes, but on the visit that learned the entry it is taken up only at
-the next load.
+loading passed too, but was taken up only at the next load on the visit that
+learned the entry, until the
+[amendment of 2026-12-26](#amendment-2026-12-26-a-form-at-a-url-of-its-own-in-the-pressed-page).
 
 Checked with local tests; not yet on the real page.
+
+## Amendment 2026-12-26: a form at a URL of its own in the pressed page
+
+An agent's fix, for [#2486](https://github.com/risu729/pateat/issues/2486). On
+`accounts.spacexsi.com` in Lustret (2026-12-26) the press of "Login with email"
+kept the document, changed its URL to `?email=true` and showed an email field.
+The check passed the press, and nothing was typed: a document whose page was
+already offered offers an identifier alone, or a list of accounts, again only
+after a load ([ADR 0016](0016-recipe-generation-trigger.md)).
+
+- **The pressed document is asked to announce as a new page** (`login.reconnect`
+  with `fresh`) once its check passes at another URL, as it already is when the
+  form opens without a new URL
+  ([amendment of 2026-12-25](#amendment-2026-12-25-a-control-that-opens-the-form-in-place)).
+- A stored recipe's ready first step is left out, as there: it announces itself.
+- Another document after the press is not asked, since it announces as it loads.
+
+Checked with local tests, one of them a synthetic page in Chromium that changes
+its URL and then shows an identifier field; not yet on the real page.

@@ -63,7 +63,12 @@ export const splitCodeLength = (inputs: readonly ObservedCandidate[]): number =>
  * ({@link judgedCodeInput}), whatever text inputs it shows, as Zenn's
  * `<input type="tel" placeholder="1234-5678">` (ADR 0092 amendment of 2026-12-18): its
  * texts are carried too, while of a text input's only one that states that a code was sent
- * is ({@link soleJudgedInput}), as a page's only text input is as often a search box. Undefined on a page with none of these.
+ * is ({@link soleJudgedInput}), as a page's only text input is as often a search box. A tel
+ * input longer than a code, as Amazon's, counts only on a page without another tel input
+ * the judge may name and without another input it may, but for another form's plain text
+ * input whose label speaks of no code: beside one it is the phone number's (ADR 0027
+ * amendment of 2026-12-26). Undefined on a page with none of
+ * these.
  */
 export function firstCodeField(page: {
   candidates: ObservedCandidate[];
@@ -71,10 +76,29 @@ export function firstCodeField(page: {
   const tels = page.candidates.filter(
     (candidate) => candidate.role === "tel" && judgedCodeInput(candidate),
   );
+  const plain = tels.filter((tel) => !longTel(tel));
+  const [tel, second] = plain.length > 0 ? plain : tels;
+  const alone =
+    tel !== undefined &&
+    second === undefined &&
+    !(
+      longTel(tel) &&
+      page.candidates.some(
+        (other) =>
+          other !== tel &&
+          judgedCodeInput(other) &&
+          // A plain text input of another form, as the site's search box, says nothing.
+          (other.group === tel.group ||
+            other.role !== "text" ||
+            other.maxLength !== undefined ||
+            namedAsCode(other) ||
+            /\bcodes?\b|コード/iu.test(`${other.label ?? ""} ${other.placeholder ?? ""}`)),
+      )
+    );
   return (
     page.candidates.find(isCodeField) ??
     page.candidates.find((candidate) => splitCodeInputs(page, candidate)?.[0] === candidate) ??
-    (tels.length === 1 ? tels[0] : undefined)
+    (alone ? tel : undefined)
   );
 }
 
@@ -103,7 +127,8 @@ function unmarkedDigit(candidate: ObservedCandidate): boolean {
  * one-time code", Supabase's "Authentication code" and ImmiAccount's
  * `<input id="authenticationCode" maxlength="6">` are, or a tel input that declares no
  * `maxlength`, as Zenn's sent code's `<input type="tel" placeholder="1234-5678">` (ADR 0092
- * amendment of 2026-12-18), or a number input, whose `maxlength` means nothing and is not
+ * amendment of 2026-12-18), or one longer than a code, as Amazon's
+ * `<input type="tel" maxlength="20">` (ADR 0027 amendment of 2026-12-26), or a number input, whose `maxlength` means nothing and is not
  * described, as Qiita's `<input type="number" id="otp_code">` (ADR 0027 amendment of
  * 2026-12-25): a `totp` or `sent-code` handler's code field when
  * the judge names it, though {@link isCodeField} does not count it as a code input
@@ -111,10 +136,14 @@ function unmarkedDigit(candidate: ObservedCandidate): boolean {
  */
 export function judgedCodeInput(candidate: ObservedCandidate): boolean {
   if (candidate.autocomplete !== undefined && candidate.autocomplete !== "off") return false;
-  // A tel input with no `maxlength`, as Zenn's code field (ADR 0092 amendment of
-  // 2026-12-18); one with a `maxlength` of 1 to 10 is a code field anywhere (`isCodeField`).
+  // A tel input whose `maxlength` says nothing about a code: none, as Zenn's code field (ADR
+  // 0092 amendment of 2026-12-18), or one past 10, as Amazon's (ADR 0027 amendment of
+  // 2026-12-26). One with a `maxlength` of 1 to 10 is a code field anywhere (`isCodeField`).
   if (candidate.role === "tel")
-    return candidate.maxLength === undefined && candidate.characters === undefined;
+    return (
+      (candidate.maxLength === undefined || candidate.maxLength > 10) &&
+      candidate.characters === undefined
+    );
   if (candidate.role === "number") return true;
   return (
     candidate.role === "text" &&
@@ -125,26 +154,37 @@ export function judgedCodeInput(candidate: ObservedCandidate): boolean {
   );
 }
 
+/** A tel input that takes more than a code, as Amazon's code field and many a phone number's. */
+const longTel = (candidate: ObservedCandidate) =>
+  candidate.role === "tel" && (candidate.maxLength ?? 0) > 10;
+
 /** Labels of a one-time code beyond {@link codeWords}, which a card's or an order's may be too. */
 const codeLabel =
   /\b(?:security\s+codes?|passcodes?)\b|セキュリティ\s*コード|確認\s*番号|認証\s*キー/iu;
+
+/** Whether the label or the placeholder names a one-time code. */
+function namedAsCode({ label, placeholder }: ObservedCandidate): boolean {
+  const text = `${label ?? ""} ${placeholder ?? ""}`
+    .normalize("NFKC")
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ");
+  return codeWords.test(text) || codeLabel.test(text);
+}
 
 /**
  * The page's only input that {@link judgedCodeInput} takes, or the only one of several whose
  * label or placeholder names a one-time code, as 国立国会図書館サーチ's 「認証コード」 beside
  * its header's search box; else undefined, as on a page with a search box and a name field.
+ * A tel input longer than a code is left out beside any other, as the phone number's (ADR
+ * 0027 amendment of 2026-12-26).
  */
 export function soleJudgedInput(page: {
   candidates: ObservedCandidate[];
 }): ObservedCandidate | undefined {
-  const judged = page.candidates.filter(judgedCodeInput);
+  const all = page.candidates.filter(judgedCodeInput);
+  const plain = all.filter((candidate) => !longTel(candidate));
+  const judged = plain.length > 0 ? plain : all;
   if (judged.length === 1) return judged[0];
-  const named = judged.filter(({ label, placeholder }) => {
-    const text = `${label ?? ""} ${placeholder ?? ""}`
-      .normalize("NFKC")
-      .replaceAll(/[^\p{L}\p{N}]+/gu, " ");
-    return codeWords.test(text) || codeLabel.test(text);
-  });
+  const named = judged.filter(namedAsCode);
   return named.length === 1 ? named[0] : undefined;
 }
 
@@ -196,14 +236,16 @@ export function totpCodeRefusal(
   } else {
     if (field.maxLength !== undefined && field.maxLength < 6) return "code-too-short";
     // A field taken only as the judge named it counts the inputs taken so as code inputs
-    // too.
+    // too, but a tel input longer than a code only beside another: next to any other field
+    // it is as often the phone number's (ADR 0027 amendment of 2026-12-26).
     const judged = !isCodeField(field);
+    const long = longTel(field);
     if (
       page.candidates.some(
         (other) =>
           other !== field &&
           other.group === field.group &&
-          (isCodeField(other) || (judged && judgedCodeInput(other))),
+          (isCodeField(other) || (judged && judgedCodeInput(other) && (long || !longTel(other)))),
       )
     )
       return "several-code-fields";

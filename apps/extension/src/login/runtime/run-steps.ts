@@ -42,6 +42,7 @@ import { watchCode, readChangedCode } from "./code-watch";
 import { DocumentGone } from "./document-gone";
 import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
+import { passkeyStepDone, stepWaitOrAnswer, takePasskeyAnswer } from "./passkey-answered-step";
 import { askedAfterAll } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { orPasskeyFirst, passkeyDeclined, pressPasskeyFirst } from "./passkey-first";
@@ -128,8 +129,12 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
     run.running = false;
     // A route the document took while the login was read is read once it is watched.
     // So is a page that showed something after its judged page described nothing, and a
-    // code page the watched document swapped in place.
-    if (current(rt, run) && (routedHere(run) || describedHere(run) || changedHere(run)))
+    // code page the watched document swapped in place. So is the result of a passkey step the
+    // page did meanwhile (ADR 0034 amendment of 2026-12-26).
+    if (
+      current(rt, run) &&
+      (run.passkeyTaken || routedHere(run) || describedHere(run) || changedHere(run))
+    )
       void drive(rt, run);
     // The watched document says once its code field changes (ADR 0027 amendment of
     // 2026-11-17).
@@ -139,6 +144,7 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
 
 /** Runs the attempt's steps until it leaves `ready`; `drive` owns errors and retries. */
 export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
+  delete run.passkeyTaken;
   if (
     run.metadata.signInFill &&
     (run.metadata.state === "reconciling" || run.metadata.state === "awaiting-result")
@@ -232,6 +238,12 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (current(rt, run) && run.metadata.state === "ready" && atStop(run.metadata)) return;
       continue;
     }
+    // The page asked for the passkey by itself and has it: its button is not pressed (ADR 0034
+    // amendment of 2026-12-26).
+    if (await takePasskeyAnswer(rt, run)) {
+      await reconcileBounded(rt, run);
+      continue;
+    }
     if (!(await timed(rt, run, "checkMs", () => mayRead(rt, run)))) return;
     // A fill or click waits for its elements before any intent, vault read or value
     // delivery; a slow render is not a failure until the owner-approved limit passes.
@@ -306,7 +318,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
             ...(revealing ? { revealed: true as const } : {}),
           };
       const waited = await timed(rt, run, "awaitMs", () =>
-        waitFor(rt, run, awaited, undefined, (reason) => (miss = reason)),
+        stepWaitOrAnswer(
+          run,
+          waitFor(rt, run, awaited, undefined, (reason) => (miss = reason)),
+        ),
       );
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       if (waited === "revealed") {
@@ -450,6 +465,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       });
       return;
     }
+    if (!current(rt, run) || run.metadata.state !== "ready") return;
     // Known before its intent is recorded, so a stop in between takes the intent back. A
     // check that took newer settings over since it was made left the login's revision
     // newer than the operation's (ADR 0027, amended 2026-12-26).
@@ -567,6 +583,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         return;
       }
       if (await askedAfterAll(rt, run, operation)) return;
+      // The page's own request was answered while the press was prepared (same amendment).
+      if (await passkeyStepDone(rt, run, operation)) {
+        await reconcileBounded(rt, run);
+        continue;
+      }
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
       if (!run.delivered)

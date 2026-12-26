@@ -284,8 +284,8 @@ export const goesBackLabel = (text: string) => backWords.test(label(text));
 /**
  * Whether an input under a heading that asks to enter a one-time code may be the one it
  * goes in: a text, tel, number or password input that limits no length, or to one
- * character (a code split into digits) or 4 to 10, and whose `autocomplete` names no other
- * value. Wider than `isCodeField` and `judgedCodeInput`, as the heading already says what
+ * character (a code split into digits) or 4 to 10, or a tel input's to more, and whose
+ * `autocomplete` names no other value. Wider than `isCodeField` and `judgedCodeInput`, as the heading already says what
  * the page asks for; nothing is filled by it.
  */
 export function mayHoldCode(
@@ -298,7 +298,7 @@ export function mayHoldCode(
     (role === "number" ||
       maxLength === undefined ||
       maxLength === 1 ||
-      (maxLength >= 4 && maxLength <= 10)) &&
+      (maxLength >= 4 && (maxLength <= 10 || role === "tel"))) &&
     (autocomplete === undefined || autocomplete === "off" || autocomplete === "one-time-code")
   );
 }

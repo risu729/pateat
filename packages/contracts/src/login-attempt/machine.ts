@@ -509,20 +509,28 @@ function createLoginAttemptMachine() {
         !context.usedOperationIds.includes(event.operationId) &&
         context.usedOperationIds.length < 96 &&
         context.submissions < stepBudget(context) &&
-        (context.operationId === undefined
-          ? context.stepIndex > 0 &&
+        // The click of a passkey button the page's own request took the place of, with nothing
+        // in flight (ADR 0034 amendment of 2026-12-26).
+        (event.passkey === true
+          ? context.operationId === undefined &&
+            context.retryRequired !== true &&
             context.stepIndex < context.stepCount &&
             beforeStop(context, context.stepIndex) &&
-            context.retryRequired !== true &&
-            (event.routeStep === true ||
-              context.handlers.some((entry) => entry.start === context.stepIndex - 1))
-          : context.operationKind === "fill" &&
-            context.operationEffect === "prepare" &&
-            context.mutationIntent === true &&
-            context.stepIndex + 1 < context.stepCount &&
-            beforeStop(context, context.stepIndex + 1) &&
-            (event.routeStep === true ||
-              context.handlers.some((entry) => entry.start === context.stepIndex))),
+            mayRunStep(context, context.stepIndex)
+          : context.operationId === undefined
+            ? context.stepIndex > 0 &&
+              context.stepIndex < context.stepCount &&
+              beforeStop(context, context.stepIndex) &&
+              context.retryRequired !== true &&
+              (event.routeStep === true ||
+                context.handlers.some((entry) => entry.start === context.stepIndex - 1))
+            : context.operationKind === "fill" &&
+              context.operationEffect === "prepare" &&
+              context.mutationIntent === true &&
+              context.stepIndex + 1 < context.stepCount &&
+              beforeStop(context, context.stepIndex + 1) &&
+              (event.routeStep === true ||
+                context.handlers.some((entry) => entry.start === context.stepIndex))),
       // While watched, in the tab's page, a `totp` handler for the authenticator app's code
       // the page asks for after the person's own step, as Luma's after its emailed code
       // (ADR 0027 amendment of 2026-11-17): its steps follow the plan's last step run, or go

@@ -6,6 +6,7 @@ import type { LoginAttemptMetadata } from "../login-attempt/metadata";
 import { holdsOrigin } from "../login-attempt-hold";
 import { identifierOnly } from "../login-attempt/policy";
 import {
+  passkeyAnswersRequest,
   continuesRecipe,
   extendsRecipe,
   handlerSteps,
@@ -446,6 +447,16 @@ function planEvents(
       operationId,
       ...(at?.handler === undefined ? { routeStep: true } : {}),
     });
+  // The page's own passkey request, answered while the login stands at the click that would
+  // ask for it (ADR 0034 amendment of 2026-12-26): the runtime sends it only in `ready`, and
+  // the machine refuses it with an operation in flight.
+  if (
+    at?.step.kind === "click" &&
+    (at.handler === undefined
+      ? metadata.route === "passkey" && !passkeyAnswersRequest(recipe!)
+      : recipe?.handlers?.[at.handler]?.kind === "passkey")
+  )
+    events.push({ type: "AUTO_SUBMITTED", operationId, passkey: true });
   // The final `advance` click a continued page replaces is the step the login stands at.
   if (
     at?.step.kind === "click" &&

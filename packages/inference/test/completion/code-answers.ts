@@ -138,6 +138,21 @@ export function registerUnboundedCodeCases({
     });
   });
 
+  it("keeps the code in a tel input longer than a code when the judge names it", async () => {
+    // Amazon's `<input type="tel" maxlength="20" autocomplete="off">` (ADR 0027 amendment of
+    // 2026-12-26).
+    const amazon = field({
+      role: "tel",
+      inputMode: undefined,
+      maxLength: 20,
+      autocomplete: "off",
+    });
+    expect(await judged([amazon, submit()], answer())).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", totp: kept },
+    });
+  });
+
   it("keeps the code in a number input when the judge names it", async () => {
     // Qiita's `<input type="number" name="otp_code" id="otp_code" pattern="\d*">` (#2422,
     // ADR 0027 amendment of 2026-12-25). Its length is never described.

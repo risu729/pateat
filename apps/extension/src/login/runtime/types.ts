@@ -401,6 +401,18 @@ export type Execution = {
    */
   answeredAt?: number;
   /**
+   * The page did the passkey step the login stood at while this run was busy (ADR 0034
+   * amendment of 2026-12-26), so its result is read once the run ends.
+   */
+  passkeyTaken?: true;
+  /**
+   * The step whose press the page did before it was sent, or while a CAPTCHA held it back,
+   * when and where: it counts as sent once the running steps get to it.
+   */
+  passkeyPress?: { stepIndex: number; documentId: string; at: number };
+  /** Ends the wait for the current step's elements, once the page did the step. */
+  endStepWait?: () => void;
+  /**
    * The path a login's answer at a stop just past its plan's last step was given on (ADR
    * 0036): with no step at the stop, the page held after the answer is the one on this
    * path, as the stop step's path is otherwise. Kept with `answeredAt`.

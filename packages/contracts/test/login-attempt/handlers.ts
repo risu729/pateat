@@ -655,6 +655,33 @@ export function registerTotpHandler({
         submissions: 1,
       });
     });
+
+    it("takes a passkey click the page's own request did, only while nothing is in flight", () => {
+      // ADR 0034 amendment of 2026-12-26: the runtime checks the step and the answer.
+      const own = { type: "AUTO_SUBMITTED", operationId: "page-one", passkey: true } as const;
+      const before = entered();
+      const done = transitionLoginAttempt(before, own);
+      expect(done).toMatchObject({
+        state: "reconciling",
+        stepIndex: before.stepIndex,
+        operationId: "page-one",
+        operationKind: "click",
+        operationEffect: "submit",
+        submissions: before.submissions + 1,
+      });
+      // The page's next document keeps it, so that page is read as one after a step.
+      expect(transitionLoginAttempt(done, { type: "NAVIGATED", document: codePage })).toMatchObject(
+        { state: "reconciling", operationId: "page-one" },
+      );
+      // Never twice, nor once the click is prepared.
+      expect(transitionLoginAttempt(done, { ...own, operationId: "page-two" })).toEqual(done);
+      const prepared = transitionLoginAttempt(before, {
+        type: "PREPARE",
+        operationId: "press-one",
+        kind: "click",
+      });
+      expect(transitionLoginAttempt(prepared, own)).toEqual(prepared);
+    });
   });
 }
 

@@ -153,7 +153,13 @@ function vault(body: Record<string, any>, held: Vault, enrolled: string): unknow
         : action.op === "assertion"
           ? assertion(body["assertion"])
           : {
-              kind: "text",
+              ...(action.slot === "login.totp-code"
+                ? {
+                    kind: "otp",
+                    period: 30,
+                    validUntilMs: (Math.floor(Date.now() / 30_000) + 1) * 30_000,
+                  }
+                : { kind: "text" }),
               value: items.find((item) => item.metadata["id"] === action.item)?.values[action.slot],
             };
     const stamp = { snapshotId, keyGeneration };

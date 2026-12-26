@@ -141,6 +141,11 @@ directly registers its wait as soon as it shows, and such a wait also takes a
 code received since the page was requested, at most 30 seconds before; see
 [the amendment below](#amendment-2026-12-25-a-code-sent-before-its-wait).
 
+Amended on 2026-12-26 by
+[ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-26-a-tel-input-longer-than-a-code)
+(by an agent): a tel input with a `maxlength` over 10 is treated as one without
+a `maxlength`.
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)

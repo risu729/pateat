@@ -11,7 +11,7 @@ import { terminal } from "./attempt-state";
 import { REQUEST_WAIT_MS } from "./constants";
 import { missNow } from "./markers";
 import { openedSinceStep } from "./opened-tab";
-import { fallBack, passkeyAsked } from "./passkey";
+import { bridgeAnswer, fallBack, passkeyAsked } from "./passkey";
 import { repairAsking } from "./repair-run";
 import { readSignInState } from "./sign-in";
 import { chooserPickedPasskey } from "./sso/passkey-refused";
@@ -136,7 +136,10 @@ function unaskedPress(rt: Runtime, run: Execution): number | undefined {
     !mayGoUnasked(rt, run, run.metadata.stepIndex) ||
     effect?.attemptId !== run.metadata.id ||
     effect.document.documentId !== document.documentId ||
-    (asksOf(rt, run)?.at ?? -1) >= effect.at
+    (asksOf(rt, run)?.at ?? -1) >= effect.at ||
+    // The page's own request came before the step it stands for (ADR 0034 amendment of
+    // 2026-12-26).
+    bridgeAnswer(rt, run) !== undefined
   )
     return undefined;
   const step = rt.personSteps.get(`${document.tabId} ${document.origin}`);

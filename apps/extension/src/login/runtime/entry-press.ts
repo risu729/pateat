@@ -404,13 +404,15 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
     if (signUp) return settleEntry(rt, press, "sign-up", live.document);
     // Remembered accounts beside a control for another one ask who signs in.
     const shows = signIn || start || list?.other === true;
+    if (!shows) return settleEntry(rt, press, "no-sign-in", live.document);
     // The pressed document moved to another URL of its own.
     const latest = rt.entryPresses.get(tabId);
-    if (shows && documentId === press.documentId && latest?.pressedAt === press.pressedAt)
-      rt.entryPresses.set(tabId, { ...latest, opened: true });
-    return shows
-      ? settleEntry(rt, press, "passed")
-      : settleEntry(rt, press, "no-sign-in", live.document);
+    const opened = documentId === press.documentId && latest?.pressedAt === press.pressedAt;
+    if (opened) rt.entryPresses.set(tabId, { ...latest, opened: true });
+    await settleEntry(rt, press, "passed");
+    // As in `checkPressed`: that document offers an identifier alone or a list of accounts
+    // only as a new page. Not awaited: that announcement may wait for this one.
+    if (opened && !start) void announceAgain(live);
   })();
   rt.entryChecks.set(key, check);
   try {
