@@ -562,48 +562,89 @@ describe("a login whose card was stopped, refused or chosen", () => {
   });
 });
 
-describe("the tries of a login whose card was guessed", () => {
+describe("the tries of a login whose card the AI chose", () => {
   const owner = account("login-1").owner;
-  const items = [cardItem("a", NAMED)];
+  // Neither name decides, so the AI is asked.
+  const items = [cardItem("a", "Zentora"), cardItem("b", "Kalmio")];
 
   it("are two in all, whichever card and tab, also over a restart", async () => {
     const run = picking({ items });
-    expect(await run.picker.take(owner, "a")).toBe(true);
+    expect(await run.picker.take(owner, "a", "ai")).toBe(true);
     expect(run.record.write).toHaveBeenCalledOnce();
     expect(JSON.stringify(run.stored.value)).not.toMatch(/Example|shop|login-1/u);
-    expect(await run.choose()).toEqual(picked("a", "name"));
+    expect(await run.choose()).toMatchObject({ by: "ai" });
     const next = picking({ items, stored: run.stored });
-    const both = [next.picker.take(owner, "a"), next.picker.take(owner, "b")];
+    const both = [next.picker.take(owner, "a", "ai"), next.picker.take(owner, "b", "ai")];
     expect((await Promise.all(both)).filter(Boolean)).toHaveLength(1);
-    // Neither a name nor the AI is asked then, and the login keeps no other end.
+    // The AI is not asked then, and the login keeps no other end.
     expect(await next.choose()).toBeUndefined();
+    expect(next.ask).not.toHaveBeenCalled();
     expect(next.lines).toEqual([]);
     expect(await next.picker.open(owner)).toBe(true);
-    expect(await next.picker.take({ ...owner, itemId: "login-2" }, "a")).toBe(true);
-    expect(await next.picker.take({ ...owner, origin: "https://other.example.test" }, "a")).toBe(
-      true,
-    );
+    expect(await next.picker.take({ ...owner, itemId: "login-2" }, "a", "ai")).toBe(true);
+    expect(
+      await next.picker.take({ ...owner, origin: "https://other.example.test" }, "a", "ai"),
+    ).toBe(true);
   });
 
   it("give no value when one could not be written, or the choice ended", async () => {
     const run = picking({ items });
     run.record.write.mockRejectedValueOnce(new Error("synthetic"));
-    expect(await run.picker.take(owner, "a")).toBe(false);
+    expect(await run.picker.take(owner, "a", "ai")).toBe(false);
     // It counts all the same while this worker runs.
-    expect(await run.picker.take(owner, "a")).toBe(true);
-    expect(await run.picker.take(owner, "a")).toBe(false);
+    expect(await run.picker.take(owner, "a", "ai")).toBe(true);
+    expect(await run.picker.take(owner, "a", "ai")).toBe(false);
     const stopped = picking({ items });
     stopped.record.write.mockImplementationOnce(async () => {
       // The person stops it in the popup while the try is written.
       void stopped.picker.close(owner);
       await vi.waitFor(async () => expect(await stopped.picker.open(owner)).toBe(false));
     });
-    expect(await stopped.picker.take(owner, "a")).toBe(false);
-    expect(await stopped.picker.take(owner, "a")).toBe(false);
+    expect(await stopped.picker.take(owner, "a", "ai")).toBe(false);
+    expect(await stopped.picker.take(owner, "a", "ai")).toBe(false);
     const unread = picking({ items });
     unread.record.read.mockRejectedValue(new Error("synthetic"));
-    expect(await unread.picker.take(owner, "a")).toBe(false);
+    expect(await unread.picker.take(owner, "a", "ai")).toBe(false);
     expect(await unread.picker.guessed(owner, "a")).toBeUndefined();
+  });
+
+  it.each([
+    ["name", { items: [cardItem("a", NAMED)] }],
+    ["site-default", { settings: site("a") }],
+  ] as ["name" | "site-default", Options][])(
+    "are not counted for the card that the %s decides, which only an end stops",
+    async (by, options) => {
+      const run = picking(options);
+      for (let fill = 0; fill < 4; fill += 1) {
+        // oxlint-disable-next-line no-await-in-loop -- one fill after another
+        expect(await run.choose()).toEqual(picked("a", by));
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        expect(await run.picker.take(owner, "a", by)).toBe(true);
+      }
+      expect(run.record.write).not.toHaveBeenCalled();
+      // Nor do tries of the AI's end it.
+      for (const itemId of ["a", "b"])
+        // oxlint-disable-next-line no-await-in-loop -- as above
+        expect(await run.picker.take(owner, itemId, "ai")).toBe(true);
+      expect(await run.choose()).toEqual(picked("a", by));
+      await run.picker.close(owner);
+      expect(await run.choose()).toBeUndefined();
+      expect(await run.picker.take(owner, "a", by)).toBe(false);
+    },
+  );
+
+  it("are not taken where no login ran in the tab, whose card only a name or default decides", async () => {
+    const session = async (options: Options) => {
+      const run = picking(options);
+      const { loginId: _none, ...rest } = run.login;
+      return { run, found: await run.picker.choose(TAB, form(), rest) };
+    };
+    const named = await session({ items: [cardItem("a", NAMED)] });
+    expect(named.found).toEqual(picked("a", "name"));
+    expect((await session({ settings: site("a") })).found).toEqual(picked("a", "site-default"));
+    const { run, found } = await session({ items });
+    expect(found).toBeUndefined();
+    expect(run.ask).not.toHaveBeenCalled();
   });
 });
 
@@ -613,7 +654,7 @@ describe("a login's links that came from a guess", () => {
   it("stay told as one over a restart, until the person chooses", async () => {
     const run = picking();
     expect(await run.picker.guessed(owner, "a")).toBeUndefined();
-    await run.picker.take(owner, "a");
+    await run.picker.take(owner, "a", "ai");
     // A try alone makes no link of the same card a guess.
     expect(await run.picker.guessed(owner, "a")).toBeUndefined();
     expect(await run.picker.mark(owner, "a", "ai")).toBe(true);
@@ -644,7 +685,7 @@ describe("a login's links that came from a guess", () => {
     expect(await run.picker.guessed(owner, "a")).toBeUndefined();
     // So are those of a card only tried here.
     const tried = picking();
-    await tried.picker.take(owner, "a");
+    await tried.picker.take(owner, "a", "ai");
     await tried.picker.linked(owner, "a");
     expect(await tried.picker.guessed(owner, "a")).toBeUndefined();
     expect(tried.stored.value).toMatchObject({ closed: [expect.anything()], guesses: [] });

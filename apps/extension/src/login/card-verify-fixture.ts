@@ -126,13 +126,17 @@ export function verifying(
   /** Each as the real store does it, whose own tests are in `card-pick.test.ts`. */
   const { closed, tried, marked } = options.device ?? device();
   const pick = {
-    choose: vi.fn<CardPicker["choose"]>(async (_tabId, _state, { owner }) =>
-      tab.pick && !closed.has(owner.itemId) && (tried.get(owner.itemId)?.length ?? 0) < 2
+    choose: vi.fn<CardPicker["choose"]>(async (_tabId, _state, { owner, loginId }) =>
+      tab.pick &&
+      !closed.has(owner.itemId) &&
+      (tab.pick.by !== "ai" ||
+        (loginId !== undefined && (tried.get(owner.itemId)?.length ?? 0) < 2))
         ? { connectionId: "personal", ...tab.pick }
         : undefined,
     ),
     open: vi.fn<CardPicker["open"]>(async (owner) => !closed.has(owner.itemId)),
-    take: vi.fn<CardPicker["take"]>(async (owner, itemId) => {
+    take: vi.fn<CardPicker["take"]>(async (owner, itemId, by) => {
+      if (by === "name" || by === "site-default") return !closed.has(owner.itemId);
       const before = tried.get(owner.itemId) ?? [];
       if (closed.has(owner.itemId) || before.length >= 2) return false;
       tried.set(owner.itemId, [...before, itemId]);

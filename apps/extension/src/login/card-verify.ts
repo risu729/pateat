@@ -28,8 +28,8 @@ import type { DetailOwner } from "./details";
 // links, by page origin and login item, so two logins of one issuer keep a card each.
 // What is kept here is only which documents were filled and what became of them. Where the
 // person chose none yet, a card is chosen by its name (`card-pick.ts`, second amendment of
-// that day), and is kept as the login's once the site took its values. Such a guess is made
-// at most twice before one is kept, and ends for good once the site asks again.
+// that day), and is kept as the login's once the site took its values. One the AI chose is
+// given at most twice before that, and any ends for good once the site asks again.
 
 /** Each tab's last fills of card verification forms, until the browser closes. */
 export const CARD_VERIFIES_KEY = "session:pateat.card-verifies.v1";
@@ -119,8 +119,8 @@ export type CardVerifyHooks = {
   /**
    * The document is about to be given the values: from here on they count as sent for the
    * page's site and login, as no page need show that it sends them. False when that could
-   * not be kept for an automatic fill, which then gives none, and when a guess has no try
-   * left or it could not be written.
+   * not be kept for an automatic fill, which then gives none, and when a guess may
+   * not be given any more (`take` in `card-pick.ts`).
    */
   granted(fill: { tabId: number; fillId: string; auto: boolean }): Promise<boolean>;
   /** The page kept the values: until then nothing says that they are in it. */
@@ -148,6 +148,8 @@ const entrySchema = v.strictObject({
   account: v.optional(v.strictObject({ connectionId: id, itemId: id })),
   /** Whose links the fill's card is of, once known. */
   owner: v.optional(v.pick(detailLinkSchema, ["origin", "provider", "server", "userId", "itemId"])),
+  /** The tab's confirmed login the page was filled for; none where only the page told it. */
+  loginId: v.optional(id),
   /**
    * The document was given the values. What the tab showed since, or since they were
    * submitted: its other top documents, by ID, and the other pages (origin and path) its
@@ -176,17 +178,19 @@ const entrySchema = v.strictObject({
   forgotten: v.optional(v.literal(true)),
   /** What chose the card when the person did not, until they choose or stop one. */
   picked: v.optional(cardPickedBySchema),
-  /** The card was no link of the login: giving its values takes one of the guess's tries. */
+  /** The card was no link of the login: whether its values may be given is the guess's rule. */
   guess: v.optional(v.literal(true)),
   /** Documents and paths of the tab that were filled, the latest last. */
   tried: v.pipe(v.array(v.string()), v.maxLength(TRIED_LIMIT)),
   /**
    * The sites, each with the login item the page belonged to where it was known, whose
    * form was given the values in the tab, the latest last: they may have been sent unseen
-   * and refused, so only the person fills a form of theirs that comes there later.
+   * and refused, so only the person fills a form of theirs that comes there later, until a
+   * new login of that item is confirmed in the tab (owner, 2026-12-26): `loginId` was its
+   * login then.
    */
   sent: v.pipe(
-    v.array(v.strictObject({ site: pageSchema, itemId: v.optional(id) })),
+    v.array(v.strictObject({ site: pageSchema, itemId: v.optional(id), loginId: v.optional(id) })),
     v.maxLength(TRIED_LIMIT),
   ),
 });
@@ -348,16 +352,30 @@ export function createCardVerify(options: {
     const site = siteOf(entry.page);
     if (!site) return;
     const itemId = entry.owner?.itemId;
+    const { loginId } = entry;
     entry.sent = [
       ...entry.sent.filter((sent) => sent.site !== site || sent.itemId !== itemId),
-      { site, ...(itemId === undefined ? {} : { itemId }) },
+      {
+        site,
+        ...(itemId === undefined ? {} : { itemId }),
+        ...(loginId === undefined ? {} : { loginId }),
+      },
     ].slice(-TRIED_LIMIT);
   }
 
-  /** Whether the page's site was given values for the login in the entry's tab. */
-  const wasSent = (entry: Entry, page: string, itemId: string) =>
+  /** Whether `now` is a login confirmed in the tab since one of `before` was the page's. */
+  const newLogin = (before: { loginId?: string | undefined }, now: CardAccount) =>
+    now.loginId !== undefined && now.loginId !== before.loginId;
+
+  /**
+   * Whether the page's site was given values for the login in the entry's tab, with no new
+   * login there since. Values given while no login was known may be of any.
+   */
+  const wasSent = (entry: Entry, page: string, now: CardAccount) =>
     entry.sent.some(
-      (sent) => sent.site === siteOf(page) && (sent.itemId === undefined || sent.itemId === itemId),
+      (sent) =>
+        sent.site === siteOf(page) &&
+        (sent.itemId === undefined || (sent.itemId === now.owner.itemId && !newLogin(sent, now))),
     );
 
   /**
@@ -368,7 +386,7 @@ export function createCardVerify(options: {
    * says nothing for sure: the card stays, and only the person fills the form (`wasSent`).
    * So it does without a submission seen, which may be a reload. A guess has less to say for
    * it: once submitted, the login's form coming back in the tab refuses it, whatever page
-   * was between.
+   * was between. After a new login that holds only for a card the AI chose.
    */
   async function readRefusal(entry: Entry, state: CardTabState): Promise<void> {
     const { since, submitted } = entry;
@@ -383,7 +401,10 @@ export function createCardVerify(options: {
       // The form of another login of the site, once that is known, says nothing of this
       // one's card; where none is known, the guess is refused to be safe.
       if (now && owner && !sameDetailOwner({ ...now.owner, origin: owner.origin }, owner)) return;
-      return refuse(entry, "asked-again");
+      if (!now || entry.picked === "ai" || !newLogin(entry, now))
+        return refuse(entry, "asked-again");
+      endWatch(entry);
+      return saveQuietly();
     }
     const between =
       entry.documentId === documentId
@@ -427,9 +448,7 @@ export function createCardVerify(options: {
       await unlinkRefused(last, account.owner);
       return;
     }
-    if (last && wasSent(last, page, account.owner.itemId)) return;
-    // Nor is a card guessed where only the page says whose it is: the person chooses once.
-    if (!linked && account.loginId === undefined) return;
+    if (last && wasSent(last, page, account)) return;
     const { by, ...card } = linked
       ? { ...linked, by: undefined }
       : ((await pick?.choose(tabId, state, account)) ?? { by: undefined });
@@ -515,6 +534,7 @@ export function createCardVerify(options: {
         card,
         ...(digits ? { account: digits } : {}),
         ...(account ? { owner: account.owner } : {}),
+        ...(account?.loginId === undefined ? {} : { loginId: account.loginId }),
         ...(picked ? { picked } : {}),
         ...(by ? { guess: true as const } : {}),
         tried: [...(before?.tried ?? []).filter((tried) => tried !== key), key].slice(-TRIED_LIMIT),
@@ -529,8 +549,8 @@ export function createCardVerify(options: {
     async granted({ tabId, fillId, auto }) {
       const entry = tabs.get(tabId);
       if (entry?.fillId !== fillId) return !auto;
-      if (entry.guess && !(entry.owner && (await pick?.take(entry.owner, entry.card.itemId))))
-        return false;
+      const { guess, owner, card, picked } = entry;
+      if (guess && !(owner && (await pick?.take(owner, card.itemId, picked)))) return false;
       entry.since = { documents: [], pages: [] };
       markSent(entry);
       return save().then(
@@ -559,6 +579,7 @@ export function createCardVerify(options: {
       // the links of the login they are kept for.
       if (entry) {
         entry.owner = account.owner;
+        if (account.loginId !== undefined) entry.loginId = account.loginId;
         markSent(entry);
         await saveQuietly();
       }

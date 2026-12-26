@@ -33,7 +33,7 @@ import type { PauseState } from "./pause";
 export const CARD_PICKS_KEY = "pateat.card-picks.v1";
 /** Logins, tried logins and answers kept at most, each; the oldest goes first. */
 export const CARD_PICKS_LIMIT = 1_000;
-/** How often a chosen card's values are given for a login that keeps no card, at most. */
+/** How often the values of a card the AI chose are given for a login that keeps none, at most. */
 export const CARD_TRIES_LIMIT = 2;
 /** The questions to the AI asked of each document and path, until the browser closes. */
 export const CARD_ASKS_KEY = "session:pateat.card-choice-asks.v1";
@@ -169,7 +169,7 @@ function createPicksStore(record: TrustedRecord<unknown>) {
     read(owner, (picks, key) => !picks.closed.includes(key), false);
   return {
     open,
-    /** Whether a card may still be chosen: the choice is open and a try is left. */
+    /** Whether the AI may still choose a card: the choice is open and a try is left. */
     left: (owner: DetailOwner) =>
       read(
         owner,
@@ -179,11 +179,13 @@ function createPicksStore(record: TrustedRecord<unknown>) {
         false,
       ),
     /**
-     * Takes one of the login's tries for the card, right before its values are given: false
-     * when none is left, the choice ended, or the try could not be written. Two tabs never
-     * take the same one.
+     * Whether the card's values may be given now, asked right before: while the choice is
+     * open. A card the AI chose takes one of the login's tries too: false when none is left
+     * or it could not be written. Two tabs never take the same one. The site's default card
+     * and the one card the names decide need none (owner, 2026-12-26).
      */
-    async take(owner: DetailOwner, itemId: string): Promise<boolean> {
+    async take(owner: DetailOwner, itemId: string, by: CardPickedBy | undefined): Promise<boolean> {
+      if (by === "site-default" || by === "name") return open(owner);
       let taken = false as boolean;
       const written = await write(owner, (picks, key) => {
         const guess = guessOf(picks, key);
@@ -326,7 +328,8 @@ function offeredCards(
 /**
  * Chooses a card for a login's card verification form without the person. `choose` answers
  * none once a card was ever kept, stopped or refused for that login and origin (`linked`,
- * `close`), nor once {@link CARD_TRIES_LIMIT} were given there (`take`).
+ * `close`). The AI chooses none either once {@link CARD_TRIES_LIMIT} were given there
+ * (`take`), nor in a tab where no login ran.
  */
 export function createCardPicker(options: {
   record: TrustedRecord<unknown>;
@@ -444,7 +447,7 @@ export function createCardPicker(options: {
       account: CardAccount,
     ): Promise<{ connectionId: string; itemId: string; by: CardPickedBy } | undefined> {
       const { owner, connectionId } = account;
-      if (!(await store.left(owner))) return undefined;
+      if (!(await store.open(owner))) return undefined;
       const response = await options.settings
         .handle({ version: 1, type: "settings.get" })
         .catch(() => undefined);
@@ -490,6 +493,8 @@ export function createCardPicker(options: {
       const own = named.filter(({ other }) => !other).map(({ card }) => card);
       const alone = named.length === 1 ? own[0] : undefined;
       if (alone || own.some((card) => !card.usable)) return answer("name", only(alone));
+      // The AI's choice is less sure than a name that decides, so it is held to more.
+      if (account.loginId === undefined || !(await store.left(owner))) return undefined;
       return answer("ai", await asked(tabId, state, account, settings, cards));
     },
   };

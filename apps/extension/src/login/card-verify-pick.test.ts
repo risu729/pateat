@@ -312,9 +312,10 @@ describe("the person's say over a card chosen without them", () => {
 });
 
 describe("the tries of a guess", () => {
+  const byAi = { itemId: "card-1", by: "ai" as const };
   /** The login's form in a new tab, or a restarted browser: only the device's record lasts. */
   const anew = (kept: ReturnType<typeof device>, options: Parameters<typeof verifying>[0] = {}) =>
-    verifying({ pick: byName, device: kept, ...options });
+    verifying({ pick: byAi, device: kept, ...options });
 
   it("are two in all while no card is kept, then only the popup's Fill goes in", async () => {
     const kept = device();
@@ -334,11 +335,33 @@ describe("the tries of a guess", () => {
     expect(later.pick.take).not.toHaveBeenCalled();
   });
 
+  it.each(["name", "site-default"] as const)(
+    "are not counted for the one card that the %s decides, until the site refuses it",
+    async (by) => {
+      const kept = device();
+      const pick = { itemId: "card-1", by };
+      for (let visit = 0; visit < 4; visit += 1) {
+        const run = anew(kept, { pick });
+        // oxlint-disable-next-line no-await-in-loop -- one tab after another
+        await run.verify.fillLinkedCard(TAB);
+        expect(run.got.get("top-1")).toMatchObject({ ok: true });
+      }
+      expect(kept.tried.size).toBe(0);
+      const refused = anew(kept, { pick });
+      await refused.verify.fillLinkedCard(TAB);
+      await refused.tell("card.fill.submitted");
+      await refused.load(asks({ documentId: "top-2" }));
+      const after = anew(kept, { pick });
+      await after.verify.fillLinkedCard(TAB);
+      expect(after.filled()).toEqual([]);
+    },
+  );
+
   it("are written before the page gets a value, which it gets none of without", async () => {
     for (const written of [true, false]) {
       const seen: unknown[] = [];
       const run = verifying({
-        pick: byName,
+        pick: byAi,
         answers: {
           "top-1": async (_message, authorize) => {
             expect(run.pick.take).not.toHaveBeenCalled();
