@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.4](https://github.com/risu729/pateat/compare/v0.6.3...v0.6.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **extension:** let a page's newer announcement decide its SSO offer ([#2503](https://github.com/risu729/pateat/issues/2503)) ([4806be8](https://github.com/risu729/pateat/commit/4806be8d4ac7c61098ff02f4d7556cd9bdcd9884))
+
 ## [0.6.3](https://github.com/risu729/pateat/compare/v0.6.2...v0.6.3) (2026-12-26)
 
 
