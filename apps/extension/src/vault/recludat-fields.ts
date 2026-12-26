@@ -8,6 +8,7 @@ import {
 import type { LocalFieldValue } from "@risu729/recludat-provider";
 import { matchLoginUris } from "../crypto/uri-candidates";
 import type { RegexRunner } from "../crypto/regex";
+import { needsRelatedOrigins } from "../passkeys/related-origins";
 import { findLiveSiteCandidates } from "./site-candidates";
 import type { AdmittedCatalogs, RecludatContext } from "./recludat-catalog";
 
@@ -42,7 +43,9 @@ export function passkeyUsernames(
   { settings, destination }: RecludatContext,
   rpId: string,
 ) {
-  if (!resolveRpId(destination, rpId).ok) throw new Error("unavailable");
+  // The passkey runtime admits another site's RP ID only when that RP lists the page.
+  if (!resolveRpId(destination, rpId).ok && !needsRelatedOrigins(destination, rpId))
+    throw new Error("unavailable");
   const intent: FieldIntent = { kind: "field", slot: "login.username", code: false };
   const entries = [...byId.values()].flatMap(({ snapshot, logins }) =>
     logins.flatMap(({ id, credentials }) => {

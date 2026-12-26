@@ -25,6 +25,7 @@ import {
   type PageUsernameSource,
 } from "../login/vault";
 import type { PasskeyPageRequest } from "../passkeys/runtime";
+import { needsRelatedOrigins } from "../passkeys/related-origins";
 import type { PasskeyVault } from "../passkeys/vault";
 import type { MetadataProvider } from "../settings";
 import { serialRegexRunner } from "./recludat";
@@ -356,6 +357,10 @@ export function createRecludatLogin({
             // The backend and Recludat each check it as the page sent it.
             request: page.request as BridgedGetRequest,
             userActivation: page.userActivation,
+            // The runtime admits such an RP ID only when its RP lists the page.
+            relatedRpId: needsRelatedOrigins(page.document.origin, page.rpId)
+              ? page.rpId
+              : undefined,
           },
           signal,
           true,

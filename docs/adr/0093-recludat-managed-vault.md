@@ -16,7 +16,10 @@ lets it sign in through one. The
 [agent's account amendment](#amendment-an-agent-names-the-account-2026-12-24)
 tells the agent why a sign-in waits and lets it name the account. The
 [reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25) leaves out
-repeated reads of the vault during a login. This amends
+repeated reads of the vault during a login. The
+[passkey amendment](#amendment-autofill-and-related-origin-passkeys-2026-12-26)
+answers the two kinds of passkey request that were left to the browser. This
+amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -274,6 +277,23 @@ revocation checks and a review of the packaged extension before enabling a
 managed browser. Service failure stops remote use. Never fall back to a local
 connection or another account to complete an operation. See the
 [remaining acceptance checks](../plan.md#phase-4-issues-and-work-as-needed).
+
+### Amendment: Autofill and related-origin passkeys (2026-12-26)
+
+The owner's choice of 2026-12-23, that Pateat in Lustret's browser does the same
+as in ordinary Chrome, also covers a `conditional` request, as of a passkey
+autofill ([ADR 0034](0034-answer-page-passkey-requests.md)), and one for another
+site's RP ID ([ADR 0084](0084-passkeys-of-related-origins.md)). Until now both
+went to the browser, which has no passkey. An agent chose these details:
+
+- The rules are those of ordinary Chrome. A conditional request waits for the
+  login of its page, or is answered with the one passkey that it names itself.
+- The extension reads the RP's list of related origins, not Recludat. It names
+  the RP ID in `relatedRpId` beside the page's origin, and only where the page
+  may not use that ID anyway. Recludat refuses such a request without the name.
+- Recludat does not check the list itself. It already relies on the extension
+  for the page's origin, so a false list would give an extension that lies
+  nothing it could not get by naming the RP's own origin.
 
 ### Amendment: Catalog reuse (2026-12-20)
 
