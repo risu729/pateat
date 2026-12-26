@@ -258,6 +258,7 @@ describe("production login document admission", () => {
               pause: async () => pausedTill,
               resume: async () => false,
               clearIncognito: async () => undefined,
+              browserStarted: async () => [],
             },
           });
           expect(await h.hello({}, false)).toMatchObject({ generate: true, entry: true });

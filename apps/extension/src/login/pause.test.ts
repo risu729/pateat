@@ -270,3 +270,115 @@ describe("createLoginPauses", () => {
     expect(box.writes).toBe(writes);
   });
 });
+
+describe("a pause and the extension's reload (ADR 0062 amendment of 2026-12-26)", () => {
+  /** The copy in local storage, which a reload leaves alone. */
+  function local(initial?: unknown) {
+    const box = { value: initial, unreadable: false, fail: false };
+    return {
+      box,
+      copy: {
+        read: async () => {
+          if (box.unreadable) throw new Error("Synthetic read failure");
+          return box.value;
+        },
+        write: async (value: unknown) => {
+          if (box.fail) throw new Error("Synthetic write failure");
+          box.value = structuredClone(value);
+        },
+        clear: async () => {
+          box.value = undefined;
+        },
+      },
+    };
+  }
+  const site = "https://example.com/";
+  /** An extension that paused the site in both window kinds and was then reloaded. */
+  async function reloaded(at = 10) {
+    const { box, copy } = local();
+    const before = createLoginPauses(memory().store, () => 0, copy);
+    await before.pause(site, false, "1h");
+    await before.pause("https://private.example/", true, "1h");
+    const session = memory(null);
+    return { box, copy, session, pauses: createLoginPauses(session.store, () => at, copy) };
+  }
+
+  it("goes on after the reload cleared the session storage, until its own end", async () => {
+    const { pauses, session, box } = await reloaded();
+    expect(await pauses.until([site], false)).toBe(PAUSE_MS);
+    // The browser session's next worker finds it without the copy.
+    box.value = undefined;
+    const next = createLoginPauses(session.store, () => 20, local().copy);
+    expect(await next.until([site], false)).toBe(PAUSE_MS);
+    expect(await pauses.resume(site, false)).toBe(true);
+    expect(await pauses.until([site], false)).toBeUndefined();
+  });
+  it("writes no incognito site to disk, whose pause the reload ends", async () => {
+    const { pauses, box } = await reloaded();
+    expect(JSON.stringify(box.value)).not.toContain("private.example");
+    expect(await pauses.until(["https://private.example/"], true)).toBeUndefined();
+  });
+  it("does not come back once resumed or over", async () => {
+    const { box, copy } = local();
+    const before = createLoginPauses(memory().store, () => 0, copy);
+    await before.pause(site, false, "1h");
+    await before.resume(site, false);
+    const after = createLoginPauses(memory(null).store, () => 10, copy);
+    expect(await after.until([site], false)).toBeUndefined();
+    const over = await reloaded(PAUSE_MS);
+    expect(await over.pauses.until([site], false)).toBeUndefined();
+    expect(over.box.value).toBeUndefined();
+    expect(box.value).toBeUndefined();
+  });
+  it("ends with the browser, but for a pause set since the start", async () => {
+    const { pauses, session, box } = await reloaded();
+    await pauses.pause("https://new.example/", false, "10m");
+    await pauses.browserStarted();
+    expect(await pauses.until([site], false)).toBeUndefined();
+    expect(await pauses.until(["https://new.example/"], false)).toBe(10 + 10 * 60_000);
+    const left = [expect.objectContaining({ site: "new.example" })];
+    expect(session.box.value).toEqual(left);
+    expect(box.value).toEqual(left);
+  });
+  it("answers a check made while the browser's start ends the old pauses", async () => {
+    const { pauses } = await reloaded();
+    const started = pauses.browserStarted();
+    expect(await pauses.until([site], false)).toBeUndefined();
+    expect(await started).toEqual(["example.com"]);
+    expect(await pauses.browserStarted()).toEqual([]);
+  });
+  it("forgets the copy when the browser starts and the pauses cannot be read", async () => {
+    const { box, copy } = await reloaded();
+    const session = memory(null);
+    session.box.unreadable = 2;
+    const pauses = createLoginPauses(session.store, () => 10, copy);
+    expect(await pauses.browserStarted()).toEqual([]);
+    expect(box.value).toBeUndefined();
+  });
+  it("does not come back when the copy could not be written on Resume", async () => {
+    const { box, copy, pauses } = await reloaded();
+    box.fail = true;
+    expect(await pauses.resume(site, false)).toBe(true);
+    const next = createLoginPauses(memory(null).store, () => 20, copy);
+    expect(await next.until([site], false)).toBeUndefined();
+  });
+  it("reads the session storage alone while it holds a value", async () => {
+    const { copy } = local([
+      { site: "example.com", incognito: false, length: "1h", until: "1970-01-01T01:00:00.000Z" },
+    ]);
+    const pauses = createLoginPauses(memory([]).store, () => 0, copy);
+    expect(await pauses.until([site], false)).toBeUndefined();
+  });
+  it("counts every site as paused while the copy cannot be read, and pauses without it", async () => {
+    const { pauses, box } = await reloaded();
+    const { copy, box: other } = local();
+    other.unreadable = true;
+    const unread = createLoginPauses(memory(null).store, () => 0, copy);
+    await expect(unread.until([site], false)).rejects.toThrow("could not be read");
+    other.unreadable = false;
+    expect(await unread.until([site], false)).toBeUndefined();
+    box.fail = true;
+    expect(await pauses.pause("https://new.example/", false, "1h")).toBe(10 + PAUSE_MS);
+    expect(await pauses.until(["https://new.example/"], false)).toBe(10 + PAUSE_MS);
+  });
+});

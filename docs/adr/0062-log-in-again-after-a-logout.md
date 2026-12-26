@@ -215,7 +215,9 @@ session.
   cookies are not). Nothing reaches the service or other devices; closing the
   browser ends it, and closing the last incognito window ends the incognito
   ones. While it runs the popup shows "Paused until 12:40" and "Resume". A pause
-  store that cannot be read counts every site as paused.
+  store that cannot be read counts every site as paused. A reload or an
+  update of the extension does not end it
+  ([amended 2026-12-26](#amendment-2026-12-26-a-pause-outlives-the-extensions-reload)).
 - "Until turned back on" is the site exclusion (`excludedSites`). The popup adds
   `{hostname: <registrable site>, includeSubdomains: true}`, replacing a rule of
   the same hostname, and its Resume removes the rules that cover the tab's
@@ -385,3 +387,31 @@ A starts after a finished login was released never takes it, nor does a login on
 a paused site. The person still signs in on the page, and a pick in the popup or
 **Log in now** may take the route (in any tab since ADR 0092's amendment of
 2026-12-18).
+
+## Amendment 2026-12-26: a pause outlives the extension's reload
+
+Decided by an agent as a fix, not confirmed by the owner.
+
+Chrome clears `chrome.storage.session` not only when the browser restarts but
+also when the extension is disabled, reloaded or updated
+([Chrome's documentation](https://developer.chrome.com/docs/extensions/reference/api/storage)).
+So a pause of 10 minutes or an hour ended without a word whenever Chrome
+installed an update, though the popup had named its end. Found from the code on
+2026-12-26 while a login that started on a site believed to be paused was looked
+into; that login had another cause.
+
+- The pauses of normal windows are also written to `storage.local`
+  (`pateat.login-pauses-copy.v1`, readable by the extension's own pages only),
+  with the same fields. A worker that finds no value in session storage takes
+  from it the pauses that still run. The copy is not synced or sent, as before.
+- An incognito window's site is never written to disk, so a reload still ends an
+  incognito pause. Automatic login is off there by default (E).
+- Closing the browser still ends every pause: at `runtime.onStartup` those the
+  copy brought back are dropped, and one set since stays. Checks made from then
+  on wait for that. The site's tabs lose their badge and announce again, as
+  after Resume. If that write fails, they run to their own end.
+- A copy that cannot be read counts every site as paused, as the session storage
+  does. One that cannot be written is removed instead, so it brings back no
+  pause that was resumed; a running pause then ends with the next reload.
+- The site of a pause that ran out stays in the copy until the next pause or
+  Resume, a browser start, or a reload while no other pause runs.

@@ -288,6 +288,7 @@ describe("pausing automatic login of a site (ADR 0062)", () => {
         pause: async () => pausedTill,
         resume: async () => false,
         clearIncognito: async () => undefined,
+        browserStarted: async () => [],
       },
     });
     h.recipes.recipe.mockResolvedValue(twoPages);
@@ -805,6 +806,7 @@ describe("pausing automatic login of a site (ADR 0062)", () => {
         pause: unreadable,
         resume: async () => false,
         clearIncognito: async () => undefined,
+        browserStarted: async () => [],
       },
     });
     fake.state.openTabs = [1];
@@ -902,6 +904,7 @@ describe("pausing automatic login of a site (ADR 0062)", () => {
         pause: async () => pausedTill,
         resume: async () => false,
         clearIncognito: async () => undefined,
+        browserStarted: async () => [],
       },
     });
     // The pause starts after the request was first checked, before it waits.

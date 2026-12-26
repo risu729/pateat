@@ -98,6 +98,8 @@ export function createBrowserFake() {
     replaced: [] as ((added: number, removed: number) => void)[],
     /** Every runtime's tab-updated listener, as Chrome calls it when a tab's page changes. */
     updated: [] as ((tabId: number, change: { url?: string; status?: string }) => void)[],
+    /** Every runtime's browser-start listener. */
+    startup: [] as (() => void)[],
     /** The open windows, by whether each is incognito. */
     windows: [false] as boolean[],
     /** Every runtime's window-closed listener. */
@@ -255,6 +257,11 @@ export function createBrowserFake() {
     runtime: {
       id: "synthetic-extension",
       getURL: (path: string) => `chrome-extension://synthetic-extension${path}`,
+      onStartup: {
+        addListener: (listener: () => void) => {
+          state.startup.push(listener);
+        },
+      },
     },
     permissions: { contains: async () => state.granted },
     action: {

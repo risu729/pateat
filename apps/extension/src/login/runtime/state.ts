@@ -14,7 +14,7 @@ import { createConfirmCodeState } from "./confirm-code-wait";
 import type { TabProgress } from "../agent-progress";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
 import { DEFAULT_PROBE_ORIGIN, DEMO_PROBE_ACCOUNT, type ProbeAccount } from "../dummy";
-import { createLoginPauses, LOGIN_PAUSES_KEY } from "../pause";
+import { createLoginPauses, LOGIN_PAUSES_COPY_KEY, LOGIN_PAUSES_KEY } from "../pause";
 import { CODE_NOTICES_KEY, createCodeNotices } from "../code-notices";
 import type { RefusedPassword } from "./refused-passwords";
 import type { PausingSettings } from "../sites";
@@ -63,7 +63,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const badge =
     options.badge ?? createLoginBadge({ setBadge: setActionBadge, storage: memoryBadgeStorage() });
 
-  const pauses = options.pauses ?? createLoginPauses(sessionValue(LOGIN_PAUSES_KEY));
+  const pauses =
+    options.pauses ??
+    createLoginPauses(
+      sessionValue(LOGIN_PAUSES_KEY),
+      Date.now,
+      trustedRecord(LOGIN_PAUSES_COPY_KEY),
+    );
 
   let origin = DEFAULT_PROBE_ORIGIN;
 
