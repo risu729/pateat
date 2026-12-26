@@ -3064,34 +3064,35 @@ when it already ran, the item lacks its fact, or, for a `totp` handler, the
 login already types a TOTP code (`code-used`), since a login types at most one
 code. When every shown handler is passed over, the attempt ends `challenge`.
 After the code goes in, the content script watches the page for 2 seconds before
-the click: a submit event, the document unloading or navigating, the field or
-form disabled, removed or replaced, the field cleared, the button gone, hidden,
-busy, disabled after it was enabled or still disabled half a second after the
-code went in, or a new busy indicator in the form each mean the page submitted
-the code by itself. So do a page that leaves the path or shows a signed-in
-marker or the rejection without the button before the click, and a new document
-after the fill. Each counts as the handler's click (`AUTO_SUBMITTED`); the code
-is never filled again or followed by a click. A route step that fills only the
-`totp` slot, followed by a click on the same path, is watched and settled the
-same way. A button rendered again at the same locator and a status message
-alone, such as a digit counter, are not signs, and a status message never
-refuses the code. While a handler's or the `passkey` route's clicked button, or
-the button of a code the page submitted itself, still shows in that document,
-the page is neither judged nor settled for up to two minutes; then it ends
-`challenge`. A sent code's page that then names an authenticator app beside its
-empty input, and does not say that a code was refused, is the next page: the
-hold ends, and that `sent-code` handler does not count as shown again
-(`sentCodeLeftForApp`). Once a sent code was typed on a path, a `totp` handler
-there needs such a page, in a new document too, and one that refused the sent
-code gets no app's code from this login. The `passkey` route's button whose
-press led to no passkey request ends no login: once an answer of the site to the
-page's scripts came back with an HTTP error after the press and three seconds
-passed since the last of them, or the two minutes ran out, the login goes on to
-the password variant it recorded, or to the SSO method chooser that picked the
-passkey, if the page still shows the same sign-in form without a failure, an
-unsolved CAPTCHA or a new modal dialog, the person did nothing in it and no
-embedded page, new tab or popup window may ask for a passkey
-(`apps/extension/src/login/runtime/passkey-unasked.ts`,
+the click: a submit event, unless the page only checked its field with it
+through a hidden button it takes out again (ADR 0027 amendment of 2026-12-26),
+the document unloading or navigating, the field or form disabled, removed or
+replaced, the field cleared, the button gone, hidden, busy, disabled after it
+was enabled or still disabled half a second after the code went in, or a new
+busy indicator in the form each mean the page submitted the code by itself. So
+do a page that leaves the path or shows a signed-in marker or the rejection
+without the button before the click, and a new document after the fill. Each
+counts as the handler's click (`AUTO_SUBMITTED`); the code is never filled again
+or followed by a click. A route step that fills only the `totp` slot, followed
+by a click on the same path, is watched and settled the same way. A button
+rendered again at the same locator and a status message alone, such as a digit
+counter, are not signs, and a status message never refuses the code. While a
+handler's or the `passkey` route's clicked button, or the button of a code the
+page submitted itself, still shows in that document, the page is neither judged
+nor settled for up to two minutes; then it ends `challenge`. A sent code's page
+that then names an authenticator app beside its empty input, and does not say
+that a code was refused, is the next page: the hold ends, and that `sent-code`
+handler does not count as shown again (`sentCodeLeftForApp`). Once a sent code
+was typed on a path, a `totp` handler there needs such a page, in a new document
+too, and one that refused the sent code gets no app's code from this login. The
+`passkey` route's button whose press led to no passkey request ends no login:
+once an answer of the site to the page's scripts came back with an HTTP error
+after the press and three seconds passed since the last of them, or the two
+minutes ran out, the login goes on to the password variant it recorded, or to
+the SSO method chooser that picked the passkey, if the page still shows the same
+sign-in form without a failure, an unsolved CAPTCHA or a new modal dialog, the
+person did nothing in it and no embedded page, new tab or popup window may ask
+for a passkey (`apps/extension/src/login/runtime/passkey-unasked.ts`,
 [ADR 0034 amendment of 2026-12-25](adr/0034-answer-page-passkey-requests.md#amendment-a-button-that-leads-to-no-request-2026-12-25)).
 A new document of the tab that shows the `passkey` route's button
 again ends `challenge` at once, and so does one that shows a handler that

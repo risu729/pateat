@@ -149,8 +149,22 @@ export const CODE_ENABLE_MS = 500;
 const busySelector = '[aria-busy="true"], [role="progressbar"], progress';
 
 /**
+ * A `submit` event that may be only the page's own check of its field, as a form library sends
+ * once the field is left (ADR 0027 amendment of 2026-12-26): its button does not show and asks
+ * for no validation. Whether the page kept the form back and took the button away again shows
+ * only once the code that sent the event is done ({@link onlyChecked}).
+ */
+const mayOnlyCheck = ({ submitter }: SubmitEvent) =>
+  isHtmlElement(submitter) && submitter.hasAttribute("formnovalidate") && !visible(submitter);
+
+/** Whether such an event sent nothing: the page cancelled it and its button is gone. */
+const onlyChecked = ({ defaultPrevented, submitter }: SubmitEvent) =>
+  defaultPrevented && submitter?.isConnected === false;
+
+/**
  * Watches the page for signs that it submits a code by itself, from before the code is
- * typed (ADR 0027): a submit event of the field's form, the document starting to unload or
+ * typed (ADR 0027): a submit event of the field's form, unless the page only checked its field
+ * with it ({@link mayOnlyCheck}), the document starting to unload or
  * navigate, the field or form disabled, read-only, removed or replaced, the field cleared,
  * the submit button gone, hidden, busy after it was idle or disabled after it was enabled,
  * or a new busy indicator in the form. A button the page renders again at the same
@@ -247,9 +261,19 @@ export function watchCodeSubmission(
   const mark = () => {
     event = true;
   };
+  /** Submit events of the form that are signs unless they turn out as {@link onlyChecked}. */
+  const checks: SubmitEvent[] = [];
+  const readChecks = () => {
+    if (!checks.splice(0).every(onlyChecked)) event = true;
+  };
   const onSubmit = (submitted: Event) => {
-    const target = submitted.target;
-    if (target === form || (isNode(target) && containsAcross(target, input))) event = true;
+    const { target } = submitted;
+    if (target !== form && !(isNode(target) && containsAcross(target, input))) return;
+    if (submitted instanceof SubmitEvent && mayOnlyCheck(submitted)) {
+      checks.push(submitted);
+      // Once the page's own code that sent it is done, and before it renders anything later.
+      queueMicrotask(readChecks);
+    } else event = true;
   };
   const navigation = (page.defaultView as { navigation?: EventTarget } | null)?.navigation;
   const controller = new AbortController();
@@ -282,6 +306,7 @@ export function watchCodeSubmission(
       const typed = typedAt ?? at;
       const first = !checked;
       checked = true;
+      readChecks();
       // `path` is a step's, as observations carry it (ADR 0039).
       if (event || observedPath(page.location.pathname) !== path) return true;
       const fields = matches(field);

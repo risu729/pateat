@@ -985,7 +985,8 @@ without a new owner decision:
   is never filled again or followed by a click. The code fill watches the page
   for 2 seconds once the code is in, with listeners installed before it is
   typed, and the login treats the code as submitted on any of: a `submit` event
-  of the field's form; `beforeunload`, `pagehide` or a Navigation API `navigate`
+  of the field's form (but for a page's own check of the field, amendment of
+  2026-12-26 below); `beforeunload`, `pagehide` or a Navigation API `navigate`
   event; a change of path; the field or its form disabled, read-only, inert,
   busy, removed or replaced; the field cleared; the button gone, hidden, busy,
   disabled after it was enabled, or still disabled half a second after the code
@@ -3485,3 +3486,34 @@ already read still belongs to the vault snapshot that authorized it: a sync
 between that read and its delivery withdraws it (`vault-replaced`), as before.
 The causes `settings-saved` and `settings-synced` are no longer logged for new
 logins.
+
+## Amendment 2026-12-26: a page that checks its code field with a submit event
+
+**Problem.** On 2026-12-26 in the owner's Chrome (build `a996d77b`), a ChatGPT
+login went on to `auth.openai.com/email-verification`, whose second mailed code
+Pateat typed ([issue 1670](https://github.com/risu729/pateat/issues/1670)). Then
+nothing was pressed: four minutes later the field still held the code,
+"Continue" was enabled, and the page had sent no request for it. The page's
+public script uses a form library that checks a field once it is left. For that
+the library puts a hidden button with `formnovalidate` into the form, calls
+`requestSubmit` with it, cancels the `submit` event and takes the button out
+again. The code's watch counted that event as the page submitting the code
+itself, so the login held the page and left "Continue" alone.
+
+**Decision** (by an agent, not confirmed by the owner). A `submit` event of the
+field's form is no sign of a submission when all of these hold:
+
+- its submitter does not show and has `formnovalidate`;
+- the page cancelled the event;
+- the submitter is out of the document once the page's code that sent the event
+  is done.
+
+Every other `submit` event stays a sign, one without a submitter or with the
+code's own button included, and so do all the other signs. The button is
+therefore still pressed only after the two seconds in which nothing else showed
+a submission. The rule names no site and no library.
+
+**Limitation.** A page that sends the code in the background from such an event,
+and shows no other sign for two seconds, now gets its button pressed as well.
+This widens the limitation "a silent submission" above, since such an event was
+a sign until now.
