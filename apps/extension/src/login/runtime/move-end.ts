@@ -50,12 +50,29 @@ export async function endMove(
     },
     endedAt,
   );
-  noteSignedIn(rt, before, ended, moved.origin);
+  return storeEnd(rt, { incognito, origin: moved.origin }, run, before, ended, { endedAt });
+}
+
+/**
+ * Logs and stores `ended`, a login of `before` that ended on another page than the one its
+ * execution `run` reads, if it still runs: the page its tab moved to, or the page of a tab
+ * it opened (ADR 0022). `origin` is that page's. Returns whether the record was stored.
+ */
+export async function storeEnd(
+  rt: Runtime,
+  { incognito, origin }: { incognito: boolean; origin: string },
+  run: Execution | undefined,
+  before: LoginAttemptMetadata,
+  ended: LoginAttemptMetadata,
+  flags: { endedAt?: number; reason?: string },
+): Promise<boolean> {
+  const { tabId } = ended.document;
+  noteSignedIn(rt, before, ended, origin);
   countRelogin(rt, before, ended, incognito);
   if (signedInNow(rt, before, ended)) void endPickedPause(rt, ended, run?.live);
   if (run) run.metadata = ended;
-  if (rt.movedCodes.get(tabId)?.attemptId === latest.id) rt.movedCodes.delete(tabId);
-  reportAttempt(rt, ended, run?.recipe, undefined, { endedAt });
+  if (rt.movedCodes.get(tabId)?.attemptId === ended.id) rt.movedCodes.delete(tabId);
+  reportAttempt(rt, ended, run?.recipe, undefined, flags);
   try {
     await keep(rt, ended);
   } catch {

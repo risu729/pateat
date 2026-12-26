@@ -125,6 +125,18 @@ export const METHODS_KEY = "session:pateat.login-methods.v1";
 /** Sign-in entry presses per tab, until the tab closes (ADR 0031). */
 export const ENTRY_PRESSES_KEY = "session:pateat.login-entry-presses.v1";
 
+/**
+ * Per tab with an opener, its latest documents and the login that had submitted when each
+ * came, until the tab closes (ADR 0022 amendment of 2026-12-26).
+ */
+export const OPENED_TABS_KEY = "session:pateat.login-opened-tabs.v1";
+
+/**
+ * The logins that sent a page of a tab they opened to the judge, which each may do once,
+ * until they end (the same amendment).
+ */
+export const OPENED_JUDGED_KEY = "session:pateat.login-opened-judged.v1";
+
 export const tabIdSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 
 export const revisionSchema = v.pipe(v.number(), v.integer(), v.minValue(1));
@@ -162,6 +174,20 @@ export const entryPressSchema = v.strictObject({
     }),
   ),
 });
+
+/**
+ * A tab another tab opened and its latest top documents, the one it shows first. Each has the
+ * opener's undecided login of its origin that had submitted when the document first announced
+ * itself: only that login may end on it. One that was open before the submission has no
+ * `attemptId`, also when it announces itself or shows again.
+ */
+export const openedTabSchema = v.strictObject({
+  tabId: tabIdSchema,
+  openerTabId: tabIdSchema,
+  pages: v.array(v.strictObject({ documentId: v.string(), attemptId: v.optional(v.string()) })),
+});
+
+export type OpenedTab = v.InferOutput<typeof openedTabSchema>;
 
 export type EntryPress = v.InferOutput<typeof entryPressSchema>;
 

@@ -61,6 +61,32 @@ export function registerPrimaryLogin({
     }
   });
 
+  test("completes a login whose form opened the signed-in page in another tab (ADR 0022)", async () => {
+    const fixture = await startLoginFixture();
+    try {
+      await withLoginExtension(async (context, _worker, id) => {
+        const options = await context.newPage();
+        await configure(options, id, fixture.origin);
+        const page = await context.newPage();
+        const opened = context.waitForEvent("page");
+        await page.goto(`${fixture.origin}/single?window`);
+        const board = await opened;
+        await expect(board.locator("#authenticated")).toBeVisible();
+        const status = async () =>
+          JSON.stringify(await send(options, { version: 1, type: "login.probe.status" }));
+        await expect.poll(status).toContain('"openedTab":true');
+        // The first tab still shows its form, and is neither corrected nor logged in again.
+        await expect(page.locator("#password")).toBeVisible();
+        await board.close();
+        await page.bringToFront();
+        expect(await status()).toContain('"authenticated"');
+        expect(await clicks(page)).toBe(1);
+      });
+    } finally {
+      await fixture.close();
+    }
+  });
+
   test("fills the second identifier set when the account maps only that one (ADR 0027)", async () => {
     const fixture = await startLoginFixture();
     try {

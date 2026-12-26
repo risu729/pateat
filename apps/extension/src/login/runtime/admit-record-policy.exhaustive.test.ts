@@ -34,6 +34,8 @@ type Ending = Pick<LoginAttemptMetadata, "state" | "outcome"> & {
   settled?: true;
   /** It saw a failure (ADR 0029 amendment of 2026-12-25). */
   failed?: true;
+  /** A tab its own tab opened proved it (ADR 0022 amendment of 2026-12-26). */
+  opened?: true;
 };
 const endings = loginAttemptStateSchema.options.flatMap((state): Ending[] => {
   if (state === "blocked")
@@ -45,7 +47,11 @@ const endings = loginAttemptStateSchema.options.flatMap((state): Ending[] => {
           ? [{ state, outcome, failed: true as const }]
           : []),
       ]);
-  if (state === "authenticated") return [{ state, outcome: "authenticated" }];
+  if (state === "authenticated")
+    return [
+      { state, outcome: "authenticated" },
+      { state, outcome: "authenticated", opened: true },
+    ];
   // Watched after a challenge or after a result read as unknown (ADR 0027).
   if (state === "watching")
     return [
@@ -110,6 +116,7 @@ const metadataOf = (o: Kept): LoginAttemptMetadata =>
     ...(o.outcome ? { outcome: o.outcome } : {}),
     ...(o.settled ? { settled: true } : {}),
     ...(o.failed ? { failureShown: true } : {}),
+    ...(o.opened ? { openedTab: true } : {}),
     stepIndex: 0,
     stepCount: 1,
     submissions: o.submissions,
@@ -416,6 +423,10 @@ describe("a tab's recorded login when a page announces itself", () => {
         ({ record, page }) => {
           // A verification's page is no logout.
           if (page.shows === "nothing" || page.recipes === "confirm") return "logged-in";
+          // The page a login that ended in an opened tab left keeps its form, whatever time
+          // passed (ADR 0022 amendment of 2026-12-26).
+          if (record.opened && record.document === "here")
+            return ["picked-other", "switching"].includes(page.tab) ? "log-in" : "logged-in";
           // The sign-in form in the completion's own page within 30 seconds: it never signed in.
           return record.state === "authenticated" &&
             record.document === "here" &&

@@ -71,6 +71,7 @@ export function record(
         document: event.document ?? context.document,
         outcome: event.result === "unknown" ? "unknown-submit" : event.result,
         ...(event.unconfirmed ? { unconfirmed: true } : {}),
+        ...(event.openedTab ? { openedTab: true } : {}),
         settled: event.result === "unknown" ? true : undefined,
       };
     case "NAVIGATED":

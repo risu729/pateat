@@ -72,6 +72,22 @@ export type RecordStep =
   | { kind: "done" };
 
 /**
+ * Whether the page is the document a login left behind when a tab it opened proved its
+ * sign-in (ADR 0022 amendment of 2026-12-26). Its form still shows though the site is signed
+ * in, so it neither corrects that result nor counts as a logout, until the tab shows another
+ * document or the person picks an account or switches there. A pick that already started a
+ * login is an old one: the tab keeps it, also from a site it showed before (`pickInUse`).
+ */
+export const leftByOpenedTab = (
+  recorded: LoginAttemptMetadata,
+  page: Pick<RecordPage, "documentId" | "switching" | "picked" | "pickedAttemptId">,
+): boolean =>
+  recorded.openedTab === true &&
+  recorded.document.documentId === page.documentId &&
+  !page.switching &&
+  (!page.picked || page.pickedAttemptId !== undefined);
+
+/**
  * Decide one record phase from snapshots. The caller performs any read or write,
  * checks that its document is still current, then supplies the result at `next`.
  * A read phase remains explicit even when its branch skips the actual read, so the
@@ -117,6 +133,7 @@ export function nextRecordStep(
       const age = now - (page.recordedAt ?? recorded.changedAt ?? Number.NEGATIVE_INFINITY);
       const correctedHere =
         recorded.state === "authenticated" &&
+        recorded.openedTab !== true &&
         recorded.document.documentId === page.documentId &&
         page.showsFirstStep &&
         !page.switching &&
@@ -132,7 +149,7 @@ export function nextRecordStep(
       };
     }
     case "finished-confirmed":
-      return !page.showsFirstStep || seen.confirm
+      return !page.showsFirstStep || seen.confirm || leftByOpenedTab(recorded, page)
         ? { kind: "keep-watching", reason: "logged-in" }
         : {
             kind: "release-finished",

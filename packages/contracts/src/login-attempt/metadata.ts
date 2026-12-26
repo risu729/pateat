@@ -107,6 +107,11 @@ export const attemptMetadataSchema = v.pipe(
     /** The login ended on an undecided page without a confirmed sign-in (ADR 0029). */
     unconfirmed: v.optional(v.literal(true)),
     /**
+     * A tab the login's tab opened proved the sign-in, while `document` may still show its
+     * form (ADR 0022 amendment of 2026-12-26).
+     */
+    openedTab: v.optional(v.literal(true)),
+    /**
      * The result of the current effect step settled as unknown; cleared once the attempt
      * moves on. A settled login no longer scopes the passkey bridge (ADR 0027).
      */
@@ -354,9 +359,9 @@ export const attemptMetadataSchema = v.pipe(
   ),
   v.check(
     (metadata) =>
-      metadata.unconfirmed === undefined ||
+      (metadata.unconfirmed === undefined && metadata.openedTab === undefined) ||
       (metadata.state === "authenticated" && metadata.outcome === "authenticated"),
-    "Only an authenticated completion can be unconfirmed",
+    "Only an authenticated completion can be unconfirmed or proved by an opened tab",
   ),
   v.check(
     (metadata) =>

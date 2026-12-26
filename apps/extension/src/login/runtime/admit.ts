@@ -40,6 +40,7 @@ import { linkOfferMoved } from "./link-offer";
 import { confirmCodeMoved } from "./confirm-code";
 import { noteNextDocument } from "./lapsed-watch";
 import { settleFrames } from "./admit-frames";
+import { endOpenersLogin, noteOpenedTab } from "./opened-tab";
 import { nextLive } from "./admit-live";
 import { endLeftLogin, endMovedLogin } from "./admit-move";
 import { heldByOtherFrame, leftSite, repeatsAnnouncement } from "./admit-policy";
@@ -146,9 +147,12 @@ export async function admit(
   // The sender's tab says whether its window is incognito; `tabs.get` is asked otherwise.
   let incognito = sender.tab?.incognito;
 
+  let openerTabId: number | undefined;
+
   try {
     const tab = await browser.tabs.get(document.tabId);
     incognito ??= tab.incognito;
+    ({ openerTabId } = tab);
     if (document.frameId !== 0) {
       // A frame's page is a web page; any other URL means the tab moved on.
       if (!tab.url || !/^https?:$/.test(new URL(tab.url).protocol))
@@ -276,6 +280,8 @@ export async function admit(
     linkOfferMoved(rt, document.tabId, { documentId: document.documentId, url });
   // So does a code's wait of a page after a login (ADR 0035, 2026-12-25).
   if (document.frameId === 0) confirmCodeMoved(rt, live);
+  // The tab that opened this one, and its login that had submitted by now (ADR 0022).
+  if (document.frameId === 0) noteOpenedTab(rt, live, openerTabId);
 
   // The tab's documents of a page it left need no confirmation claim any more, and this
   // announcement takes its document's master password grant, if any (ADR 0035).
@@ -453,6 +459,10 @@ export async function admit(
       const ended = await endLeftLogin(rt, ctx, left, current);
       if (ended) return ended;
     }
+    // A page of a tab the login's tab opened may prove that login's sign-in (ADR 0022,
+    // amended 2026-12-26); this page then goes on as on any visit.
+    const refused = await endOpenersLogin(rt, ctx, current);
+    if (refused) return refused;
     const sso = await ssoAdmit(rt, ctx);
     if (sso) return sso;
     const offeredSso = ctx.ssoAsksAgain ? undefined : await offerSso(rt, ctx);

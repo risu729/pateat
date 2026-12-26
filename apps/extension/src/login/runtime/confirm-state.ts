@@ -10,6 +10,7 @@ import { storage } from "wxt/utils/storage";
 import type { ConfirmVisit, LiveDocument } from "./types";
 import type { Runtime } from "./state";
 import type { ConfirmPick } from "./confirm-pick-scope";
+import { frameKey } from "./steps";
 
 const KEY = "session:pateat.confirm-fills.v1" as const;
 const proofSchema = v.strictObject({
@@ -240,9 +241,28 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
   rt.options.cardPage?.ready(metadata.document.tabId);
 }
 
+/**
+ * Whether the login's tab still shows the page it left when a tab it opened proved the
+ * sign-in (ADR 0022 amendment of 2026-12-26): a step of that finished login, whose form still
+ * shows. Before the tab's page announced itself to a restarted worker, that is not known and
+ * the page counts as left.
+ */
+export function onLeftPage(rt: Runtime, metadata: LoginAttemptMetadata): boolean {
+  if (metadata.openedTab !== true) return false;
+  const { tabId, documentId } = metadata.document;
+  const top = rt.documents.get(frameKey({ tabId, frameId: 0 }));
+  return top === undefined || top.document.documentId === documentId;
+}
+
+/**
+ * Whether the page the login's tab shows now, or a frame of it, comes after that confirmed
+ * login, so that it may be a verification of the login's account. The page a login left is
+ * none: it would get the login's own secrets a second time.
+ */
 export function hasConfirmAuthentication(rt: Runtime, metadata: LoginAttemptMetadata): boolean {
   return (
     rt.confirmFill.healthy &&
+    !onLeftPage(rt, metadata) &&
     metadata.state === "authenticated" &&
     !metadata.unconfirmed &&
     !metadata.fillOnly &&

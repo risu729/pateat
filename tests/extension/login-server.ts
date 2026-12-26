@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { credentialFailurePage, deniedPage } from "./credential-failure-fixture";
 import { charactersPage } from "./characters-fixture";
 import { html } from "./login-html";
+import { openedWindowPage } from "./opened-window-fixture";
 import {
   identityPage,
   identifierFirstPage,
@@ -116,8 +117,8 @@ export async function startLoginFixture(
       return;
     }
     const denied = deniedPage(fixtureUrl);
-    const failurePage =
-      denied ?? credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
+    const sitePage = credentialFailurePage(fixtureUrl) ?? charactersPage(fixtureUrl, password);
+    const failurePage = denied ?? openedWindowPage(fixtureUrl) ?? sitePage;
     if (failurePage !== undefined) {
       response.writeHead(denied === undefined ? 200 : 403, {
         "content-type": "text/html; charset=utf-8",

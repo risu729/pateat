@@ -52,10 +52,23 @@ export const loginAttemptEventSchema = v.variant("type", [
       ]),
       document: v.optional(loginDocumentSchema),
       unconfirmed: v.optional(v.literal(true)),
+      /**
+       * The page of a tab the login's tab opened proved the sign-in (ADR 0022 amendment of
+       * 2026-12-26). It names no document: the login's own page stays its document.
+       */
+      openedTab: v.optional(v.literal(true)),
     }),
     v.check(
       (event) => event.unconfirmed === undefined || event.result === "authenticated",
       "Only an authenticated observation can be unconfirmed",
+    ),
+    v.check(
+      (event) =>
+        event.openedTab === undefined ||
+        (event.result === "authenticated" &&
+          event.unconfirmed === undefined &&
+          event.document === undefined),
+      "An opened tab only proves a sign-in, and is no document of the login",
     ),
   ),
   /**

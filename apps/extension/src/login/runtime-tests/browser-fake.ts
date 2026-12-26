@@ -58,6 +58,8 @@ export function createBrowserFake() {
       | ((message: Record<string, unknown>, tabId: number) => Promise<void>),
     /** Per-tab URLs; other tabs use `pageUrl`. */
     tabUrls: {} as Record<number, string>,
+    /** By tab, the tab that opened it, as `tabs.get` names it. */
+    openers: {} as Record<number, number>,
     /** Tabs in an incognito window. */
     incognito: new Set<number>(),
     /** Tabs another tab of their window hides: `tabs.get` says they are not active. */
@@ -317,6 +319,7 @@ export function createBrowserFake() {
         url: state.tabUrls[id] ?? state.pageUrl,
         incognito: state.incognito.has(id),
         active: !state.inactive.has(id),
+        ...(state.openers[id] === undefined ? {} : { openerTabId: state.openers[id] }),
       }),
       update: async (id: number, change: { url?: string }) => {
         state.tabUpdates.push({ tabId: id, ...change });
