@@ -217,6 +217,13 @@ export const commandSchema = v.variant("type", [
      */
     emailCodeChoice: v.optional(v.literal(true)),
     /**
+     * With the click of a `passkey` handler whose button a step of the recipe clicks on the
+     * same path too (ADR 0049 amendment of 2026-12-26): the button is pressed only while its
+     * page passes `passkey-heading-button`, read in the same task, so never on the page of
+     * that step.
+     */
+    passkeyPage: v.optional(v.literal(true)),
+    /**
      * With a `sent-code` handler's fill, and the click after it, once the login, or the person
      * it left the choice to, chose on the page before where its code goes (ADR 0092 amendment
      * of 2026-12-24): the page's words need not say the code was sent, only name no

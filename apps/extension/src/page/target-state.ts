@@ -18,6 +18,7 @@ import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { ownLabel } from "../observation/extract-labels";
+import { headsPasskeyButton } from "../observation/extract-passkey";
 import { visible } from "./code-submission";
 import { autocompleteTokens, findTargets } from "./targets";
 import { closestAcross, flatContains, queryAll } from "./shadow";
@@ -327,7 +328,9 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * {@link ownCodeDestination}, and with `stated-code`, a `chosen-code` input whose page says it
  * sent the code, both of its amendment of 2026-12-25; with `shown-control`, any shown
  * element, a link too; with `passkey-button`, a shown one but a bare step button beside a
- * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25; with `filled`,
+ * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25; with
+ * `passkey-heading-button`, the step button of a page whose heading names the passkey sign-in,
+ * {@link headsPasskeyButton}, ADR 0049 amendment of 2026-12-26; with `filled`,
  * a shown input that holds what Pateat wrote there, {@link fillWrote}, ADR 0041 amendment of
  * 2026-12-25);
  * without it, or with `present`, any one element counts. A target named by its accessible name may
@@ -365,6 +368,7 @@ export function targetState(
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
     (require === "email-code-choice" && emailCodeButton(document, target) !== element) ||
     (require === "passkey-button" && !passkeyControl(element, target)) ||
+    (require === "passkey-heading-button" && !headsPasskeyButton(document, element!)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
     ((require === "watched-totp-code" || require === "next-app-code") &&
       !(

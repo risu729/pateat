@@ -203,6 +203,18 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     expect(starts.map((start) => "button" in start)).toEqual([true, false, false]);
   });
 
+  it("marks a passkey handler whose button a step clicks on the same path", () => {
+    const marked = (path: string, button: string) =>
+      handlerStartSteps(parse([{ kind: "passkey", path, target: id(button) }])).map(
+        (start) => start.stepButton,
+      );
+    const { path, target } = parse([code]).steps.find((step) => step.kind === "click")!;
+    expect(marked(path, target.value)).toEqual([true]);
+    expect(marked(path, "verify")).toEqual([undefined]);
+    // The step's own page is another one.
+    expect(marked("/elsewhere", target.value)).toEqual([undefined]);
+  });
+
   it("offers none for a recipe without a password route", () => {
     // The start records the password route's plan, which such a recipe lacks.
     const button = id("use-passkey");

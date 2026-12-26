@@ -36,16 +36,8 @@ export function extractPasskeyObservation(
 
 function readPasskey(document: Document, heading: boolean): ObservationResult {
   if (!document.location) return { ok: false, reason: "unsupported-page" };
-  const found = describeAll(document).filter(
-    (entry) => !(heading && entry.kind === "unsupported" && entry.field && shownValue(entry.field)),
-  );
-  // Any fillable or unsupported field, shadow trees' included, prevents a button-only start.
-  if (
-    found.some((entry) =>
-      entry.kind === "unsupported" ? entry.field !== undefined : fillTypes[entry.draft.role],
-    )
-  )
-    return { ok: false, reason: "no-candidates" };
+  const found = fieldless(document, heading);
+  if (!found) return { ok: false, reason: "no-candidates" };
   const named = passkeyButtons(document, found);
   const buttons = named.length || !heading ? named : headingPasskeyButtons(document, found);
   if (!buttons.length || buttons.length > maxCandidates)
@@ -63,6 +55,36 @@ function readPasskey(document: Document, heading: boolean): ObservationResult {
     return { ok: false, reason: "no-candidates" };
   return result;
 }
+
+/**
+ * What the page shows when it has no field, fillable or not, shadow trees' included: any
+ * prevents a button-only start. With `heading`, one that only shows a value is left out.
+ */
+function fieldless(document: Document, heading: boolean) {
+  const found = describeAll(document).filter(
+    (entry) => !(heading && entry.kind === "unsupported" && entry.field && shownValue(entry.field)),
+  );
+  return found.some((entry) =>
+    entry.kind === "unsupported" ? entry.field !== undefined : fillTypes[entry.draft.role],
+  )
+    ? undefined
+    : found;
+}
+
+/**
+ * Whether the page still reads as one whose heading names the passkey sign-in that `button`
+ * starts, by the rules such a button is learned with ({@link extractPasskeyObservation} with
+ * `heading`): no field but one that only shows a value, and an enabled step button. It tells
+ * the page from another one of its path with the same button (ADR 0049 amendment of 2026-12-26).
+ */
+export const headsPasskeyButton = (document: Document, button: Element): boolean =>
+  readingPage(() => {
+    const found = fieldless(document, true);
+    return (
+      found !== undefined &&
+      headingPasskeyButtons(document, found).some((entry) => entry.draft.element === button)
+    );
+  });
 
 /**
  * The enabled buttons among `found` whose label or lasting locator names a passkey or

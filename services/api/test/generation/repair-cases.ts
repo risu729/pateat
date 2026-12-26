@@ -350,6 +350,51 @@ export function registerRepairCases({
     ).toEqual([{ revision: 3 }]);
   });
 
+  it("adds the button of a passkey page that the recipe's own form also presses (ADR 0049 amendment of 2026-12-26)", async () => {
+    const device = await owner();
+    // JAL's login path, 2026-12-26: 「ログイン」 sends the member number, and signs in with
+    // the passkey once the heading names it, the number then in a read-only field.
+    const button = {
+      id: "c1",
+      role: "button" as const,
+      target: { by: "text" as const, value: "ログイン" },
+      label: "ログイン",
+    };
+    state.replies.push({ text: plan([["username", "number"]], "c1", "advance") });
+    const started = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: observation("/login", [element("number", "text", "お得意様番号"), button]),
+      slots: [{ id: "username", kind: "identifier", description: "member number" }],
+      signedIn: false,
+    });
+    const [stored] = layoutsOf((await started.json()) as RecipeGenerationResult);
+    state.replies.push({
+      text: JSON.stringify({
+        result: {
+          decision: "plan",
+          pageKind: "sign-in",
+          irreversible: "no",
+          fields: [],
+          action: { candidate: "c1", purpose: "submit" },
+          passkeyButton: "c1",
+        },
+      }),
+    });
+    const response = await post(device, "/v1/recipes/generate", {
+      version: 1,
+      observation: { ...observation("/login", [button]), headings: ["パスキーで会員ログイン"] },
+      slots: [],
+      passkeyOnly: true,
+      signedIn: false,
+      repair: { recipeId: await generatedRecipeId(ORIGIN, "/login"), revision: 1 },
+    });
+    const answered = (await response.json()) as RecipeGenerationResult;
+    expect(answered).toMatchObject({ change: { revision: 2 } });
+    expect(layoutsOf(answered)).toEqual([
+      { ...stored, handlers: [{ kind: "passkey", path: "/login", target: button.target }] },
+    ]);
+  });
+
   it("adds no passkey handler for a page answered as no sign-in, nor beside one the layout has", async () => {
     const device = await owner();
     const { change } = await storedRecipe(device);

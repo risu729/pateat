@@ -1,7 +1,14 @@
 import { isButton, modalOf, openModals } from "../page/text";
 import { pressElement } from "../page/script-url-click";
 import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
-import { keyable, passwordChoice, pressable, targetCheck, writable } from "../page/target-state";
+import {
+  keyable,
+  passwordChoice,
+  pressable,
+  targetCheck,
+  targetState,
+  writable,
+} from "../page/target-state";
 import {
   answersShown,
   chooseDestination,
@@ -90,6 +97,13 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     // And an `email-code` handler's while its page still offers a mailed code (ADR 0092
     // amendment of 2026-12-25).
     if (command.emailCodeChoice && emailCodeButton(document, step.target) !== target)
+      return fail("structural-mismatch", "target-missing");
+    // And a `passkey` handler's button that a step of the recipe clicks on the same path too,
+    // on any page but the passkey's (ADR 0049 amendment of 2026-12-26).
+    if (
+      command.passkeyPage &&
+      targetState(document, step.target, "passkey-heading-button") !== "unique"
+    )
       return fail("structural-mismatch", "target-missing");
     element = target;
   }

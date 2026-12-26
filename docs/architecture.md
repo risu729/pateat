@@ -1821,6 +1821,11 @@ login such a page counts as a logout; it never ends a watched or stopped one. A
 ready handler does not hold back the offers of a page without inputs, so a page
 whose start is refused is offered as before
 ([ADR 0049 amendment of 2026-12-19](adr/0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)).
+A handler whose button a step of the recipe also clicks on that path, as JAL's
+「ログイン」, starts a login, or is entered by a running one, only on a page
+whose heading names the passkey and that has no field but a read-only one with a
+value
+([its amendment of 2026-12-26](adr/0049-start-at-a-later-step.md#amendment-2026-12-26-a-passkey-page-whose-button-the-form-also-has)).
 A `sent-code` or `totp` handler starts a login the same way
 (`handler: sent-code` or `totp`), whose plan is the handler's fill and its
 button's click. Its field must be empty on a page whose words name that code's

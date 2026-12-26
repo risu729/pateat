@@ -188,6 +188,11 @@ export function createBrowserFake() {
     appCode: new Set<string>(),
     /** Code fields whose page says that a code was refused: none usable for `next-app-code`. */
     refusedCode: new Set<string>(),
+    /**
+     * Step buttons of a page whose heading names the passkey sign-in: the only ones usable for
+     * `passkey-heading-button` (ADR 0049 amendment of 2026-12-26).
+     */
+    passkeyHeaded: new Set<string>(),
     /** The document's answer to `login.code.watch`: its code field's digest now. */
     codeDigest: "0000000000000000" as string | undefined,
     /** Inputs edited since Pateat's fill: unusable for `filled` (ADR 0041). */
@@ -376,6 +381,7 @@ export function createBrowserFake() {
                     !state.codeToSend.has(value)) ||
                   (require === "chosen-code" && state.appCode.has(value)) ||
                   (require === "stated-code" && !state.codeSent.has(value)) ||
+                  (require === "passkey-heading-button" && !state.passkeyHeaded.has(value)) ||
                   ((require === "code-destination" || require === "own-code-destination") &&
                     !state.destinations.has(value)) ||
                   (require === "watched-totp-code" && !state.appCode.has(value)) ||

@@ -1,7 +1,9 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  handlerStartSteps,
   handlerTargets,
+  pressesStepButton,
   loginStepEffect,
   recipeHasRoute,
   sameLoginTarget,
@@ -16,6 +18,7 @@ import { browser } from "wxt/browser";
 import {
   entryCheckResultSchema,
   extractResultSchema,
+  handlerReadiness,
   loginReadiness,
   startReadiness,
   observationSchema,
@@ -424,16 +427,28 @@ async function showsPasskeyPage(rt: Runtime, live: LiveDocument, list: boolean):
   );
 }
 
-/** Whether the page shows every element of one handler of `layouts` on its own path. */
+/**
+ * Whether the page shows every element of one handler of `layouts` on its own path. A `passkey`
+ * one whose button a step of its layout clicks there too shows only where a login could start
+ * at it, never on that step's page (ADR 0049 amendment of 2026-12-26).
+ */
 async function showsOwnHandler(
   rt: Runtime,
   live: LiveDocument,
   layouts: readonly LoginRecipe[],
 ): Promise<boolean> {
   const handlers = layouts
-    .flatMap((layout) => layout.handlers ?? [])
+    .flatMap((layout) =>
+      (layout.handlers ?? []).filter((handler) => !pressesStepButton(layout, handler)),
+    )
     .filter((handler) => handler.path === live.path)
     .map(handlerTargets);
+  const shared = layouts
+    .flatMap(handlerStartSteps)
+    .filter((entry) => entry.stepButton && entry.step.path === live.path);
+  for (const entry of shared)
+    // oxlint-disable-next-line no-await-in-loop -- a path has one `passkey` handler a layout
+    if (await showsNow(rt, live, handlerReadiness(entry))) return true;
   if (!handlers.length) return false;
   const shown = await shownTargets(rt, live, handlers.flat());
   return handlers.some((targets) => targets.every((target) => shown(target) === true));

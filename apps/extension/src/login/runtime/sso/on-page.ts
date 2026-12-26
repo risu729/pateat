@@ -5,7 +5,6 @@ import {
   signsInWithPasskey,
   ssoMappingKey,
   type LoginAccount,
-  type LoginTarget,
 } from "@pateat/contracts";
 import { portable, resolveAccount, type Saved } from "../../sso-choice-model";
 import { idpNames, signInOffer, signInPage, type IdpNames } from "../../sso-entry-label";
@@ -18,6 +17,7 @@ import type { SafeSsoMethod } from "../../sso-vault";
 import { observationSchema } from "../../wire";
 import { send } from "../attempt";
 import { parkedFor } from "../passkey";
+import { passkeyRequirement } from "../passkey-first";
 import { frameKey } from "../steps";
 import type { Runtime } from "../state";
 import type { LiveDocument } from "../types";
@@ -144,23 +144,25 @@ async function storedEntry(rt: Runtime, live: LiveDocument, label: string): Prom
 /** Whether a passkey button of the origin's recipes for this path shows. */
 async function storedPasskey(rt: Runtime, live: LiveDocument): Promise<boolean> {
   const recipes = (await rt.recipes.routes?.(live.document.origin)) ?? [];
-  const targets: LoginTarget[] = recipes
+  const buttons = recipes
     .flatMap((recipe) => [
-      ...(recipe.passkey ? [recipe.passkey] : []),
+      ...(recipe.passkey ? [{ ...recipe.passkey, require: "passkey-button" as const }] : []),
       ...(recipe.handlers ?? []).flatMap((handler) =>
-        handler.kind === "passkey" ? [{ path: handler.path, target: handler.target }] : [],
+        handler.kind === "passkey"
+          ? [{ ...handler, require: passkeyRequirement(recipe, handler) }]
+          : [],
       ),
     ])
-    .flatMap((button) => (button.path === live.path ? [button.target] : []))
+    .filter((button) => button.path === live.path)
     .slice(0, 24);
-  if (!targets.length) return false;
+  if (!buttons.length) return false;
   const page = v.safeParse(
     observationSchema,
     await send(rt, live, {
       type: "login.observe",
       path: live.path,
-      targets,
-      require: targets.map(() => "passkey-button" as const),
+      targets: buttons.map(({ target }) => target),
+      require: buttons.map(({ require }) => require),
     }).catch(() => undefined),
   );
   return page.success && page.output.targets.includes("unique");

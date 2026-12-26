@@ -26,12 +26,15 @@ import {
 // What a repair writes into a recipe's layouts (ADR 0041): a layout for a page the
 // recipe's layouts no longer match is added beside them, never written over one.
 
+/** Whether a step takes the login on to its next page. */
+const endsPage = (step: LoginStep) => {
+  const effect = loginStepEffect(step);
+  return effect === "advance" || effect === "submit";
+};
+
 /** A variant's steps up to and including its first advance or submit: its start page. */
 const firstPage = (steps: readonly LoginStep[]) => {
-  const end = steps.findIndex((step) => {
-    const effect = loginStepEffect(step);
-    return effect === "advance" || effect === "submit";
-  });
+  const end = steps.findIndex(endsPage);
   return steps.slice(0, end < 0 ? undefined : end + 1);
 };
 
@@ -347,21 +350,60 @@ function layoutTargets(value: unknown, found: LoginTarget[] = []): LoginTarget[]
 }
 
 /**
+ * The layout without the clicks on `target` that send the fields typed on their page just
+ * before: such a page shows a field to type in, so it never reads as a passkey page with the
+ * same button (ADR 0049 amendment of 2026-12-26). A field entered on a software keyboard may be
+ * read-only, as the account a passkey page shows is, and is none.
+ */
+function withoutFormClicks(layout: LoginLayout, target: LoginTarget): LoginLayout {
+  const without = (steps: LoginStep[]) =>
+    steps.filter((step, at) => {
+      if (step.kind !== "click" || !sameLoginTarget(step.target, target)) return true;
+      const ended = steps.findLastIndex((other, index) => index < at && endsPage(other));
+      return !steps
+        .slice(ended + 1, at)
+        .some(
+          (other) =>
+            other.kind === "fill" &&
+            other.path === step.path &&
+            other.fields.some((field) => !field.keypad),
+        );
+    });
+  return {
+    ...layout,
+    steps: without(layout.steps),
+    ...(layout.alternatives
+      ? {
+          alternatives: layout.alternatives.map((variant) => ({
+            ...variant,
+            steps: without(variant.steps),
+          })),
+        }
+      : {}),
+  };
+}
+
+/**
  * Writes the button a start page's passkey repair answered as a `passkey` handler on
  * `path` into each sign-in layout of `recipe` that starts on that path (ADR 0049 amendment
  * of 2026-12-20): a page whose heading names a passkey sign-in, shown on the recipe's start
  * path in place of its form, as Rakuten's `Continue with "Passkey"` beside a remembered
  * account. A layout that already has a `passkey` handler on the path keeps it, so what a
  * judgement learned there stays; one whose steps, buttons, handlers or markers already
- * name the button, as an identifier-first Continue, or that holds the most handlers, takes
- * none, as the judge adds none there; and a passkey-only layout (ADR 0053) takes none, as
- * its button is its route. Nothing else of the recipe changes, so a login starts at the
- * handler as at any learned one. `same` when no layout gains one.
+ * name the button, or that holds the most handlers, takes none, as the judge adds none
+ * there; and a passkey-only layout (ADR 0053) takes none, as its button is its route. With
+ * `headed`, the button is a step button under the page's heading that names the passkey
+ * (`headingPasskeyButton`), and a layout that names it only as the click that sends a form's
+ * fields takes the handler too, as JAL's 「ログイン」 below the member number (amendment of
+ * 2026-12-26): the extension enters it only on a page with that heading and no field.
+ * Nothing else of the recipe changes, so a login starts at the handler as at any learned
+ * one. `same` when no layout gains one.
  */
 export function passkeyHandlerWrite(
   recipe: LoginRecipeDocument,
   path: string,
   target: LoginTarget,
+  { headed }: { headed: boolean },
 ): PasskeyHandlerWrite {
   const units: { layout: string; handler: number }[] = [];
   const layouts = recipe.layouts.map((layout) => {
@@ -374,7 +416,9 @@ export function passkeyHandlerWrite(
       !starts ||
       handlers.length >= MAX_HANDLERS ||
       handlers.some((handler) => handler.kind === "passkey" && handler.path === path) ||
-      layoutTargets(layout).some((named) => sameLoginTarget(named, target))
+      layoutTargets(headed ? withoutFormClicks(layout, target) : layout).some((named) =>
+        sameLoginTarget(named, target),
+      )
     )
       return layout;
     units.push({ layout: layout.key, handler: handlers.length });
