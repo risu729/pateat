@@ -9,7 +9,7 @@
         "@cloudflare/vite-plugin": "2.2.3",
         "@cloudflare/vitest-plugin": "1.13.2",
         "@playwright/test": "1.66.1",
-        "@risu729/recludat-provider": "1.22.0",
+        "@risu729/recludat-provider": "1.24.0",
         "@risu729/tsconfigs": "3.0.1",
         "@tailwindcss/vite": "4.3.5",
         "@tanstack/react-query": "5.108.9",
@@ -41,15 +41,15 @@
     },
     "apps/extension": {
       "name": "@pateat/extension",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@base-ui/react": "1.10.0",
         "@noble/curves": "2.5.2",
         "@pateat/contracts": "workspace:*",
         "@pateat/generation": "workspace:*",
         "@pateat/inference": "workspace:*",
-        "@risu729/recludat-client": "1.22.0",
-        "@risu729/recludat-provider": "1.22.0",
+        "@risu729/recludat-client": "1.24.0",
+        "@risu729/recludat-provider": "1.24.0",
         "@tanstack/react-form": "1.33.6",
         "@tanstack/react-query": "5.108.9",
         "@webext-core/messaging": "4.0.2",
@@ -375,9 +375,9 @@
 
     "@reduxjs/toolkit": ["@reduxjs/toolkit@2.16.0", "", { "dependencies": { "@standard-schema/spec": "^1.0.0", "@standard-schema/utils": "^0.3.0", "immer": "^11.2.14", "redux": "^5.0.1", "redux-thunk": "^3.1.0", "reselect": "^5.1.0" }, "peerDependencies": { "@types/react": "*", "react": "^16.9.0 || ^17.0.0 || ^18 || ^19", "react-redux": "^7.2.1 || ^8.1.3 || ^9.0.0" }, "optionalPeers": ["@types/react", "react", "react-redux"] }, "sha512-MZAZNNvsNJrMttw/+rfBhay3+/zxPZNmuK/lFmahE+SAJTemxW643i+USptYg69guUohrtUu/4/XXbocOxVFIA=="],
 
-    "@risu729/recludat-client": ["@risu729/recludat-client@1.22.0", "", {}, "sha512-bW1e107kYvBJroXGwbdB1Hx3kM52zg8/Jd63aLfpJ/FIF1ZYcnu0RJJv0brRVL2iYwYr4ETE1nT4rzJ0AiHFPQ=="],
+    "@risu729/recludat-client": ["@risu729/recludat-client@1.24.0", "", {}, "sha512-uHu834qEwYaAc661MFt9innH3TjW5udo2tsk3TneNP567EuXW8xmHHFVr6hhTmHAdkWDmMqTwHHCoaydbLWzHA=="],
 
-    "@risu729/recludat-provider": ["@risu729/recludat-provider@1.22.0", "", { "dependencies": { "@bitwarden/sdk-internal": "0.2.0-main.1390", "cbor2": "2.4.2", "otpauth": "9.6.0", "tldts": "7.6.10", "type-fest": "6.0.3", "valibot": "1.6.0" } }, "sha512-IhmYuN1YqNAeS85vxmWYDucWDKs2aHQ4kKE2zDRR30fIbCWs3FPzofoZWzdUY32H3qWeK7K6keNAJFtJGm6ApA=="],
+    "@risu729/recludat-provider": ["@risu729/recludat-provider@1.24.0", "", { "dependencies": { "@bitwarden/sdk-internal": "0.2.0-main.1390", "cbor2": "2.4.2", "otpauth": "9.6.0", "tldts": "7.6.10", "type-fest": "6.0.3", "valibot": "1.6.0" } }, "sha512-Mpei6lXk63NdwmSQ/c+vNoJ6s3YUptyA6U9h91ZwHpdk8e7RSg+nnpDbRBklFdo22LSAB5o1Nzdn0kXBnskgkw=="],
 
     "@risu729/tsconfigs": ["@risu729/tsconfigs@3.0.1", "", { "peerDependencies": { "typescript": "^6.0.0 || ^7.0.0" } }, "sha512-b/IrIdjtj4/Sgn90W6VrAy8oPuak64R9Qq3oTyo+SaszxycHU43Hk9J3sWQ8uAm7SKyH4PRm+YVF/7idrLSDQA=="],
 
