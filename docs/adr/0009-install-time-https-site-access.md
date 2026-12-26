@@ -143,9 +143,9 @@ could be learned. The rule stays until the first of these:
 The last one is a bound, not a pause
 ([ADR 0082](0082-waits-on-signals.md)): nothing waits for it. While Pateat still
 works on the page's passkey request, as while the person chooses a passkey, it
-does not run out, but lasts at most as long as a login holds the pressed button
-(`HELD_CLICK_WAIT_MS`, 2 minutes). So a rule ends at the latest 2 minutes and 30
-seconds after the press (`SITE_WAIT_MS`), however often the page asks.
+does not run out. A rule ends at the latest 2 minutes and 30 seconds after the
+press (`SITE_WAIT_MS`), however often the page asks: the 2 minutes a login holds
+the pressed button, and the 30 seconds after an answer at the end of them.
 
 Two things do not end it, though a first version of this change let them:
 
@@ -194,7 +194,12 @@ the device (`LOCAL_ONLY_EVENTS`), so the service needs no change.
 
 - While the rule stays, any script of that site can open windows, also in its
   other tabs, not only the one that shows the signed-in screen.
-- A site that opens its window later than the bound is still blocked.
+- A site that opens its window later than the bound is still blocked. So may be
+  one whose passkey request the person handed to the browser: Pateat does not
+  see how long Chrome's own dialog takes, so the 30 seconds count from the
+  press.
+- When Chrome refuses to clear the rules, the log says so, and the next rule or
+  the next start of the worker clears them.
 - A login that ends in a tab it opened is not seen when the site opened another
   tab in front of its own first, as Chrome then names that tab the opener. Its
   rule ends by the bound.

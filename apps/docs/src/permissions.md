@@ -90,11 +90,12 @@ Chrome ask you for one more permission, `contentSettings`.
 
 With it, Pateat allows pop-ups for the page's site just before it presses a
 login or passkey button there. It takes that back when the login succeeds or
-stops, when the tab leaves the page, or at most about 30 seconds after the press
-or the passkey. Your own Chrome setting for the site then counts again. Until
-then the site can open any window, not only its signed-in screen. This includes
-a site whose pop-ups you blocked: Chrome does not tell Pateat such a block from
-its own default.
+stops, when the tab leaves the page, and at the latest about 30 seconds after
+the press or the passkey. While you choose a passkey, it goes on for up to two
+and a half minutes. Your own Chrome setting for the site then counts again.
+Until then the site can open any window, not only its signed-in screen. This
+includes a site whose pop-ups you blocked: Chrome does not tell Pateat such a
+block from its own default.
 
 Chrome's question is broader than that. The same permission covers settings such
 as cookies, JavaScript, location, microphone and camera for every site. Pateat

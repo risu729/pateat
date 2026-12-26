@@ -1,7 +1,6 @@
 import { loginStepEffect, type LoginOperation } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { removeWindowsPermission, windowsPermitted } from "../windows-permission";
-import { HELD_CLICK_WAIT_MS } from "../wire";
 import { report } from "./attempt";
 import { terminal } from "./attempt-state";
 import { SITE_MOVE_MS, SITE_WAIT_MS } from "./constants";
@@ -119,8 +118,8 @@ async function dropUnheld(rt: Runtime, scope: Scope): Promise<void> {
 /**
  * When a press's rule ends at the latest: `SITE_MOVE_MS` after the press or Pateat's passkey
  * answer, whichever came last. While Pateat still works on the page's passkey request, as while
- * the person chooses one, that waits as long as the login holds the pressed button. An answer
- * can come at the end of that hold, so no number of answers moves the end past `SITE_WAIT_MS`.
+ * the person chooses one, it waits for the answer. Nothing moves the end past `SITE_WAIT_MS`,
+ * the login's hold of a pressed button and the time after an answer at the end of it.
  */
 function endsAt(rt: Runtime, entry: Allowance): number {
   const { pressedAt } = entry;
@@ -131,11 +130,8 @@ function endsAt(rt: Runtime, entry: Allowance): number {
   const answering =
     (rt.passkeyRequests.get(page) ?? 0) >= entry.since &&
     rt.options.passkeyActive?.(entry.documentId) === true;
-  const last = Math.max(pressedAt, answeredAt) + SITE_MOVE_MS;
-  return Math.min(
-    answering ? Math.max(last, pressedAt + HELD_CLICK_WAIT_MS) : last,
-    pressedAt + SITE_WAIT_MS,
-  );
+  const latest = pressedAt + SITE_WAIT_MS;
+  return answering ? latest : Math.min(Math.max(pressedAt, answeredAt) + SITE_MOVE_MS, latest);
 }
 
 /**

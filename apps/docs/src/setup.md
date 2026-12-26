@@ -288,11 +288,11 @@ settings profile.
 ### Windows opened at login
 
 When a site opens its signed-in screen in a new window, Chrome may block it,
-because Pateat pressed the login button and not you. **Allow windows during
-login** on the settings page lets Pateat allow that site's windows during its
-own login only, at most about 30 seconds after it pressed the button or sent
-the passkey. Chrome asks you first, and its question names more than Pateat
-uses; see [Permissions](./permissions.md#windows-opened-at-login).
+because Pateat pressed the login button and not you.
+**Allow windows during login** on the settings page lets Pateat allow that
+site's windows during its own login only, and for a short time: see
+[Permissions](./permissions.md#windows-opened-at-login). Chrome asks you first,
+and its question names more than Pateat uses.
 
 ### Sign-in links
 

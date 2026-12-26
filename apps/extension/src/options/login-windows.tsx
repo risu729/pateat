@@ -91,7 +91,7 @@ export function LoginWindows({ client }: { client: LoginWindowsClient }) {
               icon: AppWindow,
               text: on
                 ? t(
-                    "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, or at most about 30 seconds after the press or the passkey. This includes a site whose pop-ups you blocked in Chrome.",
+                    "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, and at the latest about 30 seconds after the press or the passkey. While you choose a passkey, it goes on for up to two and a half minutes. This includes a site whose pop-ups you blocked in Chrome.",
                   )
                 : t(
                     "Off: Chrome may block such a window. You can also allow pop-ups for each site in Chrome yourself.",

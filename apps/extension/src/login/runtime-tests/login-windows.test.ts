@@ -5,7 +5,7 @@ import {
   type LoginRecipe,
   type LoginStep,
 } from "@pateat/contracts";
-import { SITE_MOVE_MS } from "../runtime/constants";
+import { SITE_MOVE_MS, SITE_WAIT_MS } from "../runtime/constants";
 import type { Runtime } from "../runtime/state";
 import type { Execution } from "../runtime/types";
 import { HELD_CLICK_WAIT_MS } from "../wire";
@@ -172,12 +172,20 @@ describe("the windows a login may open", () => {
       expect(chrome.allowed()).toEqual([]);
     });
 
-    it("go at the end of the login's hold although the request is still open", async () => {
+    it("go at the latest bound although the request is still open", async () => {
       await asking();
-      await pass(HELD_CLICK_WAIT_MS - 1000);
+      await pass(SITE_WAIT_MS - 1000);
       expect(chrome.allowed()).toEqual([origin]);
       await pass(1000);
       expect(chrome.allowed()).toEqual([]);
+    });
+
+    it("stay after an answer that came as the login's hold of the button ended", async () => {
+      const w = await asking();
+      await pass(HELD_CLICK_WAIT_MS + 1000);
+      await w.finish(true);
+      await pass(20_000);
+      expect(chrome.allowed()).toEqual([origin]);
     });
 
     it("do not stay for a site that asks again and again", async () => {

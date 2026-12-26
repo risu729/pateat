@@ -192,8 +192,8 @@ export const settingsJa = {
     "Chrome の権限が許可されなかったため、何も変わっていません。",
   "Pateat could not give the permission back. Try again.":
     "権限を取り消せませんでした。もう一度お試しください。",
-  "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, or at most about 30 seconds after the press or the passkey. This includes a site whose pop-ups you blocked in Chrome.":
-    "オン：Pateat がログインやパスキーのボタンを押すとき、そのサイトだけにウィンドウを開くことを許可します。許可は、ログインが成功すると終わり、長くてもボタンを押すかパスキーを送ってから約 30 秒で終わります。Chrome でポップアップをブロックしたサイトも対象です。",
+  "On: when Pateat presses a login or passkey button, it lets that site alone open windows. It stops when the login succeeds, and at the latest about 30 seconds after the press or the passkey. While you choose a passkey, it goes on for up to two and a half minutes. This includes a site whose pop-ups you blocked in Chrome.":
+    "オン：Pateat がログインやパスキーのボタンを押すとき、そのサイトだけにウィンドウを開くことを許可します。許可は、ログインが成功すると終わり、長くてもボタンを押すかパスキーを送ってから約 30 秒で終わります。パスキーを選んでいる間は、最長 2 分半続きます。Chrome でポップアップをブロックしたサイトも対象です。",
   "Off: Chrome may block such a window. You can also allow pop-ups for each site in Chrome yourself.":
     "オフ：Chrome がそのウィンドウをブロックすることがあります。サイトごとに Chrome で自分でポップアップを許可することもできます。",
   "Chrome's question names more than Pateat uses: the permission also covers settings such as cookies, JavaScript, location, microphone and camera. Pateat changes only pop-ups.":

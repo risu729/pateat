@@ -2477,8 +2477,7 @@ stops that window: the site takes the passkey, its sign-in form and passkey
 button go on showing in the same document, and no tab opens. An extension gets
 no event for a blocked window. The person fixes it for good by allowing pop-ups
 for the site once, or by giving Pateat the optional `contentSettings`
-permission, with which it allows them from its own press until the login
-succeeds, at most about 30 seconds after the press or the passkey
+permission, with which it allows them for a short time from its own press
 ([ADR 0009 amendment of 2026-12-26](0009-install-time-https-site-access.md#amendment-2026-12-26-windows-a-site-opens-at-login)).
 
 Decision (agent change, not confirmed by the owner): the popup gives a hint,
