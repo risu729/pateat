@@ -34,6 +34,7 @@ const {
   origin,
   target,
   recipe,
+  liveAccountPolicy,
   until,
   settled,
   login,
@@ -365,7 +366,11 @@ describe("the windows a login may open", () => {
     }
 
     it("when the last check ended the login before the press", () =>
-      stopped(({ h }) => (h.settings.revision += 1), "login-ended"));
+      stopped(({ h }) => {
+        // Newer settings that no longer plan the login's account (ADR 0027).
+        h.settings.revision += 1;
+        h.settings.settings.accountPolicies = [liveAccountPolicy({ enabled: false })];
+      }, "login-ended"));
 
     it("when the person's own login of the site took its place before the press", () =>
       stopped(() => {
