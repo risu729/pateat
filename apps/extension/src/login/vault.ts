@@ -32,13 +32,25 @@ export type LoginFieldPage = {
  * What a running login lets a remote source check around one read. The local source needs
  * none of it, and its host has its own time limit.
  */
-export type LoginFieldScope = {
-  /** `undefined` once the login or its page is gone, which ends the read. */
-  page(): LoginFieldPage | undefined;
-};
+export type LoginFieldScope =
+  | {
+      detail?: false;
+      /** `undefined` once the login or its page is gone, which ends the read. */
+      page(): LoginFieldPage | undefined;
+    }
+  | {
+      /**
+       * The value is a personal, card or bank account detail (ADR 0035, ADR 0061) of another
+       * item than the login's, which the caller chose by its own rules. Such an item need not
+       * match the page, and a card's fill needs no running login.
+       */
+      detail: true;
+      page(): Omit<LoginFieldPage, "attemptId"> | undefined;
+    };
 /**
  * Resolve one bound field for an immediate fill. Values are never cached or persisted. Only
- * a running login's own steps pass a `scope`; a remote source refuses a read without one.
+ * a running login's own steps and a card's fill pass a `scope`; a remote source refuses a
+ * read without one.
  */
 export type LoginFieldSource = (
   request: LoginFieldRequest,

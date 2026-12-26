@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultSettings, type SettingsSnapshot } from "@pateat/contracts";
 import { connection, itemId, keyGeneration, login, snapshotId, url } from "./__fixtures__/recludat";
 import { setAccountPolicy } from "./__fixtures__/policy";
-import { createManagedVault } from "./managed";
+import { createManagedVault, heldSettings } from "./managed";
 import type { RecludatHost } from "./recludat-session";
 
 vi.mock("wxt/browser", () => ({ browser: {} }));
@@ -104,5 +104,25 @@ describe("the vault of a managed browser", () => {
     connect.mockResolvedValue(host);
     expect((await managed.catalog(snapshot)).connections).toHaveLength(1);
     expect(connect).toHaveBeenCalledTimes(5);
+  });
+
+  it("answers a read of the settings from the held metadata while there is any", async () => {
+    const { state, managed } = vault(async () => host);
+    const answer = { version: 1, ok: false, code: "storage-unavailable" };
+    const handle = vi.fn(async (_value: unknown) => answer as never);
+    const held = heldSettings({ read: async () => snapshot, handle }, managed);
+    const get = { version: 1, type: "settings.get" };
+    // Nothing was read yet.
+    expect(await held.handle(get)).toBe(answer);
+    const catalog = await managed.catalog(snapshot);
+    scan.mockClear();
+    expect(await held.handle(get)).toEqual({ version: 1, ok: true, snapshot, catalog });
+    expect(scan).not.toHaveBeenCalled();
+    expect(handle).toHaveBeenCalledOnce();
+    // A change is the store's, and so is a read once the launch may read nothing.
+    expect(await held.handle({ version: 1, type: "settings.save" })).toBe(answer);
+    state.ready = false;
+    expect(await held.handle(get)).toBe(answer);
+    expect(handle).toHaveBeenCalledTimes(3);
   });
 });

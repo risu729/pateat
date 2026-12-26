@@ -63,7 +63,7 @@ export interface AgentAccounts {
   tell(tabId: number, notice: AgentNotice | undefined, named?: readonly string[]): Promise<void>;
 }
 
-/** Whether this browser may use every item the agent named, on some page. */
+/** Whether every item the agent named is a login that this browser may use on some page. */
 export function everyNamedUsable(
   settings: LocalSettings,
   catalog: VaultCatalog,
@@ -71,9 +71,13 @@ export function everyNamedUsable(
 ): boolean {
   return named.every((itemId) =>
     catalog.connections.some(
-      ({ id, quarantinedItemIds }) =>
+      ({ id, quarantinedItemIds, items }) =>
         !quarantinedItemIds?.includes(itemId) &&
-        getItemEligibility(settings, catalog, id, itemId).eligible,
+        getItemEligibility(settings, catalog, id, itemId).eligible &&
+        // Not a card or an identity, whose own fields a catalog lists even while empty.
+        !items
+          .find((item) => item.id === itemId)
+          ?.fields.some((field) => /^(?:card|identity)\./u.test(field.id)),
     ),
   );
 }

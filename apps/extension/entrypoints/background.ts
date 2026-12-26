@@ -18,7 +18,7 @@ import {
 } from "../src/login/vault";
 import { createBrowserCryptoHost } from "../src/crypto/browser";
 import { createCryptoProbe, createCryptoProbeControls } from "../src/crypto/probe";
-import { createManagedVault, MANAGED_PASSKEY_MS } from "../src/vault/managed";
+import { createManagedVault, heldSettings, MANAGED_PASSKEY_MS } from "../src/vault/managed";
 import { agentPasskeySource } from "../src/vault/agent-passkeys";
 import { createAgentAccounts } from "../src/vault/managed-accounts";
 import { createVaultProbe } from "../src/vault/probe";
@@ -456,6 +456,7 @@ export default defineBackground(() => {
     keepAlive,
     ...(managed ? { fetch: managed.fetch } : {}),
   });
+  const held = managed && heldSettings(settings, managed.vault);
   const vaultFields = createVaultFieldSource(connections);
   const loginFields = combineFieldSources({
     bitwarden: managed?.vault.fields ?? vaultFields,
@@ -520,16 +521,20 @@ export default defineBackground(() => {
     settings.handle({ version: 1, type: "settings.get" }),
   );
   // Bitwarden's re-prompt on a site that honours it, and for a card fill: the chooser window
-  // asks first.
-  const askMasterPassword = createLoginReprompt({
-    chooser: () => passkeyChooser,
-    check: createVaultPasswordCheck(connections),
-    async tab(tabId) {
-      const tab = await browser.tabs.get(tabId);
-      const window = await browser.windows.get(tab.windowId);
-      return { active: tab.active, focused: window.focused, incognito: tab.incognito };
-    },
-  });
+  // asks first. A managed browser has nobody to type it.
+  const reprompt = managed
+    ? {}
+    : {
+        askMasterPassword: createLoginReprompt({
+          chooser: () => passkeyChooser,
+          check: createVaultPasswordCheck(connections),
+          async tab(tabId) {
+            const tab = await browser.tabs.get(tabId);
+            const window = await browser.windows.get(tab.windowId);
+            return { active: tab.active, focused: window.focused, incognito: tab.incognito };
+          },
+        }),
+      };
   const login = createLoginRuntime(loginSettings, {
     sso: ssoSource,
     // ADR 0092: a `sent-code` handler waits for the code on the paired service.
@@ -551,15 +556,11 @@ export default defineBackground(() => {
     keepAlive: (work) => void keepAlive(work),
     keepAwake: createKeepAwake(),
     fields: loginFields,
-    ...(managed
+    ...(managed && held
       ? {
           usernames: managed.vault.usernames,
           agentAccounts: managed.agent,
-          heldSettings: async () => {
-            const snapshot = await settings.read();
-            const held = await managed.vault.heldCatalog(snapshot);
-            return held && { version: 1, ok: true, snapshot, catalog: held };
-          },
+          heldSettings: held.get,
         }
       : {}),
     sites: createLoginSites(settings),
@@ -615,8 +616,7 @@ export default defineBackground(() => {
     credentialSent: (tabId, origin) =>
       void signIns.add(tabId, { origin, sent: true }).catch(() => {}),
     badge: loginBadge,
-    // Bitwarden's re-prompt on a site that honours it: the chooser window asks first.
-    askMasterPassword,
+    ...reprompt,
     // ADR 0035 amendment of 2026-12-25: a card verification form of a confirmed login.
     cardPage: {
       ready: (tabId) => cardForms.ready(tabId),
@@ -869,7 +869,7 @@ export default defineBackground(() => {
   // generation (ADR 0040), kept on the device and per tab for the popup, with the popup's
   // card section and its Fill.
   const cardForms = createCardFormsRuntime({
-    settings,
+    settings: held ? { ...settings, handle: held.handle } : settings,
     settingsSaved,
     pause: login.pauseOf,
     service: generationService,
@@ -877,7 +877,7 @@ export default defineBackground(() => {
     judgeCardChoice: generationRequests.judgeCardChoice,
     report: diagnosticsLog.cardForm,
     fields: loginFields,
-    askMasterPassword,
+    ...reprompt,
     reportFill: diagnosticsLog.cardFill,
     login: login.card,
     badge: loginBadge,

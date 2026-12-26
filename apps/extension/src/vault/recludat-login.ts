@@ -256,7 +256,8 @@ export function createRecludatLogin({
     });
   }
 
-  // A read outside a running login's step has no live page to check, so it gets nothing.
+  // A read without the page it is for, as one outside a running login's step or a card's
+  // fill, gets nothing.
   async function readField(
     request: LoginFieldRequest,
     scope: LoginFieldScope | undefined,
@@ -275,13 +276,15 @@ export function createRecludatLogin({
     const target = use.item.fields.find(({ id }) => id === field?.linkedFieldId) ?? field;
     if (!field || !target || target.empty) return undefined;
     if (![field, target].every(({ id }) => use.fieldIds.includes(id))) return undefined;
+    if (scope.detail)
+      return pageBackend(scope, [connection], () => null).detailField(request, signal);
     const backend = pageBackend(scope, [connection], (page) => ({
       id: page.attemptId,
       connectionId,
       itemId,
       snapshotId,
     }));
-    const value = await backend.loginField(request, { ...scope, signal });
+    const value = await backend.loginField(request, { signal });
     if (value === undefined) throw new Error("unavailable");
     return value;
   }

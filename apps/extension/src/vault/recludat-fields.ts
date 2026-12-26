@@ -60,6 +60,24 @@ export function usernameGrants(
   );
 }
 
+/**
+ * The grant of a personal, card or bank account detail (ADR 0035, ADR 0061), which the
+ * runtime chose from another item than the login's: a card or an identity has no saved URI,
+ * and an account number's login item is another site's. Never a login's own credentials.
+ */
+export function detailGrant(
+  { byId, catalog }: AdmittedCatalogs,
+  { settings }: RecludatContext,
+  { connectionId, itemId, slot }: { connectionId: string; itemId: string; slot: string },
+) {
+  const source = byId.get(connectionId);
+  const use = getItemEligibility(settings, catalog, connectionId, itemId);
+  if (!source || !use.eligible) return undefined;
+  const intent: FieldIntent = { kind: "field", slot, code: false };
+  const grant = fieldGrant(use.item, use.fieldIds, intent, source.snapshot.snapshotId);
+  return grant?.expected === "text" && !grant.slot.startsWith("login.") ? grant : undefined;
+}
+
 /** The username grants of the items with a passkey for an RP ID. */
 export function passkeyUsernames(
   sources: AdmittedCatalogs,

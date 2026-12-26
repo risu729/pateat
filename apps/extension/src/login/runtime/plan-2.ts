@@ -63,7 +63,7 @@ async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
 }
 
 /** The stored settings with the vault metadata a managed browser holds, where it has any. */
-async function heldSettings(rt: Runtime): Promise<SettingsResponse> {
+export async function heldSettings(rt: Runtime): Promise<SettingsResponse> {
   const held = await rt.options.heldSettings?.().catch(() => undefined);
   return held ?? rt.settings.handle({ version: 1, type: "settings.get" });
 }

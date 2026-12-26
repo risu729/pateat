@@ -87,6 +87,18 @@ const credentialSchema = v.strictObject({
   counter: text,
   discoverable: text,
 });
+/** A card's own fields that Recludat reads, and the only one of an identity. */
+const ownFields = {
+  3: [
+    "card.cardholderName",
+    "card.expMonth",
+    "card.expYear",
+    "card.code",
+    "card.brand",
+    "card.number",
+  ],
+  4: ["identity.phone"],
+} as const;
 const itemSchema = v.strictObject({
   id: uuid,
   name: text,
@@ -124,6 +136,8 @@ const itemSchema = v.strictObject({
     v.maxLength(1000),
   ),
   credentials: v.pipe(v.array(credentialSchema), v.maxLength(1000)),
+  /** Which of `ownFields` hold a value, on a card or an identity only. */
+  filled: v.optional(v.array(v.picklist([...ownFields[3], ...ownFields[4]]))),
 });
 export type RecludatItem = v.InferOutput<typeof itemSchema>;
 export const catalogSchema = v.strictObject({
@@ -144,7 +158,7 @@ export type RecludatCatalog = v.InferOutput<typeof catalogSchema>;
 export type RecludatSnapshot = Omit<RecludatCatalog, "items" | "uriContext">;
 
 type Field = VaultItemMetadata["fields"][number];
-function loginFields(item: RecludatItem, snapshotId: string): Field[] {
+function itemFields(item: RecludatItem, snapshotId: string): Field[] {
   const builtIn = (id: string, label: string, kind: Field["kind"], present: boolean): Field => ({
     id,
     label,
@@ -156,10 +170,18 @@ function loginFields(item: RecludatItem, snapshotId: string): Field[] {
     // The local catalog counts notes when deciding whether *all* fields are
     // excluded. Keep that signal even though this backend cannot read notes.
     builtIn("notes", "Notes", "text", true),
-    builtIn("login.username", "Username", "text", item.username),
-    builtIn("login.password", "Password", "hidden", item.password),
-    builtIn("login.totp-code", "Verification code", "otp", item.totp),
   ];
+  if (item.type === 1)
+    fields.push(
+      builtIn("login.username", "Username", "text", item.username),
+      builtIn("login.password", "Password", "hidden", item.password),
+      builtIn("login.totp-code", "Verification code", "otp", item.totp),
+    );
+  if (item.type === 3 || item.type === 4)
+    for (const id of ownFields[item.type])
+      fields.push(
+        builtIn(id, id.slice(id.indexOf(".") + 1), "text", item.filled?.includes(id) === true),
+      );
   for (const [ordinal, field] of item.fields.entries()) {
     const kind = (["text", "hidden", "boolean", "linked"] as const)[field.type];
     const linked =
@@ -197,6 +219,11 @@ export function admitCatalog(
   )
     throw new Error("unavailable");
   const logins = items.filter((item) => item.type === 1 && !item.inactive);
+  // Without `filled` nothing tells an empty field from one that gives a value, so a card or
+  // an identity of a Recludat that does not send it is left out, as a secure note always is.
+  const details = items.filter(
+    (item) => (item.type === 3 || item.type === 4) && !item.inactive && item.filled !== undefined,
+  );
   const catalog: VaultCatalog = {
     connections: [
       {
@@ -209,21 +236,23 @@ export function admitCatalog(
         state: "ready",
         groups: [],
         quarantinedItemIds: ctx.quarantinedItemIds,
-        items: logins.map((item) => ({
+        items: [...logins, ...details].map((item) => ({
           id: item.id,
           label: vaultDisplayLabel(item.name, item.id),
           allowedOrigins: [],
           groupIds: [...new Set([...item.collections, ...(item.folder ? [item.folder] : [])])],
-          // The managed backend never asks for the master password. Retain the local policy
-          // for item and field exclusions, including required custom field reviews.
+          // The managed backend never asks for a login's master password. Retain the local
+          // policy for item and field exclusions, including required custom field reviews.
+          // Nobody can type it there, so a card or an identity that asks for it gives nothing.
+          ...(item.type !== 1 && item.reprompt ? { reprompt: true as const } : {}),
           ...(item.evidence ? { evidence: item.evidence } : {}),
           ...(item.revisionDate ? { revisionDate: item.revisionDate } : {}),
-          fields: loginFields(item, snapshot.snapshotId),
+          fields: itemFields(item, snapshot.snapshotId),
         })),
       },
     ],
   };
-  return { logins, uriContext, snapshot, catalog };
+  return { logins, details, uriContext, snapshot, catalog };
 }
 export type AdmittedCatalog = ReturnType<typeof admitCatalog>;
 

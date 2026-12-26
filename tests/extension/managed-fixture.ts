@@ -55,13 +55,17 @@ const route: LoginRecipe = {
   maxSubmissions: 1,
 };
 const createdAt = Date.now();
-export const recipe: LoginRecipeDocument = {
+const documentOf = (layout: LoginRecipe): LoginRecipeDocument => ({
   version: 1,
-  id: route.id,
+  id: layout.id,
   revision: 1,
   origin: site,
-  layouts: [toLoginLayout(route, { key: newLayoutKey(createdAt, []), createdAt })],
-};
+  layouts: [toLoginLayout(layout, { key: newLayoutKey(createdAt, []), createdAt })],
+});
+export const recipe = documentOf(route);
+/** The same recipe for a site whose page after the password asks for more. */
+export const recipeWith = (handlers: NonNullable<LoginRecipe["handlers"]>) =>
+  documentOf({ ...route, handlers });
 export const account = { provider: "bitwarden", server: "cloud-us", userId };
 
 export const base64Url = (value: string | Buffer) => Buffer.from(value).toString("base64url");
@@ -301,10 +305,10 @@ export const launch = (profile: string, port: number) =>
   });
 
 /** Stores the recipe and the settings that let the synthetic item log in. */
-export async function publish(service: SyncService) {
+export async function publish(service: SyncService, chosen = recipe) {
   const published = await service.request(`/v1/recipes/${recipe.id}`, {
     method: "PUT",
-    body: { version: 1, expectedRevision: 0, state: "active", recipe },
+    body: { version: 1, expectedRevision: 0, state: "active", recipe: chosen },
   });
   expect(published.status).toBe(200);
   await publishSettings(service, [

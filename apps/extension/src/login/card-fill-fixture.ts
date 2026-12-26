@@ -8,6 +8,7 @@ import { createCardFrameReports } from "./card-form-describe";
 import type { CardDocumentState, CardTabState } from "./card-form-state";
 import type { CardLogin, CardVerifyHooks } from "./card-verify";
 import type { PauseState } from "./pause";
+import type { LoginFieldScope } from "./vault";
 
 // A synthetic tab for the popup's card Fill in the worker (ADR 0035 amendment of
 // 2026-12-11): an Oracle-like checkout, a vault with one card, and documents that answer
@@ -196,6 +197,10 @@ export function setup(
     texts?: () => string[] | undefined;
     /** What fields of other items than the card hold; one that throws cannot be read. */
     values?: Record<string, () => string>;
+    /** A vault and settings store of the test's own, in place of the synthetic ones. */
+    vault?: Pick<Parameters<typeof createCardFill>[0], "fields" | "settings">;
+    /** Sees each read of a field with the page it is for, before it is answered. */
+    onRead?(fieldId: string, scope: LoginFieldScope | undefined): void;
   } = {},
 ) {
   const vaults = options.catalog ?? catalog();
@@ -248,10 +253,12 @@ export function setup(
           catalog: vaults,
         }) as never,
     },
-    fields: async ({ fieldId }) => {
+    fields: async ({ fieldId }, scope) => {
       reads.push(fieldId);
+      options.onRead?.(fieldId, scope);
       return options.values?.[fieldId]?.() ?? CARD[fieldId as keyof typeof CARD];
     },
+    ...options.vault,
     uses: { all: async () => new Map(), note: async (...args) => void notes.push(args) },
     askMasterPassword,
     report: (line) => lines.push(line),

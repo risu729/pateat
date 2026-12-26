@@ -263,17 +263,21 @@ describe("the digits of a tab's card verification form", () => {
     );
     // Nothing is read before the fill asks for it, and then the last four digits only.
     expect(run.fields).not.toHaveBeenCalled();
-    expect(await digits!.read()).toEqual({
+    const scope = { detail: true as const, page: () => undefined };
+    expect(await digits!.read(scope)).toEqual({
       connectionId: "personal",
       itemId: "bank",
       label: "みどり銀行",
       last4: "4567",
     });
-    expect(run.fields).toHaveBeenCalledExactlyOnceWith({
-      account: { origin: SHOP, connectionId: "personal", itemId: "bank" },
-      connection: run.vault.catalog.connections[0],
-      fieldId: "custom.0",
-    });
+    expect(run.fields).toHaveBeenCalledExactlyOnceWith(
+      {
+        account: { origin: SHOP, connectionId: "personal", itemId: "bank" },
+        connection: run.vault.catalog.connections[0],
+        fieldId: "custom.0",
+      },
+      scope,
+    );
   });
 
   it("asks nothing of a page that does not ask for them as a check", async () => {

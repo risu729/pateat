@@ -1,6 +1,7 @@
 import {
   LOGIN_OPERATION_MS,
   type LocalSettings,
+  type SettingsResponse,
   type SettingsSnapshot,
   type VaultCatalog,
 } from "@pateat/contracts";
@@ -23,6 +24,31 @@ async function connectToHost(): Promise<RecludatHost> {
   // Packed by wxt.config.ts from the pinned @risu729/recludat-client.
   const module = await WebAssembly.compileStreaming(fetch("/recludat-client.wasm", { signal }));
   return connectRecludat({ module, signal });
+}
+
+/**
+ * The settings store for checks that release no value themselves, answering a read with the
+ * vault metadata of the last one while that is held (`heldCatalog`), instead of asking the
+ * browser's host each time. A value read with it fails once the vault has changed.
+ */
+export function heldSettings<
+  Store extends {
+    read(): Promise<SettingsSnapshot>;
+    handle(value: unknown): Promise<SettingsResponse>;
+  },
+>(settings: Store, vault: Pick<ReturnType<typeof createManagedVault>, "heldCatalog">) {
+  const get = async (): Promise<SettingsResponse | undefined> => {
+    const snapshot = await settings.read();
+    const catalog = await vault.heldCatalog(snapshot);
+    return catalog && { version: 1, ok: true, snapshot, catalog };
+  };
+  return {
+    get,
+    handle: async (value: unknown): Promise<SettingsResponse> =>
+      ((value as { type?: unknown }).type === "settings.get" &&
+        (await get().catch(() => undefined))) ||
+      settings.handle(value),
+  };
 }
 
 /**
