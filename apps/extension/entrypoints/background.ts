@@ -158,7 +158,8 @@ export default defineBackground(() => {
           vault: createManagedVault({
             ready: async () =>
               !(await service.settingsSyncPending()) && !(await service.connection())?.rejected,
-            settings: async () => (await settings.read()).settings,
+            // Outside the settings store's queue, where a save waits for this vault's catalog.
+            settings: async () => (await settings.readStored()).settings,
           }),
         }
       : undefined;

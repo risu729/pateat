@@ -292,6 +292,7 @@ export function createConnectionRuntime(
   const settings = createLocalSettingsRuntime({
     catalog,
     ...(options.baseCatalog ? { initialCatalog: options.baseCatalog } : {}),
+    slow: options.managedCatalog !== undefined,
   });
   const policy = createConnectionPolicy({ settings, current, account });
   const containsPermission =

@@ -4,6 +4,7 @@ import { senderDocumentOrigin } from "../../messaging/sender";
 import {
   fillOnlyStep,
   LOGIN_OPERATION_MS,
+  deliverLoginOperation,
   namesSecretAnswer,
   passwordVariants,
   routeSteps,
@@ -327,14 +328,15 @@ export async function fillConfirmation(
       const latest = await confirmPlan(rt, work, recipe, slots);
       // The later plan read everything again, so a sync since the earlier one is no change.
       if (!latest || !sameAuthority(plan, latest) || !latest.fence()) return stop("changed");
-      // Its checks may have waited for a sync: a value the page would refuse is never sent.
-      if (Date.now() >= operation.expiresAt) return stop("changed");
-      work.operation = operation;
+      // The page gets its whole time, as for a login's step: the reads may have waited for a
+      // sync or for other tabs, and the plan was just checked again.
+      const delivered = deliverLoginOperation(operation);
+      work.operation = delivered;
       const response = v.safeParse(
         executionResultSchema,
         await send(rt, work.live, {
           type: "login.execute",
-          operation,
+          operation: delivered,
           values,
           ...(account ? { account } : {}),
         }).catch(() => undefined),

@@ -64,7 +64,7 @@ export function createManagedVault({
 }: {
   /** Whether this browser start has the owner's current settings (ADR 0023). */
   ready(): Promise<boolean>;
-  /** The stored settings, read without this source's catalog. */
+  /** The stored settings, read without this source's catalog and without waiting for it. */
   settings(): Promise<LocalSettings>;
   connect?: () => Promise<RecludatHost>;
   regex?: RegexRunner;

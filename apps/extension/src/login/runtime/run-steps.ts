@@ -8,6 +8,8 @@ import {
   parseAttemptMetadata,
   passkeyAnswersRequest,
   recoverLoginAttempt,
+  LOGIN_OPERATION_MS,
+  TOTP_HANDLER_SLOT,
   WATCH_PATH_MAX,
   validateLoginOperation,
 } from "@pateat/contracts";
@@ -488,18 +490,24 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       return;
     }
     const secrets: StepSecrets = { values: [], chosen: new Map() };
+    // The item's one-time code grows old while anything else is read, so it is read last.
+    const fillsCode =
+      operation.step.kind === "fill" &&
+      operation.step.fields.some(({ slot }) => slot === TOTP_HANDLER_SLOT);
     let response: unknown;
     try {
-      if (
-        operation.step.kind === "fill" &&
-        !(await readStepValues(rt, run, operation, authorized, secrets))
-      )
-        return;
+      if (!fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
       // A fill of a secret without the username, or the press of a login that started at a
       // `passkey` handler, is compared with the account the page shows (`shownAccount`).
       let username: string | undefined;
       try {
-        username = await shownAccountUsername(rt, run, operation, authorized, secrets.values);
+        username = await shownAccountUsername(
+          rt,
+          run,
+          operation,
+          authorized,
+          fillsCode ? [{ secret: "otp" }] : secrets.values,
+        );
       } catch (error) {
         if (!(error instanceof RemoteReadError)) throw error;
         if (!current(rt, run)) return;
@@ -510,6 +518,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       }
       if (!current(rt, run)) return;
       if (username) secrets.expected = { username };
+      if (fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
+      const readAt = Date.now();
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
       const onList = operation.stepIndex === 0 ? listOf(rt, run) : undefined;
@@ -541,6 +551,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // Values belong to the snapshot that authorized them; a replacement withdraws them.
       if (latest.connection.snapshotId !== authorized.connection.snapshotId) {
         await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
+        return;
+      }
+      // The last check may have waited for other tabs' reads. A new try reads a new code.
+      if (fillsCode && Date.now() - readAt >= LOGIN_OPERATION_MS) {
+        await expire(rt, run, operation);
         return;
       }
       if (await askedAfterAll(rt, run, operation)) return;

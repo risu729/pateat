@@ -410,20 +410,29 @@ An agent chose these details:
 
 - The reads of all tabs and connections stand in one queue. The 15 seconds of a
   read begin with its turn.
+- A tab that asks for the settings with the metadata no longer holds the queue
+  of the settings store while the metadata is read. Before, no two tabs could
+  share a read of it. A save of the settings still holds that queue until it has
+  the metadata, which can take a few reads. The reads therefore take the stored
+  settings outside of it, or both queues would wait for each other.
 - Reads of the metadata and those of a passkey request take turns with all other
   reads while both wait. A login that already has its values reads the metadata
-  once more before it types them. A one-time code among them would grow old
-  behind the values of eight other tabs.
+  once more before it types them, and then waits for one other value at most.
+- A one-time code is the last value that a step reads, after the username that
+  the page is compared with. A code that is 15 seconds old by the time of the
+  last check is not typed. The fill is tried again with a new one.
 - A passkey request that ends while its read waits leaves the queue.
 - The 15 seconds of a step's operation start again after the check that follows
   its intent. The click that submits a typed one-time code is the exception, as
-  before ([ADR 0027](0027-per-account-login-routes.md)). It ends the login when
-  that check takes longer.
+  before ([ADR 0027](0027-per-account-login-routes.md)). When that check
+  takes longer, the click is not sent and the login only watches the page.
 
-The number of requests stays the same, so eight logins at the same time still
-take longer than one. Recludat could answer several waiting requests from one
-read of the vault. That changes what a request proves, so it is left for its own
-decision.
+Each value is still a request of its own, so eight logins at the same time still
+take longer than one. A page asks once more, within the 15 seconds of its step,
+whether the step still holds, so reads that take more than about five seconds
+each can still end a login. Recludat could answer several waiting requests from
+one read of the vault. That changes what a request proves, so it is left for its
+own decision.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

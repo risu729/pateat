@@ -14,6 +14,8 @@ export const SETTINGS_STORAGE_KEY = "pateat.local-settings.v1";
 export interface MetadataProvider {
   readonly catalog: VaultCatalog | ((snapshot: SettingsSnapshot) => Promise<VaultCatalog>);
   readonly initialCatalog?: VaultCatalog;
+  /** Reading the catalog takes seconds, so the settings store goes on meanwhile. */
+  readonly slow?: boolean;
 }
 
 export const dummyMetadataProvider: MetadataProvider = { catalog: DUMMY_VAULT_CATALOG };
@@ -22,5 +24,7 @@ export function createLocalSettingsRuntime(provider: MetadataProvider = dummyMet
   // Restrict even an empty store on worker startup, before options are opened.
   void restrictLocalStorage().catch(() => undefined);
   const storage: SettingsStorage = trustedRecord(SETTINGS_STORAGE_KEY);
-  return createSettingsStore(storage, provider.catalog, provider.initialCatalog);
+  return createSettingsStore(storage, provider.catalog, provider.initialCatalog, {
+    slowCatalog: provider.slow,
+  });
 }

@@ -806,11 +806,14 @@ A managed read of a value or a catalog is cancelled after 15 seconds, the
 validity of a login's operation (`LOGIN_OPERATION_MS`). A late answer is
 dropped. Closing the tab does not cancel it earlier. The reads of all tabs and
 connections run one after another, and the 15 seconds of each begin with its
-turn. While both kinds wait, reads of a catalog or for a passkey request take
-turns with all others. A passkey request that ends takes its waiting read out of
-the queue. A cancelled read holds the next one for at most one more second, so
-that its failure does not discard the newer result. A caller that finds a
-catalog read running waits for that one and for its own.
+turn. They take the stored settings outside the settings store's queue
+(`readStored`), as a save waits in it for the catalog. A `settings.get` does not
+hold that queue while its catalog is read. While both kinds wait, reads of a
+catalog or for a passkey request take turns with all others. A passkey request
+that ends takes its waiting read out of the queue. A cancelled read holds the
+next one for at most one more second, so that its failure does not discard the
+newer result. A caller that finds a catalog read running waits for that one and
+for its own.
 
 A managed read that gives no value fails instead of returning nothing
 (`RemoteReadError`). Nothing was typed, so an expired one lets a fill be tried

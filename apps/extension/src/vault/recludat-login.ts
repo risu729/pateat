@@ -151,7 +151,7 @@ export function createRecludatLogin({
 }: {
   hosts: readonly RecludatHost[];
   launch(): Promise<RecludatLaunch>;
-  /** The stored settings, read without this source's catalog. */
+  /** The stored settings, read without this source's catalog and without waiting for it. */
   settings(): Promise<LocalSettings>;
   regex?: RegexRunner;
   nowMs?: () => number;
