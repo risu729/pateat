@@ -348,12 +348,20 @@ replaced.
 - **The same tab.** A login watched after a `challenge` gives way to the
   person's request, as a settled one does: it runs nothing, so no two logins go
   on at once. Its record is removed and the new login starts on the page.
-- **Still refused** (`login-running`): a watched login whose page is being read,
-  one that still waits for a code or link sent to the person, whose wait the
-  popup can stop
-  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)), and one with a later
-  page, a passkey page or a code page of another origin of its own to go on
-  with.
+- **Still refused** (`login-running`): a watched login whose page is being read;
+  one whose wait for a code or link the person sees and can stop
+  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)), also once the code
+  or link came and is not used yet; one with a later page, a passkey page or a
+  code page of another origin of its own to go on with; and the identity
+  provider's own login inside an SSO flow that still runs, also when its result
+  settled as unknown, since the flow goes on with it
+  ([ADR 0026](0026-sign-in-through-identity-providers.md)).
+- **What it gives up.** The old login is no longer watched, also when the new
+  request then finds no login form, as on the site's approval page itself: an
+  approval given afterwards signs in on the site, but Pateat does not record it.
+  Replacing a settled login does the same.
+- **Fill.** A verification page offers no **Fill** while the tab still watches a
+  login, whose press was always refused, and says why instead.
 - **Another tab.** A watched login of the site in another tab still holds the
   site (`origin-busy`), as the owner decided on 2026-10-23 so that no second
   code is sent. The popup now says so and what to do: "A login in another tab
