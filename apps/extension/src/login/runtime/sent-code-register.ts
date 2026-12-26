@@ -282,6 +282,53 @@ async function replaceWait(
 }
 
 /**
+ * How long before the service ends it a wait the person's step still holds is registered anew:
+ * more than the minute a CAPTCHA wait's round may last, so a press right after the CAPTCHA
+ * passed still leaves the code minutes to come.
+ */
+export const HELD_WAIT_RENEW_MS = 5 * 60_000;
+
+/**
+ * Registers anew the login's wait while the person's step holds the press that makes the site
+ * send its code, as a press held under a CAPTCHA or a result that waits over one (ADR 0029
+ * amendment of 2026-12-26, ADR 0092): the service keeps a wait ten minutes from its
+ * registration (`CODE_WAIT_MS`), and the person may solve the CAPTCHA, and the site send the
+ * code, much later. Only once less than `HELD_WAIT_RENEW_MS` is left, and not for a wait no
+ * page asked for yet, one the person stopped, one that brought its code or link, or one being
+ * replaced already.
+ */
+export async function renewHeldWait(rt: Runtime, run: Execution): Promise<void> {
+  const wait = rt.sentCodes.get(run.metadata.id);
+  if (
+    !wait ||
+    wait.first ||
+    wait.confirm ||
+    wait.ended ||
+    wait.stopped ||
+    wait.next ||
+    wait.arrived ||
+    wait.delivered ||
+    wait.handle.expires - Date.now() > HELD_WAIT_RENEW_MS
+  )
+    return;
+  const { link, scope, beyond, operator, personChooses } = wait;
+  await replaceWait(
+    rt,
+    run,
+    wait,
+    { kind: wait.kind, channel: wait.channel },
+    {
+      ...(link ? { link } : {}),
+      ...(scope ? { scope } : {}),
+      ...(beyond ? { beyond } : {}),
+      ...(operator === undefined ? {} : { operator }),
+      ...(personChooses ? { personChooses } : {}),
+    },
+    () => !wait.arrived && !wait.delivered && !wait.ended,
+  );
+}
+
+/**
  * Widens the login's wait for a link alone to one that takes a code too, once its page
  * went on to one that may ask for a code (ADR 0092 amendment of 2026-12-25): a site may send
  * that code before the judge names the page, and fumi offers a source once. The new wait still
@@ -456,8 +503,13 @@ export async function registerSentCode(
     }
     afterLink = known.link === true;
     forgetSentCode(rt, run.metadata.id);
-  } else if (known && (!known.ended || known.stopped)) {
-    // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092).
+  } else if (
+    known &&
+    (known.stopped || (!known.ended && (known.arrived || Date.now() < known.handle.expires)))
+  ) {
+    // A wait the person stopped stays, so its handler leaves the page to them (ADR 0092). One
+    // whose time on the service ran out, as while its press was held for a CAPTCHA, is
+    // registered anew, unless its code or link came already.
     return known;
   }
   if (asked === undefined) return undefined;

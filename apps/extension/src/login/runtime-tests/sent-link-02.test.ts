@@ -127,7 +127,13 @@ describe("the sent route's guards and first run (ADR 0092, delivery 8)", () => {
     return {
       registerCodeWait: vi.fn<CodeWaits["registerCodeWait"]>(async (request) => ({
         kind: "registered",
-        handle: { ...handle, channel: request.channel, kind: request.kind },
+        // As the service does, each wait lasts ten minutes from its own registration.
+        handle: {
+          ...handle,
+          expires: Date.now() + 10 * 60_000,
+          channel: request.channel,
+          kind: request.kind,
+        },
       })),
       awaitCodeWait: vi.fn<CodeWaits["awaitCodeWait"]>(async () => answer()),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
