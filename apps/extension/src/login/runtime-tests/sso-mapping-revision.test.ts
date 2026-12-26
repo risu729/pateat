@@ -106,26 +106,46 @@ describe("running logins and SSO mapping revisions (ADR 0085)", () => {
   });
 
   it.each(["vault-sync", "account-choice"] as const)(
-    "still stops a login after a revision of another cause: %s",
+    "goes on after a revision of another cause that still plans its account: %s",
     async (cause) => {
+      // A vault sync or another site's choice leaves this login's account (owner,
+      // 2026-12-26, ADR 0027).
       const report = vi.fn<(report: LoginReport) => void>();
       const h = harness({}, { report });
       fake.state.onAwait = () => {
+        if (h.settings.revision > 1) return;
         revise(h.settings, "sso-mapping");
         revise(h.settings, cause);
       };
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() =>
-        expect(attempts()).toMatchObject([{ state: "blocked", outcome: "policy-changed" }]),
+        expect(fake.state.messages.map((entry) => entry.type)).toContain("login.execute"),
       );
-      expect(report.mock.calls.at(-1)![0]).toMatchObject({ cause: "settings-revision" });
-      expect(fake.state.messages.map((entry) => entry.type)).not.toContain("login.execute");
+      expect(report).not.toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "policy-changed" }),
+      );
     },
   );
 
+  it("stops a login after a revision that no longer plans its account", async () => {
+    const report = vi.fn<(report: LoginReport) => void>();
+    const h = harness({}, { report });
+    fake.state.onAwait = () => {
+      revise(h.settings, "sso-mapping");
+      revise(h.settings, "settings-save");
+      h.settings.settings.accountPolicies = [];
+    };
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(attempts()).toMatchObject([{ state: "blocked", outcome: "policy-changed" }]),
+    );
+    expect(report.mock.calls.at(-1)![0]).toMatchObject({ cause: "plan" });
+    expect(fake.state.messages.map((entry) => entry.type)).not.toContain("login.execute");
+  });
+
   it.each([
     ["resumes a login on its next page after a mapping revision", "sso-mapping", "authenticated"],
-    ["stops a resumed login after a revision of another cause", "vault-sync", "blocked"],
+    ["resumes a login on its next page after a vault sync", "vault-sync", "authenticated"],
   ] as const)("%s", async (_name, cause, state) => {
     const h = harness();
     // The click submits the form, and the page navigates before the result is observed.

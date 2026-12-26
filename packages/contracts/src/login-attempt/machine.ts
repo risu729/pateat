@@ -478,9 +478,7 @@ function createLoginAttemptMachine() {
       newerRevision: ({ context, event }) =>
         event.type === "REVISED" && event.recipeRevision > context.recipeRevision,
       newerPolicy: ({ context, event }) =>
-        event.type === "POLICY_REVISED" &&
-        watched(context) &&
-        event.policyRevision > context.policyRevision,
+        event.type === "POLICY_REVISED" && event.policyRevision > context.policyRevision,
       // A handler follows only an effect step that may have submitted, runs once per
       // login, and stays within the attempt's step and submission caps.
       canEnterHandler: ({ context, event }) =>

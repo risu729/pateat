@@ -440,7 +440,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       });
       return;
     }
-    // Known before its intent is recorded, so a stop in between takes the intent back.
+    // Known before its intent is recorded, so a stop in between takes the intent back. A
+    // check that took newer settings over since it was made left the login's revision
+    // newer than the operation's (ADR 0027, amended 2026-12-26).
+    operation.policyRevision = run.metadata.policyRevision;
     run.operation = operation;
     run.delivered = false;
     // A CAPTCHA's longer hold belongs to the click it was left for alone.

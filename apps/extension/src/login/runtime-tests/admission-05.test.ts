@@ -20,6 +20,7 @@ const {
   uriMatch,
   liveDefault,
   harness,
+  liveAccountPolicy,
 } = createRuntimeTestHarness(fake);
 
 describe("production login document admission", () => {
@@ -134,6 +135,8 @@ describe("production login document admission", () => {
       expect(await h.hello()).toEqual({ ok: true });
       await vi.waitFor(() => expect(executes()).toHaveLength(2));
       expect(at(origin)).toMatchObject({ state: "submit-intent" });
+      h.settings.settings.accountPolicies = [liveAccountPolicy({ enabled: false })];
+      h.settings.revision += 1;
       h.login.settingsChanged("synced");
       await vi.waitFor(() =>
         expect(at(origin)).toMatchObject({
@@ -144,6 +147,9 @@ describe("production login document admission", () => {
         }),
       );
       fake.state.onExecute = undefined;
+      // The account is turned on again: the stopped click still holds the origin.
+      h.settings.settings.accountPolicies = [liveAccountPolicy()];
+      h.settings.revision += 1;
       fake.state.tabUrls[2] = fake.state.pageUrl;
       expect(await h.hello({ tab: { id: 2 }, documentId: "other-tab" })).toEqual({
         ok: false,

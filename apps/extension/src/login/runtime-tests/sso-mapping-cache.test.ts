@@ -69,12 +69,12 @@ describe("an SSO flow's kept mapping", () => {
     // The policy check's own read, then the scope check's read and its final one.
     expect(settings).toHaveBeenCalledTimes(3);
   });
-  it("does not keep a login going past a settings save that stops it", async () => {
+  it("keeps a login going past a settings save that still plans its account", async () => {
     const { h, run } = await atPasswordStep();
     expect(await allowed(h.rt, run)).toBeDefined();
-    // A save that writes more than a choice stops every running login, as before.
+    // A save of the same settings, as a vault sync writes (owner, 2026-12-26, ADR 0027).
     settingsChanged(h.rt, "saved");
-    expect(await allowed(h.rt, run)).toBeUndefined();
+    expect(await allowed(h.rt, run)).toBeDefined();
   });
   it("is read again after a choice-only save, and kept under its revision", async () => {
     const { h, run, validate, mapped, settings, before } = await atPasswordStep();

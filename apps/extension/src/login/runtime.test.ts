@@ -333,7 +333,7 @@ describe("login runtime with a live vault field source", () => {
     });
   });
   it.each(["synced", "saved"] as const)(
-    "names settings %s while a login runs as the cause that stopped it",
+    "keeps a login running when settings %s while it runs still plan its account (ADR 0027)",
     async (source) => {
       let release!: (value: string) => void;
       const pending = new Promise<string>((resolve) => (release = resolve));
@@ -341,19 +341,15 @@ describe("login runtime with a live vault field source", () => {
       const fields = vi.fn<LoginFieldSource>(() => pending);
       const run = await start(fields, {}, report);
       await vi.waitFor(() => expect(fields).toHaveBeenCalled());
+      // As a vault sync saves the settings (owner, 2026-12-26): nothing of this login changed.
       run.login.settingsChanged(source);
-      await vi.waitFor(async () =>
-        expect(await run.attempt()).toMatchObject({ state: "blocked", outcome: "policy-changed" }),
-      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
       release("synthetic-secret");
-      expect(report).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: "attempt",
-          state: "blocked",
-          cause: source === "synced" ? "settings-synced" : "settings-saved",
-        }),
+      await vi.waitFor(() => expect(executions()).not.toEqual([]));
+      expect(await run.attempt()).not.toMatchObject({ outcome: "policy-changed" });
+      expect(report).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: "attempt", outcome: "policy-changed" }),
       );
-      expect(executions()).toEqual([]);
     },
   );
   it.each<[string, Catalog]>([
