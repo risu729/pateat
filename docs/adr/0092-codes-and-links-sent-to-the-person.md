@@ -141,6 +141,10 @@ directly registers its wait as soon as it shows, and such a wait also takes a
 code received since the page was requested, at most 30 seconds before; see
 [the amendment below](#amendment-2026-12-25-a-code-sent-before-its-wait).
 
+Amended on 2026-12-26 (by an agent): a page of a mailed link with a code input
+the judge does not name stays a `link` page; see
+[the amendment of 2026-12-24](#amendment-2026-12-24-a-link-page-that-also-takes-a-code).
+
 Amended on 2026-12-26 by
 [ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-26-a-tel-input-longer-than-a-code)
 (by an agent): a tel input with a `maxlength` over 10 is treated as one without
@@ -1341,6 +1345,16 @@ Not part of this amendment: a link from another domain than the site's, as
 [the next amendment](#amendment-2026-12-24-a-sign-in-link-from-another-domain)'s.
 Tested with synthetic pages, unit tests, a fake service and faked models only;
 no real model has judged such a page and no real site was used.
+
+**Amended on 2026-12-26** (by an agent,
+[#2486](https://github.com/risu729/pateat/issues/2486)): an answer with `link`
+that does not name the code no longer drops `link` when the page's only input is
+marked or labelled for a one-time code and no text says that a code was sent. On
+`claude.ai/login`, with the same words as above, the judge answered
+`{"decision":"challenge","link":true}` alone in Lustret (2026-12-26 20:29 UTC),
+the service dropped it as `linkDropped` `input`, and the mailed link was not
+opened. An unmarked input, a second input, or a text such as "We sent a
+verification code" still drops it.
 
 ## Amendment 2026-12-24: a sign-in link from another domain
 

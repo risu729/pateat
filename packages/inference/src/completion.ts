@@ -8,11 +8,8 @@ import {
   detailPartFormatFits,
   detailPartFormatSchema,
   detailPartsFit,
-  fillRoles,
-  isCodeField,
   isLoginTarget,
   isStepTarget,
-  judgedCodeInput,
   loginMarkerTargetSchema,
   signInDetailSchema,
   sameLoginTarget,
@@ -35,11 +32,11 @@ import {
   type LoginMarkerTarget,
   type LoginObservation,
   type LoginTarget,
-  type ObservedCandidate,
   type SemanticSlot,
 } from "@pateat/contracts";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
+import { asksForInput, openedLinkInputs } from "./opened-link";
 import { noUsage, promptVersionOf, type InferenceOutcome } from "./outcome";
 import { described, type Interpreted } from "./structured";
 import { createStructuredRole, type StructuredRoleConfig } from "./structured-role";
@@ -799,37 +796,6 @@ export type CompletionRequest = {
   beside?: boolean;
   abortSignal?: AbortSignal;
 };
-
-/** A search box, by its input mode or its label or placeholder. */
-const searchWords = /\bsearch\b|検索|探す/iu;
-/** Whether a candidate asks the person to type something other than a search. */
-function asksForInput(candidate: ObservedCandidate): boolean {
-  if (!(fillRoles as readonly string[]).includes(candidate.role)) return false;
-  const search =
-    candidate.role === "text" &&
-    (candidate.autocomplete === undefined || candidate.autocomplete === "off") &&
-    (candidate.inputMode === "search" ||
-      [candidate.label, candidate.placeholder].some((text) => text && searchWords.test(text)));
-  return !search;
-}
-
-/**
- * The inputs of a code the judge says the opened sign-in link would show (`opened-link`, ADR
- * 0092 amendment of 2026-12-24), which a `link` page may show: a code input or a split
- * code's inputs, whichever of them the answer names. None for a code of another source or
- * an input that takes no code.
- */
-function openedLinkInputs(
-  page: LoginObservation,
-  code: { field: string; source: string } | undefined,
-): readonly ObservedCandidate[] {
-  if (code?.source !== "opened-link") return [];
-  const named = page.candidates.find((candidate) => candidate.id === code.field);
-  if (!named) return [];
-  return (
-    splitCodeInputs(page, named) ?? (isCodeField(named) || judgedCodeInput(named) ? [named] : [])
-  );
-}
 
 /**
  * Sign-in judge for a page a generated recipe's steps and handlers did not explain.
