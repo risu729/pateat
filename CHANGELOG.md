@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.0](https://github.com/risu729/pateat/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* **extension:** answer autofill and related-origin passkeys when managed ([#2455](https://github.com/risu729/pateat/issues/2455)) ([56298c7](https://github.com/risu729/pateat/commit/56298c7ea28d7c7b28e1c9355c961f1431777944))
+* **extension:** learn a code page that opens directly and sign in there ([#2454](https://github.com/risu729/pateat/issues/2454)) ([7c206d1](https://github.com/risu729/pateat/commit/7c206d1fabc78dacc465d2e715a769eb0dc87f67))
+* **login:** choose the card of an issuer's check by its name or the AI ([#2452](https://github.com/risu729/pateat/issues/2452)) ([964d471](https://github.com/risu729/pateat/commit/964d471bc56ad7add6e9849965567ce3a6fe5840))
+* **login:** fill the paying account's last digits on a card issuer's check ([#2453](https://github.com/risu729/pateat/issues/2453)) ([6bb98c3](https://github.com/risu729/pateat/commit/6bb98c3d9e7d96f5c029e56fcd5ee2b992187d39))
+* **login:** type an authenticator code on another origin of the site ([#2447](https://github.com/risu729/pateat/issues/2447)) ([a03b991](https://github.com/risu729/pateat/commit/a03b991527c11898b0c1e865c71bd8e6e126cd5d)), refs [#2423](https://github.com/risu729/pateat/issues/2423)
+* **popup:** say that Chrome may have blocked a site's window ([#2465](https://github.com/risu729/pateat/issues/2465)) ([47ddbf7](https://github.com/risu729/pateat/commit/47ddbf7eb5442c697288847edcce96932593a174)), refs [#2210](https://github.com/risu729/pateat/issues/2210)
+* **vault:** use cards and identities in managed browsers ([#2463](https://github.com/risu729/pateat/issues/2463)) ([e842ef9](https://github.com/risu729/pateat/commit/e842ef92f16b090b9f23e91cb9808c211bde9458))
+
+
+### Bug Fixes
+
+* **deps:** update dependency i18next to v27.2.17 ([#2467](https://github.com/risu729/pateat/issues/2467)) ([8194cea](https://github.com/risu729/pateat/commit/8194ceaa8a8a29443187b4792dae3ffc68ba0eeb))
+* **deps:** update recludat to v1.21.0 ([#2458](https://github.com/risu729/pateat/issues/2458)) ([a46a77b](https://github.com/risu729/pateat/commit/a46a77b917040c746aa9254ef4013ee49df09c4d))
+* **deps:** update recludat to v1.21.1 ([#2460](https://github.com/risu729/pateat/issues/2460)) ([5d010a1](https://github.com/risu729/pateat/commit/5d010a1f0bd0b5bae3d2d04e3bc39b4a289864af))
+* **deps:** update recludat to v1.22.0 ([#2464](https://github.com/risu729/pateat/issues/2464)) ([ae3feed](https://github.com/risu729/pateat/commit/ae3feed7dfaf68e694a7f0da251d881edb56c51b))
+* **extension:** read managed usernames on pages their items do not match ([#2461](https://github.com/risu729/pateat/issues/2461)) ([0e55f25](https://github.com/risu729/pateat/commit/0e55f252c4661b6139fdf00820ee13a96a56cf5b))
+* **generation:** keep a code page that follows a mailed link ([#2384](https://github.com/risu729/pateat/issues/2384)) ([#2450](https://github.com/risu729/pateat/issues/2450)) ([5a01efa](https://github.com/risu729/pateat/commit/5a01efa495bc6581f6b4c89a55a847b8464a4c14))
+* **login:** end a login in the tab its site opened ([#2462](https://github.com/risu729/pateat/issues/2462)) ([2f5a3f7](https://github.com/risu729/pateat/commit/2f5a3f72900e1d10f47388e3414148ec07499f18))
+* **login:** judge a card form whose inputs only numbered ids name ([#2449](https://github.com/risu729/pateat/issues/2449)) ([0f2d602](https://github.com/risu729/pateat/commit/0f2d60218018088620df5b97fd20ba7cd7f0a060)), refs [#2383](https://github.com/risu729/pateat/issues/2383)
+
 ## [0.3.0](https://github.com/risu729/pateat/compare/v0.2.0...v0.3.0) (2026-12-25)
 
 
