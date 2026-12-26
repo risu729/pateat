@@ -739,7 +739,11 @@ async function settleSentCode(rt: Runtime, run: Execution): Promise<void> {
  */
 export function sentCodeOver(rt: Runtime, metadata: LoginAttemptMetadata): void {
   const wait = rt.sentCodes.get(metadata.id);
-  if (!wait) return;
+  if (!wait) {
+    // One still being registered is removed once the service gave it, and holds no other's.
+    if (terminal(metadata)) rt.firstCodes.delete(metadata.id);
+    return;
+  }
   const goesOn = wait.link === true || wait.personChooses === true || wait.stopped === true;
   if (!terminal(metadata) && (!idle(metadata) || goesOn)) return;
   if (!terminal(metadata)) wait.left = true;

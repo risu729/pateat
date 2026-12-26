@@ -57,6 +57,7 @@ import { fillBaseline, fillBoundary, isFillAction } from "./sign-in-fill";
 import { watchPersonsTyping } from "./sent-code";
 import {
   awaitFirstCode,
+  dropEarlierWait,
   leadsToSentCode,
   awaitsSentCode,
   mayLeadToFirstCode,
@@ -413,6 +414,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     if (sentCode) {
       // Nothing is registered for a press that is not made (ADR 0041).
       if (await heldAfterRepair(rt, run)) return;
+      dropEarlierWait(rt, run);
       await readOperator(rt, run, await registerSentCode(rt, run));
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       // Its time starts now: a service that does not answer would use all of it up, and the
