@@ -207,6 +207,8 @@ test("production package permits local storage, the crypto host and the HTTPS lo
     },
   ]);
   expect(manifest.permissions).toEqual(["storage", "offscreen", "alarms", "idle"]);
+  // Asked for in the settings, for the windows a site opens at login (ADR 0009).
+  expect(manifest.optional_permissions).toEqual(["contentSettings"]);
   // The card shortcut, with no suggested key: the person sets one (ADR 0035).
   expect(manifest.commands).toEqual({ fill_card: { description: "__MSG_commandFillCard__" } });
   expect(manifest.host_permissions).toEqual(["https://*/*", "http://*/*"]);
@@ -228,6 +230,7 @@ test("production package permits local storage, the crypto host and the HTTPS lo
   // URL rechecks and worker reconnect require host access in addition to script
   // matches. Loopback HTTP belongs only to the synthetic build.
   expect(probeManifest.permissions).toEqual(["storage", "offscreen", "alarms", "idle"]);
+  expect(probeManifest.optional_permissions).toEqual(["contentSettings"]);
   expect(probeManifest.host_permissions).toEqual(["https://*/*", "http://127.0.0.1/*"]);
   expect(probeManifest.optional_host_permissions).toBeUndefined();
   // WebAuthn rejects IP-address origins, so only the passkey probe scripts use localhost.

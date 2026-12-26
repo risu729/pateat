@@ -65,6 +65,10 @@ export default defineConfig({
     },
     // `idle` for the vault timeout's "On system idle" and "On system lock" (ADR 0075).
     permissions: ["storage", "offscreen", "alarms", "idle"],
+    // Optional, so an update never disables the extension: the settings page asks for it, to let
+    // a site open windows during Pateat's login (ADR 0009 amendment of 2026-12-26). The managed
+    // build has no settings page to ask from, and its release allows no such field (ADR 0093).
+    ...(mode === "managed" ? {} : { optional_permissions: ["contentSettings"] }),
     // The card shortcut, like the official extension's `autofill_card`, with no suggested
     // key: the person sets one at chrome://extensions/shortcuts (ADR 0035).
     commands: { fill_card: { description: "__MSG_commandFillCard__" } },

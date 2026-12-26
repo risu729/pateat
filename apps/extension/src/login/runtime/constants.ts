@@ -91,6 +91,15 @@ export const SITE_WAIT_MS = HELD_CLICK_WAIT_MS + SITE_MOVE_MS;
 export const LOGIN_SITE_WAIT_ALARM = "pateat.login-site-wait";
 
 /**
+ * The alarm that wakes a stopped worker once the pop-ups allowed for a press end (ADR 0009
+ * amendment of 2026-12-26). They end `SITE_MOVE_MS` after it, which is also Chrome's shortest
+ * alarm delay. One set for a rule with less time left, as when another login's rule ended
+ * first, fires that delay after it was set, so up to that much late; it counts only for a
+ * worker that stopped meanwhile.
+ */
+export const LOGIN_WINDOWS_ALARM = "pateat.login-windows";
+
+/**
  * How long after the passkey bridge answered a tab's top document outside a login no new
  * automatic login starts on that page: the assertion is the page's sign-in, and the site
  * moves on by itself. A form still showing after it is read as the site's refusal, as for

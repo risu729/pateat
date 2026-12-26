@@ -2474,14 +2474,17 @@ Some sites open their signed-in screen in a new window after a passkey sign-in
 ([#2210](https://github.com/risu729/pateat/issues/2210)). Pateat's own press of
 the page's passkey button carries no user activation, so Chrome's pop-up blocker
 stops that window: the site takes the passkey, its sign-in form and passkey
-button go on showing in the same document, and no tab opens. An extension
-without the `contentSettings` permission gets no event for a blocked window. The
-person fixes it for good by allowing pop-ups for the site once.
+button go on showing in the same document, and no tab opens. An extension gets
+no event for a blocked window. The person fixes it for good by allowing pop-ups
+for the site once, or by giving Pateat the optional `contentSettings`
+permission, with which it allows them from its own press until the login
+succeeds, at most about 30 seconds after the press or the passkey
+([ADR 0009 amendment of 2026-12-26](0009-install-time-https-site-access.md#amendment-2026-12-26-windows-a-site-opens-at-login)).
 
 Decision (agent change, not confirmed by the owner): the popup gives a hint,
-which changes no result and no badge and asks for no permission. Nothing about
-it is stored: each time the popup asks for the page's status, once a second
-while it is open, the worker decides from that moment's state
+which changes no result and no badge and asks for no permission itself. Nothing
+about it is stored: each time the popup asks for the page's status, once a
+second while it is open, the worker decides from that moment's state
 (`apps/extension/src/login/runtime/blocked-window.ts`).
 
 - **The login.** It took the `passkey` route, has not ended, and Pateat's answer
@@ -2516,6 +2519,9 @@ while it is open, the worker decides from that moment's state
   ([ADR 0027](0027-per-account-login-routes.md)), and of one that waits for the
   site's other step, as after that hold. Under the line of a failure shown, as
   after an answer to the page's own request, it stands as a second line.
+- **The other way.** Below it, "Or let Pateat allow windows during its logins,
+  in settings" opens that section of the settings page, while Pateat does not
+  have the permission. The hint itself reads the same with it.
 
 Not chosen: noting it as the result settles or during the hold. A stored reading
 goes on showing after the page signed in in place, and reading the page during

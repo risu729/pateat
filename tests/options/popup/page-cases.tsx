@@ -34,6 +34,14 @@ export function registerPopupPageCases({
     ).toBeTruthy();
   });
 
+  test("a login whose window Chrome may have blocked leads to the setting for it", async () => {
+    const { client } = store();
+    const login = { state: "awaiting-result", passkeyFormShown: true as const };
+    const host = await mount(client, "https://bank.example/login", onPage({ login }));
+    await page.getByRole("link", { name: /^Or let Pateat allow windows/u }).click();
+    expect(host.openSettings).toHaveBeenCalledExactlyOnceWith("login-windows");
+  });
+
   test("the page section says why a page without a recipe was not sent to the AI", async () => {
     const { client } = store();
     await mount(client, "https://bank.example/login", onPage({ page: { generationSkip: "sent" } }));

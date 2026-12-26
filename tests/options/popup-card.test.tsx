@@ -118,6 +118,7 @@ async function mount(
     openSettings: vi.fn<PopupHost["openSettings"]>(),
     openDiagnostics: vi.fn<PopupHost["openDiagnostics"]>(),
     close: vi.fn<PopupHost["close"]>(),
+    windowsPermitted: vi.fn<PopupHost["windowsPermitted"]>(async () => false),
     watchSettings: vi.fn<PopupHost["watchSettings"]>(() => () => undefined),
   };
   await render(

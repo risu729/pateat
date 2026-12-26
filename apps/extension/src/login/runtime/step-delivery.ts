@@ -14,7 +14,7 @@ import { type Execution } from "./types";
 import { noteCredentialSent } from "./credential-sent";
 import { send } from "./attempt";
 import { destinationChosen } from "./sent-code";
-import { codeStep, mayPressKeys, selfSubmitStep } from "./steps";
+import { asksForPasskey, codeStep, mayPressKeys, selfSubmitStep } from "./steps";
 import { mayGoUnasked } from "./passkey-unasked";
 import type { StepSecrets } from "./step-values";
 import type { Runtime } from "./state";
@@ -75,9 +75,7 @@ export function deliverStep(
     (operation.step.kind === "fill" && operation.step.effect !== "prepare")
   ) {
     const at = Date.now();
-    const request =
-      (run.metadata.route === "passkey" && ownHandler === undefined) ||
-      (ownHandler !== undefined && run.recipe.handlers?.[ownHandler]?.kind === "passkey");
+    const request = asksForPasskey(run.recipe, run.metadata, operation.stepIndex);
     const before = rt.effects.get(tabId);
     // Only a handler's later steps keep the request of the step before them: a route
     // change, as a fall-back to the password after a passkey answer the site refused,

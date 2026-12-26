@@ -10,6 +10,7 @@ import { createSsoClient } from "../../src/login/sso-wire";
 import { createDetailClient } from "../../src/login/detail-wire";
 import { createCardClient } from "../../src/login/card-fill-wire";
 import { createBindingReviewClient } from "../../src/login/binding-review-wire";
+import { windowsPermitted } from "../../src/login/windows-permission";
 import { sendMessage } from "../../src/messaging/protocol";
 import { SiteApp } from "../../src/popup/site-app";
 import { SETTINGS_STORAGE_KEY } from "../../src/settings";
@@ -55,6 +56,7 @@ createRoot(root).render(
           else void browser.runtime.openOptionsPage();
           window.close();
         },
+        windowsPermitted,
         openDiagnostics() {
           void browser.tabs.create({ url: browser.runtime.getURL("/diagnostics.html") });
           window.close();

@@ -42,10 +42,13 @@ describe("passkey activity fences for manual login handoff", () => {
     const activeAtReply: boolean[] = [];
     const backing = source({ sign: vi.fn(async () => signing.promise) });
     const answered = vi.fn(() => activeAtReply.push(runtime.active("document-a")));
+    // The pop-ups allowed for a login's press wait for it (ADR 0009).
+    const finished = vi.fn(() => activeAtReply.push(runtime.active("document-a")));
     const runtime = createPasskeyRuntime(backing, {
       extensionId,
       policy: () => policyGate.promise,
       answered,
+      finished,
     });
     const pending = runtime.handle(request(), sender);
     expect(runtime.active("document-a")).toBe(true);
@@ -57,7 +60,8 @@ describe("passkey activity fences for manual login handoff", () => {
 
     expect(await pending).toMatchObject({ kind: "assertion" });
     expect(answered).toHaveBeenCalledTimes(1);
-    expect(activeAtReply).toEqual([true]);
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(activeAtReply).toEqual([true, false]);
     expect(runtime.active("document-a")).toBe(false);
   });
 
@@ -82,12 +86,17 @@ describe("passkey activity fences for manual login handoff", () => {
   it("releases activity after a signing failure", async () => {
     const signing = Promise.withResolvers<Uint8Array>();
     const backing = source({ sign: vi.fn(async () => signing.promise) });
-    const runtime = createPasskeyRuntime(backing, { extensionId, policy: () => policy });
+    const finished = vi.fn(() => {
+      throw new Error("synthetic failure");
+    });
+    const runtime = createPasskeyRuntime(backing, { extensionId, policy: () => policy, finished });
     const pending = runtime.handle(request(), sender);
     await vi.waitFor(() => expect(backing.sign).toHaveBeenCalledTimes(1));
     expect(runtime.active("document-a")).toBe(true);
+    expect(finished).not.toHaveBeenCalled();
     signing.reject(new Error("synthetic signing failure"));
     expect(await pending).toMatchObject({ kind: "delegate" });
+    expect(finished).toHaveBeenCalledTimes(1);
     expect(runtime.active("document-a")).toBe(false);
   });
 

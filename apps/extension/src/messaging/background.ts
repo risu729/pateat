@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { browser, type Browser, type PublicPath } from "wxt/browser";
 import { diagnosticsRequestSchema, type DiagnosticsRequest } from "../diagnostics/wire";
+import { WITHDRAW_WINDOWS } from "../login/windows-permission";
 import { CHOOSER_PAGE } from "../passkeys/chooser";
 import { onMessage, type BackgroundProtocol } from "./protocol";
 import { senderPageUrl } from "./sender";
@@ -24,6 +25,8 @@ export interface BackgroundAreas {
   /** `undefined` when the sender is not the chooser window. */
   chooser(request: unknown, sender: Sender): Promise<unknown> | undefined;
   login(request: unknown, sender: Sender): Promise<unknown>;
+  /** `login.windows.withdraw`, from the settings page only (ADR 0009). */
+  withdrawWindows(): Promise<boolean>;
   /**
    * The card judgement (ADR 0035 amendment of 2026-12-11): `card.frame`, from a content
    * script in a tab's frame, the nonce its top page posted it, which tells the worker which
@@ -107,11 +110,14 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
   answer("passkey-chooser", (request, sender) =>
     sender.id === browser.runtime.id ? areas.chooser(request, sender) : undefined,
   );
-  answer("login", (request, sender) =>
-    requestType(request)?.startsWith("login.") && !fromChooser(sender)
+  answer("login", (request, sender) => {
+    const type = requestType(request);
+    if (type === WITHDRAW_WINDOWS)
+      return fromPage(sender, "/options.html") ? areas.withdrawWindows() : undefined;
+    return type?.startsWith("login.") && !fromChooser(sender)
       ? areas.login(request, sender)
-      : undefined,
-  );
+      : undefined;
+  });
   // A tab's content script reports frames, hints and its part of a fill; the popup asks for
   // a tab's card section and fills it.
   answer("card", (request, sender) => {

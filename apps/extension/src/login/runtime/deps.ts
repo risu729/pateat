@@ -476,6 +476,12 @@ export type LoginRuntimeOptions = {
    */
   siteWait?: (when: number | undefined) => Promise<void> | void;
   /**
+   * Wakes a stopped worker at `when`, epoch milliseconds, once the pop-ups a press was allowed
+   * end (ADR 0009 amendment of 2026-12-26); the worker clears them as it starts. Undefined
+   * clears it.
+   */
+  windowsEnd?: (when: number | undefined) => Promise<void> | void;
+  /**
    * Whether a stored login waits for the site, so the worker stays up while the waits kept
    * in memory end it (ADR 0022). A watch's deadline needs only the `siteWait` alarm.
    * Called only when `siteWait` is given.

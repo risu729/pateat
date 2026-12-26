@@ -363,6 +363,8 @@ export const en = {
     "The login could not be confirmed: the sign-in form still showed after submitting. Check the username and password saved in the vault item.",
   "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.":
     "The passkey was sent, but the sign-in form still shows. Chrome may have blocked a window the site tried to open: if the address bar shows a blocked pop-up icon, allow pop-ups for this site there and log in again.",
+  "Or let Pateat allow windows during its logins, in settings":
+    "Or let Pateat allow windows during its logins, in settings",
   "Logging in…": "Logging in…",
   "no reason was recorded": "no reason was recorded",
   "The login stopped: {{why}}.": "The login stopped: {{why}}.",

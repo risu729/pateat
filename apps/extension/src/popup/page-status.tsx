@@ -14,6 +14,7 @@ import { Button } from "../options/button";
 import type { ReactNode } from "react";
 import { normalizeHostname } from "@pateat/contracts";
 import type { StatusResponse } from "../login/choice-wire";
+import { WindowPermissionLink, type WindowPermissionHost } from "./window-permission";
 import type { CodeFillShown, CodeWaitShown, LinkOfferShown } from "../login/code-wait-wire";
 import { DESCRIBED_WATCH_MAX_MS } from "../login/wire/constants";
 import { LinkOfferActions, linkOfferText } from "./link-offer";
@@ -634,6 +635,7 @@ export function PageStatusSection({
   onOpenLinkOffer,
   onFillCode,
   busy = false,
+  windowPermission,
 }: {
   status: Status | undefined;
   /**
@@ -653,6 +655,8 @@ export function PageStatusSection({
   /** The tab is in a private window whose automatic login is off (ADR 0062). */
   inPrivate?: boolean;
   onOpenDiagnostics?: (() => void) | undefined;
+  /** For the way to allow a window that Chrome may have blocked (ADR 0009). */
+  windowPermission?: WindowPermissionHost | undefined;
 }) {
   const { t } = useTranslation(undefined, { i18n });
   const codeWait = status ? status.codeWait : hiddenCodeWait;
@@ -683,6 +687,9 @@ export function PageStatusSection({
             );
           })}
         </ul>
+      )}
+      {windowPermission && lines.some(({ id }) => id === "login-window") && (
+        <WindowPermissionLink host={windowPermission} />
       )}
       {codeWait && onStopCodeWait && (
         <Button

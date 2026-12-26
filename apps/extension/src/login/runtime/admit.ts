@@ -37,6 +37,7 @@ import { passkeySignInLeft, personStepNext } from "./passkey-named";
 
 import { answerConfirming } from "./admit-confirming";
 import { linkOfferMoved } from "./link-offer";
+import { reviewWindows } from "./login-windows";
 import { confirmCodeMoved } from "./confirm-code";
 import { noteNextDocument } from "./lapsed-watch";
 import { settleFrames } from "./admit-frames";
@@ -275,6 +276,8 @@ export async function admit(
   if (oldLive && (!sameDocument || oldLive.path !== path))
     rt.ssoChoices?.documentChanged(document, "page-changed");
   rt.documents.set(key, live);
+  // The pop-ups allowed for a press go with the page it was made on (ADR 0009).
+  reviewWindows(rt);
   // A link the person is asked about goes with the page it was asked on (ADR 0092).
   if (document.frameId === 0)
     linkOfferMoved(rt, document.tabId, { documentId: document.documentId, url });

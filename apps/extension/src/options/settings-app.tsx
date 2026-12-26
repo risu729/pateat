@@ -11,6 +11,7 @@ import {
 import { useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AppWindow,
   Bug,
   CreditCard,
   EyeOff,
@@ -37,6 +38,8 @@ import { Button } from "./button";
 import { SETTINGS_QUERY_KEY, type SettingsClient } from "./client";
 import { VaultAccess, VaultRows } from "./connections";
 import { PRIVATE_WINDOWS_SECTION } from "../popup/pause";
+import { LOGIN_WINDOWS_SECTION } from "../login/windows-permission";
+import { LoginWindows, type LoginWindowsClient } from "./login-windows";
 import { PrivateWindows } from "./private-windows";
 import { PagePermissions } from "./page-permissions";
 import { PAGE_PERMISSIONS_SECTION } from "./page-permission-controls";
@@ -78,6 +81,7 @@ export function SettingsApp({
   vaultTimeout,
   deviceModelClient,
   transferClient,
+  loginWindowsClient,
 }: {
   client: SettingsClient;
   connectionClient?: ConnectionClient;
@@ -88,6 +92,8 @@ export function SettingsApp({
   deviceModelClient?: DeviceModelClient;
   /** Export and import of what a pairing shares (ADR 0040). */
   transferClient?: TransferClient;
+  /** This Chrome's permission for the windows a site opens at login (ADR 0009). */
+  loginWindowsClient?: LoginWindowsClient;
 }) {
   const { t } = useTranslation(undefined, { i18n });
   const queryClient = useQueryClient();
@@ -571,6 +577,9 @@ export function SettingsApp({
     { id: CARD_DEFAULTS_SECTION, label: t("Cards"), icon: CreditCard },
     { id: LINK_SENDERS_SECTION, label: t("Sign-in links"), icon: MailCheck },
     { id: PRIVATE_WINDOWS_SECTION, label: t("Private windows"), icon: EyeOff },
+    ...(loginWindowsClient
+      ? [{ id: LOGIN_WINDOWS_SECTION, label: t("Windows opened at login"), icon: AppWindow }]
+      : []),
     { id: PASSKEYS_SECTION, label: t("Passkeys"), icon: Fingerprint },
     { id: SERVICE_REPORTS_SECTION, label: t("Reports to the service"), icon: Send },
     ...(serviceClient ? [{ id: "sync", label: t("Sync service"), icon: Link }] : []),
@@ -771,6 +780,7 @@ export function SettingsApp({
             {accepted && <CardDefaults draft={draft} catalog={accepted.catalog} edit={edit} />}
             {accepted && <LinkSenders draft={draft} edit={edit} />}
             {accepted && <PrivateWindows draft={draft} edit={edit} />}
+            {accepted && loginWindowsClient && <LoginWindows client={loginWindowsClient} />}
             {accepted && <PasskeyPolicyPanel draft={draft} edit={edit} />}
             {accepted && <ServiceReports draft={draft} edit={edit} />}
           </fieldset>

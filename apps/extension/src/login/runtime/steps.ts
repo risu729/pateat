@@ -515,6 +515,21 @@ export function selfSubmitStep(
 }
 
 /**
+ * Whether the plan step at `index` asks for a passkey itself, as its press does: the `passkey`
+ * route's own step or a `passkey` handler's.
+ */
+export function asksForPasskey(
+  recipe: LoginRecipe,
+  metadata: LoginAttemptMetadata,
+  index: number,
+): boolean {
+  const handler = attemptPlan(recipe, metadata)?.[index]?.handler;
+  return handler === undefined
+    ? metadata.route === "passkey"
+    : recipe.handlers?.[handler]?.kind === "passkey";
+}
+
+/**
  * Whether a TOTP code's fill (see `codeStep`) went in, or may have, and its click has not
  * run (ADR 0027): a page that moved on meanwhile submitted the code by itself. A fill on a
  * software keyboard counts only after the page told of its first key press (`press`, ADR

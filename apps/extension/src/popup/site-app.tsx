@@ -53,6 +53,8 @@ export interface PopupHost {
   >;
   /** Opens the settings page, at the section of that ID when given. */
   openSettings(section?: string): void;
+  /** Whether Pateat may allow a site's windows during its login (ADR 0009). */
+  windowsPermitted(): Promise<boolean>;
   /** Opens the diagnostics page with the detailed log. */
   openDiagnostics(): void;
   /** Closes the popup, as once a picked login has started. */
@@ -604,6 +606,7 @@ export function SiteApp({
             onStopCodeWait={() => void stopCodeWait()}
             onOpenLinkOffer={(offer, always) => void openLinkOffer(offer, always)}
             onFillCode={(fill) => void fillCode(fill)}
+            windowPermission={host}
             busy={busy}
           >
             {detailSection}
