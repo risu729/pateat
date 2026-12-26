@@ -404,3 +404,27 @@ describe("the method choice a page's SSO login requests", () => {
     },
   );
 });
+
+describe("a page whose settings are read for its SSO offer", () => {
+  const noPauses = () =>
+    createLoginPauses({ getValue: async () => null, setValue: async () => undefined });
+  it("leaves the answer to its next announcement when that came during the read", async () => {
+    const h = await harness(noPauses());
+    vi.spyOn(h.rt.settings, "handle").mockImplementationOnce(async () => {
+      h.rt.documents.set(h.ctx.key, { ...h.ctx.live });
+      return structuredClone(h.saved);
+    });
+    expect(await offerSso(h.rt, h.ctx)).toEqual({ ok: false, reason: "stale-document" });
+    // Neither a refusal in the log nor an end of what the next announcement goes on with.
+    expect(h.ctx.refuse).not.toHaveBeenCalled();
+  });
+  it("is refused when they cannot be read", async () => {
+    const h = await harness(noPauses());
+    vi.spyOn(h.rt.settings, "handle").mockResolvedValueOnce({
+      version: 1,
+      ok: false,
+      error: { code: "storage-unavailable", message: "Synthetic failure" },
+    });
+    expect(await offerSso(h.rt, h.ctx)).toEqual({ ok: false, reason: "settings-unavailable" });
+  });
+});
