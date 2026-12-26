@@ -34,8 +34,7 @@ const passiveRetryable = (rt: Runtime, live: LiveDocument, record: LoginAttemptM
  * A login watched after a `challenge` runs nothing: it only waits for the person, who may
  * start over with this or another account instead (ADR 0088 amendment of 2026-12-26), as
  * after a failure shown. One with a page or a passkey of its own to go on with is not
- * replaced, nor one whose wait for a mailed or texted code the person sees, also once the
- * code came and is not typed yet.
+ * replaced, nor one whose wait for a mailed or texted code the person sees and can stop.
  */
 const watchRetryable = (rt: Runtime, record: LoginAttemptMetadata) => {
   if (record.state !== "watching") return false;

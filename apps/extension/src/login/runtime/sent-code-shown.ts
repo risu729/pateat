@@ -33,18 +33,6 @@ export const sentCodeWaits = (wait: SentCodeWait): boolean =>
   waiting(wait) && Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS;
 
 /**
- * Whether the login still has something to do with a wait the person sees: it waits, or its
- * code or link came and neither went to the page nor ended.
- */
-export const sentCodeOpen = (wait: SentCodeWait): boolean =>
-  !wait.first &&
-  !wait.ended &&
-  !wait.stopped &&
-  !wait.typed &&
-  !wait.delivered &&
-  Date.now() <= wait.handle.expires + CODE_WAIT_CLOCK_SLACK_MS;
-
-/**
  * Forgets the link of another domain the wait holds, offered or not (ADR 0092 amendment of
  * 2026-12-24): it is blanked, and nothing can open it any more.
  */
@@ -114,6 +102,9 @@ const holds = (wait: SentCodeWait): boolean =>
   !wait.first &&
   !wait.ended &&
   (wait.confirm?.held !== undefined || (wait.kept === true && Date.now() < wait.handle.expires));
+
+/** Whether the person sees the wait and can stop it: it waits, or holds a code that came. */
+export const sentCodeOpen = (wait: SentCodeWait): boolean => sentCodeWaits(wait) || holds(wait);
 
 /**
  * The tab's wait the person sees and stops: its running login's, or that of a page after a
@@ -232,7 +223,7 @@ export async function removeLeftoverCodes(rt: Runtime): Promise<void> {
  */
 export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
   const wait = waitOf(rt, tabId);
-  return wait && (sentCodeWaits(wait) || holds(wait)) ? shownOf(wait) : undefined;
+  return wait && sentCodeOpen(wait) ? shownOf(wait) : undefined;
 }
 
 /**

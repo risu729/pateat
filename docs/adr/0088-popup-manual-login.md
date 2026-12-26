@@ -350,8 +350,8 @@ replaced.
   on at once. Its record is removed and the new login starts on the page.
 - **Still refused** (`login-running`): a watched login whose page is being read;
   one whose wait for a code or link the person sees and can stop
-  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)), also once the code
-  or link came and is not used yet; one with a later page, a passkey page or a
+  ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)), also while it holds
+  a code that came for a later page; one with a later page, a passkey page or a
   code page of another origin of its own to go on with; and the identity
   provider's own login inside an SSO flow that still runs, also when its result
   settled as unknown, since the flow goes on with it

@@ -1340,10 +1340,10 @@ offer fingerprints the exact document, URL, frame and containing page; the
 worker checks the offer again before using the account. The request can retry
 its own ended or settled-unknown login and bypass automatic pauses, the
 repeat-login guard and other tabs' ended-record cooldowns. It also replaces the
-tab's own login that is only watched after a `challenge`, unless that login
-still waits for, or holds, a code or link sent to the person, has a later page,
-a passkey page or a code page of another origin to go on with, or is the
-identity provider's own login inside an SSO flow that still runs
+tab's own login that is only watched after a `challenge`, unless that login has
+a wait for a code or link sent to the person that the popup can stop, has a
+later page, a passkey page or a code page of another origin to go on with, or is
+the identity provider's own login inside an SSO flow that still runs
 ([amended 2026-12-26](adr/0088-popup-manual-login.md#amendment-2026-12-26-a-login-that-waits-for-the-person)).
 Active logins, another tab's challenge watch and account switches still hold it.
 No other tab's record is removed. A cached non-login judgement is checked again

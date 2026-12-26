@@ -252,7 +252,7 @@ describe("a pick over a login that waits for the person", () => {
 
   it.each([
     "a sent code",
-    "a code that came",
+    "a page to type a code that came",
     "a later page",
     "a passkey",
     "a code on another origin",
@@ -263,7 +263,7 @@ describe("a pick over a login that waits for the person", () => {
     const entry = { attemptId: id } as never;
     if (what === "a sent code")
       rt.sentCodes.set(id, { tabId: 1, handle: { expires: Date.now() + 60_000 } } as never);
-    if (what === "a code that came")
+    if (what === "a page to type a code that came")
       rt.sentCodes.set(id, {
         tabId: 1,
         arrived: true,
@@ -290,6 +290,11 @@ describe("a pick over a login that waits for the person", () => {
   it.each([
     ["has passed", { handle: { expires: Date.now() - 60 * 60_000 } }],
     ["was stopped", { stopped: true, handle: { expires: Date.now() + 60_000 } }],
+    // As for another address, or no longer readable: nothing is left to wait for or stop.
+    [
+      "brought a link that was not opened",
+      { arrived: true, link: true, handle: { expires: Date.now() + 60_000 } },
+    ],
     // Registered before any page asked for a code, so the person sees no wait to stop.
     ["is for no page yet", { first: true, handle: { expires: Date.now() + 60_000 } }],
   ])("is offered while the code's wait %s", async (_label, wait) => {
