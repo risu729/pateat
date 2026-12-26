@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/risu729/pateat/compare/v0.6.2...v0.6.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **api:** keep a mailed link's page whose code input the judge does not name ([#2498](https://github.com/risu729/pateat/issues/2498)) ([456de91](https://github.com/risu729/pateat/commit/456de91ff4286b62a48cda843bee72ce0e554297)), refs [#2486](https://github.com/risu729/pateat/issues/2486)
+
 ## [0.6.2](https://github.com/risu729/pateat/compare/v0.6.1...v0.6.2) (2026-12-26)
 
 
