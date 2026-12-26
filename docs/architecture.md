@@ -2599,9 +2599,9 @@ binding keeps naming the empty password, so the item signs in with its password
 once it has one. The steps before the stop run as on any `password` login. The
 login reaches the stop once the stop step's elements show. For a stop past the
 last step, the page after that step's `advance` takes the login there at once
-when it asks for a passkey after the step, waiting or answered by the passkey
-bridge. A page the recipe knows to say that a sign-in link was mailed ends the
-login `challenge` there, waiting for the link
+when it asks for a passkey after the step, waiting on the path the page shows or
+answered by the passkey bridge. A page the recipe knows to say that a sign-in
+link was mailed ends the login `challenge` there, waiting for the link
 ([ADR 0092 amendment of 2026-12-26](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-26-a-mailed-link-for-an-item-with-a-passkey-alone)).
 Otherwise that page is continued as any login's
 ([ADR 0018](adr/0018-recipe-generation-route.md); the owner's decision of

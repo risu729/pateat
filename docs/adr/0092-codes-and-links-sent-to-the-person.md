@@ -2661,8 +2661,8 @@ keeps the login out.
   password input nor a passkey request: one made since the press, one parked
   since before it on the path the page still shows, or one answered since.
   Otherwise it goes to its stop, which answers a parked request with the item's
-  passkey. A request of a path the page left does not count, as the stop hands
-  it on
+  passkey. A waiting conditional request of a path the page left does not count,
+  as the stop hands it on
   ([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-request-its-page-moved-away-from-2026-11-17)).
 - **A prompt the person dismissed** still counts as made, so the login then ends
   at its stop and the link is the person's to open.

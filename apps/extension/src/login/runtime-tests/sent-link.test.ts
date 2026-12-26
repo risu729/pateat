@@ -552,23 +552,31 @@ describe("signing in with a link sent by email (ADR 0092, delivery 8)", () => {
     }, 30_000);
 
     // The login's stop hands on a request of a path the page left (ADR 0034).
-    it("opens the link on a page that left the path of the request it made", async () => {
-      const { h, report } = signIn(codeWaits(), passkeyItem);
-      pressShows(() => {
-        fake.state.observedPath = "/check";
-        fake.state.pageUrl = `${origin}/check`;
-        showSent();
-      });
-      h.recipes.recipe.mockResolvedValue(
-        parseLoginRecipe({ ...advancing, handlers: [{ kind: "link", path: "/check" }] }),
-      );
-      ask(h);
-      expect(await h.hello()).toEqual({ ok: true });
-      await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
-        timeout: 8_000,
-      });
-      expect(waitReports(report)).toContainEqual(["opened", "via-site"]);
-    }, 15_000);
+    it.each([
+      ["before the press", false],
+      ["after it", true],
+    ])(
+      "opens the link on a page that left the path of the request it made %s",
+      async (_, late) => {
+        const { h, report } = signIn(codeWaits(), passkeyItem);
+        pressShows(() => {
+          if (late) ask(h);
+          fake.state.observedPath = "/check";
+          fake.state.pageUrl = `${origin}/check`;
+          showSent();
+        });
+        h.recipes.recipe.mockResolvedValue(
+          parseLoginRecipe({ ...advancing, handlers: [{ kind: "link", path: "/check" }] }),
+        );
+        if (!late) ask(h);
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]), {
+          timeout: 8_000,
+        });
+        expect(waitReports(report)).toContainEqual(["opened", "via-site"]);
+      },
+      15_000,
+    );
 
     // As for any login that stops before a missing password (ADR 0036).
     it("is not signed in by the account's name on a page after the link", async () => {
