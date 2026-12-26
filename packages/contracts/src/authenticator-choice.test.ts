@@ -546,6 +546,7 @@ describe("the code source of a judged page (ADR 0029 amendment of 2026-11-17)", 
     for (const code of [
       input("code", { role: "text", maxLength: 6, group: "f2" }),
       input("code", { role: "text", label: "Code we sent to your phone", group: "f2" }),
+      input("code", { role: "text", label: "認証番号", group: "f2" }),
       input("code", { role: "number", group: "f2" }),
       input("code", { group: "f2" }),
     ]) {

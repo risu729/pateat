@@ -406,8 +406,8 @@ export type Execution = {
    */
   passkeyTaken?: true;
   /**
-   * The step whose recorded press the page did before it was sent, when and where: it counts
-   * as sent once the running steps get to it.
+   * The step whose press the page did before it was sent, or while a CAPTCHA held it back,
+   * when and where: it counts as sent once the running steps get to it.
    */
   passkeyPress?: { stepIndex: number; documentId: string; at: number };
   /** Ends the wait for the current step's elements, once the page did the step. */

@@ -91,6 +91,7 @@ export function firstCodeField(page: {
           (other.group === tel.group ||
             other.role !== "text" ||
             other.maxLength !== undefined ||
+            namedAsCode(other) ||
             /\bcodes?\b|コード/iu.test(`${other.label ?? ""} ${other.placeholder ?? ""}`)),
       )
     );

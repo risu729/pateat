@@ -243,29 +243,46 @@ describe("a passkey button whose page asks by itself", () => {
     expect(status()).toMatchObject({ operationKind: "click", operationEffect: "submit" });
   });
 
-  it("presses the second passkey button of a document whose first press was answered", async () => {
-    const second = target("use-security-key");
-    const { h } = await onClaim({
-      recipe: parseLoginRecipe({
-        ...recipe,
-        completion: [{ target: target("logout") }],
-        handlers: [
-          { kind: "passkey", path: "/claim", target: key },
-          { kind: "passkey", path: "/verify", target: second },
-        ],
-      }),
-    });
-    await until(waiting);
-    fake.state.onExecute = async () => {
-      if (fake.state.observedPath !== "/claim") return;
-      answer(h);
-      fake.state.observedPath = "/verify";
-      fake.state.present = new Set([second.value]);
-    };
-    fake.state.disabled = new Set();
-    await until(() => presses(second.value) === 1);
-    expect(presses()).toBe(1);
-  });
+  it.each(["after the press", "after the person's press under a CAPTCHA"])(
+    "presses the second passkey button of a document answered %s",
+    async (when) => {
+      const captcha = when.includes("CAPTCHA");
+      const second = target("use-security-key");
+      const { h } = await onClaim({
+        recipe: parseLoginRecipe({
+          ...recipe,
+          completion: [{ target: target("logout") }],
+          handlers: [
+            { kind: "passkey", path: "/claim", target: key },
+            { kind: "passkey", path: "/verify", target: second },
+          ],
+        }),
+      });
+      await until(waiting);
+      const quiet = { password: false, code: false, invalid: false, alert: false };
+      const goOn = () => {
+        answer(h);
+        fake.state.observedPath = "/verify";
+        fake.state.present = new Set([second.value]);
+      };
+      fake.state.onExecute = async () => {
+        if (fake.state.observedPath !== "/claim") return;
+        if (!captcha) return goOn();
+        fake.state.executeReply = { ok: false, reason: "captcha" };
+        fake.state.signs = { ...quiet, captcha: true, captchaUnsolved: true };
+      };
+      fake.state.disabled = new Set();
+      await until(() => presses() === 1);
+      if (captcha) {
+        await vi.advanceTimersByTimeAsync(30_000);
+        fake.state.executeReply = undefined;
+        goOn();
+        fake.state.signs = { ...quiet, captcha: false };
+      }
+      await until(() => presses(second.value) === 1);
+      expect(presses()).toBe(1);
+    },
+  );
 
   it.each([
     ["with another item", { connectionId, itemId: otherItemId }, "synthetic-document"],

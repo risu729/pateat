@@ -132,12 +132,16 @@ export async function passkeyAnsweredStep(
     run.passkeyPress = { stepIndex, documentId: run.live.document.documentId, at };
     return;
   }
-  // What a press asked for is that press's answer, not the next button's. A press held back for
-  // a CAPTCHA asked for nothing, and the answer stands for it once the CAPTCHA passes.
+  // A press held back for a CAPTCHA is done by the page too, once the login goes back to it, and
+  // the answer is no later button's.
+  if (run?.heldForCaptcha && at !== undefined) {
+    const { stepIndex } = run.metadata;
+    run.passkeyPress = { stepIndex, documentId: run.live.document.documentId, at };
+  }
+  // What a press asked for is that press's answer, not the next button's.
   const answer = rt.passkeyAnswers.get(`${tabId} ${siteOrigin}`);
   const effect = rt.effects.get(tabId);
   if (
-    !run?.heldForCaptcha &&
     answer?.attemptId !== undefined &&
     effect?.attemptId === answer.attemptId &&
     effect.request &&
