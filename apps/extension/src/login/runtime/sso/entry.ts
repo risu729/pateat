@@ -224,8 +224,9 @@ export async function offerSso(
   // A confirmed tab's page that is classified first offers no SSO (ADR 0035 delivery 3).
   if (existing?.state === "authenticated" && (await confirmClassifies(rt, ctx))) return undefined;
   const saved = await rt.settings.handle({ version: 1, type: "settings.get" });
-  if (!saved.ok || rt.documents.get(ctx.key) !== ctx.live)
-    return ctx.refuse("settings-unavailable");
+  // The document announced itself again meanwhile, and that announcement decides.
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  if (!saved.ok) return ctx.refuse("settings-unavailable");
   if (
     !ctx.manual &&
     resolvePagePermission(saved.snapshot.settings, ctx.live.url, "sign-in")?.permission !== "auto"
@@ -306,6 +307,7 @@ export async function offerSso(
   );
   if (rt.documents.get(ctx.key) !== ctx.live) return ctx.refuse("stale-document");
   const described = await rt.options.sso.describe(account);
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   if (!described.ok) return ctx.refuse(described.reason);
   const targets = new Map<string, { target: LoginTarget; label: string }>();
   const linkIds = new Set<string>();

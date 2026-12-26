@@ -6,7 +6,7 @@ import {
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
 import { setAccountPolicy } from "../../vault/__fixtures__/policy";
-import type { AdmitContext } from "../runtime/admit-context";
+import type { AdmitContext, AdmitStartContext } from "../runtime/admit-context";
 import type { ManualStart } from "../runtime/manual-scope";
 import type { PickedAccount } from "../runtime/session-schemas";
 import type { LiveDocument } from "../runtime/types";
@@ -21,6 +21,7 @@ vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.mock("wxt/utils/storage", () => ({ storage: io }));
 const { createRuntimeState } = await import("../runtime/state");
 const { offerSso } = await import("../runtime/sso/entry");
+const { admitStart } = await import("../runtime/admit-start");
 const { beginSso, cancelSso } = await import("../runtime/sso/flow");
 const { authorizeSso } = await import("../runtime/sso-effects");
 const { pauseFor } = await import("../runtime/pause");
@@ -403,4 +404,60 @@ describe("the method choice a page's SSO login requests", () => {
       expect(request).toHaveBeenCalledWith(expect.objectContaining({ incognito, basis: h.saved }));
     },
   );
+});
+
+describe("a page whose next announcement comes during its SSO offer", () => {
+  const unreadable = {
+    version: 1,
+    ok: false,
+    error: { code: "storage-unavailable", message: "Synthetic failure" },
+  } as const;
+  const start = () =>
+    harness(createLoginPauses({ getValue: async () => null, setValue: async () => undefined }));
+  type Harness = Awaited<ReturnType<typeof start>>;
+  const announceAgain = ({ rt, ctx }: Harness) => rt.documents.set(ctx.key, { ...ctx.live });
+  const reads: [string, (h: Harness) => void][] = [
+    [
+      "a read of the settings",
+      (h) =>
+        vi.spyOn(h.rt.settings, "handle").mockImplementationOnce(async () => {
+          announceAgain(h);
+          return structuredClone(h.saved);
+        }),
+    ],
+    [
+      "a failed read of its SSO methods",
+      (h) =>
+        vi.spyOn(h.rt.options.sso!, "describe").mockImplementationOnce(async () => {
+          announceAgain(h);
+          return { ok: false, reason: "vault-unavailable" };
+        }),
+    ],
+  ];
+  it.each(reads)("leaves the answer to it after %s", async (_name, arrange) => {
+    const h = await start();
+    arrange(h);
+    expect(await offerSso(h.rt, h.ctx)).toEqual({ ok: false, reason: "stale-document" });
+    // Neither a refusal in the log nor an end of what the next announcement goes on with.
+    expect(h.ctx.refuse).not.toHaveBeenCalled();
+  });
+  it("leaves the answer to it after a failed read at the login's start", async () => {
+    const h = await start();
+    delete h.ctx.manual;
+    vi.spyOn(h.rt.settings, "handle").mockImplementationOnce(async () => {
+      announceAgain(h);
+      return unreadable;
+    });
+    expect(await admitStart(h.rt, h.ctx as AdmitStartContext)).toEqual({
+      ok: false,
+      reason: "stale-document",
+    });
+    expect(h.ctx.refuse).not.toHaveBeenCalled();
+  });
+  it("is refused without one when the settings cannot be read", async () => {
+    const h = await start();
+    vi.spyOn(h.rt.settings, "handle").mockResolvedValueOnce(unreadable);
+    await offerSso(h.rt, h.ctx);
+    expect(h.ctx.refuse).toHaveBeenCalledWith("settings-unavailable");
+  });
 });
