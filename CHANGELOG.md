@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.2](https://github.com/risu729/pateat/compare/v0.6.1...v0.6.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.10 ([#2495](https://github.com/risu729/pateat/issues/2495)) ([b267980](https://github.com/risu729/pateat/commit/b267980776ca3b8b1b56c95b64f728f7be78489f))
+* **deps:** update recludat to v1.26.1 ([#2497](https://github.com/risu729/pateat/issues/2497)) ([8e6bf5e](https://github.com/risu729/pateat/commit/8e6bf5e50526549d7e3a1d8734388bc4d2b9ad33))
+* **login:** go on after a page's own passkey request, a long tel code field and a form at its own URL ([#2493](https://github.com/risu729/pateat/issues/2493)) ([85dbd7d](https://github.com/risu729/pateat/commit/85dbd7da25da33ec487118e3f0d70ba02f2e0d48)), refs [#2486](https://github.com/risu729/pateat/issues/2486)
+
 ## [0.6.1](https://github.com/risu729/pateat/compare/v0.6.0...v0.6.1) (2026-12-26)
 
 
