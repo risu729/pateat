@@ -866,9 +866,6 @@ These cases are not done yet:
   detail gets it from the login item's own custom fields, such as the answer to
   a secret question, but never from an identity, a card or a secure note. A card
   fill finds no card.
-- Recludat refuses to read a custom field whose value is missing, not only
-  empty. An item with such an `SSO` field cannot sign in through a provider or
-  be the provider's account.
 - A page is sent for neither a recipe nor a judgement while the username of an
   account that does not match the page's own URL would have to be hidden from
   it. This happens when an item matches only a frame of the page, or when a
