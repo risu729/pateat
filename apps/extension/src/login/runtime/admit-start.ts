@@ -121,9 +121,8 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
 
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
 
-  if (!snapshot.ok) return ctx.refuse(snapshot.error.code);
-
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  if (!snapshot.ok) return ctx.refuse(snapshot.error.code);
   if (!manualCurrent()) return ctx.refuse("manual-request-ended");
 
   // A close/navigation can happen while settings storage was awaited.

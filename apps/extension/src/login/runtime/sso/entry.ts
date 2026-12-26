@@ -307,6 +307,7 @@ export async function offerSso(
   );
   if (rt.documents.get(ctx.key) !== ctx.live) return ctx.refuse("stale-document");
   const described = await rt.options.sso.describe(account);
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   if (!described.ok) return ctx.refuse(described.reason);
   const targets = new Map<string, { target: LoginTarget; label: string }>();
   const linkIds = new Set<string>();
