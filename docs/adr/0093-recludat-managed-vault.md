@@ -340,7 +340,10 @@ these details:
   an identity it does not: such an item gives nothing where Pateat asks for the
   master password, as nobody can type it there.
 - Values that are filled can be read by the agent that controls the browser, as
-  a filled username can. When a payment form may be filled there is not decided.
+  a filled username can.
+- Payment forms are not filled there for now. The owner decided at 08:27 UTC
+  that cards and identities first serve logins only, and that payment forms
+  follow later.
 
 ### Amendment: Catalog reuse (2026-12-20)
 
