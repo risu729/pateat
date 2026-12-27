@@ -2725,9 +2725,9 @@ and types the code whichever way it came (`sentCodeChannel`).
 - **Two recipes' handlers** on one page that differ only in the channel start a
   login, as two that are the same do
   ([ADR 0049](0049-start-at-a-later-step.md)).
-- **The handler keeps its `channel`** as what the judge read. It is not used for
-  the wait or its display: the badge and the popup name no channel while the
-  wait stands, as either may come.
+- **The handler keeps its `channel`** as what the judge read; no wait or display
+  uses it. The badge and the popup say "by email or SMS" while either may come,
+  and name one channel only where the wait is for one alone.
 
 Rejected:
 
