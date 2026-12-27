@@ -1,7 +1,7 @@
 import type { LoginHandler, LoginStep } from "@pateat/contracts";
 import type { TargetCheck } from "../wire/primitives";
 import { observe } from "./reconcile";
-import { readSignInState } from "./sign-in";
+import { nextCodeSign, readSignInState } from "./sign-in";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
 
@@ -14,6 +14,8 @@ const emptied: ReadonlySet<TargetCheck> = new Set([
   // Empty too, on a page that says it sent a code: the next one, by another way.
   "code-sent",
 ]);
+/** An input that is gone or no longer shown. */
+const left: ReadonlySet<TargetCheck> = new Set(["missing", "hidden-attr", "not-rendered"]);
 /** Handlers that type nothing and whose press leads to a page that asks for a code. */
 const leadsToCode: ReadonlySet<LoginHandler["kind"]> = new Set([
   "authenticator",
@@ -28,17 +30,21 @@ export function rememberRefusal(run: Execution, path: string): void {
 
 /**
  * Whether the page took the press of this login's handler `index` and shows the next one in the
- * same document, at another path, though a button found as the handler's own still shows, as
- * "Continue" does on each page of a sign-in (ADR 0027 amendment of 2026-12-27, #1670). `steps`
- * are the handler's as this login runs them.
+ * same document, though a button found as the handler's own still shows, as "Continue" does on
+ * each page of a sign-in (ADR 0027 amendments of 2026-12-27, #1670). `steps` are the handler's as
+ * this login runs them.
  *
- * None of the inputs they fill holds a value there, and the page says of none that a code was
- * refused, nor said so at that path before (`codeRefusedAt`), as a message that closes by itself.
+ * At another path, none of the inputs they fill holds a value, and the page says of none that a
+ * code was refused, nor said so at that path before (`codeRefusedAt`), as a message that closes by itself.
  * A page that only changed its address while it checks what was typed keeps the value, or
  * disables the input, and stays the handler's. After a press that typed nothing, the page must
  * ask for a code, as its press leads to; the page of a passkey's button, whose request the
  * person may still answer, stays held wherever it goes. So does one whose press was left to the
  * person under a CAPTCHA.
+ *
+ * At the handler's own path, the page after a press that typed something shows none of those
+ * inputs any more but another one for a code, still empty, and refused none.
+ * Words that may say so, beside either, keep the page held from then on.
  */
 export async function movedInPlace(
   rt: Runtime,
@@ -66,7 +72,24 @@ export async function movedInPlace(
     inputs.map(() => "next-code" as const),
     { explain: true },
   );
-  if (!observed?.checks || observed.path === handler.path) return false;
+  if (!observed?.checks) return false;
+  if (observed.path === handler.path) {
+    // Such words may stand on the page from the start, so here they only keep it held.
+    if (observed.checks.includes("code-refused")) run.heldRefused = index;
+    if (run.heldRefused === index) return false;
+    // A `detail` handler whose inputs the page only hides counts as shown again there.
+    if (
+      !observed.checks.every((check) =>
+        handler.kind === "detail" ? check === "missing" : left.has(check),
+      )
+    )
+      return false;
+    const next = await nextCodeSign(rt, run);
+    if (next === "refused") run.heldRefused = index;
+    if (next !== "empty" || run.codeRefusedAt?.has(observed.path)) return false;
+    run.nextInPlace = observed.path;
+    return true;
+  }
   if (observed.checks.includes("code-refused")) rememberRefusal(run, observed.path);
   if (
     run.codeRefusedAt?.has(observed.path) ||

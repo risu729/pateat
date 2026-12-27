@@ -428,6 +428,8 @@ export const stateResultSchema = v.variant("ok", [
     signs: v.strictObject({
       password: v.boolean(),
       code: v.boolean(),
+      /** With `nextCode` asked: the shown code inputs are empty, or the page refused a code. */
+      nextCode: v.optional(v.picklist(["empty", "refused"])),
       captcha: v.boolean(),
       /** The shown CAPTCHA has not been solved yet (ADR 0029 amendment of 2026-11-07). */
       captchaUnsolved: v.optional(v.literal(true)),

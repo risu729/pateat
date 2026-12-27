@@ -429,11 +429,15 @@ export function createBrowserFake() {
           if (require === "next-code")
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
-              : state.typedCode.has(value)
-                ? "code-typed"
-                : state.refusedCode.has(value)
-                  ? "code-refused"
-                  : "code-sent";
+              : state.hiddenInputs.has(value)
+                ? "not-rendered"
+                : state.typedCode.has(value)
+                  ? "code-typed"
+                  : state.refusedCode.has(value)
+                    ? "code-refused"
+                    : "code-sent";
+          // The page's words are read for the app before they are for a refusal.
+          if (require === "next-app-code" && !state.appCode.has(value)) return "code-unnamed";
           if (require === "next-app-code" && state.refusedCode.has(value)) return "code-refused";
           if (require === "watched-totp-code")
             return state.unusable.has(value) || state.disabled.has(value)

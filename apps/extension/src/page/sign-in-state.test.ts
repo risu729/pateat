@@ -27,6 +27,29 @@ describe("showsOnlyOwnCode", () => {
   });
 });
 
+describe("the next code (`nextCode`)", () => {
+  const sign = (html: string) => {
+    document.body.innerHTML = html;
+    return pageSigns(document, { nextCode: true }).nextCode;
+  };
+  const input = '<input id="app" autocomplete="one-time-code" maxlength="6">';
+
+  it("says whether the shown code inputs are empty or the page refused a code", () => {
+    expect(sign(`<p>Enter the code from your app</p>${input}`)).toBe("empty");
+    expect(sign('<label>Authentication Code<input type="text"></label>')).toBe("empty");
+    expect(sign(input.replace("<input", '<input value="12"'))).toBeUndefined();
+    expect(sign(`<p>That code is incorrect.</p>${input}`)).toBe("refused");
+    expect(sign(input.replace("<input", '<input aria-invalid="true"'))).toBe("refused");
+    expect(sign(`${input}<input value="1" autocomplete="one-time-code">`)).toBeUndefined();
+    expect(sign('<input type="email">')).toBeUndefined();
+  });
+
+  it("is read only when asked for", () => {
+    document.body.innerHTML = input;
+    expect(pageSigns(document)).not.toHaveProperty("nextCode");
+  });
+});
+
 describe("pageSigns", () => {
   it.each(["input", "form"])("ignores a named region after its %s was detached", (selector) => {
     document.body.innerHTML =

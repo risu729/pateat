@@ -448,11 +448,16 @@ export async function captchaUnsolved(rt: Runtime, run: Execution): Promise<bool
   return (await stateSigns(rt, run))?.captchaUnsolved === true;
 }
 
+/** What the page's shown code inputs say of the next code, or `undefined` when nothing. */
+export async function nextCodeSign(rt: Runtime, run: Execution) {
+  return (await stateSigns(rt, run, { nextCode: true }))?.nextCode;
+}
+
 /** The page's sign-in signs, as `login.state` reads them, or `undefined` unread. */
-async function stateSigns(rt: Runtime, run: Execution) {
+async function stateSigns(rt: Runtime, run: Execution, ask: { nextCode?: true } = {}) {
   let response: unknown;
   try {
-    response = await send(rt, run.live, { type: "login.state" });
+    response = await send(rt, run.live, { type: "login.state", ...ask });
   } catch {
     return undefined;
   }

@@ -3318,7 +3318,10 @@ and nothing says that a code was refused (`next-app-code`,
   there, a `totp` handler needs a page that names the app and refuses nothing.
 
 **Limits.** An app's page on the same path that shows the sent code's button
-beside another input is still held for two minutes, then left to the person. A
+beside another input is still held for two minutes, then left to the person
+(since 2026-12-27 only while the sent code's input still shows or words that
+look like a refusal were seen,
+[amendment](#amendment-2026-12-27-another-codes-input-at-the-same-address)). A
 refusal in words the list lacks, or one that shows only after the page already
 named the app, is not seen.
 
@@ -3615,8 +3618,9 @@ What is still held as before, for two minutes, or ten under a CAPTCHA:
 
 - a page that only changed its address while it checks the code, which keeps
   what was typed or disables the input;
-- a page on the handler's own path, but for an app's code after a sent one. Two
-  addresses that differ only in a part read as `[id]` are the same path;
+- a page on the handler's own path, but for an app's code after a sent one and
+  [another code's input](#amendment-2026-12-27-another-codes-input-at-the-same-address).
+  Two addresses that differ only in a part read as `[id]` are the same path;
 - the page of a passkey's button, a `passkey` handler's or the `passkey`
   route's, on any path, since the person may still answer the request;
 - the page after a `password` handler's press, until it asks for the password,
@@ -3684,5 +3688,47 @@ minutes such a login would otherwise answer any page of the site that says it
 sent a code, also one that approves a transfer or a change of the account, and
 its wait would mostly begin after the mail came. No record shows a login that
 needed it.
+
+Tested with synthetic pages; not yet seen on a real site.
+
+## Amendment 2026-12-27: another code's input at the same address
+
+**Problem** ([#1670](https://github.com/risu729/pateat/issues/1670)). The
+amendment on
+[the next page](#amendment-2026-12-27-the-next-page-in-the-same-document) kept
+holding a page at the handler's own path. A site that takes one code and then
+draws the next code's page at the same address, with another input and the same
+button, was so still taken for the old page: nothing happened for two minutes,
+and the page was then left to the person unjudged. Found in the code; no record
+shows such a site.
+
+**Decision** (by an agent, not confirmed by the owner). `movedInPlace` also
+releases the click at the handler's own path when all of this holds:
+
+- the press sent what the handler typed, and every input it filled is gone or no
+  longer shown (one that shows, empty or not, keeps the page the handler's);
+- the page shows an input for a code, and every such input is empty
+  (`nextCode`, which `login.state` answers when asked);
+- the page does not say that a code was refused, nor was it seen to earlier at
+  that path. The sign for that is `heldRefused`, or `codeRefusedAt`.
+
+Words of that kind seen here, as a "Try again" that always stands on the page,
+only keep it held (`heldRefused`). They do not stop the app's code in the same
+input, or in another, once the words are gone, and the button for another
+([amendment of 2026-12-25](#amendment-2026-12-25-an-apps-code-after-a-sent-one-in-the-same-input)).
+
+The page is then entered with a known handler, or judged. After a sent code an
+app's code still goes only to a page there that names an authenticator app
+(`next-app-code`). A recipe has one handler of a kind per path, so a refused
+code's input drawn again under another name gets no second code by itself.
+
+**Limits.** A second page of the same kind at the same address, as two mailed
+codes in a row, is judged but left to the person. A `detail` handler's page is
+released only once its inputs are gone, not while the page only hides them. A
+page that shows a code's input before the site has answered the first one is
+read too early, as at another path. A refusal shown only while the input still
+holds the code or is disabled, or while no input for a code shows, is not seen.
+When the site then draws another input that names an authenticator app, the
+app's code is typed there.
 
 Tested with synthetic pages; not yet seen on a real site.

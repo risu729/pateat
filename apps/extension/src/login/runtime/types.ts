@@ -318,6 +318,8 @@ export type Execution = {
    * (`movedInPlace`), where the handler's page may still refuse what was typed.
    */
   nextInPlace?: string;
+  /** The handler whose own path seemed to refuse its code, which keeps its click held. */
+  heldRefused?: number;
   /** How many failures shown this run read; the document of each is read no further. */
   failures?: number;
   operation?: LoginOperation;

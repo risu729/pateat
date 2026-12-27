@@ -80,10 +80,19 @@ const refusalLimit = 20_000;
  * Words that only advise what to do when a code does not work count too. Only this flag leaves
  * the function.
  */
-export function codeRefused(field: HTMLInputElement): boolean {
-  const { ownerDocument: document } = field;
-  if (field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true") return true;
-  if (field.validity.customError) return true;
+export const codeRefused = (field: HTMLInputElement): boolean =>
+  anyCodeRefused(field.ownerDocument, [field]);
+
+/** {@link codeRefused} of any of these inputs of one page, whose text is read once. */
+export function anyCodeRefused(document: Document, fields: readonly HTMLInputElement[]): boolean {
+  if (
+    fields.some(
+      (field) =>
+        field.getAttribute("aria-invalid")?.trim().toLowerCase() === "true" ||
+        field.validity.customError,
+    )
+  )
+    return true;
   const text = readBehindModal(document, () => renderedText(document.body, refusalLimit)) ?? "";
   const words = text.normalize("NFKC").replaceAll("\u2019", "'").replaceAll(/\s+/gu, " ");
   return (

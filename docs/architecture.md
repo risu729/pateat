@@ -3133,13 +3133,18 @@ code the page submitted itself, still shows in that document, the page is
 neither judged nor settled for up to two minutes; then it ends `challenge`. A
 sent code's page that then names an authenticator app beside its empty input,
 and does not say that a code was refused, is the next page: the hold ends, and
-that `sent-code` handler does not count as shown again (`sentCodeLeftForApp`).
-A document that shows another path than the handler's, where none of the inputs
+that `sent-code` handler does not count as shown again (`sentCodeLeftForApp`). A
+document that shows another path than the handler's, where none of the inputs
 the login filled holds a value any more and no code was refused, is the next
 page too, whatever its button is called; after a press that only chose how to
-get a code, one that asks for a code is. It is read as any page after a step
-(`movedInPlace`,
-[ADR 0027 amendment of 2026-12-27](adr/0027-per-account-login-routes.md#amendment-2026-12-27-the-next-page-in-the-same-document)).
+get a code, one that asks for a code is. At the handler's own path, a page is
+the next one once those inputs no longer show and every input for a code it
+shows, at least one, is empty, unless a refusal was seen there. The next page is
+read as any page after a step (`movedInPlace`, ADR 0027 amendments of
+2026-12-27,
+[the next page](adr/0027-per-account-login-routes.md#amendment-2026-12-27-the-next-page-in-the-same-document)
+and
+[another input](adr/0027-per-account-login-routes.md#amendment-2026-12-27-another-codes-input-at-the-same-address)).
 A `passkey` handler's page and a press left to the person stay held.
 Once a sent code was typed on a path, a `totp` handler there needs such a page,
 in a new document too, and one that refused the sent code gets no app's code
