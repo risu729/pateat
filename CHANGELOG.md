@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/risu729/pateat/compare/v0.6.4...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* **cards:** fill a holder name split over two inputs, in kana when asked ([#2509](https://github.com/risu729/pateat/issues/2509)) ([c478bae](https://github.com/risu729/pateat/commit/c478bae7b98bdbde8e34dd1ce22455ea479efd37))
+
+
+### Bug Fixes
+
+* **deps:** update dependency hono to v5.0.6 ([#2508](https://github.com/risu729/pateat/issues/2508)) ([7ec09ae](https://github.com/risu729/pateat/commit/7ec09aee8720fbff47b62b07a944fa1b4b665b73))
+* **inference:** keep a card form whose holder name is in several inputs ([#2505](https://github.com/risu729/pateat/issues/2505)) ([bc5d2d2](https://github.com/risu729/pateat/commit/bc5d2d27920a185267d335ae87373ef931f59db6))
+* **login:** read a sign-in in a layer over the whole page as a dialog ([#2507](https://github.com/risu729/pateat/issues/2507)) ([55bd8bb](https://github.com/risu729/pateat/commit/55bd8bbebc2c9d930178e250f53143d7b2e087d2))
+
 ## [0.6.4](https://github.com/risu729/pateat/compare/v0.6.3...v0.6.4) (2026-12-26)
 
 
