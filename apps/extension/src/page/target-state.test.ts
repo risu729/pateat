@@ -644,6 +644,14 @@ describe("one input that takes a mailed code, then an authenticator app's", () =
     expect(targetCheck(document, field, "next-code")).toBe("ok");
     shows("Don't ask again on this device. Try again.");
     expect(targetCheck(document, field, "next-code")).toBe("code-refused");
+    for (const refusal of [
+      "Don't ask for a code on this device</p><p>Verify</p><p>Incorrect code, try again",
+      "Don't ask for a code on this device</p><p>Please try again",
+      "Unable to use this authenticator app code",
+    ]) {
+      shows(refusal);
+      expect(targetCheck(document, field, "next-code")).toBe("code-refused");
+    }
     shows("Incorrect code. We sent a 6-digit code to person@example.com.");
     expect(targetCheck(document, field, "next-code")).toBe("code-refused");
     document.querySelector("input")!.disabled = true;

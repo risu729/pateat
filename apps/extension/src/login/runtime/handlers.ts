@@ -315,7 +315,7 @@ export async function enterHandler(
     // 2026-12-25).
     const afterSent = handler.kind === "totp" && typedSent;
     // The next page in place of a sent code's, at another path, must refuse none either, but it
-    // need not name the app (`next-code`, amendment of 2026-12-27).
+    // need not name the app unless a page had to before (`next-code`, amendment of 2026-12-27).
     if (
       handler.kind === "totp" &&
       (typedSent || besideSent) &&

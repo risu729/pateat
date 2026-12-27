@@ -3604,7 +3604,8 @@ next one depends on what the handler's press sent:
 Where that next page shows in place of a sent code's, a `totp` handler of it is
 entered only while its own input is empty and the page
 neither says that a code was sent nor says, or said, that one was refused
-(`next-code`). It need not name the app, as it must on the sent code's own path.
+(`next-code`). It need not name the app, as it must on the sent code's own path
+and, as before, in a watched login or one whose code's destination was chosen.
 A next page without the handler's button was never held, and is read as before.
 
 `codeRefused` no longer counts a sentence such as "Don't ask again on this

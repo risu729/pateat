@@ -65,10 +65,11 @@ const refusedPhrases =
   /誤り|誤って|間違|違います|違って|異なり|異なって|合っていません|正しくあり|正しくない|正しい.{0,12}入力|有効な.{0,12}入力|有効ではあり|無効|不正|エラー|一致し(?:ない|ません|ていません|ておりません)|期限が?(?:切れ|過ぎ)|期限を過ぎ|使用済|失敗|できません|できない|もう一度|再度|再入力|やり直/u;
 /**
  * Sentences that hold such words and say nothing of a code: whether the browser is asked again,
- * and what a person does who cannot use the app. They are taken out first.
+ * and what a person does who cannot use the app. They are taken out first, but
+ * for the words between, which may be another element's, as an error after a checkbox.
  */
 const harmlessWords =
-  /\b(?:don't|do not|won't|will not|not|never|stop) (?:be )?(?:ask|show|prompt|remind|requir)(?:e|ed|ing)?\b[^.!?]{0,60}?\bagain\b|\b(?:unable|not able) to (?:use|access|open|find) (?:your|the|this|my|an) (?:[\p{L}-]+ ){0,2}?(?:app|application|device|phone)\b/giu;
+  /\b(?:don't|do not|won't|will not|not|never|stop) (?:be )?(?:ask|show|prompt|remind|requir)(?:e|ed|ing)?\b((?:(?!\b(?:try|enter|please|send|sign)\b)[^.!?]){0,40}?)\bagain\b|\b(?:unable|not able) to (?:use|access|open|find) (?:your|the|this|my|an) (?:[\p{L}-]+ ){0,2}?(?:app|application|device|phone)\b(?! code)/giu;
 const harmlessPhrases = /(?:使用|利用|アクセス|お使いに?)(?:が|は)?できない(?:場合|方|とき|時)/gu;
 /** How much of the page a refusal is looked for in; a longer page is taken as refusing. */
 const refusalLimit = 20_000;
@@ -87,7 +88,7 @@ export function codeRefused(field: HTMLInputElement): boolean {
   const words = text.normalize("NFKC").replaceAll("\u2019", "'").replaceAll(/\s+/gu, " ");
   return (
     text.length > refusalLimit ||
-    refusedWords.test(words.replaceAll(harmlessWords, " ")) ||
+    refusedWords.test(words.replaceAll(harmlessWords, " $1 ")) ||
     refusedPhrases.test(words.replaceAll(" ", "").replaceAll(harmlessPhrases, ""))
   );
 }
