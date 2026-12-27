@@ -422,6 +422,73 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     });
   });
 
+  // Yahoo! Shopping's new card form of 2026-12-27: 姓 (セイ) and 名 (メイ) beside the number.
+  describe("a holder name in several inputs (ADR 0035 amendment of 2026-12-27)", () => {
+    const splitName = {
+      ...paymentPage,
+      candidates: [
+        ...paymentPage.candidates,
+        input("c14", "text", { label: "姓", placeholder: "セイ", autocomplete: "family-name" }),
+        input("c15", "text", { label: "名", placeholder: "メイ" }),
+        input("c16", "text", { label: "名", group: "address" }),
+      ],
+    };
+    const family = { candidate: "c14", field: "card-name" };
+    const given = { candidate: "c15", field: "card-name" };
+    const run = (details: unknown[], purpose = "payment", frames?: unknown[]) =>
+      judge(answer({ decision: "card-form", purpose, details, ...(frames && { frames }) })).judge(
+        top(splitName, frames && [frame]),
+      );
+
+    it.each([
+      ["named alike", [...whole, family, given]],
+      ["named first", [family, given, ...whole]],
+      ["named as parts", [...whole, { ...family, part: "1" }, { ...given, part: "2" }]],
+    ])("leaves the name out and keeps the rest of the card, %s", async (_name, details) => {
+      expect(await run(details)).toMatchObject({ status: "ok", value: { details: whole } });
+    });
+
+    it.each([
+      ["an unknown input", [family, { ...given, candidate: "c99" }], "unknown-candidate"],
+      ["one input twice", [family, given, given], "duplicate-candidate"],
+      ["another detail's input", [family, { ...given, candidate: "c6" }], "duplicate-candidate"],
+      ["another form's input", [family, { ...given, candidate: "c16" }], "several-forms"],
+    ])("still refuses the whole answer for %s", async (_name, names, detail) => {
+      expect(await run([...whole, ...names])).toMatchObject({
+        status: "failed",
+        error: "invalid-output",
+        detail,
+      });
+    });
+
+    // Without the names, an expiry date and a code alone would be a card verification form,
+    // which is filled without a press.
+    it.each([
+      ["a check of the card", [whole[1], whole[2], family, given], "verification", undefined],
+      ["the name alone", [family, given], "payment", undefined],
+      [
+        "the name on a top page whose frames hold the rest",
+        [family, given],
+        "payment",
+        [{ frame: "frame:1", role: "payment-provider" }],
+      ],
+    ])("still refuses %s, which has no card number", async (_name, details, purpose, frames) => {
+      expect(await run(details, purpose, frames)).toMatchObject({
+        status: "failed",
+        error: "invalid-output",
+        detail: "duplicate-field",
+      });
+    });
+
+    it("leaves a bank account's digits out beside a card number, as with one name", async () => {
+      const digits = { candidate: "c7", field: "account-last-4" };
+      expect(await run([...whole, family, given, digits], "verification")).toMatchObject({
+        status: "ok",
+        value: { details: whole, accountDropped: "not-asked" },
+      });
+    });
+  });
+
   it("takes any card detail alone, as a payment service's frame holding only one", async () => {
     // Stripe Elements shows the number, expiry date and code each in its own frame.
     const alone = [[whole[0]], [whole[1]], [whole[2]], [whole[1], whole[2]]];
