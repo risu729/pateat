@@ -2,14 +2,14 @@ import * as v from "valibot";
 import { parseAttemptMetadata } from "@pateat/contracts";
 import { codeWatchReplySchema } from "../wire";
 import { send, current, save } from "./attempt";
-import { watchOver } from "./attempt-state";
+import { drawnLate, watchOver } from "./attempt-state";
 import { CODE_WATCHES, WATCH_MS } from "./constants";
 import { awaitsLink, personChose } from "./sent-code";
 import { type Execution } from "./types";
 import type { Runtime } from "./state";
 
 /**
- * Asks the top document a login is watched in to say once its code field changes (ADR
+ * Asks the top document a login is watched in, or settled as unknown in, to say once its code field changes (ADR
  * 0027 amendment of 2026-11-17): another code page, as Luma's dialog shows the
  * authenticator app's after the emailed code in one document and one input, or none, as
  * when the person's code signed them in there. The watch reads only new documents and
@@ -23,7 +23,7 @@ export async function watchCode(rt: Runtime, run: Execution): Promise<void> {
   const { document } = run.live;
   const { watch } = run.metadata;
   if (
-    run.metadata.state !== "watching" ||
+    !(run.metadata.state === "watching" || drawnLate(run)) ||
     !watch ||
     document.frameId !== 0 ||
     watch.documentId !== document.documentId ||
@@ -56,7 +56,7 @@ export async function watchCode(rt: Runtime, run: Execution): Promise<void> {
   // The first digest is the baseline the document's later pages are compared with.
   if (
     current(rt, run) &&
-    run.metadata.state === "watching" &&
+    (run.metadata.state === "watching" || drawnLate(run)) &&
     run.metadata.watch?.documentId === document.documentId &&
     run.metadata.watch.code === undefined
   ) {

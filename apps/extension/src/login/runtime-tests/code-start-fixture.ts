@@ -290,6 +290,7 @@ export function codeStartFixture(fake: ReturnType<typeof createBrowserFake>) {
     target,
     recipe,
     harness,
+    sender,
     setPause,
     uriMatch,
     sentHandler,

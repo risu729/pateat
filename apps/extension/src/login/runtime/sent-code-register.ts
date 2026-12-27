@@ -421,7 +421,12 @@ async function register(
   { first, replaces, marks }: Pick<WaitAsk, "first" | "replaces" | "marks"> = {},
 ): Promise<SentCodeWait | undefined> {
   if (!rt.codeWaits) return undefined;
-  const page = await pageOfWait(rt, run.live, startsAtSentCode(run));
+  const page = await pageOfWait(
+    rt,
+    run.live,
+    // A code page drawn late: its mail may have come before the page.
+    startsAtSentCode(run) || run.lateCode === true,
+  );
   return registerWait(rt, {
     id: run.metadata.id,
     origin: run.recipe.origin,

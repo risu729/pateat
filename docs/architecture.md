@@ -2969,8 +2969,11 @@ and a `totp` handler the judge learns there is taken over and entered. The watch
 reads a code page its own document swaps in place, as Luma's dialog does: the
 document says once when its first code field's digest (code source and nearby
 headings, never a text) changes, checked at each change of the page, and that
-page is read as the tab's next page
-([ADR 0027 amendment of 2026-11-17](adr/0027-per-account-login-routes.md#part-3-the-authenticator-apps-code-during-a-watch)).
+page is read as the tab's next page. A login that settled as unknown after a
+submission without a failure asks the same of its document, and enters only a
+`totp` or `sent-code` handler on the page drawn then
+([ADR 0027 amendment of 2026-11-17](adr/0027-per-account-login-routes.md#part-3-the-authenticator-apps-code-during-a-watch),
+[of 2026-12-27](adr/0027-per-account-login-routes.md#amendment-2026-12-27-a-code-page-drawn-after-the-result-settled)).
 Route steps that fill the `totp` slot are not checked this way. A handler that
 already ran counts as shown again when its elements show as its entering check
 needs them, disabled or busy included, or, on a page that shows a route fill
