@@ -1,5 +1,6 @@
 import {
   cardFormResultSchema,
+  cardVerificationForm,
   type CardFrame,
   type LoginObservation,
   type ObservedCandidate,
@@ -422,14 +423,173 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     });
   });
 
-  // Yahoo! Shopping's new card form of 2026-12-27: 姓 (セイ) and 名 (メイ) beside the number.
-  describe("a holder name in several inputs (ADR 0035 amendment of 2026-12-27)", () => {
+  describe("a holder name in two inputs (ADR 0035 amendment of 2026-12-27)", () => {
+    const run = (
+      family: Partial<ObservedCandidate>,
+      given: Partial<ObservedCandidate>,
+      { details = whole as unknown[], purpose = "payment", frames = undefined as unknown } = {},
+    ) =>
+      judge(
+        answer({
+          decision: "card-form",
+          purpose,
+          details: [
+            ...details,
+            { candidate: "c14", field: "card-name" },
+            { candidate: "c15", field: "card-name" },
+          ],
+          ...(frames ? { frames } : {}),
+        }),
+      ).judge(
+        top(
+          {
+            ...paymentPage,
+            candidates: [
+              ...paymentPage.candidates,
+              input("c14", "text", family),
+              input("c15", "text", given),
+            ],
+          },
+          frames ? [frame] : undefined,
+        ),
+      );
+    const names = (format?: string, parts = ["family", "given"]) =>
+      parts.map((part, at) => ({
+        candidate: `c${14 + at}`,
+        field: "card-name",
+        part,
+        ...(format && { format }),
+      }));
+    const byId = (value: string) => ({ by: "id" as const, value });
+
+    it.each<[string, Partial<ObservedCandidate>, Partial<ObservedCandidate>, string | undefined]>([
+      [
+        "Yahoo! Shopping's kana",
+        {
+          label: "姓",
+          placeholder: "セイ",
+          autocomplete: "off",
+          target: byId("card-holder-kana-last-name"),
+        },
+        {
+          label: "名",
+          placeholder: "メイ",
+          autocomplete: "off",
+          target: byId("card-holder-kana-first-name"),
+        },
+        "kana",
+      ],
+      [
+        "JAL's Latin letters under kana labels",
+        { label: "セイ", placeholder: "例：OOZORA", autocomplete: "cc-family-name" },
+        { label: "メイ", placeholder: "例：TABITO", autocomplete: "cc-given-name" },
+        undefined,
+      ],
+      ["English labels", { label: "Last name" }, { label: "First name" }, undefined],
+      ["kana labels alone", { label: "セイ" }, { label: "メイ" }, "kana"],
+      [
+        "half-width kana",
+        { label: "名義 セイ（半角カナ）" },
+        { label: "名義 メイ（半角カナ）" },
+        "half-kana",
+      ],
+      ["hiragana", { label: "せい" }, { label: "めい" }, "hiragana"],
+      [
+        "kanji by example",
+        { label: "姓", placeholder: "山田" },
+        { label: "名", placeholder: "太郎" },
+        "kanji",
+      ],
+      [
+        "the ids alone",
+        { label: "カード名義", target: byId("holderLastNameKana") },
+        { label: "カード名義", target: byId("holderFirstNameKana") },
+        "kana",
+      ],
+    ])("names each half and its script: %s", async (_name, family, given, format) => {
+      expect(await run(family, given)).toMatchObject({
+        status: "ok",
+        value: { details: [...whole, ...names(format)] },
+      });
+      expect(await run(given, family)).toMatchObject({
+        status: "ok",
+        value: { details: [...whole, ...names(format, ["given", "family"])] },
+      });
+    });
+
+    it("keeps the name on a top page whose frames hold the rest", async () => {
+      const frames = [{ frame: "frame:1", role: "payment-provider" }];
+      expect(await run({ label: "姓" }, { label: "名" }, { details: [], frames })).toMatchObject({
+        status: "ok",
+        value: { details: names(), frames },
+      });
+    });
+
+    it("keeps the name of a check of the card, so it is no card verification form", async () => {
+      const checked = whole.slice(1);
+      const judged = await run(
+        { label: "姓" },
+        { label: "名" },
+        { details: checked, purpose: "verification" },
+      );
+      expect(judged).toMatchObject({ status: "ok", value: { details: [...checked, ...names()] } });
+      expect(
+        judged.status === "ok" &&
+          cardVerificationForm([{ document: "top", details: judged.value.details }]),
+      ).toBe(false);
+    });
+
+    it.each<[string, Partial<ObservedCandidate>, Partial<ObservedCandidate>]>([
+      ["inputs that do not say which half", { label: "カード名義" }, { label: "カード名義人" }],
+      ["two of one half", { label: "姓" }, { label: "姓（カナ）" }],
+      ["one that names both", { label: "姓名" }, { label: "名" }],
+      [
+        "an input of a billing address",
+        { label: "姓", autocomplete: "family-name" },
+        { label: "名" },
+      ],
+      ["an input that is no text input", { label: "姓" }, { label: "名", role: "tel" }],
+    ])("leaves the name out for %s", async (_name, family, given) => {
+      expect(await run(family, given)).toMatchObject({ status: "ok", value: { details: whole } });
+    });
+  });
+
+  it.each<[string, Partial<ObservedCandidate>, string | undefined]>([
+    ["カード名義", {}, undefined],
+    ["カードの名義人", { placeholder: "カードの名義人" }, undefined],
+    ["カードの名義 - 必須", { placeholder: "氏名" }, undefined],
+    ["カード名義 （半角ローマ字）", {}, undefined],
+    ["カード名義（カナまたはローマ字）", {}, undefined],
+    ["カード名義", { placeholder: "TARO YAMADA" }, undefined],
+    ["Name on card", {}, undefined],
+    ["カード名義（カナ）", {}, "kana"],
+    ["カード名義", { placeholder: "ヤマダ タロウ" }, "kana"],
+    ["カード名義", { placeholder: "ﾔﾏﾀﾞ ﾀﾛｳ" }, "half-kana"],
+    ["カード名義（ふりがな）", {}, "hiragana"],
+    ["カード名義（漢字）", {}, "kanji"],
+  ])("reads the script of one name input from %s %j", async (label, more, format) => {
+    const page = {
+      ...paymentPage,
+      candidates: [...paymentPage.candidates, input("c14", "text", { label, ...more })],
+    };
+    const named = { candidate: "c14", field: "card-name" };
+    expect(await judge(cardForm([...whole, named])).judge(top(page))).toEqual(
+      expect.objectContaining({
+        status: "ok",
+        value: expect.objectContaining({
+          details: [...whole, format ? { ...named, format } : named],
+        }),
+      }),
+    );
+  });
+
+  describe("a holder name in inputs that do not tell its halves (ADR 0035 amendment of 2026-12-27)", () => {
     const splitName = {
       ...paymentPage,
       candidates: [
         ...paymentPage.candidates,
-        input("c14", "text", { label: "姓", placeholder: "セイ", autocomplete: "family-name" }),
-        input("c15", "text", { label: "名", placeholder: "メイ" }),
+        input("c14", "text", { label: "カード名義", autocomplete: "family-name" }),
+        input("c15", "text", { label: "カード名義" }),
         input("c16", "text", { label: "名", group: "address" }),
       ],
     };

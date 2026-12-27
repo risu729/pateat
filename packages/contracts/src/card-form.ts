@@ -45,6 +45,28 @@ export const cardDetailSchema = v.picklist([
 ] as const satisfies readonly LoginDetail[]);
 export type CardDetail = v.InferOutput<typeof cardDetailSchema>;
 
+/** The half of the holder's name an input takes when a form splits it over two inputs. */
+export const cardNamePartSchema = v.picklist(["family", "given"]);
+export type CardNamePart = v.InferOutput<typeof cardNamePartSchema>;
+/**
+ * The script a form asks for the holder's name in (ADR 0035 amendment of 2026-12-27):
+ * katakana in full or half width, hiragana or kanji. An input without one gets the name as
+ * the card item holds it.
+ */
+export const cardNameFormatSchema = v.picklist(["kana", "half-kana", "hiragana", "kanji"]);
+export type CardNameFormat = v.InferOutput<typeof cardNameFormatSchema>;
+/** How an input takes its card detail: an expiry date's format or its part's, or a name's. */
+export const cardInputFormatSchema = v.picklist([
+  ...cardExpiryFormatSchema.options,
+  ...detailPartFormatSchema.options,
+  ...cardNameFormatSchema.options,
+]);
+/** The part of a split value an input takes: a date's, a name's, or a digit group from 1. */
+export const cardInputPartSchema = v.union([
+  v.picklist(["month", "year", ...cardNamePartSchema.options]),
+  v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_DETAIL_PARTS)),
+]);
+
 /**
  * What a frame of the top page is (ADR 0035 amendment of 2026-12-11): of the page's own
  * site, the page's payment service, something unrelated (an advertisement, an embedded
@@ -274,8 +296,9 @@ export function maskedCardFormRequest(request: CardFormRequest): CardFormRequest
  * One input the judgement names (the judge's `details` shape): the candidate, the card
  * detail it takes, a card expiry date's `format`, and for a value split over several
  * inputs the `part` this one takes: a card number's digit group from 1, with no format, or
- * an expiry date's `month` (`mm`, `m`) or `year` (`yy`, `yyyy`). Only a card's expiry date
- * has a format: a whole one's is `mmyy`, `mm/yy`, `mmyyyy` or `mm/yyyy`. A year in a select
+ * an expiry date's `month` (`mm`, `m`) or `year` (`yy`, `yyyy`), or the holder name's
+ * `family` or `given` half. A whole expiry date's format is `mmyy`, `mm/yy`, `mmyyyy` or
+ * `mm/yyyy`, a holder name's the script it is asked for in ({@link cardNameFormatSchema}). A year in a select
  * keeps the format the model named, `yyyy` when it named none, though the device matches
  * the select's options by the year's four digits or two whatever it says (ADR 0061).
  */
@@ -283,25 +306,23 @@ export const cardFormDetailSchema = v.pipe(
   v.strictObject({
     candidate: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
     field: cardDetailSchema,
-    format: v.optional(
-      v.picklist([...cardExpiryFormatSchema.options, ...detailPartFormatSchema.options]),
-    ),
-    part: v.optional(
-      v.union([
-        v.picklist(["month", "year"]),
-        v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_DETAIL_PARTS)),
-      ]),
-    ),
+    format: v.optional(cardInputFormatSchema),
+    part: v.optional(cardInputPartSchema),
   }),
   v.check(
     ({ field, format, part }) =>
-      part === undefined
-        ? detailFormatFits(field, format as DetailFormat | undefined)
-        : typeof part === "number"
-          ? field === "card-number" && format === undefined
-          : field === "card-expiry" &&
-            detailPartFormatFits(field, part, format as DetailPartFormat | undefined),
-    "Only a card's expiry date has a format, one of its own or of its part's, and only a number or expiry date has parts",
+      field === "card-name"
+        ? (part === undefined || v.is(cardNamePartSchema, part)) &&
+          (format === undefined || v.is(cardNameFormatSchema, format))
+        : part === undefined
+          ? detailFormatFits(field, format as DetailFormat | undefined)
+          : typeof part === "number"
+            ? field === "card-number" && format === undefined
+            : field === "card-expiry" &&
+              part !== "family" &&
+              part !== "given" &&
+              detailPartFormatFits(field, part, format as DetailPartFormat | undefined),
+    "Only a card's expiry date and holder name have a format, each its own, and only a number, expiry date or name has parts",
   ),
 );
 export type CardFormDetail = v.InferOutput<typeof cardFormDetailSchema>;

@@ -22,6 +22,7 @@ import {
 } from "@pateat/contracts";
 import { toJsonSchema } from "@valibot/to-json-schema";
 import * as v from "valibot";
+import { cardNameFormat, cardNamePart } from "./card-name-input";
 import { noUsage, promptVersionOf, type InferenceOutcome } from "./outcome";
 import { described, type Interpreted } from "./structured";
 import { createStructuredRole, type StructuredRoleConfig } from "./structured-role";
@@ -183,7 +184,7 @@ export type CardFormJudgement = {
  * of `detailFieldRefusal`), an input whose `autocomplete` names another card detail or a
  * personal or sign-in one (`autocomplete`), a format or part the detail does not take, a
  * split value with a part twice or digit groups that make no number (`parts`), a detail
- * named twice (but a holder name beside a card number, `validateCardForm`), inputs in more
+ * named twice (but a holder name, `validateCardForm`), inputs in more
  * than one form of the document (`several-forms`), or a frame of another site named `same-site`
  * (`frame-site`). Whether the inputs make a card, a number with an expiry date or security
  * code, is not judged here: a payment service may put each in its own frame, so the device
@@ -404,6 +405,33 @@ function checkedAccount(
 }
 
 /**
+ * The two inputs of a holder name split over them, each with the half it takes and the
+ * script it asks for (ADR 0035 amendment of 2026-12-27), read from the inputs' own words,
+ * not from the model. Nothing when they are not two, one of them is no holder name's
+ * input, or their words do not tell the family name's from the given name's.
+ */
+function splitName(
+  page: Pick<LoginObservation, "candidates">,
+  named: readonly AnsweredDetail[],
+): Map<string, { detail: CardFormDetail; field: ObservedCandidate }> | undefined {
+  if (named.length !== 2) return undefined;
+  const halves = new Map<string, { detail: CardFormDetail; field: ObservedCandidate }>();
+  const parts = new Set<string>();
+  for (const { candidate } of named) {
+    const checked = checkedDetail(page, { candidate, field: "card-name" });
+    const part = checked.ok ? cardNamePart(checked.field) : undefined;
+    if (!checked.ok || part === undefined) return undefined;
+    const format = cardNameFormat(checked.field, true);
+    parts.add(part);
+    halves.set(candidate, {
+      field: checked.field,
+      detail: { ...checked.detail, part, ...(format === undefined ? {} : { format }) },
+    });
+  }
+  return parts.size === 2 && halves.size === 2 ? halves : undefined;
+}
+
+/**
  * Checks a card judgement's answer against the request (ADR 0035 amendment of 2026-12-11):
  * each input once, each detail once (whole, or as one split value: a number's digit groups
  * that make one, or some of an expiry date's month and year, each once, as a frame that
@@ -415,9 +443,9 @@ function checkedAccount(
  * that holds only the code; the device judges whether the page's documents together make
  * a card (`cardFormComplete`). Any failure refuses the whole answer, but one of the input
  * for a bank account's last four digits (`checkedAccount`), which is left out alone. A
- * holder name in several inputs, as 姓 and 名, is left out too beside a card number, and the
- * rest of the card kept: a card item holds the name as one text, which does not say how to
- * split it (ADR 0035 amendment of 2026-12-27).
+ * holder name in two inputs, as 姓 and 名, keeps both, each with its half (`splitName`); one
+ * whose inputs do not say which half they take is left out beside a card number, and the
+ * rest of the card kept (ADR 0035 amendments of 2026-12-27).
  */
 export function validateCardForm(
   page: Pick<LoginObservation, "candidates" | "origin">,
@@ -427,12 +455,14 @@ export function validateCardForm(
   const refuse = (reason: string) => ({ ok: false as const, reason: reason as CardFormRejection });
   const details: CardFormDetail[] = [];
   const fields: ObservedCandidate[] = [];
-  // The inputs of a holder name split over several, left to the person beside a card number.
+  // The inputs of a holder name split over several that do not say which half each takes,
+  // left to the person beside a card number.
   // Without one the answer is refused, as a form that asks for a name must never pass for a
   // card verification form, which is filled without a press (`cardVerificationForm`).
   const nameParts: ObservedCandidate[] = [];
   const named = answer.details.filter((entry) => entry.field === "card-name");
-  const nameSplit = new Set(named.map((entry) => entry.candidate)).size > 1;
+  const halves = splitName(page, named);
+  const nameSplit = !halves && new Set(named.map((entry) => entry.candidate)).size > 1;
   if (nameSplit && !answer.details.some((entry) => entry.field === "card-number"))
     return refuse("duplicate-field");
   for (const entry of answer.details) {
@@ -444,20 +474,24 @@ export function validateCardForm(
       nameParts.push(field);
       continue;
     }
-    const checked = checkedDetail(page, entry);
+    const half = entry.field === "card-name" ? halves?.get(entry.candidate) : undefined;
+    const checked = half ? { ok: true as const, ...half } : checkedDetail(page, entry);
     if (!checked.ok) return refuse(checked.reason);
     if (fields.includes(checked.field)) return refuse("duplicate-candidate");
-    details.push(checked.detail);
+    const script =
+      entry.field === "card-name" && !half ? cardNameFormat(checked.field, false) : undefined;
+    details.push(script === undefined ? checked.detail : { ...checked.detail, format: script });
     fields.push(checked.field);
   }
   for (const [field, entries] of Map.groupBy(details, (detail) => detail.field)) {
+    if (field === "card-name" && halves) continue;
     const split = entries.filter((entry) => entry.part !== undefined);
     if (split.length === 0 ? entries.length > 1 : split.length !== entries.length)
       return refuse("duplicate-field");
     if (split.length > 0) {
       const parts = [
         ...split.map((entry) => ({
-          part: entry.part!,
+          part: entry.part as "month" | "year" | number,
           format: entry.format as DetailPartFormat | undefined,
           // A digit group is as long as its input allows, which the refusal requires.
           length:

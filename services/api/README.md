@@ -984,9 +984,10 @@ from, the last one), `part`
 a card number's digit group from 1 (no `format`) or an expiry date's `month`
 (`mm`, `m`) or `year` (`yy`, `yyyy`; a select's keeps the model's, `yyyy` when
 it named none, as the device matches its options by four digits or two),
-`format` only for `card-expiry` (a whole date's `mmyy`, `mm/yy`, `mmyyyy` or
-`mm/yyyy`), `frames` only for a `top` document, and each frame `{ frame, role }`
-with `role` `same-site`, `payment-provider`, `unrelated` or `unclear`; or
+`format` for `card-expiry` (a whole date's `mmyy`, `mm/yy`, `mmyyyy` or
+`mm/yyyy`) and `card-name` (below), `frames` only for a `top` document, and each
+frame `{ frame, role }` with `role` `same-site`, `payment-provider`, `unrelated`
+or `unclear`; or
 `abstained` with `no-card-form`, `ambiguous`, `insufficient-evidence` or
 `unsafe-instructions`; `failed` (with `rejection` for `invalid-output`);
 `unavailable`; or `model-call` for a device's own key. The role refuses an
@@ -1010,9 +1011,14 @@ A bad `account-last-4` refuses nothing: it alone is left out. That is so when
 date or code (`not-asked`), when its input is no text, telephone or number input
 without a `maxlength` or with one of 4 (`not-input`), and when any other check
 above fails for it. The request log's result carries the code as
-`accountDropped`; the answer does not. A holder name in several inputs, as 姓
-and 名, beside a card number is left out as well, whatever those inputs are, and
-the rest of the card is kept. Without a card number it is refused.
+`accountDropped`; the answer does not.
+
+A holder name (`card-name`) in two inputs, as 姓 and 名, is kept with `part`
+`family` and `given`, and any holder name's input may have a `format`: `kana`,
+`half-kana`, `hiragana` or `kanji`. The role reads both from the input's own
+words, not from the model, and the name itself is never sent. Inputs that do not
+tell their halves are left out beside a card number, and the rest of the card is
+kept. Without a card number they are refused.
 
 Every call goes to Claude with the owner's judge models, never Clef. The owner's
 card judgement requests are counted per UTC day in `card_form_judgements`, one

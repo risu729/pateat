@@ -261,6 +261,23 @@ describe("the card judgement's answer, against its request", () => {
     // Only a card number has digit groups, with no format; only an expiry date months.
     expect(judged([{ candidate: "c1", field: "card-number", part: 1 }])).toBe(true);
     expect(judged([{ candidate: "c1", field: "card-number", part: 1, format: "yy" }])).toBe(false);
+    // A holder name's half and script are its own (amendment of 2026-12-27).
+    for (const name of [
+      { part: "family", format: "kana" },
+      { part: "given" },
+      { format: "half-kana" },
+    ])
+      expect(judged([{ candidate: "c1", field: "card-name", ...name }])).toBe(true);
+    for (const other of [
+      { field: "card-name", part: "month" },
+      { field: "card-name", part: 1 },
+      { field: "card-name", format: "mm" },
+      { field: "card-code", format: "kana" },
+      { field: "card-number", part: "family" },
+      { field: "card-expiry", part: "given", format: "mm" },
+      { field: "card-expiry", format: "kana" },
+    ])
+      expect(judged([{ candidate: "c1", ...other }])).toBe(false);
     expect(judged([{ candidate: "c1", field: "card-code", part: 1 }])).toBe(false);
     expect(judged([{ candidate: "c1", field: "card-number", part: "month", format: "mm" }])).toBe(
       false,

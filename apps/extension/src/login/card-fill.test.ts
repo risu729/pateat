@@ -39,6 +39,29 @@ describe("documentValues", () => {
     ]);
   });
 
+  // Yahoo! Shopping's セイ and メイ, and JAL's in Latin letters (amendment of 2026-12-27).
+  it("splits the name over two inputs, in kana when they ask for it", () => {
+    const name = (part: "family" | "given", format?: "kana") =>
+      input("card-name", { part, ...(format && { format }) });
+    const text = (value: string) => ({ kind: "text", value });
+    expect(documentValues([name("family", "kana"), name("given", "kana")], [-1, -1], CARD)).toEqual(
+      [text("ヤマダ"), text("タロウ")],
+    );
+    expect(documentValues([name("given"), name("family")], [-1, 6], CARD)).toEqual([
+      text("TARO"),
+      text("YAMADA"),
+    ]);
+    // One too long for its input, or that the card's name does not give, is left empty.
+    expect(documentValues([name("given"), name("family")], [-1, 5], CARD)).toEqual([
+      text("TARO"),
+      null,
+    ]);
+    expect(
+      documentValues([name("family", "kana")], [-1], { "card.cardholderName": "JOHN SMITH" }),
+    ).toEqual([null]);
+    expect(documentValues([name("family", "kana")], [-1], {})).toEqual([null]);
+  });
+
   it("cuts the number into digit groups by each input's maxlength", () => {
     const groups = [1, 2, 3, 4].map((part) => input("card-number", { part }));
     expect(documentValues(groups, [4, 4, 4, 4], CARD)).toEqual(

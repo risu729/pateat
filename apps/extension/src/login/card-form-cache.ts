@@ -22,11 +22,11 @@ import type { TrustedRecord } from "../storage";
 // only the inputs and frames it described: a page that shows another one is judged again.
 
 /**
- * The device's card judgements, in `storage.local` for trusted contexts only. `v3` since a
- * judgement also names the paying bank account's last four digits (ADR 0035 amendment of
- * 2026-12-25): those kept before would leave that input empty for good.
+ * The device's card judgements, in `storage.local` for trusted contexts only. `v4` since a
+ * judgement also names a holder name split over two inputs and the script it is asked for
+ * in (ADR 0035 amendment of 2026-12-27): those kept before would leave it empty for good.
  */
-export const CARD_FORM_CACHE_KEY = "pateat.card-forms.v3";
+export const CARD_FORM_CACHE_KEY = "pateat.card-forms.v4";
 /** Judgements kept at most; the oldest stored goes first. */
 export const CARD_FORM_CACHE_LIMIT = 200;
 /**
@@ -373,7 +373,7 @@ export function cacheEntry(
 }
 
 /**
- * The device's card judgements (`pateat.card-forms.v3`): read once, then kept in memory;
+ * The device's card judgements (`pateat.card-forms.v4`): read once, then kept in memory;
  * writes land in order. Damaged contents hold no judgement and are replaced by the next
  * write. A failed read is tried again at the next use; a failed write keeps the memory as it
  * was, so the page is judged again later.
