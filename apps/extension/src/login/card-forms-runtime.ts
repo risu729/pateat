@@ -39,7 +39,7 @@ const CARD_LOOK_WAIT_MS = 15_000;
  * The worker's card judgement and the popup's card section with its Fill as the background
  * wires them (ADR 0035 amendment of
  * 2026-12-11): calls on the paths of generation (ADR 0040), the paired service or the
- * device's own key, with judgements kept in `pateat.card-forms.v3` and each tab's state in
+ * device's own key, with judgements kept in `pateat.card-forms.v4` and each tab's state in
  * `storage.session`, following the tabs' moves and closings. The card section and its
  * Fill answer the `card` area in front of the judgement's own messages, and so does the
  * popup's default card of the tab's site or of all sites (`card.default`). The keyboard

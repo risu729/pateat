@@ -19,6 +19,7 @@ import {
 import { frameVouched, type CardFrameSend, type FrameVouch } from "./card-fill-frame";
 import type { CardFrameReports } from "./card-form-describe";
 import { documentDetails } from "./card-section";
+import { holderNameValue } from "./card-holder-name";
 import { detailFieldValues, detailValue } from "./details";
 
 // How a card fill's values reach the documents it names (ADR 0035 amendment of
@@ -203,7 +204,8 @@ function fillInputs(entry: CardDocumentState, values: CardValues): CardFillInput
  * The value of each of a document's inputs, made from the card's values right after the
  * read (ADR 0061's rules): the number's digits, cut into its digit groups by each group's
  * input's `maxlength` (`lengths`); the expiry date in its format, or its month and year
- * parts; the security code; the holder's name, trimmed; and the brand as `card.brand`
+ * parts; the security code; the holder's name, trimmed, or the half of it and in the
+ * script the input asks for (`holderNameValue`); and the brand as `card.brand`
  * names it. `null` for an input whose value the card does not hold; `undefined` when a
  * value the card holds fits none of its inputs, as digits that do not fit their groups.
  */
@@ -267,7 +269,18 @@ export function documentValues(
       };
     }
   }
+  const holder = card["card.cardholderName"];
   for (const [at, input] of inputs.entries()) {
+    if (input.field === "card-name" && holder !== undefined) {
+      const name = holderNameValue(holder, input as Parameters<typeof holderNameValue>[1]);
+      // One Pateat split or wrote in kana that is too long for its input is left out, as
+      // the person types it then; the name as the card has it is checked by the page.
+      const made = input.part !== undefined || input.format !== undefined;
+      const long = made && lengths[at]! > 0 && name !== undefined && name.length > lengths[at]!;
+      if (name !== undefined && name.length <= 128 && !long)
+        values[at] = { kind: "text", value: name };
+      continue;
+    }
     if (input.part !== undefined) continue;
     let value: string | undefined;
     if (input.field === "card-number" && number !== undefined)
@@ -279,10 +292,7 @@ export function documentValues(
     else if (input.field === "card-code" && card["card.code"] !== undefined)
       value = detailValue("card-code", undefined, card["card.code"]);
     else if (input.field === "account-last-4") value = card[ACCOUNT_LAST_4];
-    else if (input.field === "card-name" && card["card.cardholderName"] !== undefined) {
-      const name = card["card.cardholderName"].trim();
-      value = name.length >= 1 && name.length <= 128 ? name : undefined;
-    } else if (input.field === "card-brand" && card["card.brand"] !== undefined) {
+    else if (input.field === "card-brand" && card["card.brand"] !== undefined) {
       const brand = cardBrandOf(card["card.brand"]);
       if (brand) values[at] = { kind: "brand", brand };
       continue;

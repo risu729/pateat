@@ -1602,8 +1602,8 @@ top page, and a frame named `same-site` only when it is of the page's site
   holder name's input `cc-name`, `name`, `cc-given-name` or `cc-family-name`, as
   checkouts often mark their one name input), a format or part does not fit, a
   split value names a part twice or its digit groups make no number (`parts`), a
-  detail is named twice (but a holder name beside a card number, left out:
-  [amendment of 2026-12-27](#amendment-2026-12-27-a-holder-name-in-several-inputs-is-left-to-the-person)),
+  detail is named twice (but a holder name:
+  [amendment of 2026-12-27](#amendment-2026-12-27-a-holder-name-in-two-inputs-and-in-kana)),
   the inputs are in more than one
   form of the document (`several-forms`), or a frame whose origin is not the
   page's and whose registrable domain (tldts, private suffixes included, as
@@ -1961,7 +1961,7 @@ the page is. The popup's section and its **Fill** read that state
   memory by tab and document ID while the tab shows the same page (at most 32
   documents a tab), and a blocked state of the same top document keeps the
   documents and frames the tab's state had, but is never `complete`.
-- The device keeps judgements in `pateat.card-forms.v3` (`storage.local`,
+- The device keeps judgements in `pateat.card-forms.v4` (`storage.local`,
   trusted contexts only; `apps/extension/src/login/card-form-cache.ts`), one per
   origin, path (as the description carries it, token segments as `[id]`) and
   kind of document (`top` or `frame`), at most 200, the oldest stored going
@@ -4026,8 +4026,10 @@ now holds for a card that was never kept too.
 
 ## Amendment 2026-12-27: a holder name in several inputs is left to the person
 
-Implemented; not yet tried on the live site. An agent's choice, not confirmed by
-the owner.
+Implemented; the rest of the card was filled on the live site the same day. An
+agent's choice.
+[The amendment below](#amendment-2026-12-27-a-holder-name-in-two-inputs-and-in-kana)
+replaces it for two inputs that tell which half of the name each takes.
 
 Evidence (2026-12-27 04:05 UTC, `https://order.shopping.yahoo.co.jp/orderform`,
 the form for a new card). The holder's name takes two inputs, 姓 (`セイ`,
@@ -4050,10 +4052,58 @@ alone as a
 [card verification form](#amendment-2026-12-25-the-card-chosen-once-fills-a-card-verification-form)
 and might fill it without a press, though the form also asks for a name.
 
-A card item holds the name as one text, mostly in Latin letters. It does not say
-where the family name ends, and it gives no kana reading, so filling the two
-inputs from it would be a guess. Filling them from another vault field, such as
-an identity's, is left for later.
-
 The check runs in the service for a paired device, so an extension already
 installed gains it with the service's release.
+
+## Amendment 2026-12-27: a holder name in two inputs, and in kana
+
+Implemented; not yet tried on the live site.
+
+The owner decided on 2026-12-27 (08:10 UTC), after the fill above left the name
+empty: the holder's name must be filled too. An English name may be turned into
+Japanese, into kana only, and Pateat works out which half is the family name.
+How it does so, below, is an agent's choice.
+
+**The name stays on the device.** The service says only which input takes which
+half and in which script. It reads that from the input's own words, after the
+model named the inputs as `card-name`
+(`packages/inference/src/card-name-input.ts`), so the model's instructions did
+not change. The worker makes the value from the card item's holder name
+(`apps/extension/src/login/card-holder-name.ts`).
+
+What an input takes:
+
+- `part` is `family` or `given`, from `cc-family-name` or `cc-given-name`, else
+  from the first of the label, the placeholder, the `id` or `name` and the
+  description that names one half alone (姓, セイ, last name; 名, メイ, first
+  name). Two inputs with one half each are kept. More than two, or two that do
+  not tell their halves, are left out as above.
+- `format` is `kana`, `half-kana`, `hiragana` or `kanji`, for one whole input
+  too, as `カード名義（カナ）`. A word for a script decides first, and one for
+  Latin letters (ローマ字) before any other. Then the placeholder's example,
+  then a label of kana alone, then the `id` or `name`. JAL's payment page labels
+  its inputs セイ and メイ with the examples `例：OOZORA` and `例：TABITO`, so
+  they take Latin letters. Without a format the name is typed as the card item
+  holds it.
+
+The value:
+
+- **Halves.** A comma or slash ends the family name. A name in Japanese starts
+  with it. In Latin letters the given name comes first, as cards print it,
+  unless only the first word is a common Japanese family name (`YAMADA TARO`). A
+  title before the name is dropped.
+- **Kana.** Latin letters mostly drop a long vowel, as SATO for サトウ. So a
+  list of common family and given names is looked up first
+  (`apps/extension/src/login/card-holder-kana.ts`). Any other name is read by
+  its letters, with a long vowel where the sound nearly always has one (ショウ,
+  タロウ). The reading of a rare name, or of one with two readings (YUKI is ユキ
+  or ユウキ), can be wrong. The person sees it in the form before they pay.
+- **Left empty.** Both halves become kana or neither does, so `JOHN SMITH` gives
+  none. A name in kanji gives no kana, and a name in Latin letters no kanji. A
+  half longer than its input's `maxlength` is left out too. The rest of the card
+  is filled all the same.
+
+The answer's schema is strict on both sides, so an extension without this change
+refuses an answer that names a half or a script, and fills nothing on that page
+until it is updated. The kept judgements move to `pateat.card-forms.v4`, so
+pages are judged once more.

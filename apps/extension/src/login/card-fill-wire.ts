@@ -1,12 +1,11 @@
 import {
   cardDetailSchema,
-  cardExpiryFormatSchema,
   cardFrameIdSchema,
-  detailPartFormatSchema,
+  cardInputFormatSchema,
+  cardInputPartSchema,
   loginFieldTargetSchema,
   loginMarkerTargetSchema,
   loginOriginSchema,
-  MAX_DETAIL_PARTS,
   type CardDetail,
 } from "@pateat/contracts";
 import type { TFunction } from "i18next";
@@ -283,20 +282,13 @@ export type CardFillResponse = v.InferOutput<typeof cardFillResponseSchema>;
 
 /**
  * One input of a document the worker asks it to fill: the card detail it takes as the
- * judgement named it, a whole expiry date's format or a split value's part, and its
+ * judgement named it, an expiry date's or a holder name's format, a split value's part, and its
  * locator. A card brand's radio group is located by the `name` its buttons share.
  */
 export const cardFillInputSchema = v.strictObject({
   field: cardDetailSchema,
-  format: v.optional(
-    v.picklist([...cardExpiryFormatSchema.options, ...detailPartFormatSchema.options]),
-  ),
-  part: v.optional(
-    v.union([
-      v.picklist(["month", "year"]),
-      v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_DETAIL_PARTS)),
-    ]),
-  ),
+  format: v.optional(cardInputFormatSchema),
+  part: v.optional(cardInputPartSchema),
   target: loginMarkerTargetSchema,
 });
 export type CardFillInput = v.InferOutput<typeof cardFillInputSchema>;

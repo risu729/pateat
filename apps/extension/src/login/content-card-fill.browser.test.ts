@@ -167,6 +167,19 @@ describe("the popup's card Fill in a document", () => {
     );
   });
 
+  it("fills a holder name split into kana halves (amendment of 2026-12-27)", async () => {
+    document.body.innerHTML = `<form><label>カード番号 <input id="number" type="tel"></label>
+      <label>姓 <input id="last" type="text" placeholder="セイ"></label>
+      <label>名 <input id="first" type="text" placeholder="メイ"></label></form>`;
+    const { result } = await install(window, TOP).fill([
+      { field: "card-number", target: byId("number") },
+      { field: "card-name", part: "family", format: "kana", target: byId("last") },
+      { field: "card-name", part: "given", format: "kana", target: byId("first") },
+    ]);
+    expect(result).toEqual({ ok: true });
+    expect([value(window, "last"), value(window, "first")]).toEqual(["ヤマダ", "タロウ"]);
+  });
+
   it("fills a Japanese shop's card number split into four inputs", async () => {
     document.body.innerHTML = `<form><p>カード番号</p>
       ${[1, 2, 3, 4].map((part) => `<input id="no${part}" type="tel" maxlength="4" size="4">`).join("")}
