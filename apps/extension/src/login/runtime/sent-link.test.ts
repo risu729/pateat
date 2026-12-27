@@ -99,21 +99,17 @@ describe("sentWaitOf", () => {
 
   it("asks for a link, a code or either on the sent route, by what the recipe knows", () => {
     expect(sentWaitOf(run("sent"))).toEqual({ kind: "link", channel: "email" });
-    expect(sentWaitOf(run("sent", [code]))).toEqual({ kind: "code", channel: "sms" });
-    // A link comes only by email: beside an SMS code page the wait is on any channel, so the
-    // link page still gets its link; beside an emailed code page it stays on email.
-    expect(sentWaitOf(run("sent", [code, { kind: "link", path: "/check" }]))).toEqual({
-      kind: "any",
-      channel: "any",
-    });
-    expect(
-      sentWaitOf(
-        run("sent", [
-          { ...code, channel: "email" },
-          { kind: "link", path: "/check" },
-        ]),
-      ),
-    ).toEqual({ kind: "any", channel: "email" });
+    expect(sentWaitOf(run("sent", [code]))).toEqual({ kind: "code", channel: "any" });
+    // A link comes only by email: beside a page a code is typed on the wait is on any channel,
+    // whichever the recipe says; beside the choice of a mailed code alone it stays on email.
+    const page = { kind: "link", path: "/check" };
+    for (const channel of ["sms", "email"])
+      expect(sentWaitOf(run("sent", [{ ...code, channel }, page])), channel).toEqual({
+        kind: "any",
+        channel: "any",
+      });
+    const mail = { kind: "email-code", path: "/method", target: target("mail") };
+    expect(sentWaitOf(run("sent", [mail, page]))).toEqual({ kind: "any", channel: "email" });
     const { handlers: _handlers, ...first } = recipe();
     expect(
       sentWaitOf({ recipe: parseLoginRecipe(first), metadata: { route: "sent" } } as never),
@@ -147,23 +143,39 @@ describe("sentWaitOf", () => {
     expect(sentWaitOf(login({}, [button, { kind: "link", path: "/check" }]))).toBeUndefined();
   });
 
-  it("asks for a code only on another route, and nothing without a sent-code page", () => {
-    const password = (handlers: unknown[]) =>
-      ({
-        recipe: parseLoginRecipe({
-          ...recipe([]),
-          handlers: handlers.length ? handlers : undefined,
-        }),
-        metadata: { route: "password", document: { frameId: 0 } },
-      }) as unknown as Execution;
-    expect(sentWaitOf(password([code]))).toEqual({ kind: "code", channel: "sms" });
+  const password = (handlers: unknown[]) =>
+    ({
+      recipe: parseLoginRecipe({
+        ...recipe([]),
+        handlers: handlers.length ? handlers : undefined,
+      }),
+      metadata: { route: "password", document: { frameId: 0 } },
+    }) as unknown as Execution;
+
+  it("asks for a code only on another route, and nothing without a code's page", () => {
+    expect(sentWaitOf(password([code]))).toEqual({ kind: "code", channel: "any" });
     expect(sentWaitOf(password([]))).toBeUndefined();
     // Only the sent route enters the page that chooses a mailed code.
     const mail = { kind: "email-code", path: "/method", target: target("mail") };
     expect(sentWaitOf(password([mail]))).toBeUndefined();
-    expect(sentWaitOf(password([mail, code]))).toEqual({ kind: "code", channel: "sms" });
+    expect(sentWaitOf(password([mail, code]))).toEqual({ kind: "code", channel: "any" });
     expect(sentWaitOf(run("sent", [mail]))).toEqual({ kind: "code", channel: "email" });
+    expect(sentWaitOf(run("sent", [mail, code]))).toEqual({ kind: "code", channel: "any" });
   });
+
+  // ADR 0092 amendment of 2026-12-27: a site may send one page's code by either channel.
+  it.each(["sms", "email"])(
+    "asks for a code by %s only where Pateat has it sent there and knows no page to type it on",
+    (channel) => {
+      const choice = { kind: "code-destination", path: "/address", target: target("go"), channel };
+      expect(sentWaitOf(password([choice]))).toEqual({ kind: "code", channel });
+      for (const said of ["sms", "email"])
+        expect(sentWaitOf(password([choice, { ...code, channel: said }])), said).toEqual({
+          kind: "code",
+          channel: "any",
+        });
+    },
+  );
 });
 
 describe("sentRouteAllowed", () => {

@@ -87,8 +87,8 @@ describe("the first code page of a site (ADR 0092)", () => {
   const codeBy = (channel: "email" | "sms"): CodeWaitResult => ({
     kind: "code",
     value: "482913",
-    recipient: "+810000000000",
-    sender: "HOTEL",
+    recipient: channel === "sms" ? "+810000000000" : "person@example.com",
+    sender: channel === "sms" ? "HOTEL" : "hotel.example",
     channel,
     via: "site",
   });
@@ -169,13 +169,18 @@ describe("the first code page of a site (ADR 0092)", () => {
   };
 
   /** A login of the site, whose last click leads to `next`; the judge learns the code page. */
-  function login(waits: CodeWaits | undefined, next: () => void, known = before) {
+  function login(
+    waits: CodeWaits | undefined,
+    next: () => void,
+    known = before,
+    learned: object = sentCode,
+  ) {
     const report = vi.fn<(report: LoginReport) => void>();
     const judge = vi.fn<LoginGeneration["judge"]>(async (...args) => {
       args[4]?.();
       return {
         verdict: "challenge",
-        recipe: parseLoginRecipe({ ...known, handlers: [sentCode], revision: 2 }),
+        recipe: parseLoginRecipe({ ...known, handlers: [learned], revision: 2 }),
       };
     });
     fake.state.onExecute = async (message) => {
@@ -315,15 +320,15 @@ describe("the first code page of a site (ADR 0092)", () => {
     const known = () => onlyAddress({ ...password, handlers: [sentCode] });
 
     it.each([
-      ["knows no code page", () => onlyAddress(password), "any"],
-      ["knows the code page", known, "sms"],
-    ])("types a code asked for right after the address, and %s", async (_name, of, channel) => {
+      ["knows no code page", () => onlyAddress(password)],
+      ["knows the code page", known],
+    ])("types a code asked for right after the address, and %s", async (_name, of) => {
       const { waits, channels } = numbered();
       const run = login(waits, verify, of());
       expect(await run.h.hello()).toEqual({ ok: true });
       await run.reach("authenticated");
       expect(waits.clicksAtRegister).toEqual([[]]);
-      expect(channels()).toEqual([channel]);
+      expect(channels()).toEqual(["any"]);
       expect(typedCodes()).toEqual(["482913"]);
       expect(clicks()).toEqual(["login", "confirm"]);
     });
@@ -411,7 +416,7 @@ describe("the first code page of a site (ADR 0092)", () => {
     await run.reach("authenticated");
     expect(waits.registerCodeWait.mock.calls.map(([request]) => request.channel)).toEqual([
       "any",
-      "sms",
+      "any",
     ]);
     expect(typedCodes()).toEqual(["482913"]);
   });
@@ -446,18 +451,31 @@ describe("the first code page of a site (ADR 0092)", () => {
     expect(run.waitReports()).toEqual([]);
   });
 
-  it("types no code of another channel than the page names", async () => {
-    const waits = codeWaits(undefined, "email");
-    const run = login(waits, verify);
-    expect(await run.h.hello()).toEqual({ ok: true });
-    await run.reach("watching");
-    expect(typedCodes()).toEqual([]);
-    expect(clicks()).toEqual(["login"]);
-    expect(run.waitReports()).toEqual([
-      ["registered", "first"],
-      ["ended", "unreadable"],
-    ]);
-  });
+  // A site sent the code of one page by SMS at one login and by email 40 minutes later (ADR
+  // 0092 amendment of 2026-12-27).
+  it.each([
+    { said: "sms", came: "email", when: "just learned" },
+    { said: "sms", came: "email", when: "known" },
+    { said: "email", came: "sms", when: "just learned" },
+    { said: "email", came: "sms", when: "known" },
+  ] as const)(
+    "types a code that came by $came on a page $when whose recipe says $said",
+    async ({ said, came, when }) => {
+      const waits = codeWaits(undefined, came);
+      const page = { ...sentCode, channel: said };
+      const known = parseLoginRecipe({ ...before, handlers: [page] });
+      const run = login(waits, verify, when === "known" ? known : before, page);
+      expect(await run.h.hello()).toEqual({ ok: true });
+      await run.reach("authenticated");
+      expect(run.judge).toHaveBeenCalledTimes(when === "known" ? 0 : 1);
+      expect(waits.registerCodeWait).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ channel: "any", kind: "code" }),
+      );
+      expect(typedCodes()).toEqual(["482913"]);
+      expect(clicks()).toEqual(["login", "confirm"]);
+      expect(waits.ackCodeWait).toHaveBeenCalledOnce();
+    },
+  );
 
   it("removes the wait when the login signs in on another origin of the site", async () => {
     const waits = codeWaits();

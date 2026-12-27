@@ -90,11 +90,13 @@ export async function admitHandlerStart(
   if (!shown.length) return miss("missing");
   // Two recipes' handlers start neither, as two first steps do (ADR 0013), unless a sent code's
   // are the same in every part (amendment of 2026-12-26; which code an authenticator app's
-  // types depends on the recipe's bindings too). Of those, and of one recipe's
-  // layouts whose handler shows, the first whose plan passes for the account is taken, as
-  // among a later step's layouts (ADR 0060).
+  // types depends on the recipe's bindings too) but the channel, which limits no wait (ADR 0092
+  // amendment of 2026-12-27). Of those, and of one recipe's layouts whose handler shows, the
+  // first whose plan passes for the account is taken, as among a later step's layouts (ADR 0060).
   if (new Set(shown.map((entry) => entry.recipe.id)).size > 1) {
-    const handlers = shown.map(({ recipe, handler }) => JSON.stringify(recipe.handlers?.[handler]));
+    const handlers = shown.map(({ recipe, handler }) =>
+      JSON.stringify({ ...recipe.handlers?.[handler], channel: undefined }),
+    );
     if (at.kind !== "sent-code" || new Set(handlers).size > 1) return miss("ambiguous");
   }
   if (at.kind !== "passkey") {

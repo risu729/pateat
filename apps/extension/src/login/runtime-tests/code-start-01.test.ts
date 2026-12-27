@@ -76,6 +76,34 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     }
   }, 20_000);
 
+  // ADR 0092 amendment of 2026-12-27: a site sent the code of one page by SMS at one login
+  // and by email at the next.
+  it.each([
+    { said: "sms", came: "email", recipient: "person@example.com", from: "mailer.example" },
+    { said: "email", came: "sms", recipient: "+810000000000", from: "SYNTHETIC" },
+  ] as const)(
+    "types a code that came by $came where the recipe says $said",
+    async ({ said, came, recipient, from }) => {
+      const { handlerHello, waits } = start([withCode([{ ...sentHandler, channel: said }])]);
+      waits.awaitCodeWait.mockResolvedValue({
+        kind: "code",
+        value: "482913",
+        recipient,
+        sender: from,
+        channel: came,
+        via: "site",
+      });
+      expect(await handlerHello()).toEqual({ ok: true });
+      await settled({ state: "authenticated", startHandler: 0 });
+      expect(waits.registerCodeWait).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ channel: "any", kind: "code" }),
+      );
+      expect(executed()).toEqual(["sent-code:482913", "click:confirm"]);
+      expect(waits.ackCodeWait).toHaveBeenCalledOnce();
+    },
+    20_000,
+  );
+
   it("types the item's code at a totp handler, waiting for no mail", async () => {
     fake.state.codeSent = new Set();
     const { handlerHello, waits, reports } = start([withCode([totpHandler])]);
@@ -104,15 +132,22 @@ describe("a login that starts at a code handler (ADR 0049 amendment of 2026-12-2
     expect(executed()).toEqual(["sent-code:482913"]);
   }, 20_000);
 
-  it("starts once where two recipes hold the same code handler", async () => {
-    const { handlerHello } = start([
-      withCode([sentHandler]),
-      withCode([sentHandler], { id: "synthetic-signin-2" }),
-    ]);
-    expect(await handlerHello()).toEqual({ ok: true });
-    await settled({ state: "authenticated", recipeId: recipe.id });
-    expect(executed()).toEqual(["sent-code:482913", "click:confirm"]);
-  }, 20_000);
+  it.each([
+    ["the same code handler", "email"],
+    ["code handlers that differ only in the channel", "sms"],
+  ])(
+    "starts once where two recipes hold %s",
+    async (_name, channel) => {
+      const { handlerHello } = start([
+        withCode([sentHandler]),
+        withCode([{ ...sentHandler, channel }], { id: "synthetic-signin-2" }),
+      ]);
+      expect(await handlerHello()).toEqual({ ok: true });
+      await settled({ state: "authenticated", recipeId: recipe.id });
+      expect(executed()).toEqual(["sent-code:482913", "click:confirm"]);
+    },
+    20_000,
+  );
 
   it("starts with the second of them when the first cannot run for the account", async () => {
     const slots = ["branch", "password"];
@@ -199,9 +234,10 @@ describe("a code page that starts no login (ADR 0049 amendment of 2026-12-24)", 
   });
 
   it("where two recipes' code handlers show that differ", async () => {
+    const { target: _button, ...buttonless } = sentHandler;
     const { handlerHello, reports } = start([
       withCode([sentHandler]),
-      withCode([{ ...sentHandler, channel: "sms" }], { id: "synthetic-signin-2" }),
+      withCode([buttonless], { id: "synthetic-signin-2" }),
     ]);
     await handlerHello();
     nothing(reports, "not-started handler-ambiguous");

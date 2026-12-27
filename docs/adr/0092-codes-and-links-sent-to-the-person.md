@@ -255,7 +255,9 @@ The object adds `id`, `since` (its own clock at registration) and `expires`
   recipient with the value, and the extension compares it with the item's
   username on the device; on a mismatch it types nothing and the login ends
   `challenge`.
-- `channel` is `email` or `sms` from the judge's `source`, else `any`.
+- `channel` is `any` for a recipe with a code page, whatever `source` the judge
+  read there, and `email` or `sms` only after a choice Pateat makes itself
+  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)).
 - `kind` is `code` or `link`, or `any` for a `sent` login that does not yet know
   which its next page asks for
   ([delivery 8](#delivery-8-the-sent-route-and-the-link-page)). `codeLength` is
@@ -600,8 +602,9 @@ confirmed by the owner:
   a login whose recipe has a `sent-code` handler; never in a
   fill-only login, a sign-in fill or an SSO hand-off. A login that reaches the
   handler without a wait (none could be registered then) registers it when the
-  handler is chosen. The wait's `channel` is the handlers' one channel, else
-  `any`; no `codeLength` is sent. Without a paired service or a registrable site
+  handler is chosen. The wait's `channel` is `any`
+  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed));
+  no `codeLength` is sent. Without a paired service or a registrable site
   the handler is not entered (`no-code-wait`) and the page is the person's.
 - **The wait is held inside the handler's fill**, after the login records its
   intent to fill, so every way it ends without a code (expired, ambiguous,
@@ -798,16 +801,15 @@ path segments and the notices' wording); not confirmed by the owner:
   fill-only or sign-in fill mode, a hand-off, a chooser or a frame.
 - **The wait before the press**: a `sent` login registers its wait just before
   the press, for a `link` by email when its recipe knows only a link page, for a
-  `code` of its `sent-code` handlers' channel when it knows only code pages, and
-  otherwise, as on the first run before the judge has named the next page, for
-  `any`: on `email` when every code page is by email, and otherwise on any
-  channel, since a link comes only by email and a link page beside an SMS code
-  page must still get its link. The service seals an `any` wait's value as
-  `{ kind: "any", value, url }`, the source's one code and one link, each `null`
-  when it gives none; an SMS and mail that matched through the model give the
-  code alone, and only a code is ever asked of the model. The page the login
-  reaches takes the one it asks for: a `sent-code` page types the code, a link
-  page opens the link.
+  `code` when it knows only code pages, and otherwise, as on the first run
+  before the judge has named the next page, for `any`: on any channel, or on
+  `email` while the recipe knows only an `email-code` page of those with a code
+  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)).
+  The service seals an `any` wait's value as `{ kind: "any", value, url }`, the
+  source's one code and one link, each `null` when it gives none; an SMS and
+  mail that matched through the model give the code alone, and only a code is
+  ever asked of the model. The page the login reaches takes the one it asks for:
+  a `sent-code` page types the code, a link page opens the link.
 - **The judge's `link`**: a challenge answer `link: true`, kept only when it
   names no code and the page shows no input other than a search box (else logged
   as `linkDropped`: `code` or `input`). The service keeps it as a handler
@@ -1563,9 +1565,9 @@ wait for the code, so the site sends no code Pateat could not type
 channel, registered before the judge learned the handler, is replaced. One login
 enters one
 such handler: a second page that asks where is the person's (`code-used`), and
-so is the same page shown again (`shown-again`). The handler's channel counts
-for the wait like a `sent-code` handler's, so the wait is registered before the
-password is sent.
+so is the same page shown again (`shown-again`). The handler counts for the wait
+like a `sent-code` handler, so the wait is registered before the password is
+sent.
 
 **What the page must be** (`codeDestination`, read when the handler is entered,
 again before the click and again after the radio button is chosen):
@@ -1641,9 +1643,11 @@ reached the code page without the choice follows the usual rules of both.
   person, and so is a question whose answers are plain elements that say nothing
   of being controls.
 - After the person chose among several addresses, the code is typed only while
-  the background worker that holds the wait still runs, and only a code of the
-  recipe's channel. A code sent to an address other than an item's username that
-  is an address stays the person's, as for any login.
+  the background worker that holds the wait still runs; since
+  [2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed) one of
+  either channel, once the recipe knows the code page. A code sent to an address
+  other than an item's username that is an address stays the person's, as for
+  any login.
 - A page that sends the code by a plain link to another page is pressed only
   when the link stays on the page's origin.
 
@@ -1681,10 +1685,11 @@ senders as any wait. Not a fill-only login, a sign-in fill or an SSO hand-off.
   under way, and registers its own wait when that one failed.
 - **The person does not see it.** The badge and the popup show the wait only
   once the login enters a code page.
-- **The code page takes it over.** From then on it is that page's wait. Only a
-  code of the page's channel is typed: the service's wait still takes either, so
-  a code of the other channel is claimed, ends the wait `unreadable` and leaves
-  the page to the person. A wait past its expiry is replaced.
+- **The code page takes it over.** From then on it is that page's wait. A code
+  of either channel is typed, unless Pateat chose where it goes at a first login
+  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)):
+  a code of the other channel is then claimed, ends the wait `unreadable` and
+  leaves the page to the person. A wait past its expiry is replaced.
 - **It ends as any wait**: with the login, or once the page is left to the
   person. That now also holds for a login that ends without a step's result, as
   when its sign-in brings a page of another origin (`sentCodeOver`): until this
@@ -2605,8 +2610,9 @@ How it is built is an agent's choice:
 - **The code page may come early.** When a page asks for the code right after an
   earlier click, it takes that click's wait over. So such a code is found too, a
   limit of the amendment on a route that submits nothing.
-- **Its channel** is that of the recipe's code pages where it knows any, else
-  `any`.
+- **Its channel** is `any`, but that of a choice Pateat makes itself where the
+  recipe knows only that
+  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)).
 - **Not longer than fumi waits.** fumi waits at most 5,000 ms for an answer, and
   here the page was known only 10 seconds after the mail, so holding the answer
   until then would not have helped. A wait that stands before the mail comes
@@ -2681,3 +2687,68 @@ keeps the login out.
   the page asks for one.
 
 Tested with synthetic pages, unit tests only; not yet checked on claude.ai.
+
+## Amendment 2026-12-27: a code page's channel is not fixed
+
+By an agent, within the owner's decision of 2026-12-24 (14:59 UTC) that Pateat
+fills in and submits the code of a page that opens directly; not confirmed by
+the owner.
+
+**Problem.** JAL ([#2063](https://github.com/risu729/pateat/issues/2063)) sends
+the code of one page, `/contents/login`, by SMS or by email. On 2026-12-27 at
+11:22 UTC it was an SMS, and the recipe learned
+`{ "kind": "sent-code", …, "channel": "sms" }`. At 12:01 UTC it was a mail. The
+login started at the page registered its wait at 12:01:44.7, for `sms` as the
+recipe says, and fumi offered the mail it received at 12:01:44.8 one second
+later. The service refused it for its channel alone, so nothing was typed, and
+fumi offers a source once.
+
+**Decision.** The channel the judge read on a code page limits no wait. A login
+whose recipe has a `sent-code` handler registers its wait on `any` channel, at
+the click that leads to the page, at the page itself and after a mailed link,
+and types the code whichever way it came (`sentCodeChannel`).
+
+- **What still limits it.** Pateat's own choice of where the code goes does: a
+  `code-destination` handler's channel, and email for an `email-code` one, while
+  the recipe knows no code page, as at the first login. Later ones take either
+  channel at the code page, where a login may arrive without that choice. The
+  button of a page that takes the code itself (`code-destination` with `field`)
+  limits it at every login: its wait is registered anew for the press, when the
+  channel is known (`freshDestinationWait`).
+- **The other rules hold.** The code needs the site or its learned sender or
+  keyword, or the model's `yes`; its time and its length; the recipient, where
+  that and the item's username are email addresses, so never an SMS's; one code
+  in the source; and one wait that it fits. A wait on `any` channel is what
+  every login whose recipe knows no code page has had since
+  [2026-12-25](#amendment-2026-12-25-the-first-code-page-of-a-site), and a known
+  page now has the same.
+- **Two recipes' handlers** on one page that differ only in the channel start a
+  login, as two that are the same do
+  ([ADR 0049](0049-start-at-a-later-step.md)).
+- **The handler keeps its `channel`** as what the judge read. It is not used for
+  the wait or its display: the badge and the popup name no channel while the
+  wait stands, as either may come.
+
+Rejected:
+
+- **Reading the channel from the page's words at each login.** A wait beside a
+  click stands before the page shows, and a page may name neither. JAL's page
+  names an address, others a phone number or only "a code".
+- **Judging the page again when its words change.** It costs a paid call, and
+  the code comes before the answer.
+- **Two waits, one for each channel.** They would type the same codes, and each
+  owner may hold eight waits at a time.
+
+**Costs, accepted.**
+
+- A site that sends the same code both ways, or a code by SMS and another by
+  mail, now spoils the wait when both come before the page takes the first one,
+  and the code is then the person's. Before, the source of the other channel was
+  left alone.
+- A mail or an SMS with a code that names no site reaches the model check while
+  such a login waits, on the channel that was refused before without a call.
+- An SMS code of another account of the site, asked for on another device while
+  a login waits for a mailed one, is now typed, as an SMS names no account the
+  device could compare. The site refuses it.
+
+Tested with synthetic pages and offers only; not yet checked on JAL.

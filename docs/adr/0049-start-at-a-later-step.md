@@ -1192,7 +1192,9 @@ list's branches still do not count.
 A login of another recipe, as the password page's, may reach the same code page
 and learn it for its own recipe, since a running login uses its own handlers
 only. Two recipes' handlers on a page started neither login. A handler of a
-mailed or texted code that is the same in every part in each of them now starts
+mailed or texted code that is the same in every part in each of them (since
+[2026-12-27](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)
+whatever its channel) now starts
 one, with the first recipe whose plan passes for the account, as among one
 recipe's layouts. Handlers that differ, and those of a passkey or an
 authenticator app, still start nothing.

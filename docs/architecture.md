@@ -2757,7 +2757,10 @@ page with no handler, unless the recipe has a `sent-code` handler there
 ([ADR 0092, delivery 6](adr/0092-codes-and-links-sent-to-the-person.md#delivery-6-the-sent-code-handler)):
 the judge gives one, with the code's `channel` (`email` or `sms`), for a code it
 says was sent on a page whose words read `sent`, and it may share the `totp`
-handler's path, input and button. Its code field's requirement is `sent-code`,
+handler's path, input and button. That channel limits no wait, as a site may
+send the code another way at the next login (`sentCodeChannel`,
+[ADR 0092 amendment of 2026-12-27](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)).
+Its code field's requirement is `sent-code`,
 an empty writable input whose page reads as `sent` (`code-not-sent` or
 `code-typed` otherwise). Before a `sent-code` or `totp` handler's code goes in,
 a choice of two radio buttons in its form whether the site should know this
@@ -3763,11 +3766,12 @@ owner, 2026-12-11 15:45 UTC, instead of a Chrome notification).
 
 While a tab's login waits for a code sent to the person by email or SMS
 ([ADR 0092](adr/0092-codes-and-links-sent-to-the-person.md#delivery-7-the-badge-and-popup)),
-the badge shows a white `✉` on blue (`#0369a1`), titled with the channel and the
-wait's end as a local time, from the wait's registration, or for one registered
-before a page asked for the code (`awaitFirstCode`) from that page on, until a
-code is typed, the person types or stops it, or the wait ends, and at the latest
-at its `expires`. While the popup asks about a sign-in link from another domain
+the badge shows a white `✉` on blue (`#0369a1`), titled with the channel, where
+the wait is for one alone, and the wait's end as a local time, from the wait's
+registration, or for one registered before a page asked for the code
+(`awaitFirstCode`) from that page on, until a code is typed, the person types or
+stops it, or the wait ends, and at the latest at its `expires`. While the popup
+asks about a sign-in link from another domain
 ([ADR 0092 amendment of 2026-12-24](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-24-a-sign-in-link-from-another-domain))
 it shows `✉?` in the amber of a waiting choice, titled with the link's host and
 the sender's domain (`apps/extension/src/login/badge-code-wait.ts`). It stands

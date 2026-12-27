@@ -155,7 +155,7 @@ test("types the code a fake paired service brings on a page that says it was ema
             codeMatched: sessionStorage.getItem("codeMatched"),
           })),
         ).toEqual({ verifyClicks: "1", codeMatched: "true" });
-        // One wait for the site's email, held once and acknowledged once the code was used.
+        // One wait for the site's code, held once and acknowledged once the code was used.
         await expect
           .poll(() =>
             waits.seen.map(
@@ -167,7 +167,7 @@ test("types the code a fake paired service brings on a page that says it was ema
             "GET /v1/code-waits/:id",
             "POST /v1/code-waits/:id/ack",
           ]);
-        expect(waits.seen[0]).toMatchObject({ site: "example.test", channel: "email" });
+        expect(waits.seen[0]).toMatchObject({ site: "example.test", channel: "any" });
         // The log says what happened to the wait, never the code, its sender or recipient.
         const logged = JSON.stringify([
           ...(await logs(worker, "login.code-wait")),
@@ -175,7 +175,7 @@ test("types the code a fake paired service brings on a page that says it was ema
           await status(),
         ]);
         expect(await logs(worker, "login.code-wait")).toEqual([
-          expect.objectContaining({ outcome: "registered", channel: "email" }),
+          expect.objectContaining({ outcome: "registered", channel: "any" }),
           expect.objectContaining({ outcome: "arrived", via: "site" }),
         ]);
         for (const secret of [code, "person@example.com", "mail.example.test"])
@@ -232,7 +232,7 @@ test("shows the wait in the badge and popup while the service holds it, and the 
         await expect.poll(() => waits.seen.some((request) => request.method === "GET")).toBe(true);
         await expect.poll(async () => (await badge(worker))?.text).toBe("✉");
         expect((await badge(worker))?.title).toMatch(
-          /^Pateat: waiting for the code sent by email, until \d\d:\d\d\. Click to stop waiting\.$/u,
+          /^Pateat: waiting for the code sent by email or SMS, until \d\d:\d\d\. Click to stop waiting\.$/u,
         );
         // The popup, opened beside the site's tab, which stays the active one.
         const opened = context.waitForEvent("page", (entry) => entry.url().endsWith("/popup.html"));
@@ -242,7 +242,7 @@ test("shows the wait in the badge and popup while the service holds it, and the 
         }, `chrome-extension://${id}/popup.html`);
         const popup = await opened;
         await expect(popup.locator("#popup-page-code-wait")).toHaveText(
-          /^Waiting for the code sent by email — (10|9) minutes left$/u,
+          /^Waiting for the code sent by email or SMS — (10|9) minutes left$/u,
         );
         await popup.getByRole("button", { name: "Stop waiting", exact: true }).click();
         // The wait is removed on the service, and the page is left to the person.
@@ -255,7 +255,7 @@ test("shows the wait in the badge and popup while the service holds it, and the 
         await expect(tab.locator("#code")).toHaveValue("");
         expect(await tab.evaluate(() => sessionStorage.getItem("verifyClicks"))).toBeNull();
         expect(await logs(worker, "login.code-wait")).toEqual([
-          expect.objectContaining({ outcome: "registered", channel: "email" }),
+          expect.objectContaining({ outcome: "registered", channel: "any" }),
           expect.objectContaining({ outcome: "ended", reason: "stopped" }),
         ]);
       },

@@ -231,7 +231,11 @@ describe("the button that sends the code of its own page (ADR 0092)", () => {
     code();
     await inState("authenticated");
     expect(clicks()).toEqual(["login", "send", "confirm"]);
-    expect(waits.registerCodeWait).toHaveBeenCalledTimes(2);
+    // Before the password either may come; the press asks for one by SMS.
+    expect(waits.registerCodeWait.mock.calls.map(([{ channel }]) => channel)).toEqual([
+      "any",
+      "sms",
+    ]);
     expect(report).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "attempt", reason: "code-page-left" }),
     );

@@ -134,7 +134,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
       id: "synthetic-wait",
       expires: Date.now() + 10 * 60_000,
       site: "login.example",
-      channel: "email",
+      channel: "any",
       kind: "code",
     };
     const waits = {
@@ -203,10 +203,10 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     expect(await h.hello()).toEqual({ ok: true });
     await until(() => waits.awaitCodeWait.mock.calls.length === 1);
     expect(badgeText()).toBe("✉");
-    expect(fake.state.badges[1]?.title).toContain("waiting for the code sent by email");
+    expect(fake.state.badges[1]?.title).toContain("waiting for the code sent by email or SMS");
     expect(await pageStatus(h)).toMatchObject({
       ok: true,
-      codeWait: { channel: "email", expires: handle.expires },
+      codeWait: { channel: "any", expires: handle.expires },
     });
     expect(await stop(h)).toEqual({ ok: true });
     await until(settled("watching", "challenge"));
@@ -323,7 +323,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
       h.recipes.recipe.mockResolvedValue(sent);
       expect(await h.hello()).toEqual({ ok: true });
       await until(settled("watching", "challenge"));
-      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason });
+      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "any", reason });
     },
   );
 
@@ -357,17 +357,13 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
       };
       const { waits } = codeWaits(async () => code({ channel: "sms" }));
       const h = harness({}, { passkeys: noPasskey, codeWaits: waits });
-      // Another page of the site takes a code by SMS, so the wait takes either channel.
-      const bySms = { ...sentHandler, path: "/sms", channel: "sms" as const };
-      h.recipes.recipe.mockResolvedValue(
-        parseLoginRecipe({ ...shown, handlers: [...shown.handlers!, bySms] }),
-      );
+      h.recipes.recipe.mockResolvedValue(shown);
       expect(await h.hello()).toEqual({ ok: true });
       await until(settled("watching", "challenge"), 10_000);
       expect(codeFills()).toHaveLength(1);
       // The person goes on from there: Pateat presses nothing.
       expect(clicks("confirm")).toBe(0);
-      // The code's own channel, not the wait's.
+      // The code's own channel, neither the wait's nor the one the recipe says.
       expect((await pageStatus(h)).codeNotice).toEqual({ channel: "sms", reason });
     },
   );
@@ -504,7 +500,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     // a page of another site, which the popup would drop.
     expect((await pageStatus(h, null)).codeNotice).toBeUndefined();
     expect((await pageStatus(h, "https://other.test")).codeNotice).toBeUndefined();
-    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "stopped" });
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "any", reason: "stopped" });
     expect((await pageStatus(h)).codeNotice).toBeUndefined();
   });
 
@@ -531,7 +527,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
       await until(() => waits.removeCodeWait.mock.calls.length === 1);
       await vi.advanceTimersByTimeAsync(0);
       expect(codeFills()).toEqual([]);
-      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason });
+      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "any", reason });
     },
   );
 
@@ -551,7 +547,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(waits.awaitCodeWait).not.toHaveBeenCalled();
     expect(codeFills()).toEqual([]);
-    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "left" });
+    expect((await pageStatus(h)).codeNotice).toEqual({ channel: "any", reason: "left" });
   });
 
   it("clears the badge of the tab Chrome replaced the wait's tab with", async () => {
@@ -591,6 +587,6 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     for (const answer of answers) expect(answer).not.toEqual({ ok: true });
     expect(waits.removeCodeWait).not.toHaveBeenCalled();
     expect(badgeText()).toBe("✉");
-    expect(await pageStatus(h)).toMatchObject({ codeWait: { channel: "email" } });
+    expect(await pageStatus(h)).toMatchObject({ codeWait: { channel: "any" } });
   });
 });
