@@ -3640,3 +3640,49 @@ reload would have ended that login.
 
 Tested with synthetic pages shaped like ChatGPT's, one of them in Chromium; not
 yet checked on the site.
+
+## Amendment 2026-12-27: a code page drawn after the result settled
+
+**Problem** ([#1670](https://github.com/risu729/pateat/issues/1670)). After the
+stop on ChatGPT the owner asked that Pateat cope when a new page comes up (the
+[amendment above](#amendment-2026-12-27-the-next-page-in-the-same-document)). A
+review of the code for other ways a sign-in page in the middle of a login stays
+unread found one more, not seen on a site yet. A site that takes longer than
+three seconds to answer the sign-in press leaves its form on the page. The login
+then settles as unknown, and reads only the tab's next document or route. A code
+page the site drew after that, in the same document and at the same address, was
+never read, not even with a known handler.
+
+**Decision** (by an agent, not confirmed by the owner). The document a login
+settled as unknown in is asked to report a change of its code field, as a
+watched one is (`login.code.watch`,
+[part 3](#part-3-the-authenticator-apps-code-during-a-watch)), and the changed
+page is read once as the tab's next page (`drawnLate` in
+`apps/extension/src/login/runtime/attempt-state.ts`):
+
+- Only a `totp` or `sent-code` handler is entered there, known or learned from
+  the judge. A `totp` one needs an empty input on a page that says neither that
+  a code was sent nor that one was refused (`next-code`). Nothing else beside
+  the code is pressed: no passkey button and no button that sends a code.
+- Only after the plan's last step, one that submitted, so none is left to run in
+  the document, where the person may have gone on by hand.
+- Not once the site showed a failure, whose document is read no further
+  ([ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)).
+- A sent code's wait reaches back as one of a login that starts at a code page
+  does ([ADR 0092](0092-codes-and-links-sent-to-the-person.md)): at most 30
+  seconds, and not past a press of the person's in the document.
+
+**Limits.** A code page drawn while the settling page is still read or judged is
+taken as the page the later ones are compared with, and is not reported. A code
+that came before the page's own wait began may not come again: the login's
+earlier wait took it, or it was already offered to nobody.
+
+**Not done: a sent code after the person's own step.** A login that stopped at a
+step of the person's, as an approval on their phone, still types a code the site
+sent only when the person chose its address or followed a mailed link. For ten
+minutes such a login would otherwise answer any page of the site that says it
+sent a code, also one that approves a transfer or a change of the account, and
+its wait would mostly begin after the mail came. No record shows a login that
+needed it.
+
+Tested with synthetic pages; not yet seen on a real site.

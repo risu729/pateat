@@ -205,10 +205,13 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   // A result that settled as unknown is watched from the next page on: the document the
   // watch began in is not read again, as when a restarted worker resumes the login there
   // (ADR 0027), unless it took another route since or showed something after a judged
-  // page that described nothing.
-  if (settledHere(run) && !routed && !described) return;
-  if (run.metadata.state === "reconciling" || run.metadata.state === "awaiting-result")
-    await reconcileBounded(rt, run);
+  // page that described nothing, or drew a code page.
+  if (settledHere(run) && !routed && !described && !changed) return;
+  if (run.metadata.state === "reconciling" || run.metadata.state === "awaiting-result") {
+    // Read for the code page it drew alone, so nothing else is pressed beside it.
+    if (changed && !routed && !described) run.lateCode = true;
+    await reconcileBounded(rt, run).finally(() => delete run.lateCode);
+  }
   while (current(rt, run) && run.metadata.state === "ready") {
     if (await askedAfterAll(rt, run)) return;
     // The page's own passkey request decides the route before anything is submitted,

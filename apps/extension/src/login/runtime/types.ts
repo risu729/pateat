@@ -306,6 +306,11 @@ export type Execution = {
   fillWaiting?: true;
   /** The result waits for the person beside the form the `sent` route's press left shown. */
   addressWaiting?: boolean;
+  /**
+   * A code page the document drew after the login settled as unknown there is being read
+   * (`drawnLate`): only a handler that types its code is entered, and into an empty input.
+   */
+  lateCode?: true;
   /** The paths of pages that said this login's code was refused: no app's code follows there. */
   codeRefusedAt?: Set<string>;
   /**

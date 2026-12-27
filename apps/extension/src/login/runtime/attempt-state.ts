@@ -138,6 +138,19 @@ export const settledHere = (run: Execution) =>
   run.metadata.watch?.documentId === run.live.document.documentId;
 
 /**
+ * Whether the document a login settled as unknown in may still draw the site's code page, as
+ * one that answers the sign-in press late does (ADR 0027 amendment of 2026-12-27): only after
+ * the plan's last step, one that submitted, so no other is left to run there, and not once the
+ * site showed a failure, whose document is read no further (ADR 0029).
+ */
+export const drawnLate = (run: Execution) =>
+  settledHere(run) &&
+  run.metadata.operationEffect === "submit" &&
+  run.metadata.stepIndex + 1 >= run.metadata.stepCount &&
+  run.metadata.failureShown !== true &&
+  run.metadata.fillOnly !== true;
+
+/**
  * When a login's wait for the site's answer to its step ran out, if it did by `now` (ADR
  * 0022, amended 2026-11-03): `SITE_WAIT_MS` after it began, or `now` when the clock was set
  * back before its start. Undefined while it may still last, or when none runs.
@@ -198,12 +211,13 @@ export const describedHere = (run: Execution) =>
  * Whether a watched login's top document, the one its watch began in, said its code field
  * changed while the watch still lasts, as a dialog that swaps the emailed code's page for
  * the authenticator app's in place does: that page is read once as the tab's next page
- * (ADR 0027 amendment of 2026-11-17).
+ * (ADR 0027 amendment of 2026-11-17). So is a code page that a site which answers the
+ * sign-in press late draws once the result settled as unknown (amendment of 2026-12-27).
  */
 export const changedHere = (run: Execution) =>
   run.live.document.frameId === 0 &&
   run.codeChanged?.documentId === run.live.document.documentId &&
-  run.metadata.state === "watching" &&
+  (run.metadata.state === "watching" || drawnLate(run)) &&
   run.metadata.watch?.documentId === run.live.document.documentId &&
   !watchOver(run.metadata, Date.now());
 

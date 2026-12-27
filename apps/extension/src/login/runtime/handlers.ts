@@ -285,6 +285,10 @@ export async function enterHandler(
       handler.path !== path ||
       leftCodes.has(index) ||
       early.has(index) ||
+      (run.lateCode === true &&
+        handler.kind !== "totp" &&
+        handler.kind !== "sent-code" &&
+        !run.metadata.handlers.some((entered) => entered.index === index)) ||
       (watching &&
         (!watchedKinds.has(handler.kind) ||
           run.metadata.handlers.some((entered) => entered.index === index))) ||
@@ -396,9 +400,9 @@ export async function enterHandler(
                 // once this login had a code sent.
                 (
                   [
-                    afterSent || (besideSent && (watching || chose))
+                    afterSent || ((besideSent || run.lateCode === true) && (watching || chose))
                       ? "next-app-code"
-                      : besideSent
+                      : besideSent || run.lateCode === true
                         ? "next-code"
                         : watching || chose
                           ? "watched-totp-code"
