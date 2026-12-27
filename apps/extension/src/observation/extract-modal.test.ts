@@ -144,6 +144,128 @@ describe("a modal that asks for the password again over a signed-in page (#1666)
   });
 });
 
+// Modelled on KrisFlyer's home page of 2026-12-27: no form, role or `aria-modal`, and the
+// dialog inside the header, beside the button that opens it. Its radio buttons are drawn by
+// the page over transparent inputs (their absence from the log as unsupported controls).
+describe("a sign-in in a layer drawn over the whole page (ADR 0072 amendment of 2026-12-27)", () => {
+  const cover = "position:fixed;left:0;top:0;width:100%;height:100%;z-index:80";
+  const page = (style: string, more = "") => {
+    document.body.innerHTML = `<div id="header"><nav>
+      <button type="button" aria-label="Log in to access your account">LOG IN</button></nav>
+      <light-box><div style="${style}"><div role="none" style="height:100%"><div>
+        <label><input type="radio" style="opacity:0" name="login-type" checked>KrisFlyer</label>
+        <label><input type="radio" style="opacity:0" name="login-type">HighFlyer</label>
+        <input type="text" name="member"><input type="password" name="password">
+        <label><input type="checkbox">Remember me</label><a href="/reset">Reset Password</a>
+        <button type="submit">LOG IN</button></div></div></div></light-box></div>
+      <main><button>Search</button><button>View all</button><button>View all</button></main>${more}`;
+  };
+  const go = { by: "password-form-text", value: "LOG IN" } as const;
+
+  it("describes the layer alone, and names its button within it", () => {
+    page(cover);
+    const result = extract();
+    expect(result.gap).toBeUndefined();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual([
+      ["text", { by: "name", value: "member" }],
+      ["password", { by: "name", value: "password" }],
+      ["button", go],
+    ]);
+    expect(findTargets(document, go)).toEqual([document.querySelector("[type=submit]")]);
+  });
+
+  it.each([
+    ["is no fixed layer", cover.replace("fixed", "absolute")],
+    ["leaves a part of the page free", cover.replace("height:100%", "height:60%")],
+    ["lets clicks through to the page", `${cover};pointer-events:none`],
+    ["is hidden", `${cover};visibility:hidden`],
+  ])("names nothing within one that %s", (_name, style) => {
+    page(style);
+    expect(findTargets(document, go)).toEqual([]);
+    const result = extractLoginObservation();
+    expect(result.ok && result.observation.complete).toBe(false);
+  });
+
+  it("names nothing within one that another layer covers", () => {
+    page(cover, `<div style="${cover.replace("80", "90")}">Cookies</div>`);
+    expect(findTargets(document, go)).toEqual([]);
+  });
+
+  const fields = `<input type="text" name="member"><input type="password" name="password">`;
+  const signIn = [
+    ["text", { by: "name", value: "member" }],
+    ["password", { by: "name", value: "password" }],
+    ["button", { by: "text", value: "Log in" }],
+  ];
+
+  it("keeps a button drawn beside or over the layer, which a person can press", () => {
+    document.body.innerHTML = `<button>Behind</button>
+      <main style="position:fixed;inset:0">${fields}</main>
+      <footer style="position:fixed;left:0;right:0;bottom:0"><button>Log in</button></footer>`;
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual(signIn);
+  });
+
+  it("reads an app whose whole page is one fixed element as any other page", () => {
+    document.body.innerHTML = `<div style="position:fixed;inset:0;overflow:auto">
+      <button>Help</button>${fields}<button>Log in</button></div>`;
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual([
+      ["button", { by: "text", value: "Help" }],
+      ...signIn,
+    ]);
+  });
+
+  it("counts no layer while a modal dialog is open in or over it", () => {
+    document.body.innerHTML = `<div style="position:fixed;inset:0">${fields}<button>Log in</button>
+      <div role="dialog" aria-modal="true" style="position:fixed;inset:0">
+        <input type="text" name="code"><button>Verify</button></div></div>`;
+    expect(controls(extract().observation)).toEqual([
+      ...signIn,
+      ["text", { by: "name", value: "code" }],
+      ["button", { by: "text", value: "Verify" }],
+    ]);
+  });
+
+  it.each(["open", "closed"] as const)("finds a layer in an %s shadow tree", (mode) => {
+    const attach = (host: Element, html: string) => {
+      const root = host.attachShadow({ mode });
+      if (mode === "closed") closedRoots.set(host, root);
+      root.innerHTML = html;
+      return root;
+    };
+    const header = `<header><button aria-label="Log in to your account">LOG IN</button></header>`;
+    const inside = `${fields}<button type="submit">LOG IN</button>`;
+    // The layer with its fields in the shadow tree, then the fields slotted into its layer.
+    document.body.innerHTML = `${header}<div><x-login></x-login></div>`;
+    const root = attach(
+      document.querySelector("x-login")!,
+      `<div style="${cover}">${inside}</div>`,
+    );
+    expect(extract().observation.complete).toBe(true);
+    expect(findTargets(document, go)).toEqual([root.querySelector("[type=submit]")]);
+    document.body.innerHTML = `${header}<div><x-login>${inside}</x-login></div>`;
+    attach(document.querySelector("x-login")!, `<div style="${cover}"><slot></slot></div>`);
+    expect(extract().observation.complete).toBe(true);
+    expect(findTargets(document, go)).toEqual([document.querySelector("[type=submit]")]);
+  });
+
+  it("stays incomplete with two buttons of the text in one layer", () => {
+    page(cover);
+    document
+      .querySelector("[type=submit]")!
+      .insertAdjacentHTML("afterend", "<button>LOG IN</button>");
+    expect(findTargets(document, go)).toHaveLength(2);
+    expect(extract()).toMatchObject({
+      observation: { complete: false },
+      gapDetail: "required.shared.formless.modal",
+    });
+  });
+});
+
 describe("the log's detail of a login form's button without a locator (#1666)", () => {
   it.each([
     // An icon button may be the form's only, script-run submit.

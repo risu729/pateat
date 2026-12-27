@@ -20,6 +20,7 @@ import { inPageChrome } from "../page/account-list";
 import { codeMarked } from "../page/target-state";
 import { clickLayers } from "../page/overlaid-control";
 import { passwordFormFieldTarget } from "../page/password-form-field";
+import { pressableOver, signInDialogs } from "../page/sign-in-layer";
 import { signInPage } from "../page/sign-in-page";
 import { redactsPath } from "./path";
 import {
@@ -302,10 +303,14 @@ function readLogin(
     const modal = modals.length ? modalOf(element, open) : undefined;
     return modal !== undefined && modals.includes(modal);
   };
+  // A control beside or over a layer that is no modal dialog, which a person can still press,
+  // stays (`pressableOver`, ADR 0072 amendment of 2026-12-27).
+  const layered = modals.length > 0 && openModals(document).length === 0;
   const found = modals.length
-    ? all.filter((entry) =>
-        inModal(entry.kind === "candidate" ? entry.draft.element : entry.element),
-      )
+    ? all.filter((entry) => {
+        const element = entry.kind === "candidate" ? entry.draft.element : entry.element;
+        return inModal(element) || (layered && pressableOver(element));
+      })
     : all;
   // A site search box outside every form, as in a navigation bar beside a sign-in form, is
   // no field of the sign-in, so it never draws that bar's other controls into the
@@ -778,13 +783,14 @@ const unlocatedGap = (role: ObservedCandidate["role"]): LoginGap =>
       : "unlocated-button";
 
 /**
- * The open modal dialogs (`openModals`) that show a described password field, in the
+ * The open dialogs (`signInDialogs`) that show a described password field, in the
  * flat tree (`flatContains`), so a dialog component's slotted content counts as its
  * own, each the innermost around its field (`modalOf`), with every open modal (`open`):
  * a modal that asks for the password again over a signed-in settings page, such as one
  * before a phone number change (#1666, 2026-12-09). The page
  * behind such a modal is blocked until it closes (`showModal()` makes it inert, and
- * `aria-modal="true"` declares it so), so its controls are left out of the description,
+ * `aria-modal="true"` declares it so, and a layer drawn over the whole viewport covers it,
+ * but for the controls `pressableOver` keeps), so its controls are left out of the description,
  * as another form's are: a settings page's repeated buttons never mark the dialog
  * incomplete, and none of them stands in for the dialog's own. Neither does a control of
  * another modal laid over it, whose innermost modal is that one. A modal without a
@@ -794,7 +800,7 @@ function passwordModals(
   document: Document,
   found: readonly Found[],
 ): { open: HTMLElement[]; modals: HTMLElement[] } {
-  const open = openModals(document);
+  const open = signInDialogs(document);
   if (!open.length) return { open, modals: [] };
   const modals = [
     ...new Set(
@@ -826,7 +832,8 @@ type UnlocatedKind = "required" | "plain" | "icon";
  * control shows its text or has its name, or `unread` otherwise (redaction would change
  * it, it holds a number, or the rule for its kind of control refuses it), then the marks
  * that apply: `disabled`, `shadow` inside a shadow tree, `formless` outside every form,
- * `modal` inside an open modal dialog that asks for the password. Never its text, name
+ * `modal` inside an open modal dialog, or a layer over the page (`signInDialogs`), that asks
+ * for the password. Never its text, name
  * or attributes.
  */
 function unlocatedButton(

@@ -229,3 +229,65 @@ button with that text.
   `name`, and slotted content is not in the host's shadow tree, which `within`
   searches.
 - **Leave the page incomplete**: the re-check is never filled.
+
+## Amendment: a sign-in in a layer over the whole page (2026-12-27)
+
+Status: an agent's choice, not yet decided by the owner. Tested with DOM
+fixtures; not yet tried on the live site.
+
+### Context
+
+On 2026-12-27 the owner pressed LOG IN on KrisFlyer's home page
+(`https://www.singaporeair.com/en_UK/gb/home/`) and the login did not start. The
+site's recipe knows `/customer-login` only, and the home page was not sent to
+the AI: `recipe.generate` `skipped` `incomplete-observation`
+`unlocated-button:required.shared.formless`.
+
+Read in the owner's Chrome, the page has no `<form>`, no `role="dialog"`, no
+`aria-modal` and no `<dialog>`. The fields and their
+`<button type="submit">LOG IN</button>`, without an `id` or `aria-label`, sit in
+`<div class="dwc--LightBox__Bg">`: `position: fixed`, the size of the viewport,
+half-transparent black. That layer is inside the site's header, beside
+`<button type="button" aria-label="Log in to access your account">LOG IN</button>`,
+which it covers. So the two amendments above did not apply, and nothing named
+the dialog's button alone.
+
+### Decision
+
+1. A fixed layer over the whole viewport counts as an open modal where the two
+   amendments of 2026-12-09 look for one (this ADR's and
+   [ADR 0016's](0016-recipe-generation-trigger.md#amendment-2026-12-09-the-page-behind-a-modal-that-asks-for-a-password)):
+   the login page's description, the `password-form-text` locator and its click.
+   So the description leaves out what lies behind the layer, and the button is
+   named by its text within it.
+2. Such a layer is the innermost element around a shown password input outside
+   every form that has `position: fixed`, a box that reaches every edge of the
+   viewport, and inside it whatever a click at the viewport's centre lands on.
+   None counts while a modal dialog is open anywhere in the page.
+3. A layer declares nothing, unlike a modal, so a control outside it is left out
+   only when it cannot be pressed: one whose centre takes a click, as in a
+   footer an app draws beside its full-screen part, stays in the description.
+4. Nothing else that reads open modals changes, such as the watch of a login's
+   page or the search for a question after it.
+
+### Consequences
+
+- KrisFlyer's home page is described completely in a fixture of that markup.
+- An app whose whole page is one fixed element is described as before. A button
+  of it that a covered button outside shares its text with can now be named. The
+  click's check, that the button is in the layer of an input the login filled,
+  says little there, as the layer is the whole app.
+- The rule is read again before the click. A page that moves or closes the layer
+  meanwhile gets no press (`target-missing`).
+
+### Alternatives
+
+- **Take the button nearest to the password field.** It needs no geometry and
+  would also cover a dialog beside its backdrop rather than inside it. But the
+  buttons behind the dialog would stay in the description, for the AI to choose
+  between two with the same text.
+- **Name the button by its text alone when every other one has an
+  `aria-label`.** It hangs on how the site names its other buttons.
+
+Not covered: a dialog that is not inside its backdrop, and one in a
+`position: absolute` layer.

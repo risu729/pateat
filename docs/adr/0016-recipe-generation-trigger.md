@@ -603,6 +603,9 @@ Decision:
    prompt, changes nothing. A button of the modal whose text the page behind
    repeats is named within the modal
    ([ADR 0072's amendment of 2026-12-09](0072-field-name-in-the-sign-in-form.md#amendment-a-button-named-by-its-text-within-a-modal-that-asks-for-the-password-2026-12-09)).
+   Since 2026-12-27 a layer over the whole page that is no declared dialog
+   counts too
+   ([ADR 0072](0072-field-name-in-the-sign-in-form.md#amendment-a-sign-in-in-a-layer-over-the-whole-page-2026-12-27)).
 2. The log says which button had no locator: `unlocated-button` is followed by
    `:` and value-free codes for the first such button found, required buttons
    before plain ones before icon ones, each kind in the page's order: its kind

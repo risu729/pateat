@@ -11,11 +11,11 @@ import {
   isScriptLink,
   linkText,
   modalOf,
-  openModals,
   scriptControls,
 } from "./text";
 import { elementProperty } from "./form-native";
 import { passwordFormFields } from "./password-form-field";
+import { signInDialogs } from "./sign-in-layer";
 import { closestAcross, formOf, inputsOf, queryAll, shadowRootOf } from "./shadow";
 
 const attributes = {
@@ -106,8 +106,8 @@ const shownAmong = (found: Element[], hidden: boolean) =>
  * `password-form-text` locator matches the shown native buttons whose {@link buttonText}
  * equals the value and whose form holds a shown password input not marked `new-password`
  * ({@link signInForm}, ADR 0072 amendment of 2026-11-17), or, for a button outside every
- * form, whose innermost open modal dialog holds such an input outside every form
- * ({@link signInModals}, ADR 0072 amendment of 2026-12-09), never a button behind it. When an
+ * form, whose innermost open dialog ({@link signInDialogs}) holds such an input outside every
+ * form ({@link signInModals}, ADR 0072 amendment of 2026-12-09), never a button behind it. When an
  * attribute or `autocomplete` locator names several elements, only the visible ones count,
  * unless `hidden` asks for every one (`shownAmong`, ADR 0037). A
  * signed-in marker's `href` locator matches the links whose {@link linkPath} equals the
@@ -160,7 +160,7 @@ export function findTargets(
       (element): element is HTMLButtonElement | HTMLInputElement =>
         isButton(element) && buttonText(element) === target.value,
     );
-    const open = named.some((element) => formOf(element) === null) ? openModals(document) : [];
+    const open = named.some((element) => formOf(element) === null) ? signInDialogs(document) : [];
     const modals = signInModals(document, open, hidden);
     return named.filter((element) => {
       const form = formOf(element);

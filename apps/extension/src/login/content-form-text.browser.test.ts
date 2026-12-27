@@ -223,3 +223,40 @@ describe("a click on a tab stop named by its text in a sign-in without a form (#
     expect(clicked).toEqual([["go", filled]]);
   });
 });
+
+describe("a click on a button named by its text within a layer over the page (ADR 0072 amendment of 2026-12-27)", () => {
+  const layer = (id: string, fields: string) =>
+    `<div id="${id}" style="position:fixed;inset:0;z-index:80">${fields}
+      <button type="submit" class="go">Sign in</button></div>`;
+  async function layered() {
+    document.body.innerHTML = `<header><button type="button" id="open" aria-label="Sign in to
+      your account">Sign in</button>${layer("dialog", `<input id="password" type="password">`)}</header>`;
+    const pressed: string[] = [];
+    document.addEventListener("click", ({ target }) =>
+      pressed.push((target as Element).closest("div")?.id ?? (target as Element).id),
+    );
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await execute("fill")).toMatchObject({ ok: true, mutation: "possible" });
+    return pressed;
+  }
+
+  it("presses the layer's button, never the one behind it", async () => {
+    const pressed = await layered();
+    expect(await execute("click")).toMatchObject({ ok: true, mutation: "possible" });
+    expect(pressed).toEqual(["dialog"]);
+  });
+
+  it("presses nothing in another layer that took the filled one's place", async () => {
+    const pressed = await layered();
+    document.querySelector<HTMLElement>("#dialog")!.hidden = true;
+    document.querySelector<HTMLElement>("#dialog")!.style.display = "none";
+    document.body.insertAdjacentHTML("beforeend", layer("other", `<input type="password">`));
+    expect(await execute("click")).toMatchObject({
+      ok: false,
+      detail: "target-missing",
+      mutation: "none",
+    });
+    expect(pressed).toEqual([]);
+  });
+});
