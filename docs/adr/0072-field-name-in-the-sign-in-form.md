@@ -258,21 +258,25 @@ the dialog's button alone.
    amendments of 2026-12-09 look for one (this ADR's and
    [ADR 0016's](0016-recipe-generation-trigger.md#amendment-2026-12-09-the-page-behind-a-modal-that-asks-for-a-password)):
    the login page's description, the `password-form-text` locator and its click.
-   So the description leaves out what lies outside the layer, and the button is
+   So the description leaves out what lies behind the layer, and the button is
    named by its text within it.
 2. Such a layer is the innermost element around a shown password input outside
-   every form and every open modal that has `position: fixed`, a box that
-   reaches every edge of the viewport, and inside it whatever a click at the
-   viewport's centre lands on. A layer that lets clicks through, or that another
-   one covers, does not count.
-3. Nothing else that reads open modals changes, such as the watch of a login's
+   every form that has `position: fixed`, a box that reaches every edge of the
+   viewport, and inside it whatever a click at the viewport's centre lands on.
+   None counts while a modal dialog is open anywhere in the page.
+3. A layer declares nothing, unlike a modal, so a control outside it is left out
+   only when it cannot be pressed: one whose centre takes a click, as in a
+   footer an app draws beside its full-screen part, stays in the description.
+4. Nothing else that reads open modals changes, such as the watch of a login's
    page or the search for a question after it.
 
 ### Consequences
 
 - KrisFlyer's home page is described completely in a fixture of that markup.
-- An app whose whole page is one fixed element is read as before inside it.
-  What lies outside that element is left out.
+- An app whose whole page is one fixed element is described as before. A button
+  of it that a covered button outside shares its text with can now be named. The
+  click's check, that the button is in the layer of an input the login filled,
+  says little there, as the layer is the whole app.
 - The rule is read again before the click. A page that moves or closes the layer
   meanwhile gets no press (`target-missing`).
 

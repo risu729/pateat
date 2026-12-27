@@ -192,6 +192,67 @@ describe("a sign-in in a layer drawn over the whole page (ADR 0072 amendment of 
     expect(findTargets(document, go)).toEqual([]);
   });
 
+  const fields = `<input type="text" name="member"><input type="password" name="password">`;
+  const signIn = [
+    ["text", { by: "name", value: "member" }],
+    ["password", { by: "name", value: "password" }],
+    ["button", { by: "text", value: "Log in" }],
+  ];
+
+  it("keeps a button drawn beside or over the layer, which a person can press", () => {
+    document.body.innerHTML = `<button>Behind</button>
+      <main style="position:fixed;inset:0">${fields}</main>
+      <footer style="position:fixed;left:0;right:0;bottom:0"><button>Log in</button></footer>`;
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual(signIn);
+  });
+
+  it("reads an app whose whole page is one fixed element as any other page", () => {
+    document.body.innerHTML = `<div style="position:fixed;inset:0;overflow:auto">
+      <button>Help</button>${fields}<button>Log in</button></div>`;
+    const result = extract();
+    expect(result.observation.complete).toBe(true);
+    expect(controls(result.observation)).toEqual([
+      ["button", { by: "text", value: "Help" }],
+      ...signIn,
+    ]);
+  });
+
+  it("counts no layer while a modal dialog is open in or over it", () => {
+    document.body.innerHTML = `<div style="position:fixed;inset:0">${fields}<button>Log in</button>
+      <div role="dialog" aria-modal="true" style="position:fixed;inset:0">
+        <input type="text" name="code"><button>Verify</button></div></div>`;
+    expect(controls(extract().observation)).toEqual([
+      ...signIn,
+      ["text", { by: "name", value: "code" }],
+      ["button", { by: "text", value: "Verify" }],
+    ]);
+  });
+
+  it.each(["open", "closed"] as const)("finds a layer in an %s shadow tree", (mode) => {
+    const attach = (host: Element, html: string) => {
+      const root = host.attachShadow({ mode });
+      if (mode === "closed") closedRoots.set(host, root);
+      root.innerHTML = html;
+      return root;
+    };
+    const header = `<header><button aria-label="Log in to your account">LOG IN</button></header>`;
+    const inside = `${fields}<button type="submit">LOG IN</button>`;
+    // The layer with its fields in the shadow tree, then the fields slotted into its layer.
+    document.body.innerHTML = `${header}<div><x-login></x-login></div>`;
+    const root = attach(
+      document.querySelector("x-login")!,
+      `<div style="${cover}">${inside}</div>`,
+    );
+    expect(extract().observation.complete).toBe(true);
+    expect(findTargets(document, go)).toEqual([root.querySelector("[type=submit]")]);
+    document.body.innerHTML = `${header}<div><x-login>${inside}</x-login></div>`;
+    attach(document.querySelector("x-login")!, `<div style="${cover}"><slot></slot></div>`);
+    expect(extract().observation.complete).toBe(true);
+    expect(findTargets(document, go)).toEqual([document.querySelector("[type=submit]")]);
+  });
+
   it("stays incomplete with two buttons of the text in one layer", () => {
     page(cover);
     document

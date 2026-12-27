@@ -128,8 +128,8 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // A button named by its text within the sign-in form is pressed only in a form this
   // attempt filled, never another's that became the only match, as when the filled
   // form's password was hidden or retyped (ADR 0072 amendment of 2026-11-17); one
-  // outside every form only in the open modal dialog of an input this attempt filled
-  // (amendment of 2026-12-09).
+  // outside every form only in the open dialog (`signInDialogs`) of an input this attempt
+  // filled (amendments of 2026-12-09 and 2026-12-27).
   if (
     step.target.by === "password-form-text" &&
     !(form
