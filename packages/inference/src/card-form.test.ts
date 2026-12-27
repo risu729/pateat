@@ -435,7 +435,10 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     };
     const family = { candidate: "c14", field: "card-name" };
     const given = { candidate: "c15", field: "card-name" };
-    const run = (details: unknown[]) => judge(cardForm(details)).judge(top(splitName));
+    const run = (details: unknown[], purpose = "payment", frames?: unknown[]) =>
+      judge(answer({ decision: "card-form", purpose, details, ...(frames && { frames }) })).judge(
+        top(splitName, frames && [frame]),
+      );
 
     it.each([
       ["named alike", [...whole, family, given]],
@@ -458,10 +461,30 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
       });
     });
 
-    it("abstains when the document asks for nothing else of the card", async () => {
-      expect(await run([family, given])).toMatchObject({
-        status: "abstained",
-        reason: "no-card-form",
+    // Without the names, an expiry date and a code alone would be a card verification form,
+    // which is filled without a press.
+    it.each([
+      ["a check of the card", [whole[1], whole[2], family, given], "verification", undefined],
+      ["the name alone", [family, given], "payment", undefined],
+      [
+        "the name on a top page whose frames hold the rest",
+        [family, given],
+        "payment",
+        [{ frame: "frame:1", role: "payment-provider" }],
+      ],
+    ])("still refuses %s, which has no card number", async (_name, details, purpose, frames) => {
+      expect(await run(details, purpose, frames)).toMatchObject({
+        status: "failed",
+        error: "invalid-output",
+        detail: "duplicate-field",
+      });
+    });
+
+    it("leaves a bank account's digits out beside a card number, as with one name", async () => {
+      const digits = { candidate: "c7", field: "account-last-4" };
+      expect(await run([...whole, family, given, digits], "verification")).toMatchObject({
+        status: "ok",
+        value: { details: whole, accountDropped: "not-asked" },
       });
     });
   });

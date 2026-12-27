@@ -183,8 +183,8 @@ export type CardFormJudgement = {
  * of `detailFieldRefusal`), an input whose `autocomplete` names another card detail or a
  * personal or sign-in one (`autocomplete`), a format or part the detail does not take, a
  * split value with a part twice or digit groups that make no number (`parts`), a detail
- * named twice, inputs in more than one
- * form of the document (`several-forms`), or a frame of another site named `same-site`
+ * named twice (but a holder name beside a card number, `validateCardForm`), inputs in more
+ * than one form of the document (`several-forms`), or a frame of another site named `same-site`
  * (`frame-site`). Whether the inputs make a card, a number with an expiry date or security
  * code, is not judged here: a payment service may put each in its own frame, so the device
  * judges it over the page's documents (`cardFormComplete`).
@@ -415,9 +415,9 @@ function checkedAccount(
  * that holds only the code; the device judges whether the page's documents together make
  * a card (`cardFormComplete`). Any failure refuses the whole answer, but one of the input
  * for a bank account's last four digits (`checkedAccount`), which is left out alone. A
- * holder name in several inputs, as 姓 and 名, is left out too, and the rest of the card
- * kept: a card item holds the name as one text, which does not say how to split it (ADR
- * 0035 amendment of 2026-12-27).
+ * holder name in several inputs, as 姓 and 名, is left out too beside a card number, and the
+ * rest of the card kept: a card item holds the name as one text, which does not say how to
+ * split it (ADR 0035 amendment of 2026-12-27).
  */
 export function validateCardForm(
   page: Pick<LoginObservation, "candidates" | "origin">,
@@ -427,10 +427,14 @@ export function validateCardForm(
   const refuse = (reason: string) => ({ ok: false as const, reason: reason as CardFormRejection });
   const details: CardFormDetail[] = [];
   const fields: ObservedCandidate[] = [];
-  // The inputs of a holder name split over several, left to the person.
+  // The inputs of a holder name split over several, left to the person beside a card number.
+  // Without one the answer is refused, as a form that asks for a name must never pass for a
+  // card verification form, which is filled without a press (`cardVerificationForm`).
   const nameParts: ObservedCandidate[] = [];
   const named = answer.details.filter((entry) => entry.field === "card-name");
   const nameSplit = new Set(named.map((entry) => entry.candidate)).size > 1;
+  if (nameSplit && !answer.details.some((entry) => entry.field === "card-number"))
+    return refuse("duplicate-field");
   for (const entry of answer.details) {
     if (entry.field === "account-last-4") continue;
     if (nameSplit && entry.field === "card-name") {
