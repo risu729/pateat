@@ -306,8 +306,13 @@ export type Execution = {
   fillWaiting?: true;
   /** The result waits for the person beside the form the `sent` route's press left shown. */
   addressWaiting?: boolean;
-  /** The path of a page that said this login's sent code was refused: no app's code follows. */
-  codeRefusedAt?: string;
+  /** The paths of pages that said this login's code was refused: no app's code follows there. */
+  codeRefusedAt?: Set<string>;
+  /**
+   * The path of the page read as the next one in place of a handler's whose button still shows
+   * (`movedInPlace`), where the handler's page may still refuse what was typed.
+   */
+  nextInPlace?: string;
   /** How many failures shown this run read; the document of each is read no further. */
   failures?: number;
   operation?: LoginOperation;
@@ -322,7 +327,8 @@ export type Execution = {
   bindingRepair?: true;
   /**
    * The step index of a held click this document performed (ADR 0027): a handler's click
-   * or the `passkey` route's. Its page is not judged while the clicked button still shows.
+   * or the `passkey` route's. Its page is not judged while the clicked button still shows,
+   * unless it is the next page, in place (`movedInPlace`).
    */
   heldClick?: number;
   /**

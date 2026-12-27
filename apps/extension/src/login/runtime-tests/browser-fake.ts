@@ -396,6 +396,10 @@ export function createBrowserFake() {
                   ((require === "code-destination" || require === "own-code-destination") &&
                     !state.destinations.has(value)) ||
                   (require === "watched-totp-code" && !state.appCode.has(value)) ||
+                  (require === "next-code" &&
+                    (state.codeSent.has(value) ||
+                      state.refusedCode.has(value) ||
+                      state.typedCode.has(value))) ||
                   (require === "next-app-code" &&
                     (!state.appCode.has(value) || state.refusedCode.has(value)))
                 ? "unusable"
@@ -422,6 +426,14 @@ export function createBrowserFake() {
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-not-sent";
+          if (require === "next-code")
+            return state.unusable.has(value) || state.disabled.has(value)
+              ? "not-writable"
+              : state.typedCode.has(value)
+                ? "code-typed"
+                : state.refusedCode.has(value)
+                  ? "code-refused"
+                  : "code-sent";
           if (require === "next-app-code" && state.refusedCode.has(value)) return "code-refused";
           if (require === "watched-totp-code")
             return state.unusable.has(value) || state.disabled.has(value)

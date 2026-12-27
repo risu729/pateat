@@ -319,7 +319,8 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * {@link codeFieldSource}, ADR 0027 amendment of 2026-11-17; with `watched-totp-code`, an
  * empty writable input whose page names an authenticator app, same amendment; with
  * `next-app-code`, one whose page also says of no code that it was refused ({@link codeRefused}),
- * ADR 0027 amendment of 2026-12-25; with
+ * ADR 0027 amendment of 2026-12-25; with `next-code`, an empty writable input whose page says
+ * neither that its code was sent nor that one was refused, its amendment of 2026-12-27; with
  * `sent-code`, an empty writable input whose page says its code was sent, ADR 0092; with
  * `chosen-code`, one whose page names no authenticator app; with `code-destination`, the
  * control of a page that asks where to send a code and offers one address or number,
@@ -377,6 +378,13 @@ export function targetState(
         codeFieldSource(element) === "authenticator" &&
         !(require === "next-app-code" && codeRefused(element))
       )) ||
+    (require === "next-code" &&
+      !(
+        writable(element) &&
+        element.value === "" &&
+        codeFieldSource(element) !== "sent" &&
+        !codeRefused(element)
+      )) ||
     (require === "sent-code" &&
       !(writable(element) && element.value === "" && codeFieldSource(element) === "sent")) ||
     ((require === "chosen-code" || require === "stated-code") &&
@@ -404,7 +412,8 @@ export function targetState(
  * ({@link presenceMiss}); for `totp-code`, a writable input whose page says its code was
  * sent (`code-sent`); for `watched-totp-code` and `next-app-code`, one whose page says so, one whose page
  * names no authenticator app (`code-unnamed`) or one that holds a value (`code-typed`), and for
- * the latter one whose page says a code was refused (`code-refused`); for
+ * the latter one whose page says a code was refused (`code-refused`); for `next-code`, a value
+ * first, then that refusal, then a page that says its code was sent; for
  * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
  * a value (`code-typed`), and for `chosen-code` one whose page names an authenticator app or
  * that holds a value; for `code-destination`, why the page is not one whose code Pateat sends
@@ -431,6 +440,7 @@ export function targetCheck(
     require === "totp-code" ||
     require === "watched-totp-code" ||
     require === "next-app-code" ||
+    require === "next-code" ||
     require === "sent-code" ||
     require === "chosen-code" ||
     require === "stated-code";
@@ -455,6 +465,10 @@ export function targetCheck(
     if (source !== "authenticator") return source === "sent" ? "code-sent" : "code-unnamed";
     if (element.value !== "") return "code-typed";
     return require === "next-app-code" && codeRefused(element) ? "code-refused" : "unusable";
+  }
+  if (require === "next-code" && element instanceof HTMLInputElement) {
+    if (element.value !== "") return "code-typed";
+    return codeRefused(element) ? "code-refused" : "code-sent";
   }
   if (require === "sent-code" && element instanceof HTMLInputElement)
     return codeFieldSource(element) === "sent" ? "code-typed" : "code-not-sent";

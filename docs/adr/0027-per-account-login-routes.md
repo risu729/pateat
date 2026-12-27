@@ -1087,6 +1087,9 @@ without a new owner decision:
   document and keeps the button never learns a completion from such a login. A
   completion learned another way, such as on the `password` route, still
   applies, since it is checked before the hold.
+  Since 2026-12-27 a handler's page that moved on to another path in place is no
+  longer held
+  ([amendment](#amendment-2026-12-27-the-next-page-in-the-same-document)).
 
 ### Watching after a challenge
 
@@ -3314,10 +3317,10 @@ and nothing says that a code was refused (`next-app-code`,
 - The same holds in a new document of the path: after a sent code was typed
   there, a `totp` handler needs a page that names the app and refuses nothing.
 
-**Limits.** An app's page that shows the sent code's button beside another input
-is still held for two minutes, then left to the person. A refusal in words the
-list lacks, or one that shows only after the page already named the app, is not
-seen.
+**Limits.** An app's page on the same path that shows the sent code's button
+beside another input is still held for two minutes, then left to the person. A
+refusal in words the list lacks, or one that shows only after the page already
+named the app, is not seen.
 
 A login still types one app's code at most, and one sent code. What it types is
 unchanged for a page whose words name no app.
@@ -3566,3 +3569,73 @@ a `maxlength` already had.
 
 Checked with local tests, one of them in Chromium with a page built like
 Amazon's; not yet on the real site.
+
+## Amendment 2026-12-27: the next page in the same document
+
+**Problem** ([#1670](https://github.com/risu729/pateat/issues/1670)). ChatGPT's
+login mails a code, takes it on `/email-verification`, and then shows
+`/mfa-challenge/[id]`, "Check your authenticator app", in the same document.
+Both pages have an input named `code` and a button "Continue", which is how the
+mailed code's handler names its button. The hold of that handler's click reads
+the button on any path, so the login took the new page for the old one still
+checking its code. For two minutes it did nothing, and then it left the page to
+the person. The page was never judged, though the site's password recipe already
+had a `totp` handler for it.
+
+**Owner's request** (2026-12-27 at 11:59 UTC): "It stopped at the TOTP. Make it
+cope properly when a new page comes up, too?"
+
+**Decision** (how, by an agent, not confirmed by the owner). A handler's click
+is no longer held once its document shows the next page at another path than the
+handler's (`movedInPlace` in
+`apps/extension/src/login/runtime/moved-in-place.ts`). The page is then read as
+any page after a step: a known handler of it is entered, and otherwise it is
+judged once the step's usual wait ran out without a result. Which page is the
+next one depends on what the handler's press sent:
+
+- After a press that sent what the handler typed, none of the inputs this login
+  filled for it holds a value any more: each is gone, not shown, or shown and
+  empty. The page must not say that a code was refused, nor have said so at that
+  path before, as a message that closes by itself.
+- After a press that only chose a way to get a code (`authenticator`,
+  `email-code`, and `code-destination` where its page takes no code itself), the
+  page asks for a code.
+
+Where that next page shows in place of a sent code's, a `totp` handler of it is
+entered only while its own input is empty and the page
+neither says that a code was sent nor says, or said, that one was refused
+(`next-code`). It need not name the app, as it must on the sent code's own path.
+A next page without the handler's button was never held, and is read as before.
+
+`codeRefused` no longer counts a sentence such as "Don't ask again on this
+device" or "Unable to use your app?" as a refusal.
+
+What is still held as before, for two minutes, or ten under a CAPTCHA:
+
+- a page that only changed its address while it checks the code, which keeps
+  what was typed or disables the input;
+- a page on the handler's own path, but for an app's code after a sent one. Two
+  addresses that differ only in a part read as `[id]` are the same path;
+- the page of a passkey's button, a `passkey` handler's or the `passkey`
+  route's, on any path, since the person may still answer the request;
+- the page after a `password` handler's press, until it asks for the password,
+  and one whose own code input stands beside the button that sends the code;
+- a page after a press left to the person under a CAPTCHA.
+
+The popup said "The page changed or is not ready. Reload it" on such a page,
+since the address the document announced itself with was no longer the tab's. It
+now says that another login is running for as long as one is (`startRefusal`). A
+reload would have ended that login.
+
+**Limits.**
+
+- A site that changes the address and also empties, hides or removes the input
+  while it still checks the code is read too early when that takes longer than
+  the step's usual wait. The judge then sees that loading page, and the login
+  may end there although the site signs in a moment later.
+- A refusal is seen only beside an empty input of either handler, and only in
+  words `codeRefused` knows. Harmless words it takes for one leave the page to
+  the person.
+
+Tested with synthetic pages shaped like ChatGPT's, one of them in Chromium; not
+yet checked on the site.

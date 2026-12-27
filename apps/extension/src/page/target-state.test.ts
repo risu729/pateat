@@ -628,6 +628,28 @@ describe("one input that takes a mailed code, then an authenticator app's", () =
     },
   );
 
+  it("takes any empty input as the next page's unless the page refused or sent a code", () => {
+    const shows = (text: string) => page(codePage("Verification", text, "Enter the 6-digit code"));
+    shows("Enter a code from your authenticator app.");
+    expect(targetCheck(document, field, "next-code")).toBe("ok");
+    shows("Enter your two-factor code.");
+    expect(targetCheck(document, field, "next-code")).toBe("ok");
+    document.querySelector("input")!.value = "1";
+    expect(targetCheck(document, field, "next-code")).toBe("code-typed");
+    shows("We sent a 6-digit code to person@example.com. Enter it below.");
+    expect(targetCheck(document, field, "next-code")).toBe("code-sent");
+    shows("Enter the code. Don\u2019t ask again on this device. Unable to use your app?");
+    expect(targetCheck(document, field, "next-code")).toBe("ok");
+    shows("コードを入力してください。アプリを使用できない場合はこちら");
+    expect(targetCheck(document, field, "next-code")).toBe("ok");
+    shows("Don't ask again on this device. Try again.");
+    expect(targetCheck(document, field, "next-code")).toBe("code-refused");
+    shows("Incorrect code. We sent a 6-digit code to person@example.com.");
+    expect(targetCheck(document, field, "next-code")).toBe("code-refused");
+    document.querySelector("input")!.disabled = true;
+    expect(targetCheck(document, field, "next-code")).toBe("not-writable");
+  });
+
   it("nor when a message beside its open dialog refuses the code", () => {
     page(
       `<div role="dialog" aria-modal="true">${codePage("Verification", "Enter a code from your authenticator app.", "Enter the code")}</div><ol aria-hidden="true"><li>Incorrect code</li></ol>`,

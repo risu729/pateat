@@ -77,7 +77,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * may still be typing a code into, or one that does not say, is left to them (same
  * amendment). `next-app-code` takes the same input only where the page says of no code that
  * it was refused (`codeRefused`): the page after a sent code's, in the input that took it (ADR
- * 0027 amendment of 2026-12-25). `sent-code` takes an empty writable input whose page's words say its code was
+ * 0027 amendment of 2026-12-25). `next-code` takes an empty writable input whose page says
+ * neither that its code was sent nor that one was refused, whether or not it names the app: the
+ * next page in place of a handler's, at another path (amendment of 2026-12-27). `sent-code` takes an empty writable input whose page's words say its code was
  * sent, and `chosen-code` one whose page names no authenticator app, in a login that chose
  * on the page before where its code goes (`destinationChosen`, ADR 0092 and its amendment of
  * 2026-12-24). `code-destination` takes the button or link that goes on from a page that asks
@@ -111,6 +113,7 @@ export const targetRequirementSchema = v.picklist([
   "totp-code",
   "watched-totp-code",
   "next-app-code",
+  "next-code",
   "sent-code",
   "chosen-code",
   "stated-code",
@@ -136,7 +139,8 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * or, with `watched-totp-code`, a writable input whose page does not name an authenticator
  * app (`code-sent` when it says the code was sent, `code-unnamed` otherwise) or that holds
  * a value (`code-typed`), and so with `next-app-code`, also when the page says a code was
- * refused (`code-refused`); or, with `sent-code`, a writable input whose page does not say
+ * refused (`code-refused`); or, with `next-code`, in this order, an input that holds
+ * a value, a page that says a code was refused and one that says its code was sent; or, with `sent-code`, a writable input whose page does not say
  * its code was sent (`code-not-sent`) or that holds a value (`code-typed`), and so with
  * `chosen-code`; or, with `code-destination`, a page that asks for something else
  * (`code-task`), shows something else to fill or an amount (`code-beside`) or does not offer

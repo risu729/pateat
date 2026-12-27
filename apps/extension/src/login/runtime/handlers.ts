@@ -36,6 +36,7 @@ import {
 import { destinationWait, freshDestinationWait, registerSentCode } from "./sent-code-register";
 import { codeFieldAgain, routeFieldsOn } from "./sent-code-page";
 import { watchedCodeKinds } from "./judge";
+import { rememberRefusal } from "./moved-in-place";
 import { awaitSentLink } from "./sent-link";
 import { followsSentLink } from "./sent-route";
 import { passkeyPressed } from "./methods";
@@ -91,7 +92,8 @@ const otherMethods: ReadonlySet<LoginHandler["kind"]> = new Set([
  * again here, before the login settled: the page is held as while its button still shows
  * (ADR 0027), since the button may show again for a moment before the site moves on.
  * While watched, only a `totp` handler not entered yet is, its code field empty on a page
- * that names an authenticator app (`watched-totp-code`, ADR 0027 amendment of 2026-11-17).
+ * that names an authenticator app (`watched-totp-code`, ADR 0027 amendment of 2026-11-17). In
+ * place of a sent code's page whose button still shows, the page must refuse no code (`next-code`).
  * A `sent-code` handler is entered only on a page whose words around its empty code field
  * say the code was sent (`sent-code`), and with the login's wait for the code (ADR 0092). A
  * `code-destination` handler, which makes the site send that code, needs the same wait, a
@@ -273,6 +275,11 @@ export async function enterHandler(
     const handler = run.recipe.handlers?.[index];
     return handler?.kind === "sent-code" && handler.path === path;
   });
+  // The page shows in place of a sent code's, whose button still shows, and may refuse that code.
+  const besideSent =
+    held !== undefined &&
+    run.recipe.handlers?.[held]?.kind === "sent-code" &&
+    run.nextInPlace === path;
   const entries = (run.recipe.handlers ?? []).flatMap((handler, index) => {
     if (
       handler.path !== path ||
@@ -307,7 +314,15 @@ export async function enterHandler(
     // app's code, and none that says or said a code was refused (ADR 0027 amendment of
     // 2026-12-25).
     const afterSent = handler.kind === "totp" && typedSent;
-    if (afterSent && !ran && run.codeRefusedAt === path) return [];
+    // The next page in place of a sent code's, at another path, must refuse none either, but it
+    // need not name the app (`next-code`, amendment of 2026-12-27).
+    if (
+      handler.kind === "totp" &&
+      (typedSent || besideSent) &&
+      !ran &&
+      run.codeRefusedAt?.has(path)
+    )
+      return [];
     // A `password`, `authenticator`, `email-code` or `code-destination` handler is pressed only while none
     // of the route's fill fields shows on its path: a page that shows one gets it filled instead.
     // A code's field that shares a route field's locator on this path is the code page's only
@@ -381,11 +396,13 @@ export async function enterHandler(
                 // once this login had a code sent.
                 (
                   [
-                    afterSent
+                    afterSent || (besideSent && (watching || chose))
                       ? "next-app-code"
-                      : watching || chose
-                        ? "watched-totp-code"
-                        : "totp-code",
+                      : besideSent
+                        ? "next-code"
+                        : watching || chose
+                          ? "watched-totp-code"
+                          : "totp-code",
                     "shown",
                   ] as const
                 ).slice(0, targets.length)
@@ -527,6 +544,13 @@ export async function enterHandler(
     // Named by the path the page moved to, which the line's URL shows.
     notShown(() => "moved", observed.path);
     return false;
+  }
+  // A page may refuse the sent code beside another input than the one that took it.
+  let codeAt = 0;
+  for (const { handler, targets } of observable) {
+    if (besideSent && handler.kind === "totp" && observed.checks?.[codeAt] === "code-refused")
+      rememberRefusal(run, path);
+    codeAt += targets.length;
   }
   const stillShown = (state: string) => state !== "missing" && state !== "unusable";
   let offset = 0;
@@ -897,8 +921,8 @@ export async function sentCodeLeftForApp(
   if (handler?.kind !== "sent-code") return false;
   const observed = await observe(rt, run, [handler.field], ["next-app-code"], { explain: true });
   if (observed?.path === handler.path && observed.checks?.[0] === "code-refused")
-    run.codeRefusedAt = handler.path;
-  if (run.codeRefusedAt === handler.path) return false;
+    rememberRefusal(run, handler.path);
+  if (run.codeRefusedAt?.has(handler.path)) return false;
   return observed?.path === handler.path && observed.targets[0] === "unique";
 }
 

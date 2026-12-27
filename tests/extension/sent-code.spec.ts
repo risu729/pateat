@@ -106,9 +106,14 @@ async function pair(
 }
 
 /** The probe signs in to the site with the demo item, as other login tests configure it. */
-async function configure(options: Page) {
+async function configure(options: Page, { totp = false } = {}) {
   expect(
-    await send(options, { version: 1, type: "login.probe.configure", origin: site }),
+    await send(options, {
+      version: 1,
+      type: "login.probe.configure",
+      origin: site,
+      ...(totp ? { totp } : {}),
+    }),
   ).toMatchObject({ ok: true });
   const response = (await send(options, { version: 1, type: "settings.get" })) as SettingsResponse;
   if (!response.ok) throw new Error("Synthetic settings unavailable");
@@ -180,6 +185,61 @@ test("types the code a fake paired service brings on a page that says it was ema
         ]);
         for (const secret of [code, "person@example.com", "mail.example.test"])
           expect(logged).not.toContain(secret);
+      },
+      { args: ["--ignore-certificate-errors"] },
+    );
+  } finally {
+    await service.close();
+  }
+});
+
+/** The mailed code's page, which shows the authenticator app's in place once it took the code. */
+const appCodePages: Record<string, string> = {
+  ...pages,
+  "/sent-code-page": page(
+    "<main></main>",
+    `const main = document.querySelector('main');
+    const show = (heading, text, next) => {
+      main.innerHTML = '<h1>' + heading + '</h1><form><p>' + text + '</p><label>Code<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label><button id="verify" type="button">Continue</button></form>';
+      const typed = document.getElementById('code');
+      document.getElementById('verify').addEventListener('click', () => {
+        sessionStorage.setItem('typed', JSON.stringify([...JSON.parse(sessionStorage.getItem('typed') || '[]'), typed.value]));
+        next();
+      });
+    };
+    show('Check your inbox', 'We sent a code to your email address. Enter it below.', () => {
+      history.pushState(null, '', '/sent-code-app');
+      show('Check your authenticator app', 'Enter the current code from your authenticator app', () => {
+        location.href = '/authenticated';
+      });
+    });`,
+  ),
+};
+
+test("types an app's code on the next page a site shows in place with the same button (ADR 0027)", async () => {
+  const waits = fakeCodeWaits({ code });
+  const service = await startSyncService({ codeWaits: waits.handle });
+  try {
+    await withLoginExtension(
+      async (context, worker, id) => {
+        const options = await context.newPage();
+        await options.goto(`chrome-extension://${id}/options.html`);
+        await expect(options.locator("#settings-status")).toContainText("Saved settings loaded");
+        await pair(options, worker, service);
+        await configure(options, { totp: true });
+        const tab = await context.newPage();
+        await serveSite(tab, appCodePages);
+        await tab.goto(`${site}/sent-code`);
+        // Held as the mailed code's page, it would be left to the person after two minutes.
+        await expect(tab.locator("#authenticated")).toBeVisible({ timeout: 20_000 });
+        expect(await tab.evaluate(() => sessionStorage.getItem("typed"))).toBe(
+          JSON.stringify([code, "012345"]),
+        );
+        await expect
+          .poll(async () =>
+            JSON.stringify(await send(options, { version: 1, type: "login.probe.status" })),
+          )
+          .toContain('"authenticated"');
       },
       { args: ["--ignore-certificate-errors"] },
     );
