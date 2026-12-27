@@ -44,7 +44,7 @@ export function rememberRefusal(run: Execution, path: string): void {
  *
  * At the handler's own path, the page after a press that typed something shows none of those
  * inputs any more but another one for a code, still empty, and refused none.
- * Words that may say so beside an emptied input of the handler keep the page held from then on.
+ * Words that may say so, beside either, keep the page held from then on.
  */
 export async function movedInPlace(
   rt: Runtime,
@@ -74,7 +74,7 @@ export async function movedInPlace(
   );
   if (!observed?.checks) return false;
   if (observed.path === handler.path) {
-    // Such words may stand on the handler's page from the start, so they only keep it held.
+    // Such words may stand on the page from the start, so here they only keep it held.
     if (observed.checks.includes("code-refused")) run.heldRefused = index;
     if (run.heldRefused === index) return false;
     // A `detail` handler whose inputs the page only hides counts as shown again there.
@@ -85,7 +85,7 @@ export async function movedInPlace(
     )
       return false;
     const next = await nextCodeSign(rt, run);
-    if (next === "refused") rememberRefusal(run, observed.path);
+    if (next === "refused") run.heldRefused = index;
     if (next !== "empty" || run.codeRefusedAt?.has(observed.path)) return false;
     run.nextInPlace = observed.path;
     return true;

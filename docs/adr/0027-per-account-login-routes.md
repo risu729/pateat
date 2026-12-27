@@ -3318,7 +3318,9 @@ and nothing says that a code was refused (`next-app-code`,
   there, a `totp` handler needs a page that names the app and refuses nothing.
 
 **Limits.** An app's page on the same path that shows the sent code's button
-beside another input is still held for two minutes, then left to the person. A
+beside another input is still held for two minutes, then left to the person
+(since 2026-12-27 only while the sent code's input
+[still shows](#amendment-2026-12-27-another-codes-input-at-the-same-address)). A
 refusal in words the list lacks, or one that shows only after the page already
 named the app, is not seen.
 
@@ -3707,10 +3709,11 @@ releases the click at the handler's own path when all of this holds:
 - the page shows an input for a code, and every such input is empty
   (`nextCode`, which `login.state` answers when asked);
 - the page does not say that a code was refused, nor was it seen to at that path
-  (`codeRefusedAt`), nor beside an emptied input of the handler (`heldRefused`).
+  since the press (`heldRefused`, `codeRefusedAt`).
 
-Words beside that emptied input, as a "Try again" that always stands there, only
-keep the page held. They do not stop the app's code in the same input
+Words of that kind seen here, as a "Try again" that always stands on the page,
+only keep it held (`heldRefused`). They do not stop the app's code in the same
+input, or in another once the button is gone
 ([amendment of 2026-12-25](#amendment-2026-12-25-an-apps-code-after-a-sent-one-in-the-same-input)).
 
 The page is then entered with a known handler, or judged. After a sent code an
@@ -3723,7 +3726,8 @@ codes in a row, is judged but left to the person. A `detail` handler's page is
 released only once its inputs are gone, not while the page only hides them. A
 page that shows a code's input before the site has answered the first one is
 read too early, as at another path. A refusal shown only while the input still
-holds the code, or is disabled, is not seen. When the site then draws another
-input that names an authenticator app, the app's code is typed there.
+holds the code or is disabled, or while no input for a code shows, is not seen.
+When the site then draws another input that names an authenticator app, the
+app's code is typed there.
 
 Tested with synthetic pages; not yet seen on a real site.

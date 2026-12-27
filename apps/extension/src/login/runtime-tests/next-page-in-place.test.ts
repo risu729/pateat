@@ -306,6 +306,20 @@ describe("the next sign-in page in the same document, with the same button", () 
       20_000,
     );
 
+    it("fills the next code's page once the old button and its standing words are gone", async () => {
+      vi.useFakeTimers();
+      redraws(["app-code", "confirm"], "refused");
+      const { handlerHello } = start([
+        withCode([sentHandler, { ...nextApp, target: target("next") }]),
+      ]);
+      expect(await handlerHello()).toEqual({ ok: true });
+      await until(() => executes().length === 2);
+      await vi.advanceTimersByTimeAsync(3_000);
+      fake.state.present = new Set(["app-code", "next"]);
+      fake.state.signs = { ...codeSigns, nextCode: "empty" };
+      await until(() => executed().includes("totp:012345"), 30_000);
+    }, 20_000);
+
     it.each([
       ["still shows the input that took the code", ["code", "app-code", "confirm"], "empty"],
       ["says the code was refused, also once that closed", ["app-code", "confirm"], "refused"],
