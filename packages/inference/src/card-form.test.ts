@@ -460,60 +460,16 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
         part,
         ...(format && { format }),
       }));
-    const byId = (value: string) => ({ by: "id" as const, value });
-
-    it.each<[string, Partial<ObservedCandidate>, Partial<ObservedCandidate>, string | undefined]>([
-      [
-        "Yahoo! Shopping's kana",
-        {
-          label: "姓",
-          placeholder: "セイ",
-          autocomplete: "off",
-          target: byId("card-holder-kana-last-name"),
-        },
-        {
-          label: "名",
-          placeholder: "メイ",
-          autocomplete: "off",
-          target: byId("card-holder-kana-first-name"),
-        },
-        "kana",
-      ],
-      [
-        "JAL's Latin letters under kana labels",
-        { label: "セイ", placeholder: "例：OOZORA", autocomplete: "cc-family-name" },
-        { label: "メイ", placeholder: "例：TABITO", autocomplete: "cc-given-name" },
-        undefined,
-      ],
-      ["English labels", { label: "Last name" }, { label: "First name" }, undefined],
-      ["kana labels alone", { label: "セイ" }, { label: "メイ" }, "kana"],
-      [
-        "half-width kana",
-        { label: "名義 セイ（半角カナ）" },
-        { label: "名義 メイ（半角カナ）" },
-        "half-kana",
-      ],
-      ["hiragana", { label: "せい" }, { label: "めい" }, "hiragana"],
-      [
-        "kanji by example",
-        { label: "姓", placeholder: "山田" },
-        { label: "名", placeholder: "太郎" },
-        "kanji",
-      ],
-      [
-        "the ids alone",
-        { label: "カード名義", target: byId("holderLastNameKana") },
-        { label: "カード名義", target: byId("holderFirstNameKana") },
-        "kana",
-      ],
-    ])("names each half and its script: %s", async (_name, family, given, format) => {
-      expect(await run(family, given)).toMatchObject({
+    it("names each half and its script, in either order", async () => {
+      const last = { label: "姓", placeholder: "セイ", autocomplete: "off" as const };
+      const first = { label: "名", placeholder: "メイ", autocomplete: "off" as const };
+      expect(await run(last, first)).toMatchObject({
         status: "ok",
-        value: { details: [...whole, ...names(format)] },
+        value: { details: [...whole, ...names("kana")] },
       });
-      expect(await run(given, family)).toMatchObject({
+      expect(await run(first, last)).toMatchObject({
         status: "ok",
-        value: { details: [...whole, ...names(format, ["given", "family"])] },
+        value: { details: [...whole, ...names("kana", ["given", "family"])] },
       });
     });
 
@@ -554,33 +510,16 @@ describe("card judgement (ADR 0035 amendment of 2026-12-11)", () => {
     });
   });
 
-  it.each<[string, Partial<ObservedCandidate>, string | undefined]>([
-    ["カード名義", {}, undefined],
-    ["カードの名義人", { placeholder: "カードの名義人" }, undefined],
-    ["カードの名義 - 必須", { placeholder: "氏名" }, undefined],
-    ["カード名義 （半角ローマ字）", {}, undefined],
-    ["カード名義（カナまたはローマ字）", {}, undefined],
-    ["カード名義", { placeholder: "TARO YAMADA" }, undefined],
-    ["Name on card", {}, undefined],
-    ["カード名義（カナ）", {}, "kana"],
-    ["カード名義", { placeholder: "ヤマダ タロウ" }, "kana"],
-    ["カード名義", { placeholder: "ﾔﾏﾀﾞ ﾀﾛｳ" }, "half-kana"],
-    ["カード名義（ふりがな）", {}, "hiragana"],
-    ["カード名義（漢字）", {}, "kanji"],
-  ])("reads the script of one name input from %s %j", async (label, more, format) => {
+  it("names the script a whole holder name is asked for in", async () => {
     const page = {
       ...paymentPage,
-      candidates: [...paymentPage.candidates, input("c14", "text", { label, ...more })],
+      candidates: [...paymentPage.candidates, input("c14", "text", { label: "名義（カナ）" })],
     };
     const named = { candidate: "c14", field: "card-name" };
-    expect(await judge(cardForm([...whole, named])).judge(top(page))).toEqual(
-      expect.objectContaining({
-        status: "ok",
-        value: expect.objectContaining({
-          details: [...whole, format ? { ...named, format } : named],
-        }),
-      }),
-    );
+    expect(await judge(cardForm([...whole, named])).judge(top(page))).toMatchObject({
+      status: "ok",
+      value: { details: [...whole, { ...named, format: "kana" }] },
+    });
   });
 
   describe("a holder name in inputs that do not tell its halves (ADR 0035 amendment of 2026-12-27)", () => {

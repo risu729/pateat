@@ -65,8 +65,8 @@ function spelled(word: string): string | undefined {
     .replaceAll(/O[\u0302\u0304]/gu, "OU")
     .replaceAll(/U[\u0302\u0304]/gu, "UU")
     // OH before a consonant or at the end is a long O: OHNO, SATOH.
-    .replace(/^OH(?![AIUEOY])/u, "OO")
-    .replaceAll(/OH(?![AIUEOY])/gu, "OU");
+    .replace(/^OH(?![AIUEO])/u, "OO")
+    .replaceAll(/OH(?![AIUEO])/gu, "OU");
   let kana = "";
   for (let at = 0; at < letters.length;) {
     const size = [3, 2, 1].find((length) => syllables.has(letters.slice(at, at + length)));
@@ -76,9 +76,9 @@ function spelled(word: string): string | undefined {
       continue;
     }
     const rest = letters.slice(at);
-    if (/^N(?:[''-]|(?![AIUEOY]))/u.test(rest) || /^M(?=[BMP])/u.test(rest)) {
+    if (/^N(?:['\u2019-]|(?![AIUEOY]))/u.test(rest) || /^M(?=[BMP])/u.test(rest)) {
       kana += "ン";
-      at += /^N[''-]/u.test(rest) ? 2 : 1;
+      at += /^N['\u2019-]/u.test(rest) ? 2 : 1;
     } else if (/^(?:([KSTPGZDB])\1|TCH)/u.test(rest)) {
       kana += "ッ";
       at += 1;
@@ -93,7 +93,11 @@ const short = (kana: string) =>
     .replaceAll(/([オコソトノホモヨロゴゾドボポョ])[ウオ]+/gu, "$1")
     .replaceAll(/([ウクスツヌフムユルグズヅブプュ])ウ/gu, "$1");
 
-/** Common family names by reading, the more common of two alike in Latin letters first. */
+/**
+ * Common family names by reading, the more common of two alike in Latin letters first. One
+ * that is as common a given name (イズミ, ミナミ, ユウキ) is left out, as it would tell a
+ * card's family name wrongly (`commonFamilyName`).
+ */
 const familyNames = `
 サトウ スズキ タカハシ タナカ イトウ ワタナベ ヤマモト ナカムラ コバヤシ カトウ ヨシダ ヤマダ ササキ ヤマグチ
 マツモト イノウエ キムラ ハヤシ サイトウ シミズ ヤマザキ ヤマサキ モリ イケダ ハシモト アベ イシカワ ヤマシタ
@@ -106,24 +110,24 @@ const familyNames = `
 イワサキ クボ クボタ カワカミ カワサキ カワムラ ヒガシ ヒグチ サカグチ ツチヤ オオシマ オオイシ オオハシ オオヤマ
 オオクボ オオモリ オオカワ オオバ オオサワ オオタニ オオイ オオキ オチ オオウチ オオムラ オオハラ オオエ オオサカ
 オオクマ オオタケ オオヤ オオトモ オオスギ オオヌキ オオヌマ
-ナイトウ ムトウ スドウ シンドウ カンドウ キドウ ホンジョウ コウダ コウヤマ コウモト トウドウ ドウモト シンジョウ ホウジョウ ユウキ
+ナイトウ ムトウ スドウ シンドウ カンドウ キドウ ホンジョウ コウダ コウヤマ コウモト トウドウ ドウモト シンジョウ ホウジョウ キトウ バンドウ トウジョウ オオヒラ トオヤマ
 ホリ ホリエ ホリウチ カワイ カワダ カワシマ ナガイ ナガタ ナカタ ナカダ ナカニシ ナカザワ ナカオ ニシカワ ニシヤマ
 ニシ ニシオ ニシノ キタガワ キノシタ クロダ クロキ クマガイ コニシ コイケ コイズミ サワダ シマ シブヤ
 スガワラ スギウラ セキ セキグチ タカノ タカヤマ タグチ タシロ タケナカ タニ タニカワ タバタ チバ ツジ テラダ トダ
 ナガノ ナリタ ノダ ハタナカ ハットリ ババ ヒラタ ヒラヤマ ヒロセ フクイ フクシマ フジサワ フジカワ ホシノ
 マツウラ マツシタ マツナガ マツムラ ミヤタ ミヤシタ ミヤガワ ムカイ モチヅキ モリモト ヤギ ヤジマ ヤマウチ ヤマネ
 ヤマナカ ヤマムラ ヤマカワ ヨシムラ ヨシオカ ヨシノ ワカバヤシ オカ オカザキ オカムラ オカベ オザワ オザキ オダ
-アキヤマ アサノ アダチ アラキ アラカワ イイダ イイヅカ イガラシ イシハラ イシバシ イズミ イワタ イワモト ウチヤマ
-エノモト カタヤマ カタオカ カマタ カンノ キシ キシモト クリハラ コンノ シオタ スエナガ ソウマ ミカミ ミナミ
+アキヤマ アサノ アダチ アラキ アラカワ イイダ イイヅカ イガラシ イシハラ イシバシ イワタ イワモト ウチヤマ
+エノモト カタヤマ カタオカ カマタ カンノ キシ キシモト クリハラ コンノ シオタ スエナガ ソウマ ミカミ
 `
   .trim()
   .split(/\s+/u);
 /**
  * Common given names with a long vowel their Latin letters drop. Names that end in ロウ or
- * ゾウ and sounds as ショウ, リョウ and リュウ need no entry (`lengthened`).
+ * ゾウ and sounds as ショウ and リュウ need no entry (`lengthened`).
  */
 const givenNames = `
-ユウタ ユウト ユウヤ ユウジ ユウスケ ユウマ ユウイチ ユウダイ ユウヘイ ユウゴ ユウサク ユウセイ ユウゾウ ユウコ
+ユウ ユウタ ユウト ユウヤ ユウジ ユウスケ ユウマ ユウイチ ユウダイ ユウヘイ ユウゴ ユウサク ユウセイ ユウゾウ ユウコ
 ユウキチ ユウイチロウ ユウジロウ ユウタロウ ユウノスケ コウ コウジ コウヘイ コウキ コウスケ コウタ コウイチ コウセイ
 コウヨウ コウシ コウゾウ コウダイ コウメイ コウヤ コウサク コウタロウ コウイチロウ コウジロウ コウノスケ ソウ ソウタ
 ソウマ ソウスケ ソウイチロウ ソウタロウ ソウジ ソウシ ソウイチ トオル トウマ ヨウスケ ヨウヘイ ヨウイチ ヨウコ
@@ -139,7 +143,7 @@ const known = { family: byShort(familyNames), given: byShort(givenNames) };
 function lengthened(kana: string, part: "family" | "given"): string {
   const long = kana
     .replaceAll(/ョ(?![ウオンッ])/gu, "ョウ")
-    .replaceAll(/リュ(?![ウンッ])/gu, "リュウ")
+    .replaceAll(/([リチキギ]ュ)(?![ウンッ])/gu, "$1ウ")
     .replaceAll(/シュ(?![ウンッカリ])/gu, "シュウ");
   // TARO, ICHIRO and KENZO, but not HIRO or KOKORO.
   return part === "given" ? long.replace(/(?<![ヒコ])ロ$|ゾ$/u, "$&ウ") : long;

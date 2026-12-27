@@ -28,6 +28,9 @@ describe("kanaOf", () => {
     ["SATŌ", "サトウ"],
     ["INOUE", "イノウエ"],
     ["KODAMA", "コダマ"],
+    ["OHYAMA", "オオヤマ"],
+    ["TOHYAMA", "トオヤマ"],
+    ["CHUJO", "チュウジョウ"],
     ["KUNICHIKA", "クニチカ"],
     // Kunrei spellings.
     ["HUZII", "フジイ"],
@@ -57,6 +60,8 @@ describe("kanaOf", () => {
     ["KENICHI", "ケンイチ"],
     ["SHINYA", "シンヤ"],
     ["JUN'ICHI", "ジュンイチ"],
+    ["JUN\u2019ICHI", "ジュンイチ"],
+    ["YU", "ユウ"],
     ["TAKU", "タク"],
   ])("reads the given name %s as %s", (word, kana) => {
     expect(kanaOf(word, "given")).toBe(kana);
@@ -74,6 +79,7 @@ describe("holderNameHalves", () => {
     ["YAMADA TARO", "YAMADA", "TARO"],
     ["  taro   yamada ", "yamada", "taro"],
     ["ＴＡＲＯ　ＹＡＭＡＤＡ", "YAMADA", "TARO"],
+    ["SATO YUKI", "SATO", "YUKI"],
     ["YAMADA, TARO", "YAMADA", "TARO"],
     ["YAMADA/TARO", "YAMADA", "TARO"],
     ["MR TARO YAMADA", "YAMADA", "TARO"],
