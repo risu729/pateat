@@ -1010,7 +1010,8 @@ A bad `account-last-4` refuses nothing: it alone is left out. That is so when
 date or code (`not-asked`), when its input is no text, telephone or number input
 without a `maxlength` or with one of 4 (`not-input`), and when any other check
 above fails for it. The request log's result carries the code as
-`accountDropped`; the answer does not.
+`accountDropped`; the answer does not. A holder name in several inputs, as 姓
+and 名, is left out as well, and the rest of the card is kept.
 
 Every call goes to Claude with the owner's judge models, never Clef. The owner's
 card judgement requests are counted per UTC day in `card_form_judgements`, one

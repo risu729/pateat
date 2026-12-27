@@ -1602,7 +1602,9 @@ top page, and a frame named `same-site` only when it is of the page's site
   holder name's input `cc-name`, `name`, `cc-given-name` or `cc-family-name`, as
   checkouts often mark their one name input), a format or part does not fit, a
   split value names a part twice or its digit groups make no number (`parts`), a
-  detail is named twice, the inputs are in more than one
+  detail is named twice (but a holder name in several inputs, which is left out:
+  [amendment of 2026-12-27](#amendment-2026-12-27-a-holder-name-in-several-inputs-is-left-to-the-person)),
+  the inputs are in more than one
   form of the document (`several-forms`), or a frame whose origin is not the
   page's and whose registrable domain (tldts, private suffixes included, as
   `registrableSite` reads it) is not the page's is named `same-site`
@@ -4021,3 +4023,29 @@ path filled before leaves that form to the popup's **Fill**. On a computer that
 several people use, the limit of
 [the amendment before](#amendment-2026-12-26-the-kept-card-in-a-tab-where-no-login-ran)
 now holds for a card that was never kept too.
+
+## Amendment 2026-12-27: a holder name in several inputs is left to the person
+
+Implemented; not yet tried on the live site. An agent's choice, not confirmed by
+the owner.
+
+Evidence (2026-12-27 04:05 UTC, `https://order.shopping.yahoo.co.jp/orderform`,
+the form for a new card). The holder's name takes two inputs, 姓 (`セイ`,
+`card-holder-kana-last-name`) and 名 (`メイ`, `card-holder-kana-first-name`).
+The model named the number, the month, the year, the security code and both
+name inputs as `card-name`. The check for a detail named twice
+(`duplicate-field`) refused the whole answer, so nothing could be filled.
+
+Decision: when an answer names `card-name` for more than one input, those inputs
+are left out and the rest of the card is kept, so Pateat fills it and the person
+types the name. They must still be inputs of the page, each named once, for no
+other detail and in the card's own form, else the whole answer is refused as
+before. Every other detail named twice still refuses the answer.
+
+A card item holds the name as one text, mostly in Latin letters. It does not say
+where the family name ends, and it gives no kana reading, so filling the two
+inputs from it would be a guess. Filling them from another vault field, such as
+an identity's, is left for later.
+
+The check runs in the service for a paired device, so an extension already
+installed gains it with the service's release.
