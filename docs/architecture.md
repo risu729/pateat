@@ -5125,36 +5125,42 @@ blocked until it closes, so its controls neither mark the description incomplete
 nor stand in for the modal's (agent change, 2026-12-09,
 [ADR 0016's amendment](adr/0016-recipe-generation-trigger.md#amendment-2026-12-09-the-page-behind-a-modal-that-asks-for-a-password),
 [#1666](https://github.com/risu729/pateat/issues/1666)). A modal without a
-password field, such as a newsletter's email prompt, changes nothing. The
-executor compares strings and acts only when exactly one element matches; more
-than one is a structural mismatch. It clicks buttons, image buttons and script
-buttons (not a disabled button, nor a script button with `aria-disabled="true"`,
-nor a control that is or sits inside an `inert` element; the extractor still
-describes a control `inert` itself, as a disabled button, since a page may lift
-it once its fields are filled, as ANA's login modal does, #853), never links,
-except a recipe's `accountSwitch`, which may be an `<a href>` link (a script
-link with `href` included) named by its rendered text, or, when its text names
-no link, any other script button it names, such as a `<div role="button">`. A
-switch's text locator names another link only when no shown button or script
-link has that text (a hidden native button holds back only script links), so a
-switch recipe that names a link clicks a button instead if the page later shows
-one with the same text. A link's text is its rendered text or, for an image-only
-link such as a header icon, its shown images' `alt`. The extractor gives a link
-a text locator only when no other link and no button shows that text, and only
-on a login page (for an account switch) or the signed-in page (for a completion
-marker). On the signed-in page a link to the page's own origin is located by its
-path first (`{ "by": "href", "value": "/my" }`), when no other link goes there
-and the path has only letters, `-`, `.`, `_`, `~` and `/`, no token segment and
-no segment that repeats the link's text or one or two words of the page's header
-(a handle or name the page shows); the executor finds it as the one non-script
-`<a href>` to that path on the page's origin, whatever its query or fragment,
-never one with an empty or fragment-only `href` (`#top`). Only completion
-markers take such a locator ([ADR 0029](adr/0029-local-sign-in-state.md)), so an
-account link whose text is the person's nickname can still give a marker. A
-click is not tied to the form the previous fill used: a page that shows a
-second, previously hidden button with the same text stops the attempt as
-ambiguous, but if the observed button is removed and another button with the
-same text remains, that one is clicked.
+password field, such as a newsletter's email prompt, changes nothing. Since
+2026-12-27 a fixed layer drawn over the whole viewport counts as such a modal
+when it is the innermost one around a shown password field outside every form,
+though the page gives it no role or `aria-modal`, as KrisFlyer's "Log in" on its
+home page (`signInDialogs`, agent change,
+[ADR 0072's amendment](adr/0072-field-name-in-the-sign-in-form.md#amendment-a-sign-in-in-a-layer-over-the-whole-page-2026-12-27)).
+The executor compares strings and acts only when exactly one element matches;
+more than one is a structural mismatch. It clicks buttons, image buttons and
+script buttons (not a disabled button, nor a script button with
+`aria-disabled="true"`, nor a control that is or sits inside an `inert` element;
+the extractor still describes a control `inert` itself, as a disabled button,
+since a page may lift it once its fields are filled, as ANA's login modal
+does, #853), never links, except a recipe's `accountSwitch`, which may be an
+`<a href>` link (a script link with `href` included) named by its rendered text,
+or, when its text names no link, any other script button it names, such as a
+`<div role="button">`. A switch's text locator names another link only when no
+shown button or script link has that text (a hidden native button holds back
+only script links), so a switch recipe that names a link clicks a button instead
+if the page later shows one with the same text. A link's text is its rendered
+text or, for an image-only link such as a header icon, its shown images' `alt`.
+The extractor gives a link a text locator only when no other link and no button
+shows that text, and only on a login page (for an account switch) or the
+signed-in page (for a completion marker). On the signed-in page a link to the
+page's own origin is located by its path first
+(`{ "by": "href", "value": "/my" }`), when no other link goes there and the path
+has only letters, `-`, `.`, `_`, `~` and `/`, no token segment and no segment
+that repeats the link's text or one or two words of the page's header (a handle
+or name the page shows); the executor finds it as the one non-script `<a href>`
+to that path on the page's origin, whatever its query or fragment, never one
+with an empty or fragment-only `href` (`#top`). Only completion markers take
+such a locator ([ADR 0029](adr/0029-local-sign-in-state.md)), so an account link
+whose text is the person's nickname can still give a marker. A click is not tied
+to the form the previous fill used: a page that shows a second, previously
+hidden button with the same text stops the attempt as ambiguous, but if the
+observed button is removed and another button with the same text remains, that
+one is clicked.
 
 The extractor gives no `id` that React's `useId` generated (`:r1:`, `«r1»`,
 `_r_1_`, a hydrated `:R1aH1:`, also after a prefix such as `radix-`): it counts
@@ -5387,14 +5393,15 @@ every form counts too when the innermost open modal dialog around it, slotted
 content of a dialog component included, is also the innermost one around a shown
 password input outside every form not marked `new-password`, as a password
 re-check over a settings page; a button behind that modal, or in another modal,
-never does. The contract refuses it everywhere but a route step's click, a
-`password` handler's button included, and never with `press: "enter"`; the
-observation allows it on a button only, and the plan, entry, account-list and
-logout checks refuse it anywhere else. The click finds exactly one element, in a
-form that holds an input the attempt filled (outside every form, in the
-innermost open modal of such an input), or fails `target-missing`, so a password
-hidden or retyped before the click (another sign-in form's button then being the
-only match) presses nothing.
+never does. A layer over the whole viewport (above) counts as such a modal. The
+contract refuses it everywhere but a route step's click, a `password` handler's
+button included, and never with `press: "enter"`; the observation allows it on a
+button only, and the plan, entry, account-list and logout checks refuse it
+anywhere else. The click finds exactly one element, in a form that holds an
+input the attempt filled (outside every form, in the innermost open modal of
+such an input), or fails `target-missing`, so a password hidden or retyped
+before the click (another sign-in form's button then being the only match)
+presses nothing.
 
 A text locator is stored in the recipe, unlike observation labels, which only
 reach inference. Redaction keeps email addresses and long numbers out of it, but

@@ -1,4 +1,5 @@
-import { isButton, modalOf, openModals } from "../page/text";
+import { isButton, modalOf } from "../page/text";
+import { signInDialogs } from "../page/sign-in-layer";
 import { pressElement } from "../page/script-url-click";
 import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
 import {
@@ -419,16 +420,16 @@ async function answerQuestion(
 }
 
 /**
- * Whether `element`, outside every form, sits in an open modal dialog that is also the
- * innermost around one of `inputs` this attempt filled (`modalOf`, ADR 0072 amendment of
- * 2026-12-09).
+ * Whether `element`, outside every form, sits in an open dialog (`signInDialogs`) that is
+ * also the innermost around one of `inputs` this attempt filled (`modalOf`, ADR 0072
+ * amendment of 2026-12-09).
  */
 function filledInModal(
   element: Element,
   inputs: readonly HTMLInputElement[],
   fills: { has: (input: HTMLInputElement) => boolean },
 ): boolean {
-  const open = openModals(element.ownerDocument);
+  const open = signInDialogs(element.ownerDocument);
   const modal = modalOf(element, open);
   return (
     modal !== undefined &&

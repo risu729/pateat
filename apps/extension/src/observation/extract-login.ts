@@ -20,6 +20,7 @@ import { inPageChrome } from "../page/account-list";
 import { codeMarked } from "../page/target-state";
 import { clickLayers } from "../page/overlaid-control";
 import { passwordFormFieldTarget } from "../page/password-form-field";
+import { signInDialogs } from "../page/sign-in-layer";
 import { signInPage } from "../page/sign-in-page";
 import { redactsPath } from "./path";
 import {
@@ -30,7 +31,6 @@ import {
   isScriptButton,
   isScriptLink,
   modalOf,
-  openModals,
 } from "../page/text";
 import { codeInput } from "../login/inputs";
 import type { Aside, ObservationGap, ObservationResult, Draft, Found } from "./extract-types";
@@ -778,13 +778,14 @@ const unlocatedGap = (role: ObservedCandidate["role"]): LoginGap =>
       : "unlocated-button";
 
 /**
- * The open modal dialogs (`openModals`) that show a described password field, in the
+ * The open dialogs (`signInDialogs`) that show a described password field, in the
  * flat tree (`flatContains`), so a dialog component's slotted content counts as its
  * own, each the innermost around its field (`modalOf`), with every open modal (`open`):
  * a modal that asks for the password again over a signed-in settings page, such as one
  * before a phone number change (#1666, 2026-12-09). The page
  * behind such a modal is blocked until it closes (`showModal()` makes it inert, and
- * `aria-modal="true"` declares it so), so its controls are left out of the description,
+ * `aria-modal="true"` declares it so, and a layer drawn over the whole viewport covers it),
+ * so its controls are left out of the description,
  * as another form's are: a settings page's repeated buttons never mark the dialog
  * incomplete, and none of them stands in for the dialog's own. Neither does a control of
  * another modal laid over it, whose innermost modal is that one. A modal without a
@@ -794,7 +795,7 @@ function passwordModals(
   document: Document,
   found: readonly Found[],
 ): { open: HTMLElement[]; modals: HTMLElement[] } {
-  const open = openModals(document);
+  const open = signInDialogs(document);
   if (!open.length) return { open, modals: [] };
   const modals = [
     ...new Set(
