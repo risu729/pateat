@@ -35,9 +35,12 @@ import type { Execution, LiveDocument } from "./types";
 // page is known to ask for one, beside each click of the login that goes to the site.
 
 /**
- * The channel a login's wait asks for: the one every `sent-code` and `code-destination`
- * handler of the recipe names, email for an `email-code` one on the `sent` route, which alone
- * enters it, else `any`; undefined for a recipe without one.
+ * The channel a login's wait asks for: `any` for a recipe with a `sent-code` handler, as a site
+ * may send one page's code by SMS at one login and by email at the next, so the channel the
+ * judge read once says nothing of this login's (ADR 0092 amendment of 2026-12-27). Without one,
+ * that of the choice Pateat makes itself: the one every `code-destination` handler names, email
+ * for an `email-code` one on the `sent` route, which alone enters it. Undefined for a recipe
+ * with none of them.
  */
 export function sentCodeChannel(
   recipe: LoginRecipe,
@@ -49,9 +52,11 @@ export function sentCodeChannel(
         ? route === "sent"
           ? ["email" as const]
           : []
-        : handler.kind === "sent-code" || handler.kind === "code-destination"
-          ? [handler.channel]
-          : [],
+        : handler.kind === "sent-code"
+          ? ["email" as const, "sms" as const]
+          : handler.kind === "code-destination"
+            ? [handler.channel]
+            : [],
     ),
   );
   if (!channels.size) return undefined;
@@ -60,14 +65,13 @@ export function sentCodeChannel(
 
 /**
  * What a login's wait asks for (ADR 0092): on the `sent` route (delivery 8), a `link` when
- * the recipe knows only a page that says a link was sent, a `code` of its `sent-code`
- * handlers' channel when it knows only code pages, and either (`any`) when it knows both or
- * neither yet, as on its first run, where the press comes before the judge names the next
- * page. A link comes only by email, so an `any` wait is on `email` only when every code
- * page names email too, and otherwise on `any` channel, so a link page beside an SMS code
- * page still gets its link. On another route, a code of the `sent-code` handlers' channel, and
- * a known page's link where the login follows one ({@link followsSentLink}). Undefined for a
- * login on another route whose recipe has no such handler.
+ * the recipe knows only a page that says a link was sent, a `code` when it knows only code
+ * pages, and either (`any`) when it knows both or neither yet, as on its first run, where the
+ * press comes before the judge names the next page. A code is taken on
+ * {@link sentCodeChannel}'s channel, and a link comes only by email, so an `any` wait is on
+ * `email` only when that is email too. On another route, a code, and a known page's link where
+ * the login follows one ({@link followsSentLink}). Undefined for a login on another route whose
+ * recipe has no such handler.
  */
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,
@@ -439,14 +443,16 @@ async function register(
 
 /**
  * The login's wait, registered now when it has none. One registered before the login knew
- * its code page (`awaitFirstCode`) is that page's from here on: it takes only a code of the
- * channel the page names, and the person sees it.
+ * its code page (`awaitFirstCode`) is that page's from here on: it takes only a code of
+ * {@link sentCodeChannel}'s channel, and the person sees it.
  */
 export async function registerSentCode(
   rt: Runtime,
   run: Execution,
   /** The page the login reached says a link was sent, so a wait for one is right. */
   onLinkPage = false,
+  /** What a new wait takes instead, for a code Pateat is about to ask for by this channel. */
+  chosen?: "email" | "sms",
 ): Promise<SentCodeWait | undefined> {
   const pending = rt.firstCodes.get(run.metadata.id);
   if (pending) {
@@ -460,7 +466,8 @@ export async function registerSentCode(
     if (!current(rt, run)) return undefined;
   }
   sweepSentCodes(rt);
-  const asked = sentWaitOf(run);
+  const wanted = sentWaitOf(run);
+  const asked = wanted && chosen ? { ...wanted, channel: chosen } : wanted;
   const known = rt.sentCodes.get(run.metadata.id);
   let afterLink = false;
   if (known?.first && asked) {
@@ -591,7 +598,6 @@ export function awaitFirstCode(rt: Runtime, run: Execution): void {
     const now = goingOn(rt, id);
     return now !== undefined && !idle(now);
   };
-  // A code of a channel no known page of the recipe names is the person's.
   const channel = sentWaitOf(run)?.channel ?? "any";
   const done: Promise<unknown> = register(rt, run, { kind: "code", channel }, stands, {
     first: true,
@@ -638,6 +644,10 @@ export async function awaitCodeAfterLink(rt: Runtime, run: Execution): Promise<v
   await replaceWait(rt, run, link, { kind: "code", channel }, { personChooses: true });
 }
 
+/** Whether the wait stands and takes a code sent by `channel`. */
+const brings = (wait: SentCodeWait | undefined, channel: "email" | "sms") =>
+  wait !== undefined && !wait.stopped && (wait.channel === "any" || wait.channel === channel);
+
 /**
  * Whether the login has a wait that can bring the code a `code-destination` handler has the
  * site send by `channel` (ADR 0092 amendment of 2026-12-24): its own, or a new one in place of
@@ -649,12 +659,10 @@ export async function destinationWait(
   run: Execution,
   channel: "email" | "sms",
 ): Promise<boolean> {
-  const brings = (wait: SentCodeWait | undefined) =>
-    wait !== undefined && !wait.stopped && (wait.channel === "any" || wait.channel === channel);
   const wait = await registerSentCode(rt, run);
-  if (!wait || wait.stopped || brings(wait)) return brings(wait);
+  if (!wait || wait.stopped || brings(wait, channel)) return brings(wait, channel);
   forgetSentCode(rt, run.metadata.id);
-  return brings(await registerSentCode(rt, run));
+  return brings(await registerSentCode(rt, run), channel);
 }
 
 /**
@@ -678,7 +686,8 @@ function anotherWaits(rt: Runtime, run: Execution): boolean {
 /**
  * The same for the button of a page that takes the code itself (ADR 0092 amendment of
  * 2026-12-25), with a new wait each time: the one the login had since its password may hold a
- * code the site sent before, which the press makes void. None once the person stopped it, nor
+ * code the site sent before, which the press makes void. It takes a code of the button's
+ * `channel` alone, as it is registered for this press (amendment of 2026-12-27). None once the person stopped it, nor
  * while another login of the site waits for its own code.
  */
 export async function freshDestinationWait(
@@ -689,7 +698,8 @@ export async function freshDestinationWait(
   sweepSentCodes(rt);
   if (rt.sentCodes.get(run.metadata.id)?.stopped || anotherWaits(rt, run)) return false;
   forgetSentCode(rt, run.metadata.id);
-  return (await destinationWait(rt, run, channel)) && !anotherWaits(rt, run);
+  const wait = await registerSentCode(rt, run, false, channel);
+  return brings(wait, channel) && !anotherWaits(rt, run);
 }
 
 /**

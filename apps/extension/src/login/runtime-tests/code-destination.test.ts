@@ -84,8 +84,54 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     fake.state.observedPath = page.path;
     fake.state.present = new Set(page.present);
   };
+  const sign = (code: boolean) => () => ({
+    password: false,
+    code,
+    captcha: false,
+    invalid: false,
+    alert: false,
+    username: false,
+  });
+  const observation = (path: string, headings: string[], label: string, id: string) => ({
+    version: 1,
+    origin: "https://login.example",
+    path,
+    language: "ja",
+    complete: true,
+    headings,
+    candidates: [{ id: "c1", role: "button", target: target(id), label }],
+  });
+  const describePage = (path: string, page: object) => {
+    fake.state.extracted = { "signed-in": { ok: true, observation: page } };
+    fake.state.pageUrl = `https://login.example${path}`;
+  };
+  /** The page that asks where, as the judge reads it. */
+  const describeAddressPage = (at = "/address") => {
+    describePage(
+      at,
+      observation("/address", ["ワンタイムパスワード送付用メールアドレス選択"], "次へ", "next"),
+    );
+    fake.state.signs = sign(false);
+  };
+  /** The page after it, which asks for the code. */
+  const describeCodePage = (path = "/verify") => {
+    describePage(path, {
+      ...observation(path, ["ワンタイムパスワード入力"], "確認", "confirm"),
+      candidates: [
+        {
+          id: "c1",
+          role: "text",
+          target: target("code"),
+          label: "ワンタイムパスワード",
+          autocomplete: "one-time-code",
+        },
+        { id: "c2", role: "button", target: target("confirm"), label: "確認" },
+      ],
+    });
+    fake.state.signs = sign(true);
+  };
   /** A fake paired service whose wait brings a code at once. */
-  function codeWaits() {
+  function codeWaits(came: "email" | "sms" = "email") {
     const clicksAtRegister: string[][] = [];
     return {
       clicksAtRegister,
@@ -97,7 +143,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
             id: "synthetic-wait",
             expires: Date.now() + 10 * 60_000,
             site: "login.example",
-            channel: "email",
+            channel: "any",
             kind: "code",
           },
         };
@@ -107,7 +153,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
         value: "482913",
         recipient: "person@example.com",
         sender: "bank.example",
-        channel: "email",
+        channel: came,
         via: "site",
       })),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
@@ -196,7 +242,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       report.mock.calls.flatMap(([value]) =>
         value.type === "handler" ? [[value.kind, value.outcome]] : [],
       );
-    return { h, handlers, reach, status };
+    return { h, handlers, reach, report, status };
   }
   const run = async (state: string, options?: Options) => (await begin(state, options)).handlers();
 
@@ -287,56 +333,63 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     expect(clicks()).toEqual(["login", "next"]);
   });
 
+  // The first login of the site, whose wait stands before any page is known, so it takes either
+  // channel until the judge learns the choice (ADR 0092 amendment of 2026-12-27).
+  it.each([
+    {
+      came: "email",
+      state: "authenticated",
+      pressed: ["confirm"],
+      end: ["arrived", "recipient-unknown"],
+    },
+    { came: "sms", state: "watching", pressed: [], end: ["ended", "unreadable"] },
+  ] as const)(
+    "types a code by email alone after it chose a mail address on a first login ($came)",
+    async ({ came, state, pressed, end }) => {
+      const waits = codeWaits(came);
+      const { handlers: _handlers, ...none } = bank;
+      const chosen = parseLoginRecipe({ ...none, revision: 2, handlers: [destination] });
+      const judge: LoginGeneration["judge"] = async (...args) => {
+        args[4]?.();
+        const { path } = args[3] as { path: string };
+        if (path !== "/address")
+          return { verdict: "challenge", recipe: parseLoginRecipe({ ...bank, revision: 3 }) };
+        // Its button leads to the code's page.
+        const executes = fake.state.onExecute!;
+        fake.state.onExecute = async (message, tabId) => {
+          await executes(message, tabId);
+          if (clicks().at(-1) === "next") describeCodePage();
+        };
+        return { verdict: "challenge", recipe: chosen };
+      };
+      describeAddressPage();
+      const learned = parseLoginRecipe({ ...none, revision: 1 });
+      const { report } = await begin(state, { waits, judge, learned });
+      expect(waits.registerCodeWait).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ channel: "any", kind: "code" }),
+      );
+      expect(waits.awaitCodeWait).toHaveBeenCalledOnce();
+      expect(clicks()).toEqual(["login", "next", ...pressed]);
+      expect(
+        report.mock.calls.flatMap(([value]) =>
+          value.type === "code-wait" ? [[value.outcome, value.reason]] : [],
+        ),
+      ).toEqual([["registered", "first"], end]);
+    },
+  );
+
   // Two addresses or more: the choice is the person's, and the code after it is still typed
   // (owner, 2026-12-24).
   describe("after the person chose where the code goes", () => {
-    const sign = (code: boolean) => () => ({
-      password: false,
-      code,
-      captcha: false,
-      invalid: false,
-      alert: false,
-      username: false,
-    });
-    const observation = (path: string, headings: string[], label: string, id: string) => ({
-      version: 1,
-      origin: "https://login.example",
-      path,
-      language: "ja",
-      complete: true,
-      headings,
-      candidates: [{ id: "c1", role: "button", target: target(id), label }],
-    });
-    const describePage = (path: string, page: object) => {
-      fake.state.extracted = { "signed-in": { ok: true, observation: page } };
-      fake.state.pageUrl = `https://login.example${path}`;
-    };
     /** The person pressed the page's own buttons: the code's page, in a new document. */
     const personChooses = async (h: Awaited<ReturnType<typeof begin>>["h"], path = "/verify") => {
       show({ path, present: ["code", "confirm"] });
-      describePage(path, {
-        ...observation(path, ["ワンタイムパスワード入力"], "確認", "confirm"),
-        candidates: [
-          {
-            id: "c1",
-            role: "text",
-            target: target("code"),
-            label: "ワンタイムパスワード",
-            autocomplete: "one-time-code",
-          },
-          { id: "c2", role: "button", target: target("confirm"), label: "確認" },
-        ],
-      });
-      fake.state.signs = sign(true);
+      describeCodePage(path);
       await h.hello({ documentId: "verify" }, false);
     };
     beforeEach(() => {
       fake.state.destinations = new Set();
-      describePage(
-        "/signin",
-        observation("/address", ["ワンタイムパスワード送付用メールアドレス選択"], "次へ", "next"),
-      );
-      fake.state.signs = sign(false);
+      describeAddressPage("/signin");
     });
     const challenge: LoginGeneration["judge"] = async (...args) => {
       args[4]?.();

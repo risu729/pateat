@@ -238,7 +238,7 @@ describe("a wait for the first code page", () => {
     await registered(first);
     const wait = await registerSentCode(rt, login("one", 1, [smsPage]));
     expect(wait?.handle.id).toBe("wait-1");
-    expect(wait?.channel).toBe("sms");
+    expect(wait?.channel).toBe("any");
     expect(waiting()).toEqual(["one"]);
   });
 

@@ -447,7 +447,8 @@ export async function sentCodeValue(
   wait.opened = true;
   // An `any` wait's value brings the code the page asks for, when the source held one.
   const code = result.kind === "code" ? result.value : result.kind === "any" ? result.value : null;
-  // A wait registered before the page was known took either channel; the page names one.
+  // Only a wait for a code that Pateat's own choice sends names a channel (`sentCodeChannel`,
+  // `freshDestinationWait`); one registered before that choice was known took either.
   const otherChannel = wait.channel !== "any" && result.channel !== wait.channel;
   if (code === null || otherChannel) {
     noticeSentCode(rt, wait, unusedNotice(wait, result, "unreadable"));

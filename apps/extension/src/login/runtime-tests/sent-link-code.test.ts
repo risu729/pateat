@@ -293,7 +293,7 @@ describe("a code asked for after a mailed link", () => {
     const login = await waiting(both);
     login.held[0]!.resolve({ ...linked });
     await until(() => login.kinds.length === 2);
-    expect(login.kinds).toEqual(["any any", "code sms"]);
+    expect(login.kinds).toEqual(["any any", "code any"]);
     expect(fake.state.tabUpdates).toEqual([{ tabId: 1, url: link }]);
     login.held[1]!.resolve({ ...sms, kind: "code", value: "482910" });
     fake.state.tabUrls = {};
@@ -453,7 +453,7 @@ describe("a code asked for after a mailed link", () => {
   async function codeAfterOffer(login: Awaited<ReturnType<typeof waiting>>, at: number) {
     await until(() => fake.state.tabUpdates.length > 0);
     await until(() => login.kinds.length === at + 1);
-    expect(login.kinds[at]).toBe("code sms");
+    expect(login.kinds[at]).toBe("code any");
     login.held[at]!.resolve({ ...sms, kind: "code", value: "482910" } as CodeWaitResult);
     fake.state.tabUrls = {};
     fake.state.present = new Set(["code", "verify"]);

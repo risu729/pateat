@@ -144,7 +144,7 @@ describe("codes sent to the person (ADR 0092)", () => {
       id: "synthetic-wait",
       expires: Date.now() + 10 * 60_000,
       site: "login.example",
-      channel: "email",
+      channel: "any",
       kind: "code",
     };
     const waits = {
@@ -182,7 +182,7 @@ describe("codes sent to the person (ADR 0092)", () => {
     });
     expect(waits.clicksAtRegister).toEqual([0]);
     expect(waits.registerCodeWait).toHaveBeenCalledWith(
-      expect.objectContaining({ origin, channel: "email", kind: "code" }),
+      expect.objectContaining({ origin, channel: "any", kind: "code" }),
     );
     expect(watches()).toMatchObject([{ path: "/verify", target: target("code") }]);
     expect(codeFills()).toEqual([{ slot: "sent-code", value: "482913", secret: "otp" }]);

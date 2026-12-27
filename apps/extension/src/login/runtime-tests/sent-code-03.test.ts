@@ -134,7 +134,7 @@ describe("keywords and codes with letters (ADR 0092)", () => {
       id: "synthetic-wait",
       expires: Date.now() + 10 * 60_000,
       site: "login.example",
-      channel: "email",
+      channel: "any",
       kind: "code",
     };
     const waits = {
