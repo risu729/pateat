@@ -88,8 +88,10 @@ export function cardNameFormat(input: NameInput, split: boolean): CardNameFormat
   const { label = "", placeholder = "", description } = input;
   const named = scriptIn(`${label}\n${placeholder}`) ?? scriptIn(description);
   if (named !== undefined) return named === "latin" ? undefined : named;
+  // One run of spaces at most, so a long one costs no more than its length.
   const example = placeholder
-    .replace(/^\s*[（(]?\s*(?:例|ex\.?|e\.g\.?)\s*[:：）)]?\s*/iu, "")
+    .trim()
+    .replace(/^[（(]?(?:例|ex\.?|e\.g\.?)\s*[:：）)]?/iu, "")
     .trim();
   if (/\p{Script=Latin}/u.test(example)) return undefined;
   if (!labelWords.test(example)) {

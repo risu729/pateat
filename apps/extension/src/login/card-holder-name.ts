@@ -19,9 +19,9 @@ const titles = new Set(["MR", "MRS", "MS", "MISS", "MX", "DR"]);
 export function holderNameHalves(stored: string): Halves | undefined {
   const text = stored.normalize("NFKC").trim();
   const japanese = japaneseText.test(text);
-  const parted = /^([^,/]*[^,/\s])\s*[,/]\s*([^,/\s][^,/]*)$/u.exec(text);
-  if (parted) return { family: parted[1]!, given: parted[2]!, japanese };
-  if (/[,/]/u.test(text)) return undefined;
+  const [before, after, ...more] = text.split(/[,/]/u).map((part) => part.trim());
+  if (after !== undefined)
+    return before && after && !more.length ? { family: before, given: after, japanese } : undefined;
   const words = text.split(/[\s・]+/u).filter(Boolean);
   if (words.length > 2 && titles.has(words[0]!.replace(/\.$/u, "").toUpperCase())) words.shift();
   if (words.length < 2) return undefined;
