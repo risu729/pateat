@@ -36,6 +36,7 @@ import { refusedAnswer, parkedOn, bridgeAnswer } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
 import { enterHandler, sentCodeLeftForApp } from "./handlers";
+import { movedInPlace } from "./moved-in-place";
 import { addressSubmitted } from "./sent-route";
 import { advanceMiss, afterOwnStep, signInState, signedInAtOnce } from "./sign-in";
 import { repairLaterStep } from "./repair-run";
@@ -351,7 +352,8 @@ export async function reconcile(
     // A held click, a handler's or the passkey route's, is not judged while its button
     // still shows in the document that clicked it, whatever path a same-document URL
     // change has moved it to: a WebAuthn exchange or a chooser the person answers can
-    // take a while (ADR 0027). A new document that shows a handler's button again goes
+    // take a while (ADR 0027). A page at another path that took what a handler typed is
+    // the next one instead (`movedInPlace`). A new document that shows a handler's button again goes
     // to the person through the handler's own check below; one that shows the passkey
     // route's button again on its path, as after a reload back to the start page, goes
     // to the person at once: it is never clicked again or judged.
@@ -423,8 +425,18 @@ export async function reconcile(
       if (!clicked) return undefined;
       if (
         clicked.targets.some((state) => state !== "missing" && state !== "unusable") &&
-        // The site took the sent code and asks for the next one in the same input.
-        !(inFlight.handler !== undefined && (await sentCodeLeftForApp(rt, run, inFlight.handler)))
+        // The site took the sent code and asks for the next one in the same input, or it took
+        // the handler's step and shows its next page at another path.
+        !(
+          inFlight.handler !== undefined &&
+          ((await sentCodeLeftForApp(rt, run, inFlight.handler)) ||
+            (await movedInPlace(
+              rt,
+              run,
+              inFlight.handler,
+              plan.flatMap(({ step, handler }) => (handler === inFlight.handler ? [step] : [])),
+            )))
+        )
       ) {
         if (run.heldClick === run.metadata.stepIndex && run.metadata.settled !== true) {
           // The button that sent the code of the page's own input stays beside it: the code is

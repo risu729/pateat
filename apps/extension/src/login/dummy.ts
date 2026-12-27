@@ -148,6 +148,13 @@ function sentCodeRecipe(origin: string, path: string): LoginRecipe {
         target: target("verify"),
         channel: "email",
       },
+      // The app's code page a site may show next, in the same document and with the same button.
+      {
+        kind: "totp",
+        path: "/sent-code-app",
+        field: target("code"),
+        target: target("verify"),
+      },
     ],
     completion: [{ target: target("authenticated") }],
     rejection: target("rejected"),

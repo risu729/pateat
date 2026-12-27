@@ -128,6 +128,16 @@ function attemptRefusal(rt: Runtime, live: LiveDocument): string | undefined {
     : undefined;
 }
 
+/**
+ * Why the person may not start a login on the page now. A login that runs there comes first: its
+ * page may have changed its address in place, and the reload that asks for would end it.
+ */
+async function startRefusal(rt: Runtime, live: LiveDocument): Promise<string | undefined> {
+  const running = attemptRefusal(rt, live);
+  if (running === "login-running") return running;
+  return (await pageRefusal(rt, live)) ?? attemptRefusal(rt, live);
+}
+
 /** Lists only live, admitted documents and completely evaluated, eligible URI matches. */
 export async function manualOffer(rt: Runtime, tabId: number): Promise<ManualOfferResponse> {
   await rt.vars.loaded;
@@ -166,7 +176,7 @@ export async function manualOffer(rt: Runtime, tabId: number): Promise<ManualOff
       );
     const offers = await Promise.all(
       pages.slice(0, 100).map(async (live) => {
-        const refused = (await pageRefusal(rt, live)) ?? attemptRefusal(rt, live);
+        const refused = await startRefusal(rt, live);
         if (refused) return { reason: refused };
         const found = rt.uris
           ? await siteCandidates(rt, snapshot, live).catch(() => ({ reason: "vault-unavailable" }))
@@ -247,7 +257,7 @@ async function startManual(rt: Runtime, request: ManualStartRequest): Promise<Ma
   if (!live || !sameLoginDocument(live.document, request.document))
     return { ok: false, reason: "page-changed" };
   const refuse = (reason: string): ManualStartResponse => ({ ok: false, reason: logCode(reason) });
-  const refused = (await pageRefusal(rt, live)) ?? attemptRefusal(rt, live);
+  const refused = await startRefusal(rt, live);
   if (refused) return refuse(refused);
   if ((await fingerprint(rt, live)) !== request.scope) return refuse("page-changed");
   const snapshot = await rt.settings
@@ -264,7 +274,7 @@ async function startManual(rt: Runtime, request: ManualStartRequest): Promise<Ma
     )
   )
     return refuse("not-a-candidate");
-  const changed = (await pageRefusal(rt, live)) ?? attemptRefusal(rt, live);
+  const changed = await startRefusal(rt, live);
   if (changed) return refuse(changed);
   if ((await fingerprint(rt, live)) !== request.scope) return refuse("page-changed");
   // A late second click or a competing request must not replace a pending authorization.
