@@ -626,6 +626,8 @@ export const commandSchema = v.variant("type", [
      * there that names itself a code's asks for the code (ADR 0029 amendment of 2026-12-25).
      */
     swapped: v.optional(v.pipe(v.array(loginTargetSchema), v.maxLength(24))),
+    /** Asks what the shown code inputs say of the next code (ADR 0027 amendment of 2026-12-27). */
+    nextCode: v.optional(v.literal(true)),
     /**
      * Reads the page once its document has loaded, waiting for its `load` event at most
      * this many milliseconds (ADR 0029, amended 2026-11-03; ADR 0082).

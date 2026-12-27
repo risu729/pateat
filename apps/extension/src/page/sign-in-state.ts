@@ -1,5 +1,6 @@
 import { latinWord } from "./account-list";
 import { pageShowsOther } from "./accounts";
+import { anyCodeRefused } from "./code-source";
 import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
@@ -48,6 +49,11 @@ export interface PageSigns {
    * (`form`), also an input that names itself a one-time code's (`showsNamedCode`).
    */
   readonly code: boolean;
+  /**
+   * With `nextCode` asked: every shown code input is empty, or one of them stands on a page that
+   * says a code was refused ({@link anyCodeRefused}); absent when none shows or one holds a value.
+   */
+  readonly nextCode?: "empty" | "refused";
   /** S4: a shown CAPTCHA widget. */
   readonly captcha: boolean;
   /**
@@ -380,11 +386,22 @@ function showsCode(document: Document): boolean {
  * "Authentication Code" on a plain text input (ADR 0029 amendment of 2026-12-25).
  */
 function showsNamedCode(document: Document): boolean {
-  return readingPage(() =>
-    queryAll<HTMLInputElement>(document, "input").some(
+  return namedCodeInputs(document).length > 0;
+}
+
+const namedCodeInputs = (document: Document): HTMLInputElement[] =>
+  readingPage(() =>
+    queryAll<HTMLInputElement>(document, "input").filter(
       (input) => writableInput(input) && codeMarked(input) && !characterMember(input),
     ),
   );
+
+/** What the page's shown code inputs say of the next code ({@link PageSigns.nextCode}). */
+function nextCodeSign(document: Document): "empty" | "refused" | undefined {
+  const inputs = [...new Set([...shownCodeInputs(document), ...namedCodeInputs(document)])];
+  if (inputs.length === 0) return undefined;
+  if (anyCodeRefused(document, inputs)) return "refused";
+  return inputs.every((input) => input.value === "") ? "empty" : undefined;
 }
 
 /**
@@ -530,6 +547,7 @@ export function showsMaskedNumber(document: Document, username: string): boolean
  * an alert next to them count (owner, 2026-10-12 22:03 UTC); `keyed` are those of them
  * entered on the page's software keyboard. Without either, F1 and F2 are not read. `form`
  * says that the page shows the login's own sign-in form (S1), which may have a code field.
+ * `nextCode` asks for {@link PageSigns.nextCode}.
  */
 export function pageSigns(
   document: Document,
@@ -540,6 +558,7 @@ export function pageSigns(
     username,
     masked,
     form = false,
+    nextCode = false,
   }: {
     submitted?: SubmittedPage;
     reshown?: readonly HTMLInputElement[];
@@ -547,6 +566,7 @@ export function pageSigns(
     username?: string;
     masked?: boolean;
     form?: boolean;
+    nextCode?: boolean | undefined;
   } = {},
 ): PageSigns {
   // A sign-in input of the step newly marked invalid, or of the re-shown form marked so.
@@ -566,9 +586,11 @@ export function pageSigns(
       : submitted !== undefined &&
         [...alertTexts(document, submitted.fields)].some((text) => !submitted.alerts.has(text));
   const captcha = showsCaptcha(document);
+  const next = nextCode ? nextCodeSign(document) : undefined;
   return {
     password: showsPassword(document),
     code: showsCode(document) || (!form && showsNamedCode(document)) || pageAsksForCode(document),
+    ...(next ? { nextCode: next } : {}),
     captcha,
     ...(captcha && !passedCaptcha(document) ? { captchaUnsolved: true as const } : {}),
     invalid,

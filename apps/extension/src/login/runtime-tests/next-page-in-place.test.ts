@@ -245,6 +245,127 @@ describe("the next sign-in page in the same document, with the same button", () 
     20_000,
   );
 
+  describe("at the same address, with another input", () => {
+    const nextApp = { ...appHandler, path: "/verify", field: target("app-code") };
+    const nextPage = described({
+      path: "/verify",
+      headings: ["Check your authenticator app"],
+      nearCode: ["Enter the code from your authenticator app."],
+      candidates: [{ ...codeInput, target: target("app-code") }, confirmButton],
+    });
+    /** The press at `/verify` leads to a page there with these elements and signs. */
+    const redraws = (shown: string[], nextCode: "empty" | "refused" | undefined) => {
+      fake.state.hiddenInputs = new Set();
+      leadsToApp(() => {
+        fake.state.observedPath = "/verify";
+        fake.state.present = new Set(shown);
+        fake.state.appCode = new Set(["app-code"]);
+        fake.state.signs = { ...codeSigns, ...(nextCode ? { nextCode } : {}) };
+        fake.state.extracted = { "signed-in": nextPage };
+      });
+    };
+
+    it.each([
+      ["gone", ["app-code", "confirm"]],
+      ["hidden", ["code", "app-code", "confirm"]],
+    ])(
+      "judges and fills the next code's page once the sent code's input is %s",
+      async (_, shown) => {
+        vi.useFakeTimers();
+        redraws(shown, "empty");
+        const lead = fake.state.onExecute!;
+        let presses = 0;
+        fake.state.onExecute = async (message, tabId) => {
+          const { step } = (message as unknown as { operation: { step: { kind: string } } })
+            .operation;
+          if (step.kind !== "click") return;
+          presses += 1;
+          // The app's page is at the same path, whose press leads on.
+          if (presses === 2) fake.state.observedPath = appPath;
+          await lead(message, tabId);
+          if (presses === 1) fake.state.hiddenInputs = new Set(["code"]);
+        };
+        const known = withCode([sentHandler]);
+        const { judge, generation } = judging(
+          withCode([sentHandler, nextApp], { revision: known.revision + 1 }),
+        );
+        const { handlerHello } = start([known], { generation });
+        expect(await handlerHello()).toEqual({ ok: true });
+        await until(() => executes().length === 2);
+        const pressed = Date.now();
+        await until(() => state() === "authenticated");
+        expect(Date.now() - pressed).toBeLessThan(30_000);
+        expect(judge).toHaveBeenCalledTimes(1);
+        expect(executed()).toEqual([
+          "sent-code:482913",
+          "click:confirm",
+          "totp:012345",
+          "click:confirm",
+        ]);
+      },
+      20_000,
+    );
+
+    it.each([
+      ["still shows the input that took the code", ["code", "app-code", "confirm"], "empty"],
+      ["says the code was refused, also once that closed", ["app-code", "confirm"], "refused"],
+      ["shows no empty input for a code", ["confirm"], undefined],
+    ] as const)(
+      "holds a page that %s",
+      async (_, shown, nextCode) => {
+        vi.useFakeTimers();
+        redraws([...shown], nextCode);
+        const { judge, generation } = judging();
+        const { handlerHello } = start([withCode([sentHandler, nextApp])], { generation });
+        expect(await handlerHello()).toEqual({ ok: true });
+        await until(() => executes().length === 2);
+        await vi.advanceTimersByTimeAsync(3_000);
+        if (nextCode === "refused") fake.state.signs = { ...codeSigns, nextCode: "empty" };
+        await vi.advanceTimersByTimeAsync(97_000);
+        expect(state()).toBe("awaiting-result");
+        expect(judge).not.toHaveBeenCalled();
+        expect(executes()).toHaveLength(2);
+      },
+      20_000,
+    );
+  });
+
+  // Standing words, as "Didn't get it? Try again", beside the input the site empties.
+  it("types the app's code in the same input after words that only looked like a refusal", async () => {
+    vi.useFakeTimers();
+    leadsToApp(() => {
+      fake.state.observedPath = "/verify";
+      fake.state.appCode = new Set();
+      fake.state.refusedCode = new Set(["code"]);
+    });
+    const { handlerHello } = start([withCode([sentHandler, { ...appHandler, path: "/verify" }])]);
+    expect(await handlerHello()).toEqual({ ok: true });
+    await until(() => executes().length === 2);
+    await vi.advanceTimersByTimeAsync(3_000);
+    fake.state.refusedCode = new Set();
+    fake.state.appCode = new Set(["code"]);
+    await until(() => executed().includes("totp:012345"), 30_000);
+  }, 20_000);
+
+  it("holds a page drawn again without its input after such words", async () => {
+    vi.useFakeTimers();
+    leadsToApp(() => {
+      fake.state.observedPath = "/verify";
+      fake.state.refusedCode = new Set(["code"]);
+    });
+    const { judge, generation } = judging();
+    const { handlerHello } = start([withCode([sentHandler])], { generation });
+    expect(await handlerHello()).toEqual({ ok: true });
+    await until(() => executes().length === 2);
+    await vi.advanceTimersByTimeAsync(3_000);
+    fake.state.refusedCode = new Set();
+    fake.state.present = new Set(["app-code", "confirm"]);
+    fake.state.signs = { ...codeSigns, nextCode: "empty" };
+    await vi.advanceTimersByTimeAsync(97_000);
+    expect(state()).toBe("awaiting-result");
+    expect(judge).not.toHaveBeenCalled();
+  }, 20_000);
+
   it("says in the popup that a login runs, not that its page changed", async () => {
     vi.useFakeTimers();
     leadsToApp(() => (fake.state.typedCode = new Set(["code"])));

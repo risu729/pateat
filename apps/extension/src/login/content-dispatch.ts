@@ -881,6 +881,7 @@ export function createContentListener(context: ContentSession) {
               : {}),
           ...(username === undefined ? {} : { username, masked }),
           form: command.own !== undefined,
+          nextCode: command.nextCode,
         });
         const swapped = command.swapped?.some((target) => {
           const [input, ...others] = matches(target);
