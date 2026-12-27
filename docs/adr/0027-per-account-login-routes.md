@@ -3319,8 +3319,9 @@ and nothing says that a code was refused (`next-app-code`,
 
 **Limits.** An app's page on the same path that shows the sent code's button
 beside another input is still held for two minutes, then left to the person
-(since 2026-12-27 only while the sent code's input
-[still shows](#amendment-2026-12-27-another-codes-input-at-the-same-address)). A
+(since 2026-12-27 only while the sent code's input still shows or words that
+look like a refusal were seen,
+[amendment](#amendment-2026-12-27-another-codes-input-at-the-same-address)). A
 refusal in words the list lacks, or one that shows only after the page already
 named the app, is not seen.
 
@@ -3708,12 +3709,12 @@ releases the click at the handler's own path when all of this holds:
   longer shown (one that shows, empty or not, keeps the page the handler's);
 - the page shows an input for a code, and every such input is empty
   (`nextCode`, which `login.state` answers when asked);
-- the page does not say that a code was refused, nor was it seen to at that path
-  since the press (`heldRefused`, `codeRefusedAt`).
+- the page does not say that a code was refused, nor was it seen to earlier at
+  that path. The sign for that is `heldRefused`, or `codeRefusedAt`.
 
 Words of that kind seen here, as a "Try again" that always stands on the page,
 only keep it held (`heldRefused`). They do not stop the app's code in the same
-input, or in another once the button is gone
+input, or in another, once the words are gone, and the button for another
 ([amendment of 2026-12-25](#amendment-2026-12-25-an-apps-code-after-a-sent-one-in-the-same-input)).
 
 The page is then entered with a known handler, or judged. After a sent code an
