@@ -8,7 +8,8 @@ export const LOGIN_NOTICE_PLUGIN_ID = "pateat-login-notice";
 /**
  * What a sign-in notice's subject holds, in the letter case fumi compares: a word of signing
  * in and one of a notice, in English or in Japanese. The match has no regular expression and
- * no lower-casing, and at most 128 nodes, which these fill; `isSignInNotice` decides. It is
+ * no lower-casing, and at most 128 nodes, which these fill, so a few forms
+ * `isSignInNotice` knows, as "You've signed in", are not offered and notify. It is
  * narrow because fumi tells the person of a matching mail whose text it cannot offer, as one
  * over 16 KiB, whatever its other rules say.
  */

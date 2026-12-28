@@ -44,9 +44,11 @@ the account (chosen by an agent). The extension sends it in the background:
 - when the tab comes back from an identity provider;
 - when a login reached signed in, on any route.
 
-A frame's login names its own origin and the page's. The profile setting
-`serviceReports` turns this off with the login records; notices then arrive as
-before. A failed send is not retried.
+A frame's login names its own origin and the page's, and a login that ended on
+another origin names that one too. A passkey answered as a login's second
+factor, or after a login that stopped short, counts as that login's. The profile
+setting `serviceReports` turns this off with the login records; notices then
+arrive as before. A failed send is not retried.
 
 ### The service keeps it for an hour
 
@@ -68,7 +70,8 @@ which closes the notices of its own logins):
 1. The subject says that a sign-in took place, in general English or Japanese
    words (`src/login-notices/subject.ts`), and holds no word of a code, a link,
    a password, a request, a refusal, a doubt of the site's about the sign-in, or
-   an account change. No rule names a site
+   an account change. An "unrecognized" device is how sites call a new one, so
+   it is no doubt. No rule names a site
    ([ADR 0033](0033-no-site-specific-features.md)).
 2. Cloudflare authenticated the From domain, and its registrable domain is the
    sign-in's.
@@ -100,6 +103,9 @@ result is stored, so a repeated offer gets the same answer.
   place. The short window limits this, and so does rule 4, but not for a
   workspace that no login record names, as one used only with passkeys on its
   page. The mail stays in fumi's archive.
+- A sign-in whose passkey the site did not take, then finished by a login that
+  fills a code on the same page, counts as two, so one of them could close a
+  stranger's notice within the window.
 - A wrong password also counts as a sign-in for the window, since the device
   cannot know its result when the notice arrives.
 - Logins that other programs make are not known to Pateat's service.

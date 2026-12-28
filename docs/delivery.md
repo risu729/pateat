@@ -218,8 +218,8 @@ The owner decided these on 2026-10-11, following the kogane repository:
   Both are optional and not declared in `cloudflare.config.ts`: a release sends
   each declared secret that it has no value for as an `inherit` binding, which
   the API refuses for a secret the Worker does not hold. While one is unset or
-  names no owner, `FumiOffer` answers `not_applicable` and `ManagedBrowser`
-  answers 503.
+  names no owner, `FumiOffer` and `FumiLoginNotice` answer `not_applicable` and
+  `ManagedBrowser` answers 503.
 - Lustret's Worker: `LUSTRET_WORKER_ID` is the ID of the one Worker that
   `ManagedBrowser` answers, and `CLOUDFLARE_ACCOUNT_ID`, which the release also
   deploys with, names the issuer of its token. Both are optional and undeclared

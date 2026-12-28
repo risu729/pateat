@@ -4470,9 +4470,9 @@ person submits what a login only filled (`notePersonSubmitted`), as the tab
 returns from an identity provider, when a login reached signed in
 (`noteSignedIn`) and when Pateat answers a passkey request, which outside a
 login gets an ID of its own. A frame's login sends its own origin and the
-page's. The
-profile setting `serviceReports` turns it off. Sending never waits on, throws
-into or changes a login, is not retried, and logs a `service.sign-in` line.
+page's, and one that ended on another origin sends that too. The profile setting
+`serviceReports` turns it off. Sending never waits on, throws into or changes a
+login, is not retried, and logs a `service.sign-in` line.
 
 ### Problem lines on the service
 

@@ -1323,12 +1323,10 @@ owner of this Worker, plugin `pateat-login-notice`
 ([ADR 0095](../../docs/adr/0095-close-notices-of-own-sign-ins.md)). It checks
 its caller, the request and its hash, finds the owner and answers `receipt()` as
 [`FumiOffer`](#fumioffer) does, with the same audience and settings. Its
-manifest matches mail whose `subject` holds a word of signing in, and `input` is
-exactly `subject`, `text` and `authenticatedDomain`.
-
-The match asks for a word of signing in and one of a notice. fumi notifies the
-person of a matching mail whose text it cannot offer, as one over 16 KiB, so it
-is kept narrow; `isSignInNotice` then decides.
+manifest matches mail whose `subject` holds a word of signing in and one of a
+notice, and `input` is exactly `subject`, `text` and `authenticatedDomain`. fumi
+notifies the person of a matching mail whose text it cannot offer, as one over
+16 KiB, so it is kept narrow; `isSignInNotice` then decides.
 
 `POST /v1/sign-ins` takes `{ version: 1, login, origin }`, `login` being the
 login's UUID; another field answers 400 and a body over 512 bytes 413. The
