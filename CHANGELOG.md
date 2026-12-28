@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/risu729/pateat/compare/v0.8.0...v0.9.0) (2026-12-28)
+
+
+### Features
+
+* close a site's notice of a sign-in Pateat made ([#2529](https://github.com/risu729/pateat/issues/2529)) ([397e2a1](https://github.com/risu729/pateat/commit/397e2a15aa63d197fa02e8c65dc08602fdb6bda9))
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.11 ([#2532](https://github.com/risu729/pateat/issues/2532)) ([c4721b3](https://github.com/risu729/pateat/commit/c4721b31cabbfe863bf05d2dfda51090b5d61477))
+* **deps:** update dependency @tanstack/react-query to v5.109.0 ([#2534](https://github.com/risu729/pateat/issues/2534)) ([c2db5d2](https://github.com/risu729/pateat/commit/c2db5d2538e79173f8641c9488458cc45e9979fe))
+
 ## [0.8.0](https://github.com/risu729/pateat/compare/v0.7.0...v0.8.0) (2026-12-28)
 
 
