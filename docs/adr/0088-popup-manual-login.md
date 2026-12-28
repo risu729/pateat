@@ -377,11 +377,14 @@ by which the popup said that no sign-in form was found.
 Evidence (the owner's Chrome, 2026-12-28, 02:38 UTC): on `chatgpt.com`, with the
 site paused, the popup offered two accounts at 02:38:15. Opened again at
 02:38:31 and at 02:38:55, it said "No sign-in form was found on this page.": the
-worker no longer knew the page, and asking the page did not bring it back. Which
-of the cases below it was is not confirmed, as the popup's answer is not logged;
-the owner had reloaded the extension shortly before. A Chromium test with a
-stopped worker and a page that takes longer than 1.5 seconds to answer shows the
-same words, and the popup kept them for as long as it was open.
+worker no longer knew the page, and asking the page did not bring it back. The
+log has a start of the worker at 02:38:28, 13 seconds after that answer, which
+is before Chrome stops an idle worker. So the likely cause is a second reload of
+the extension, which cuts the open page off (`document-gone` below); a reload of
+the same build logs only the worker's start, so this is not confirmed. A
+Chromium test with a stopped worker and a page that takes longer than 1.5
+seconds to answer (`page-pending`) shows the same words, and the popup kept them
+for as long as it was open.
 
 - **`page-pending`.** The offer still waits 1.5 seconds at most. When the page
   has by then not answered the worker's request to announce, its announcement is
