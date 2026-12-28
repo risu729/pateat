@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.0](https://github.com/risu729/pateat/compare/v0.7.0...v0.8.0) (2026-12-28)
+
+
+### Features
+
+* **login:** leave a page that says its session timed out ([#2522](https://github.com/risu729/pateat/issues/2522)) ([de8b6d0](https://github.com/risu729/pateat/commit/de8b6d09553b98478b9afc6ea694e249d6ed32f7)), refs [#2347](https://github.com/risu729/pateat/issues/2347)
+
+
+### Bug Fixes
+
+* **deps:** update ai sdk ([#2523](https://github.com/risu729/pateat/issues/2523)) ([32fd3fc](https://github.com/risu729/pateat/commit/32fd3fcdc3c1f306c79a6c6bdf2c71c86da979ab))
+* **extension:** keep asking a page that has not answered the popup yet ([#2525](https://github.com/risu729/pateat/issues/2525)) ([83b1593](https://github.com/risu729/pateat/commit/83b159337aa509423c473b76f016fae3428f0428))
+* **extension:** take a sent code by email or SMS, whichever comes ([#2511](https://github.com/risu729/pateat/issues/2511)) ([3837eb1](https://github.com/risu729/pateat/commit/3837eb1358f9033c1145fec5dce95719b1f0ed7d))
+* **login:** go on to another code's input at the same address ([#2517](https://github.com/risu729/pateat/issues/2517)) ([841b995](https://github.com/risu729/pateat/commit/841b995ff03967e68608529735f6ef5c7965fcb9))
+* **login:** go on when a site shows its next page in the same document ([#2513](https://github.com/risu729/pateat/issues/2513)) ([7dd68e6](https://github.com/risu729/pateat/commit/7dd68e68593620bc58915589e0d821f06bca6276))
+* **login:** read a code page a site draws after the result settled ([#2516](https://github.com/risu729/pateat/issues/2516)) ([eeca3bc](https://github.com/risu729/pateat/commit/eeca3bcfc55fa7cd85ddb31972ff6d0f8025fe5d)), refs [#1670](https://github.com/risu729/pateat/issues/1670)
+* **login:** start again once when a robot check leaves the tab at its sign-in ([#2527](https://github.com/risu729/pateat/issues/2527)) ([a0fae38](https://github.com/risu729/pateat/commit/a0fae38dabe93b0299515a3c52c671a1e10b0b6f))
+
 ## [0.7.0](https://github.com/risu729/pateat/compare/v0.6.4...v0.7.0) (2026-12-27)
 
 
