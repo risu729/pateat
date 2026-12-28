@@ -298,7 +298,8 @@ files rather than in this repository.
   `modal`. Amended 2026-12-25: a password login counts from the credential it
   sent, because Wise registers before its page moves on
   ([ADR 0007](adr/0007-existing-passkey-assertions.md#amendment-a-registration-before-the-login-is-confirmed-2026-12-25);
-  local tests only, still to check on Wise).
+  the cause confirmed in the owner's log; the refusal after a password alone
+  local tests only).
 - Redact the account's own username from every page observation sent to the
   service (generation, its continuation after an `advance` step, and the judge):
   each matching item's username of three or more characters is hidden as

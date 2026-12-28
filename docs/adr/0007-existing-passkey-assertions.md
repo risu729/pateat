@@ -587,9 +587,11 @@ the login succeeds, on `/login` itself, it awaits a
 says the account may enrol, ignores a `NotAllowedError`, and only then goes to
 the home page. A login counted as a sign-in only once it was confirmed
 `authenticated`, which on such a page comes after the registration, so the
-request was most likely handed on as `not-signed-in`. That is inferred from the
-script; the local `passkey.create` line of that login was not read. A passkey
-login was never affected, because the returned assertion is recorded at once.
+request was handed on as `not-signed-in`. The owner's diagnostics log, read on
+2026-12-28, confirms it: `passkey.create` `delegate` `not-signed-in`,
+`conditional`, at 14:52:08 UTC, and the login `authenticated` only at 14:52:41.
+A passkey login was never affected, because the returned assertion is recorded
+at once.
 
 The owner chose on 2026-12-25 at 14:58 UTC, of refusing on every site, refusing
 on Wise alone and leaving it, that Pateat refuses such a registration on every
@@ -623,3 +625,10 @@ for `wise.com` ([ADR 0033](0033-no-site-specific-features.md)). Not covered: a
 registration a site starts before the login is confirmed when Pateat typed no
 credential there, as after a login through an identity provider or a mailed
 sign-in link. Neither has been seen.
+
+Seen on Wise in the owner's Chrome on build `c41719d8` (2026-12-25, 17:47 UTC):
+two logins with the passkey, each followed two seconds later by a `conditional`
+registration that Pateat refused (`declined`, `listed`), and both reached signed
+in. These rest on the returned assertion, as before this amendment; a refusal
+after a password alone (`unconfirmed`) has been seen in local tests only, since
+Pateat now signs in to Wise with the passkey.
