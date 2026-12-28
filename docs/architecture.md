@@ -7312,14 +7312,18 @@ is the person's own one-time choice of account for such a page, in any tab. The
 popup offers it instead of **Log in now** on a document whose path has a
 `confirm` or `unclear` recipe, or that asks for a secret answer without a
 recipe, while `confirm` is `fill` there. A restarted worker knows no document
-until the page announces again, so when it knows no top document of the tab and
-the tab's path has such a recipe, the offer first waits for the restarted
-worker's own reconnect of the tab, or another offer's, still in flight
-(`rt.reconnects`), and asks the top frame to announce only when none brought the
-page; all of it is bounded at 1.5 seconds, after which the page stays unknown
-(`apps/extension/src/login/runtime/confirm-announce.ts`). A frame's page is not
-asked. The worker checks the offer's fingerprint and the picked account against
-the page's current candidates (for a frame, also its top page's), then keeps a
+until the page announces again, so when it knows no top document of the tab, on
+a paused site too, the popup's offer first waits for the restarted worker's own
+reconnect of the tab, or another offer's, still in flight (`rt.reconnects`), and
+asks the top frame to announce only when none brought the page; all of it is
+bounded at 1.5 seconds (`apps/extension/src/login/runtime/confirm-announce.ts`).
+A page that has not answered by then is `page-pending`, for which the popup asks
+again while it is open, and a loaded page without this extension's content
+script is `document-gone`, for which it asks for a reload
+([ADR 0088, amended 2026-12-28](adr/0088-popup-manual-login.md#amendment-2026-12-28-a-page-that-has-not-answered-yet)).
+A frame's page is not asked. The worker checks the offer's fingerprint and the
+picked account against the
+page's current candidates (for a frame, also its top page's), then keeps a
 per-tab press in memory for that exact document, URL, path and top page for at
 most five minutes (`apps/extension/src/login/runtime/confirm-pick.ts`). It asks
 the document to announce again; that announcement runs the same confirmation
@@ -7420,9 +7424,9 @@ its origin and URIs (`sso-entry-label.ts`), under the same destination check,
 never one learned for another IdP, never a device sign-in, and only when no
 other observed entry is named; it completes and is learned only once the tab was
 seen at the mapped origin, and ends with `sso-idp-unseen` otherwise.
-**Log in now** does too; the popup asks a page of a site that is not paused and
-that a restarted worker forgot to announce again, and a cancelled automatic
-offer stays cancelled for its document (`pateat.login-sso-cancels.v1`)
+**Log in now** does too; the popup asks a page that a restarted worker forgot to
+announce again, and a cancelled automatic offer stays cancelled for its document
+(`pateat.login-sso-cancels.v1`)
 ([ADR 0085, amended 2026-11-18](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)).
 Where the page shows no entry for the IdP at all (several, or ones that cannot
 be pressed, still wait with `entry-required`) on a top page that asks for an

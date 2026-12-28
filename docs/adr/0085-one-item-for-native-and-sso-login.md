@@ -888,7 +888,9 @@ The label rule below is the agent's choice, not confirmed by the owner:
   of the tab, as it does for a verification page
   ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-11-17-fill-after-a-worker-restart)),
   so a sign-in, account choice or method offer the restart lost is offered
-  again.
+  again. Since
+  [ADR 0088's amendment of 2026-12-28](0088-popup-manual-login.md#amendment-2026-12-28-a-page-that-has-not-answered-yet)
+  a page of a paused site is asked too.
 - **A cancel outlasts the restart.** The agent chose to keep the person's cancel
   rather than to make the popup's re-announcement offer only. Where the person
   cancels an automatic method offer under **Sign-in method**, the document is

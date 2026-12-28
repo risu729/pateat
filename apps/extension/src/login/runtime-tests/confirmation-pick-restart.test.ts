@@ -23,6 +23,12 @@ const {
   clicks,
 } = pickFixture(fake);
 type H = ReturnType<typeof harness>;
+const host = new URL(origin).hostname;
+/** Only the first of the two items matches the page. */
+const oneItem: typeof both = async (connection, url) => {
+  const found = await both(connection, url);
+  return { ...found, data: { ...found.data, candidates: found.data.candidates.slice(0, 1) } };
+};
 
 // The verification page's URL carries the page the site returns to afterwards.
 const query = `?continue=${encodeURIComponent(`${origin}/my/security`)}`;
@@ -35,6 +41,8 @@ interface Page {
   confirm?: LoginRecipe;
   /** The sender's tab, as for a private window. */
   tab?: { id: number; incognito: boolean };
+  /** The items that match the page; two by default. */
+  uris?: typeof both;
   /** How the page answers the restarted worker's reconnect; it announces by default. */
   answer?: (announce: () => Promise<unknown>) => Promise<unknown>;
 }
@@ -46,6 +54,7 @@ async function restarted(settings: Partial<LocalSettings> = {}, page: Page = {})
   const set = (h: H) => {
     configure(h, page.confirm);
     fake.state.pageUrl = url;
+    fake.state.tabStatus = "complete";
     fake.state.observedPath = page.path ?? "/confirm";
     return h;
   };
@@ -57,7 +66,7 @@ async function restarted(settings: Partial<LocalSettings> = {}, page: Page = {})
   let after: H | undefined;
   const announce = () => after!.hello(from, false);
   fake.state.onReconnect = () => (page.answer ? page.answer(announce) : announce());
-  after = set(harness(settings, { uris: both }));
+  after = set(harness(settings, { uris: page.uris ?? both }));
   return after;
 }
 const offered = {
@@ -69,6 +78,7 @@ const offered = {
     }),
   ],
 };
+const waiting = { ok: true, targets: [], reason: "page-pending" };
 const unknown = { ok: true, targets: [], reason: "no-document" };
 /** The press fills once with the picked account and presses nothing. */
 async function fills(h: H) {
@@ -145,17 +155,120 @@ describe("the popup's Fill after a worker restart", () => {
     expect(fake.state.reconnects).toEqual([{ tabId: 1, frameId: 0 }]);
   });
 
-  it.each([
-    [
-      "without a content script",
-      () =>
-        Promise.reject(new Error("Could not establish connection. Receiving end does not exist.")),
-    ],
-    ["that never answers", () => new Promise<never>(() => {})],
-  ] as const)("says no form was found on a page %s", async (_name, answer) => {
-    const h = await restarted({ siteDefaults: [] }, { answer });
+  const noScript = () =>
+    Promise.reject(new Error("Could not establish connection. Receiving end does not exist."));
+
+  // As one opened before the extension was reloaded or updated.
+  it.each<[string, Partial<LocalSettings>]>([
+    ["without", { siteDefaults: [] }],
+    ["with", {}],
+  ])("asks to reload a page without a content script, %s a site default", async (_, settings) => {
+    const h = await restarted(settings, { answer: noScript });
+    expect(await offers(h)).toMatchObject({ ok: true, targets: [], reason: "document-gone" });
+  });
+
+  // As when a redirect unloads the page that was asked, whose new page announces itself.
+  it("waits for the next page when the asked one goes away before it answers", async () => {
+    const h = await restarted(
+      { siteDefaults: [] },
+      {
+        answer: () =>
+          Promise.reject(new Error("The message channel closed before a response was received.")),
+      },
+    );
+    expect(await offers(h)).toMatchObject(waiting);
+  });
+
+  it("says that Chrome gives no access to the site", async () => {
+    const h = await restarted({ siteDefaults: [] }, { answer: noScript });
+    fake.state.granted = false;
+    expect(await offers(h)).toMatchObject({ ok: true, targets: [], reason: "no-site-access" });
+    fake.state.granted = true;
+  });
+
+  // The restarted worker asks every frame of a site with a saved default, and a frame of the
+  // same site may answer first. The top page's answer changes the frame's fingerprint, so
+  // nothing is offered for a choice that the answer would undo.
+  it("waits for the top page before it offers a frame that answered", async () => {
+    const release = Promise.withResolvers<void>();
+    let sent = 0;
+    const h: H = await restarted(
+      {},
+      {
+        answer: async (announce) => {
+          sent += 1;
+          if (sent === 1) return h.hello(frame, false);
+          await release.promise;
+          return announce();
+        },
+      },
+    );
+    const frame = {
+      documentId: "framed",
+      frameId: 3,
+      url: `${origin}/confirm`,
+      tab: { id: 1, incognito: false, url: `${origin}/confirm${query}` },
+    };
+    expect(await offers(h)).toEqual(waiting);
+    // The frame's answer to the first request does not count as the top page's.
+    expect(fake.state.reconnects).toEqual([{ tabId: 1 }, { tabId: 1, frameId: 0 }]);
+    release.resolve();
+    const next = await offers(h);
+    expect(next.ok && next.targets.map(({ document }) => document.frameId)).toEqual([0, 3]);
+    expect(next).not.toHaveProperty("reason");
+  });
+
+  // A reload, which a page without a content script needs, would end the frame's login.
+  it("says first that a login runs in a frame of a page it does not know", async () => {
+    const h = await restarted({}, { answer: noScript });
+    h.recipes.routes.mockResolvedValue([parseLoginRecipe(recipe)]);
+    h.recipes.recipe.mockResolvedValue(parseLoginRecipe(recipe));
+    fake.state.onExecute = () => new Promise<never>(() => {});
+    const tab = { id: 1, incognito: false, url: `${origin}/confirm${query}` };
+    void h.hello({ documentId: "framed", frameId: 3, url: `${origin}/signin`, tab });
+    await vi.waitFor(() => expect(executes()).toHaveLength(1));
+    expect(await offers(h)).toMatchObject({ targets: [], reason: "login-running" });
+    fake.state.onExecute = undefined;
+  });
+
+  it.each(["loading", "elsewhere"] as const)(
+    "waits for a page without a content script yet (%s)",
+    async (kind) => {
+      const h = await restarted(
+        { siteDefaults: [] },
+        {
+          answer: () => {
+            if (kind === "loading") fake.state.tabStatus = "loading";
+            else fake.state.pageUrl = `${origin}/elsewhere`;
+            return noScript();
+          },
+        },
+      );
+      expect(await offers(h)).toMatchObject(waiting);
+    },
+  );
+
+  // As one whose scripts keep it busy, or whose admission a vault update holds up.
+  it.each<[string, Partial<LocalSettings>]>([
+    ["without", { siteDefaults: [] }],
+    ["with", {}],
+  ])("offers it once a slow page answers, %s a site default", async (_, settings) => {
+    const release = Promise.withResolvers<void>();
+    const h = await restarted(settings, {
+      answer: async (announce) => (await release.promise, announce()),
+    });
+    expect(await offers(h)).toMatchObject(waiting);
+    // The page has still one request to answer.
+    expect(await offers(h)).toMatchObject(waiting);
+    expect(fake.state.reconnects).toHaveLength(1);
+    release.resolve();
+    expect(await offers(h)).toMatchObject(offered);
+    expect(fake.state.reconnects).toHaveLength(1);
+  });
+
+  it("says no form was found on a page that answers without announcing", async () => {
+    const h = await restarted({ siteDefaults: [] }, { answer: async () => ({ ok: false }) });
     expect(await offers(h)).toMatchObject(unknown);
-    expect(fake.state.reconnects).toEqual([{ tabId: 1, frameId: 0 }]);
   });
 
   // A page where the site is not paused is asked too, where `sign-in` is `fill` as where it
@@ -177,13 +290,36 @@ describe("the popup's Fill after a worker restart", () => {
     expect(fake.state.reconnects).toEqual([{ tabId: 1, frameId: 0 }]);
   });
 
-  it("asks no page of a paused site", async () => {
-    const h = await restarted({
-      siteDefaults: [],
-      excludedSites: [{ hostname: new URL(origin).hostname, includeSubdomains: false }],
-      pagePermissionDefaults: { "sign-in": "fill", confirm: "off", "personal-details": "fill" },
-    });
-    await offers(h);
-    expect(fake.state.reconnects).toEqual([]);
-  });
+  // **Log in now** works on a paused site too (ADR 0088, amended 2026-12-28).
+  it.each<[string, Partial<LocalSettings>, boolean]>([
+    ["is paused", { excludedSites: [{ hostname: host, includeSubdomains: false }] }, false],
+    ["is not an allowed site", { allowedSites: [], allowedSitesEnabled: true }, false],
+    ["is not paused", {}, true],
+  ])(
+    "asks a page whose site %s, and a login starts by itself only on one not paused",
+    async (_, paused, starts) => {
+      // One account and a ready first step: enough for a login by itself.
+      const h: H = await restarted(
+        {
+          siteDefaults: [],
+          pagePermissionDefaults: { "sign-in": "auto", confirm: "off", "personal-details": "fill" },
+          ...paused,
+        },
+        {
+          url: `${origin}/signin`,
+          path: "/signin",
+          uris: oneItem,
+          answer: () => h.hello({ documentId: "confirmation-document", url: `${origin}/signin` }),
+        },
+      );
+      h.recipes.routes.mockResolvedValue([parseLoginRecipe(recipe)]);
+      h.recipes.recipe.mockResolvedValue(parseLoginRecipe(recipe));
+      const offer = await offers(h);
+      expect(fake.state.reconnects).toEqual([{ tabId: 1, frameId: 0 }]);
+      if (starts) return void (await vi.waitFor(() => expect(executes()).not.toEqual([])));
+      expect(offer).toMatchObject({ ok: true, targets: [expect.anything()] });
+      await settled(h);
+      expect(executes()).toEqual([]);
+    },
+  );
 });
