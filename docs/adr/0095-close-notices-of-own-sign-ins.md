@@ -104,10 +104,10 @@ result is stored, so a repeated offer gets the same answer.
   place. The short window limits this, and so does rule 4, but not for a
   workspace that no login record names, as one used only with passkeys on its
   page. The mail stays in fumi's archive.
-- A passkey answered in a tab without a login, and the login or other passkey
-  that finishes the same sign-in, on that page, the next one or the tab that
-  opened it, count as two. One of them could close a stranger's notice within
-  the window.
+- A passkey answered while no login runs in the tab, and the login or other
+  passkey that then finishes the same sign-in, on that page, the next one or the
+  tab that opened it, may count as two. One of them could close a stranger's
+  notice within the window.
 - A wrong password also counts as a sign-in for the window, since the device
   cannot know its result when the notice arrives.
 - Logins that other programs make are not known to Pateat's service.
