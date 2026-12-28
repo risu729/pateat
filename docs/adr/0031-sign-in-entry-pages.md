@@ -937,4 +937,6 @@ Rejected:
 Known limits: a notice beside a site's usual navigation has more than one
 control and is left to the person, as is one in other words or another language.
 
-Checked with local tests; not yet on the real page.
+Checked with local tests, and on Mobile Suica in the owner's Chrome on
+2026-12-28 (03:04 UTC): the notice's button was pressed by itself, and the login
+through JRE ID went through 14 seconds later.
