@@ -62,7 +62,7 @@ describe("a passkey request of the document a login just completed in (ADR 0029,
     expect(await h.login.passkeyReverification(1, origin, page)).toBe(false);
     expect(await h.login.loginAccount(1, origin, page)).toEqual({ connectionId, itemId });
   });
-  it("belongs to the login's one sign-in, unlike a later page's (ADR 0095)", async () => {
+  it("belongs to the login's one sign-in, as a later page's re-verification does (ADR 0095)", async () => {
     const signingIn = vi.fn<(login: string, origins: readonly string[]) => void>();
     const h = harness({}, { passkeys: withPasskey, signingIn });
     expect(await h.hello()).toEqual({ ok: true });
@@ -72,11 +72,12 @@ describe("a passkey request of the document a login just completed in (ADR 0029,
         incognito: false,
         documentId,
       });
-    answered(page);
     const { id } = status()![0]!;
-    expect(new Set(signingIn.mock.calls.map(([login]) => login))).toEqual(new Set([id]));
+    const before = signingIn.mock.calls.length;
+    answered(page);
     answered("next-document");
-    expect(signingIn.mock.lastCall![0]).not.toBe(id);
+    expect(signingIn).toHaveBeenCalledTimes(before + 2);
+    expect(new Set(signingIn.mock.calls.map(([login]) => login))).toEqual(new Set([id]));
   });
   it("is a re-verification from another document of the tab", async () => {
     const h = await signedIn();

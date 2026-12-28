@@ -137,23 +137,6 @@ export function passkeyAsked(
 }
 
 /**
- * The ID of the sign-in a passkey answered on `documentId` belongs to (ADR 0095): the tab's
- * login, also one that stopped short of signing in or takes the passkey as its second
- * factor, or else one of its own. Counting one sign-in as two could close the notice of a
- * stranger's; counting two as one only leaves a notice to the person.
- */
-function signInOf(
-  rt: Runtime,
-  signer: LoginAttemptMetadata | undefined,
-  documentId: string | undefined,
-): string {
-  const same =
-    signer !== undefined &&
-    (signer.state !== "authenticated" || secondFactorAfterCompletion(rt, signer, documentId));
-  return same ? signer.id : newId();
-}
-
-/**
  * The passkey bridge returned an assertion for `rpId`, signed with `item`, to a page of
  * this tab (ADR 0022).
  */
@@ -183,7 +166,10 @@ export function passkeyAnswered(
     signer.account.itemId === item.itemId
   )
     methodUsed(rt, signer.id, "passkey");
-  noteSigningIn(rt, signInOf(rt, signer, facts?.documentId), [siteOrigin]);
+  // The tab's login, also an ended one, or else a sign-in of its own (ADR 0095). Its second
+  // factor or a re-verification counted as another sign-in could close a stranger's notice;
+  // two sign-ins counted as one only leave a notice to the person.
+  noteSigningIn(rt, signer?.id ?? newId(), [siteOrigin]);
   // The page the answer went to signed in, as after a submitted password or code: the
   // tab's next page of its origin is the page after a sign-in (ADR 0028), whatever the
   // method (owner, 2026-11-08).
