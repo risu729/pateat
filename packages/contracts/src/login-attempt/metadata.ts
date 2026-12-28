@@ -273,7 +273,7 @@ export const attemptMetadataSchema = v.pipe(
     /**
      * The click that met a CAPTCHA the person had not solved, in the page before it ran or
      * in its result (ADR 0029 amendment of 2026-12-28): its step, and whether the site's
-     * sign-in entry on that path could not be pressed while the login's form showed, so its
+     * sign-in entry on that path was not in the page while the login's form showed, so its
      * showing again tells that the form is gone. It counts only while the login is at `step`.
      */
     captcha: v.optional(

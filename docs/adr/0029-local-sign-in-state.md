@@ -2673,8 +2673,11 @@ Decision (what the owner asked for; the details are an agent's):
   2026-12-26.
 
 Known limits: once the result settled as unknown, a return to the start in that
-same document is not seen, as nothing reads it any more. A person
-who goes back to type another address has five seconds before the usual account
-is filled again, as on any visit; the popup offers the other accounts. An entry
-on another path than the form is not looked for. Tested on synthetic pages; not
-checked on Cursor yet.
+same document is not seen, as nothing reads it any more. A site that refuses the
+password within those seconds by opening its first step in a new document,
+without an error that Pateat recognizes, looks the same as one that dropped the
+robot check: the password is then sent a second time, once. A person who goes
+back to type another address has five seconds before the usual account is filled
+again, as on any visit; the popup offers the other accounts. An entry on another
+path than the form is not looked for. Tested on synthetic pages; not checked on
+Cursor yet.
