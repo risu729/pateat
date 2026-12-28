@@ -45,10 +45,11 @@ the account (chosen by an agent). The extension sends it in the background:
 - when a login reached signed in, on any route.
 
 A frame's login names its own origin and the page's, and a login that ended on
-another origin names that one too. A passkey answered as a login's second
-factor, or after a login that stopped short, counts as that login's. The profile
-setting `serviceReports` turns this off with the login records; notices then
-arrive as before. A failed send is not retried.
+another origin names that one too. A passkey answered in a tab that has a login,
+also an ended one, counts as that login's: it is a second factor or a check of
+who is there more often than a new sign-in, whose notice then only notifies. The
+profile setting `serviceReports` turns this off with the login records; notices
+then arrive as before. A failed send is not retried.
 
 ### The service keeps it for an hour
 
@@ -103,9 +104,10 @@ result is stored, so a repeated offer gets the same answer.
   place. The short window limits this, and so does rule 4, but not for a
   workspace that no login record names, as one used only with passkeys on its
   page. The mail stays in fumi's archive.
-- A sign-in whose passkey the site did not take, then finished by a login that
-  fills a code on the same page, counts as two, so one of them could close a
-  stranger's notice within the window.
+- A passkey answered in a tab without a login, and the login or other passkey
+  that finishes the same sign-in, on that page, the next one or the tab that
+  opened it, count as two. One of them could close a stranger's notice within
+  the window.
 - A wrong password also counts as a sign-in for the window, since the device
   cannot know its result when the notice arrives.
 - Logins that other programs make are not known to Pateat's service.

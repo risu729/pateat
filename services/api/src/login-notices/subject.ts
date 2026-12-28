@@ -38,17 +38,17 @@ const NOTICES: readonly RegExp[] = [
 const OTHERS: readonly RegExp[] = [
   // A code, a link or another credential.
   /\b(?:codes?|pin|otp|links?|passwords?|passcodes?|passkeys?|credentials|details|methods?|settings?|urls?|tokens?|info(?:rmation)?|ways?)\b/u,
-  new RegExp(String.raw`\b${SIGN_IN} (?:ids?|names?)\b`, "u"),
+  new RegExp(String.raw`\b${SIGN_IN} (?:ids?|names?|e-?mail)\b`, "u"),
   /\b(?:verif\w*|confirm\w*|approv\w*|authentic\w*|(?:un)?authori[sz]\w*|requests?|requested|requires?|required|needed|action)\b/u,
   // A sign-in that did not pass.
-  /\b(?:attempt(?:s|ed)?|tr(?:y|ied|ying)|fail\w*|den(?:y|ied)|declin\w*|reject\w*|refus\w*|block\w*|prevent\w*|stopped|cancel\w*|interrupt\w*|ignored|held|hold|unsuccessful|incomplete|invalid|incorrect|wrong|errors?|problems?|issues?|restrict\w*|disallow\w*|forbid\w*|terminat\w*|quarantin\w*|revok\w*|timed out|timeout|challeng\w*|pending|await\w*|unable|cannot|no|not|\w+n't)\b/u,
+  /\b(?:attempt(?:s|ed)?|tr(?:y|ied|ying)|fail\w*|den(?:y|ied)|declin\w*|reject\w*|refus\w*|block\w*|prevent\w*|stopped|cancel\w*|interrupt\w*|ignored|held|hold|unsuccessful|incomplete|invalid|incorrect|wrong|errors?|problems?|issues?|restrict\w*|disallow\w*|forbid\w*|terminat\w*|quarantin\w*|revok\w*|time[ds]?[- ]?out|challeng\w*|pending|await\w*|unable|cannot|no|not|\w+n't)\b/u,
   // A sign-in the site doubts, or an account in trouble.
   /\b(?:unusual|unexpected|anomal\w*|flagged|critical|unfamiliar|abnormal|suspicious|suspected|fraud\w*|malicious|illegal|threat\w*|risk\w*|compromis\w*|breach\w*|hack\w*|urgent|warning|suspend\w*|disabl\w*|lock(?:ed)?|expir\w*)\b/u,
   // A change or an announcement.
   /\b(?:reset\w*|chang\w*|updat\w*|add(?:ed)?|remov\w*|enabl\w*|page|experience|features?|options?|how to|introducing|system|polic(?:y|ies)|rules?)\b/u,
   /コード|番号|ワンタイム|パスワード|パスキー|リンク|認証|確認|承認|許可|申請|設定|方法|情報|必要|ログインして/u,
-  /(?:ログイン|サインイン)(?:用の?)?(?:id|url|名|アカウント)/u,
-  /失敗|エラー|却下|取り?消|キャンセル|禁止|規制|超過|不可|不能|不備|問題|差し?止|しようと|試行|試み|拒否|拒絶|阻止|防(?:ぎ|い|止)|遮断|保留|中止|中断|ブロック|制限|無効|期限|でき(?:な|ませ)|せんでした/u,
+  /(?:ログイン|サインイン)\s?(?:用の?|の)?\s?(?:id|url|名|アカウント|メールアドレス)/u,
+  /失敗|不成功|成功してい(?:ない|ませ)|エラー|却下|取り?消|キャンセル|禁止|規制|超過|不可|不能|不備|問題|差し?止|しようと|試行|試み|拒否|拒絶|阻止|防(?:ぎ|い|止)|遮断|保留|中止|中断|ブロック|制限|無効|期限|でき(?:な|ませ)|せんでした/u,
   /不正|不審|疑(?:い|わ)|怪し|異常|第三者|他人|悪意|なりすまし|覚え|心当たり|(?:通常|普段|ふだん|いつも)と(?:は)?(?:異な|違)|乗っ取り|警告|注意|危険|緊急|ロック|停止|凍結/u,
   /再設定|変更|更新|追加|(?<!未)登録|削除|障害|不具合|メンテナンス|画面|ページ|サービス|機能|仕様|案内|導入|連携|体験|段階|リニューアル|キャンペーン|ポイント|ボーナス|終了|開始/u,
 ];
