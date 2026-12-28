@@ -313,8 +313,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     const pick = rt.picked.get(tabId);
     const unpicked = pick?.attemptId === watchedLogin.id && rt.picked.delete(tabId);
     // A login watched after a challenge starts again in this page, once (ADR 0027
-    // amendment of 2026-12-19), and so does one whose result stayed unknown after a robot
-    // check (ADR 0029 amendment of 2026-12-28); any other the tab asks for. Either must hold after a
+    // amendment of 2026-12-19); any other the tab asks for. Either must hold after a
     // restart of the worker, so it is stored first.
     const marks = startsAgain(watchedLogin, unpicked && !pick.site) ? rt.restarts : rt.stoppedAsks;
     const marked = !marks.has(watchedKey);

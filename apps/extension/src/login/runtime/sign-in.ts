@@ -732,7 +732,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     // press is then waited for.
     if (!held) run.metadata = followPage(personAnswered(run.metadata));
     if (held) {
-      if (await pressAfterCaptcha(rt, run, seen)) return;
+      // The first step's own button may be the same element as the held one.
+      if (left === "beside") seen.now = false;
+      else if (await pressAfterCaptcha(rt, run, seen)) return;
       if (!current(rt, run) || !observing()) return;
       // A CAPTCHA this round read unsolved keeps the click the person's, however long; once it
       // passed or went, the person has the whole bound from the last reading that had it.
@@ -809,7 +811,7 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
       await authenticated();
       return;
     }
-    if (left === undefined && Date.now() >= until) break;
+    if (left !== "shown" && Date.now() >= until) break;
     await new Promise<void>((resolve) => setTimeout(resolve, WATCH_POLL_MS));
   }
   if (!watching()) return;

@@ -31,6 +31,8 @@ export interface StartShown {
   /** Since when every reading showed the start. */
   since?: number;
   readAt?: number;
+  /** The login could not be ended there, so the wait goes on without these readings. */
+  failed?: true;
 }
 
 /** Keeps with the login that the click it is at met a robot check; its next save stores it. */
@@ -41,11 +43,16 @@ export function noteCaptcha(run: Execution): void {
   delete run.entryRead;
 }
 
-/** Whether the click the login is at met a robot check, and its result is still open. */
+/**
+ * Whether the click the login is at met a robot check, and its result is still open. The page
+ * after a `sent` login's press may show its address field again beside the word that the mail
+ * went out, so that route is left out: a start sends another mail.
+ */
 function metCaptcha(rt: Runtime, run: Execution): boolean {
   const { metadata, live } = run;
   return (
     metadata.captcha?.step === metadata.stepIndex &&
+    metadata.route !== "sent" &&
     ["awaiting-result", "reconciling", "watching"].includes(metadata.state) &&
     metadata.failureShown !== true &&
     metadata.fillOnly !== true &&
@@ -56,7 +63,10 @@ function metCaptcha(rt: Runtime, run: Execution): boolean {
   );
 }
 
-/** The site's stored sign-in entry on `path`, and whether it can be pressed now. Only reads. */
+/**
+ * The site's stored sign-in entry on `path`: whether it can be pressed now, or is not in the
+ * page at all. Only reads.
+ */
 async function entryOn(rt: Runtime, run: Execution, path: string) {
   const recipe = (await rt.recipes.entries(run.live.document.origin).catch(() => [])).find(
     (candidate) => candidate.entry.path === path,
@@ -70,14 +80,19 @@ async function entryOn(rt: Runtime, run: Execution, path: string) {
     ),
   );
   if (!inspected.success || !current(rt, run)) return undefined;
-  const { state, refusal, shows } = inspected.output;
-  return { target, pressable: state === "unique" && refusal === undefined, shows };
+  const { state, refusal, shows, inPage } = inspected.output;
+  return {
+    target,
+    pressable: state === "unique" && refusal === undefined,
+    gone: state === "missing" && inPage === undefined,
+    shows,
+  };
 }
 
 /**
- * Reads once, while the login's form shows, whether the site's entry on its path can be
- * pressed beside it, as a button in the header of a page whose form is a dialog can: only an
- * entry the form takes the place of tells, once it shows again, that the form is gone.
+ * Reads once, while the login's form shows, whether the site's entry on its path is gone from
+ * the page: only an entry the form took the place of tells, once it shows again, that the form
+ * was left. One in a header stays there behind a dialog, also where the dialog hides it.
  */
 export async function readEntry(
   rt: Runtime,
@@ -88,7 +103,7 @@ export async function readEntry(
   run.entryRead = true;
   const entry = await entryOn(rt, run, path);
   const { captcha } = run.metadata;
-  if (!entry || entry.pressable || !captcha || !current(rt, run)) return;
+  if (!entry?.gone || !captcha || !current(rt, run)) return;
   run.metadata = parseAttemptMetadata({
     ...run.metadata,
     captcha: { ...captcha, entryHidden: true },
@@ -127,9 +142,10 @@ async function nothingElse(
  * it filled last, or, with no field of the login's, the site's stored sign-in entry that its
  * form had taken the place of. A form that holds both is still the submitted one in its own
  * document. Anything else that a sign-in going on, failed or done shows means it is not
- * (`nothingElse`). Only reads.
+ * (`nothingElse`); `beside` when the first step shows without the last beside such a thing.
+ * Only reads.
  */
-async function showsStart(rt: Runtime, run: Execution): Promise<boolean> {
+async function showsStart(rt: Runtime, run: Execution): Promise<boolean | "beside"> {
   const fills = (attemptPlan(run.recipe, run.metadata) ?? [])
     .slice(0, run.metadata.stepIndex + 1)
     .flatMap(({ step }): Fill[] => (step.kind === "fill" ? [step] : []));
@@ -149,13 +165,16 @@ async function showsStart(rt: Runtime, run: Execution): Promise<boolean> {
   if (observed.path === last.path && shows.slice(last === first ? 0 : begins.length).some(Boolean))
     await readEntry(rt, run, observed.path);
   if (shows.slice(begins.length).some(Boolean) || !current(rt, run)) return false;
-  if (form.every(Boolean))
-    return (
-      observed.path === first.path &&
-      (last !== first || afterOwnStep(rt, run)) &&
-      nothingElse(rt, run, begins, true)
-    );
-  if (form.some(Boolean) || run.metadata.captcha?.entryHidden !== true) return false;
+  if (form.every(Boolean)) {
+    if (observed.path !== first.path || (last === first && !afterOwnStep(rt, run))) return false;
+    return (await nothingElse(rt, run, begins, true)) || "beside";
+  }
+  if (
+    form.some(Boolean) ||
+    run.metadata.captcha?.entryHidden !== true ||
+    observed.path !== last.path
+  )
+    return false;
   const entry = await entryOn(rt, run, observed.path);
   if (!entry?.pressable || entry.shows) return false;
   return nothingElse(rt, run, [entry.target], false);
@@ -214,28 +233,33 @@ async function startOver(rt: Runtime, run: Execution): Promise<boolean> {
 /**
  * Reads, in a round of a wait for the result of a login that met a robot check, whether the
  * tab is back where the login began, and once it showed that for `CAPTCHA_LEFT_MS` ends the
- * login there. `shown` until then: the login neither presses nor settles meanwhile.
+ * login there. `shown` until then: the login neither presses nor settles meanwhile. `beside`
+ * when the first step's form took the last one's place beside something else, as an error: the
+ * button there is not the one the login held.
  */
 export async function leftCaptcha(
   rt: Runtime,
   run: Execution,
   seen: StartShown,
-): Promise<"left" | "shown" | undefined> {
+): Promise<"left" | "shown" | "beside" | undefined> {
   if (!metCaptcha(rt, run)) return undefined;
+  if (seen.failed) return "beside";
   const now = Date.now();
   // A held button is read each round, as the next thing its wait may do is press it.
   if (run.heldForCaptcha !== true && seen.readAt !== undefined && now - seen.readAt < 500)
     return seen.since === undefined ? undefined : "shown";
   seen.readAt = now;
-  if (!(await showsStart(rt, run))) {
+  const start = await showsStart(rt, run);
+  if (start !== true) {
     delete seen.since;
-    return undefined;
+    return start || undefined;
   }
   if (!current(rt, run)) return undefined;
   seen.since ??= now;
   if (now - seen.since < CAPTCHA_LEFT_MS) return "shown";
   if (await startOver(rt, run)) return "left";
-  // Storage did not take it, or the login went on: this reading counts for nothing.
-  delete seen.since;
-  return undefined;
+  // Storage did not take it, or the login went on: the wait ends as without these readings,
+  // but its button is not this page's.
+  seen.failed = true;
+  return "beside";
 }

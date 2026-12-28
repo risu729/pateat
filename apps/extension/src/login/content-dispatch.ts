@@ -32,7 +32,7 @@ import {
 import { listChoice } from "../page/account-list";
 import { onlyListedAccount } from "../page/listed-account";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
-import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
+import { entryHosts, entryHref, entryInPage, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { codePageDigest, saysCodeSent } from "../page/code-page";
@@ -551,6 +551,7 @@ export function createContentListener(context: ContentSession) {
             url,
             ...(shows ? { shows } : {}),
             ...(status ? { status } : {}),
+            ...(entryInPage(document, command.target) ? { inPage: true } : {}),
           };
         }
         const element = found[0]!;

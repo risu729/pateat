@@ -2,6 +2,7 @@
 // name, whether a link may be pressed, and whether the page after the press is a sign-up
 // form. Which hosts are on the page's site is the worker's answer; nothing here reads a
 // public suffix list.
+import type { LoginTarget } from "@pateat/contracts";
 import { namedHosts } from "../login/entry";
 import { visible } from "./code-submission";
 import { autocompleteTokens } from "./targets";
@@ -156,6 +157,18 @@ export function entryRefusal(element: Element): EntryRefusal | undefined {
   }
   return undefined;
 }
+
+/**
+ * Whether a control with the target's words is in the page though the target names none that
+ * shows, as a header's button that an open dialog hid from assistive technology.
+ */
+export const entryInPage = (document: Document, { value }: LoginTarget): boolean =>
+  queryAll(document, "button, input, a, [role=button]").some(
+    (element) =>
+      collapseText(element.textContent ?? "").includes(value) ||
+      element.getAttribute("aria-label") === value ||
+      (element instanceof HTMLInputElement && element.value === value),
+  );
 
 /**
  * A sign-up form on the page after the press (ADR 0031): a shown `new-password` input

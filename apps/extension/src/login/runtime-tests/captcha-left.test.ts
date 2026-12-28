@@ -37,6 +37,12 @@ const entry: LoginEntryRecipe = {
   origin,
   entry: { path, target: { by: "text", value: "Continue with email" } },
 };
+/** The same control on the site's top page, as a header's "Log in" once signed in. */
+const topEntry: LoginEntryRecipe = {
+  ...entry,
+  id: `gen-${"f".repeat(32)}`,
+  entry: { ...entry.entry, path: "/" },
+};
 const none = { password: false, code: false, captcha: false, invalid: false, alert: false };
 const passed = { ...none, password: true, captcha: true };
 const unsolved = { ...passed, captchaUnsolved: true as const };
@@ -51,8 +57,8 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
   let shown: Page;
   let document: string;
   let login: ReturnType<typeof harness>["login"];
-  /** Whether the entry can be pressed beside the form, as a header's button. */
-  let entryBeside: boolean;
+  /** The entry stays in the page beside the form, as a header's button, also one a dialog hides. */
+  let entryBeside: "shown" | "hidden" | undefined;
   /** The next button that sends the form on meets an unsolved robot check. */
   let checks: "email" | "password" | "result";
 
@@ -70,9 +76,15 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
           : ["email", "password", "submit"],
     );
     fake.state.entry.inspect =
-      page === "options" || entryBeside
+      page === "options" || entryBeside === "shown"
         ? { ok: true, state: "unique", url: fake.state.pageUrl }
-        : { ok: true, state: "missing", url: fake.state.pageUrl, shows: "sign-in" };
+        : {
+            ok: true,
+            state: "missing",
+            url: fake.state.pageUrl,
+            shows: "sign-in",
+            ...(entryBeside ? { inPage: true } : {}),
+          };
   }
   const say = (message: object, from: object = {}) =>
     login.handle(
@@ -127,7 +139,7 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     };
     document = "synthetic-document";
     reports = [];
-    entryBeside = false;
+    entryBeside = undefined;
     checks = "password";
     show("options");
     // The email's button opens the password step under a Turnstile; its button is the
@@ -179,7 +191,7 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
         }),
         username: true,
         custom: [],
-        entries: [entry],
+        entries: [entry, topEntry],
         report: (report: LoginReport) => reports.push(report),
       },
     );
@@ -332,15 +344,53 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     expect([presses(), started()]).toEqual([2, 2]);
   });
 
-  it("starts again at the first step a later page shows, while the result is unknown", async () => {
+  // The site may have refused the password on that page, which its first step alone does not
+  // tell: only its reading does, so a page that announces its step at once asks.
+  it.each([none, { ...none, alert: true }])(
+    "only fills a later page that announces the first step while the result is unknown",
+    async (signs) => {
+      await atCaptcha();
+      await pressedPast();
+      await sleep(30_000);
+      show("email", signs, "document-2");
+      await say(form);
+      await sleep(10_000);
+      expect(submits()).toBe(2);
+      expect(records().filter((record) => record["restarted"] === true)).toEqual([]);
+    },
+  );
+
+  it("does not take the entry of the page after the sign-in for the start", async () => {
     await atCaptcha();
     await pressedPast();
+    fake.state.pageUrl = `${origin}/`;
+    fake.state.observedPath = "/";
+    show("options", none, "document-2");
+    await say({});
+    await sleep(20_000);
+    expect(left()).toEqual([]);
+    expect([presses(), submits()]).toEqual([1, 2]);
+  });
+
+  it("does not press the email step's button beside an error as the one the robot check held", async () => {
+    await atCaptcha();
+    show("email", { ...none, alert: true });
     await sleep(30_000);
-    show("email", none, "document-2");
-    await say(form);
-    await sleep(3000);
-    expect([started(), submits()]).toEqual([2, 3]);
-    expect(records()).toMatchObject([{ state: "awaiting-result", restarted: true }]);
+    expect(submits()).toBe(1);
+    expect(left()).toEqual([]);
+  });
+
+  it("settles as before when the session storage takes nothing", async () => {
+    await atCaptcha();
+    await pressedPast();
+    const { session } = fake.browser.storage;
+    const { set } = session;
+    session.set = async () => Promise.reject(new Error("full"));
+    show("options");
+    await sleep(60_000);
+    session.set = set;
+    expect(left()).toEqual([]);
+    expect(records()).toMatchObject([{ state: "reconciling", outcome: "unknown-submit" }]);
   });
 
   // What a page shows of a sign-in that goes on, failed or is done wins over its start.
@@ -370,15 +420,18 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
         if ("username" in signs) expect(records()).toMatchObject([{ state: "authenticated" }]);
       });
 
-  it("does not take an entry that also showed beside the form for the start", async () => {
-    entryBeside = true;
-    await atCaptcha();
-    await pressedPast();
-    show("options");
-    await sleep(30_000);
-    expect(left()).toEqual([]);
-    expect([presses(), started()]).toEqual([1, 1]);
-  });
+  it.each(["shown", "hidden"] as const)(
+    "does not take an entry %s beside the form for the start",
+    async (beside) => {
+      entryBeside = beside;
+      await atCaptcha();
+      await pressedPast();
+      show("options");
+      await sleep(30_000);
+      expect(left()).toEqual([]);
+      expect([presses(), started()]).toEqual([1, 1]);
+    },
+  );
 
   it("goes on to the password in a new document after a robot check of the email step", async () => {
     checks = "email";

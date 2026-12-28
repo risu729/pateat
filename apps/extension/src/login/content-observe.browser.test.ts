@@ -400,6 +400,25 @@ describe("login.entry.inspect and login.entry.press (ADR 0031, amended 2026-12-2
     return clicked;
   };
 
+  it.each([
+    ["behind an open dialog", '<div aria-hidden="true"><button>Log in</button></div>', true],
+    ["not shown", '<button style="display:none"><span>Log in</span></button>', true],
+    ["named by its label", '<button aria-label="Log in" hidden></button>', true],
+    ["not in the page", "<button>Sign up</button>", undefined],
+  ])(
+    "says of a missing entry whether it is in the page all the same: %s",
+    async (_, html, inPage) => {
+      show(`<i id="entry"></i>${html}<dialog open><input type="email"></dialog>`);
+      const answer = (await ask({
+        type: "login.entry.inspect",
+        target: { by: "text", value: "Log in" },
+        timeoutMs: 0,
+      })) as { state: string; inPage?: true };
+      expect(answer.state).toBe("missing");
+      expect(answer.inPage).toBe(inPage);
+    },
+  );
+
   it("describes a button without a destination and presses it", async () => {
     const clicked = show(`<button id="entry" type="button">Sign in</button>`);
     expect(await inspect()).toEqual({ ok: true, state: "unique", url: location.href });
