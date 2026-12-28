@@ -33,6 +33,7 @@ export const manualJa = {
     "ログインを開始できませんでした。診断で理由を確認してから、もう一度お試しください。",
   "Checking the page before starting the login…": "ログインを始める前にページを確認しています…",
   "Preparing this login…": "このログインを準備しています…",
+  "Waiting for this page to respond…": "ページの応答を待っています…",
   "No sign-in form was found on this page.":
     "このページにはログインフォームが見つかりませんでした。",
   "Cancel this login": "このログインをキャンセル",

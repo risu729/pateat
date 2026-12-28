@@ -161,9 +161,8 @@ export async function manualOffer(rt: Runtime, tabId: number): Promise<ManualOff
   const targets: Extract<ManualOfferResponse, { ok: true }>["targets"] = [];
   let reason = snapshot?.ok ? undefined : "settings-unavailable";
   if (snapshot?.ok) {
-    // A verification or automatic sign-in page a restarted worker does not know yet
-    // (ADR 0035, ADR 0085).
-    await announceUnknownPage(rt, tabId, tab.url, snapshot);
+    // A page a restarted worker does not know yet (ADR 0035, ADR 0085).
+    const unknown = await announceUnknownPage(rt, tabId, tab.url);
     // The top page is first. A popup choice's frame follows it, before any other frames.
     const waiting = rt.pending.get(tabId)?.document;
     const pages = [...rt.documents.values()]
@@ -226,10 +225,15 @@ export async function manualOffer(rt: Runtime, tabId: number): Promise<ManualOff
         };
       }),
     );
-    for (const offer of offers) {
+    const refusals: string[] = [];
+    for (const offer of offers)
       if ("target" in offer) targets.push(offer.target);
-      else reason ??= offer.reason;
-    }
+      else refusals.push(offer.reason);
+    // A login a frame runs comes first: a reload the unknown page asks for would end it.
+    reason = refusals.find((refusal) => refusal === "login-running") ?? unknown ?? refusals[0];
+    // The top page's answer changes every frame's fingerprint, so a choice or a press on a
+    // frame made before it would be lost.
+    if (unknown === "page-pending") targets.length = 0;
   }
   return {
     ok: true,

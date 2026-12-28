@@ -55,6 +55,8 @@ export function createBrowserFake() {
     timedOut: undefined as undefined | { look: unknown; press?: unknown },
     granted: true,
     pageUrl: "https://login.example/signin",
+    /** Whether every tab's page finished loading. */
+    tabStatus: "complete" as "loading" | "complete",
     onExecute: undefined as
       | undefined
       | ((message: Record<string, unknown>, tabId: number) => Promise<void>),
@@ -337,6 +339,7 @@ export function createBrowserFake() {
         url: state.tabUrls[id] ?? state.pageUrl,
         incognito: state.incognito.has(id),
         active: !state.inactive.has(id),
+        status: state.tabStatus,
         ...(state.openers[id] === undefined ? {} : { openerTabId: state.openers[id] }),
       }),
       update: async (id: number, change: { url?: string }) => {

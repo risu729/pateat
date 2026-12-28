@@ -858,6 +858,8 @@ The agent's fix, not confirmed by the owner (`announceUnknownPage` in
   then named `CONFIRM_ANNOUNCE_MS`), as on a page whose script a dialog blocks,
   or at once on a page without Pateat's content script, the offer goes on
   without that document and the popup says no sign-in form was found.
+  [ADR 0088's amendment of 2026-12-28](0088-popup-manual-login.md#amendment-2026-12-28-a-page-that-has-not-answered-yet)
+  replaces what the popup says then.
 - The announcement is admitted as the page's own was, and as a restarted
   worker's reconnect of a site with a saved default is; the offer itself fills
   and presses nothing. The popup then offers **Fill** there, also on an excluded
@@ -869,6 +871,8 @@ The agent's fix, not confirmed by the owner (`announceUnknownPage` in
   [ADR 0085's amendment of 2026-11-18](0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-sso-starts-automatically-on-the-login-page),
   so a sign-in the restart lost starts again. After a restart the popup still
   says no sign-in form was found on them until their page announces again.
+  [ADR 0088's amendment of 2026-12-28](0088-popup-manual-login.md#amendment-2026-12-28-a-page-that-has-not-answered-yet)
+  asks the top page whatever its kind, permission or pause.
 
 ## Amendment 2026-11-19: forms that save changes with the current password
 
