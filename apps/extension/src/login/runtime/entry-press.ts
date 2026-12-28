@@ -706,6 +706,8 @@ export async function entryPressRefusal(
 ): Promise<string | { matched: VaultMatch }> {
   const { tabId, frameId, origin: pageOrigin } = live.document;
   if (frameId !== 0 || live.topUrl !== undefined) return "frame";
+  // The page is left by its one control already (`leaveTimedOut`).
+  if (rt.documents.get(frameKey(live.document))?.timedOut === "pressed") return "timed-out";
   const blocked = await (rt.options.entryBlocks?.blocked(recipe) ?? Promise.resolve(false)).catch(
     () => undefined,
   );

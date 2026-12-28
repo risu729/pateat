@@ -90,6 +90,9 @@ export function nextLive(
     ...(sameDocument && oldLive.path === path && oldLive.entryRefusals
       ? { entryRefusals: oldLive.entryRefusals }
       : {}),
+    ...(sameDocument && oldLive.path === path && oldLive.timedOut
+      ? { timedOut: oldLive.timedOut }
+      : {}),
     ...(sameDocument && oldLive.path === path && oldLive.entryPast
       ? { entryPast: true as const }
       : {}),

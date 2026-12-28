@@ -162,6 +162,13 @@ export const WATCH_POLL_MS = 50;
 /** A tab presses a sign-in entry at most once in this time (ADR 0031). */
 export const ENTRY_PRESS_MS = 10 * 60_000;
 
+/**
+ * A tab leaves a page that says its session timed out at most once in this time (ADR 0031
+ * amendment of 2026-12-28): a tab left open at night on a site that moves it there every 20
+ * minutes logs in once more, not until the morning.
+ */
+export const TIMED_OUT_PRESS_MS = 12 * 60 * 60_000;
+
 /** How soon after a press the next page must show: a new document or a URL change. */
 export const ENTRY_NEXT_PAGE_MS = 10_000;
 

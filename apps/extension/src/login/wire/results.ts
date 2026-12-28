@@ -380,6 +380,25 @@ export const entryPressResultSchema = v.strictObject({
   reason: v.optional(v.picklist(["page-changed", "target-changed", "cancelled"])),
 });
 /**
+ * The answer to `login.timed-out.look` (ADR 0031 amendment of 2026-12-28): whether the page is
+ * such a notice, with its URL and its control's `href`, which a button has none of; not `ok`
+ * when it was cancelled or never became quiet.
+ */
+export const timedOutLookResultSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(false) }),
+  v.variant("shows", [
+    v.strictObject({ ok: v.literal(true), shows: v.literal(false) }),
+    v.strictObject({
+      ok: v.literal(true),
+      shows: v.literal(true),
+      url: href,
+      href: v.optional(href),
+    }),
+  ]),
+]);
+/** The answer to `login.timed-out.press`: whether the control was pressed. */
+export const timedOutPressResultSchema = v.strictObject({ ok: v.boolean() });
+/**
  * The answer to `login.logout.click` (ADR 0063): whether the control was pressed, and why
  * not: it named no shown element or several, its names say it logs out elsewhere or ends
  * the account (`unsafe`), or the page changed or the command was cancelled first.

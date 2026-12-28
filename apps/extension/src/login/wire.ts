@@ -88,6 +88,8 @@ export {
   termsHostsResultSchema,
   entryInspectResultSchema,
   entryPressResultSchema,
+  timedOutLookResultSchema,
+  timedOutPressResultSchema,
   logoutClickResultSchema,
   localLogoutResultSchema,
   entryCheckResultSchema,

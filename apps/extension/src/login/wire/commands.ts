@@ -545,6 +545,28 @@ export const commandSchema = v.variant("type", [
     url: href,
   }),
   /**
+   * Asks, once the page loaded and is quiet, whether it only says that its session timed out
+   * and shows one control that leads back into the site (ADR 0031 amendment of 2026-12-28).
+   * Never clicks.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.timed-out.look"),
+    token: id,
+    timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(LOGIN_STEP_WAIT_MS)),
+  }),
+  /**
+   * Presses that control, only while the page's URL is still `url`, it is still such a page
+   * and the control is a link whose `href` is still `href`, or, without `href`, a button.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.timed-out.press"),
+    token: id,
+    href: v.optional(href),
+    url: href,
+  }),
+  /**
    * Waits up to `timeoutMs` for a logout recipe's target (ADR 0063) to name a shown element
    * and presses it when it names exactly one whose names say nothing more than `purpose`
    * (`safeLogoutControl`), only while the page's URL is still the one the command found.

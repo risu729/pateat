@@ -32,6 +32,7 @@ import {
   OPENED_JUDGED_KEY,
   openedTabSchema,
   ACCOUNTS_MOVED_KEY,
+  TIMED_OUT_PRESSES_KEY,
   CODE_STARTS_KEY,
   IDENTIFIER_STARTS_KEY,
   identifierStartSchema,
@@ -337,6 +338,7 @@ function startRuntime(rt: Runtime) {
       OPENED_JUDGED_KEY,
       CODE_STARTS_KEY,
       ACCOUNTS_MOVED_KEY,
+      TIMED_OUT_PRESSES_KEY,
       IDENTIFIER_STARTS_KEY,
       DETAIL_OFFERS_KEY,
       PENDING_DETAILS_KEY,
@@ -422,6 +424,12 @@ function startRuntime(rt: Runtime) {
       stored[ACCOUNTS_MOVED_KEY] ?? [],
     );
     if (handed.success) for (const [tabId, at] of handed.output) rt.accountsMoved.set(tabId, at);
+    const timedOut = v.safeParse(
+      v.array(v.tuple([v.number(), v.number()])),
+      stored[TIMED_OUT_PRESSES_KEY] ?? [],
+    );
+    if (timedOut.success)
+      for (const [tabId, at] of timedOut.output) rt.timedOutPresses.set(tabId, at);
     const identifiers = v.safeParse(
       v.pipe(v.array(identifierStartSchema), v.maxLength(256)),
       stored[IDENTIFIER_STARTS_KEY] ?? [],
@@ -648,6 +656,12 @@ function startRuntime(rt: Runtime) {
       if (handed !== undefined) {
         rt.accountsMoved.delete(removed);
         rt.accountsMoved.set(added, handed);
+        changed = true;
+      }
+      const timedOut = rt.timedOutPresses.get(removed);
+      if (timedOut !== undefined) {
+        rt.timedOutPresses.delete(removed);
+        rt.timedOutPresses.set(added, timedOut);
         changed = true;
       }
       // A pick that started its login stays with that login; one for the gone page does not.

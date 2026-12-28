@@ -192,6 +192,11 @@ export type LiveDocument = {
    * again starts the time of its next login (ADR 0019).
    */
   loginStarted?: true;
+  /**
+   * This path was asked whether it only says its session timed out, or its one control was
+   * pressed then (`leaveTimedOut`), so its entry is not pressed as well.
+   */
+  timedOut?: "asked" | "pressed";
   /** Why this document's sign-in entry was not pressed, each reason logged once at info. */
   entryRefusals?: string[];
   /**

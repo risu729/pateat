@@ -264,6 +264,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   /** By tab: the account of the login that just moved it to another origin. Memory only. */
   const movedAccounts = new Map<number, MovedAccount>();
 
+  /** By tab: when the control of a timed-out page was last pressed (`TIMED_OUT_PRESSES_KEY`). */
+  const timedOutPresses = new Map<number, number>();
+
   /** By tab: when a login last started with such an account (`ACCOUNTS_MOVED_KEY`). */
   const accountsMoved = new Map<number, number>();
 
@@ -680,6 +683,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     movedCodes,
     movedAccounts,
     accountsMoved,
+    timedOutPresses,
     siteMoves,
     moveJudgements,
     leftFrames,
