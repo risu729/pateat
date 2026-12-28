@@ -280,8 +280,6 @@ test("says plainly when the page has no sign-in form", async () => {
   await expect.element(button()).toBeDisabled();
 });
 
-// A Log in now that waits for the person's sign-in method choice (ADR 0085, amended
-// 2026-11-18), and why one that could not start ended.
 test.each([
   ["page-pending", "Waiting for this page to respond…"],
   ["document-gone", "The page changed or is not ready. Reload it, then try again."],
@@ -295,6 +293,8 @@ test.each([
   await expect.element(page.getByText(text)).not.toBeInTheDocument();
 });
 
+// A Log in now that waits for the person's sign-in method choice (ADR 0085, amended
+// 2026-11-18), and why one that could not start ended.
 test("points to the method choice while the request waits for it, and can cancel it", async () => {
   const h = await mount({
     ok: true,

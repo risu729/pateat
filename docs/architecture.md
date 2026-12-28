@@ -7421,9 +7421,9 @@ its origin and URIs (`sso-entry-label.ts`), under the same destination check,
 never one learned for another IdP, never a device sign-in, and only when no
 other observed entry is named; it completes and is learned only once the tab was
 seen at the mapped origin, and ends with `sso-idp-unseen` otherwise.
-**Log in now** does too; the popup asks a page of a site that is not paused and
-that a restarted worker forgot to announce again, and a cancelled automatic
-offer stays cancelled for its document (`pateat.login-sso-cancels.v1`)
+**Log in now** does too; the popup asks a page that a restarted worker forgot to
+announce again, and a cancelled automatic offer stays cancelled for its document
+(`pateat.login-sso-cancels.v1`)
 ([ADR 0085, amended 2026-11-18](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)).
 Where the page shows no entry for the IdP at all (several, or ones that cannot
 be pressed, still wait with `entry-required`) on a top page that asks for an

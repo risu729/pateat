@@ -374,13 +374,14 @@ Decided by an agent as a fix, not confirmed by the owner. It replaces the end of
 [ADR 0035's amendment of 2026-11-17](0035-page-kinds-per-site.md#amendment-2026-11-17-fill-after-a-worker-restart),
 by which the popup said that no sign-in form was found.
 
-Evidence (the owner's Chrome, 2026-12-28, 02:38 to 02:39 UTC): on `chatgpt.com`,
-with the site paused, the popup said "No sign-in form was found on this page."
-twice, though the worker had admitted the page at 02:38:14 UTC, about 30 seconds
-before. Which of the cases below it was is not known: the popup's answer is not
-logged. A Chromium test with a stopped worker and a page that takes longer than
-1.5 seconds to answer shows the same words, and the popup kept them for as long
-as it was open.
+Evidence (the owner's Chrome, 2026-12-28, 02:38 UTC): on `chatgpt.com`, with the
+site paused, the popup offered two accounts at 02:38:15. Opened again at
+02:38:31 and at 02:38:55, it said "No sign-in form was found on this page.": the
+worker no longer knew the page, and asking the page did not bring it back. Which
+of the cases below it was is not confirmed, as the popup's answer is not logged;
+the owner had reloaded the extension shortly before. A Chromium test with a
+stopped worker and a page that takes longer than 1.5 seconds to answer shows the
+same words, and the popup kept them for as long as it was open.
 
 - **`page-pending`.** The offer still waits 1.5 seconds at most. When the page
   has by then not answered the worker's request to announce, its announcement is

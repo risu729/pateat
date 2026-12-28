@@ -295,28 +295,31 @@ describe("the popup's Fill after a worker restart", () => {
     ["is paused", { excludedSites: [{ hostname: host, includeSubdomains: false }] }, false],
     ["is not an allowed site", { allowedSites: [], allowedSitesEnabled: true }, false],
     ["is not paused", {}, true],
-  ])("asks a page whose site %s, which starts a login only there", async (_, paused, starts) => {
-    // One account and a ready first step: enough for a login by itself.
-    const h: H = await restarted(
-      {
-        siteDefaults: [],
-        pagePermissionDefaults: { "sign-in": "auto", confirm: "off", "personal-details": "fill" },
-        ...paused,
-      },
-      {
-        url: `${origin}/signin`,
-        path: "/signin",
-        uris: oneItem,
-        answer: () => h.hello({ documentId: "confirmation-document", url: `${origin}/signin` }),
-      },
-    );
-    h.recipes.routes.mockResolvedValue([parseLoginRecipe(recipe)]);
-    h.recipes.recipe.mockResolvedValue(parseLoginRecipe(recipe));
-    const offer = await offers(h);
-    expect(fake.state.reconnects).toEqual([{ tabId: 1, frameId: 0 }]);
-    if (starts) return void (await vi.waitFor(() => expect(executes()).not.toEqual([])));
-    expect(offer).toMatchObject({ ok: true, targets: [expect.anything()] });
-    await settled(h);
-    expect(executes()).toEqual([]);
-  });
+  ])(
+    "asks a page whose site %s, and a login starts by itself only on one not paused",
+    async (_, paused, starts) => {
+      // One account and a ready first step: enough for a login by itself.
+      const h: H = await restarted(
+        {
+          siteDefaults: [],
+          pagePermissionDefaults: { "sign-in": "auto", confirm: "off", "personal-details": "fill" },
+          ...paused,
+        },
+        {
+          url: `${origin}/signin`,
+          path: "/signin",
+          uris: oneItem,
+          answer: () => h.hello({ documentId: "confirmation-document", url: `${origin}/signin` }),
+        },
+      );
+      h.recipes.routes.mockResolvedValue([parseLoginRecipe(recipe)]);
+      h.recipes.recipe.mockResolvedValue(parseLoginRecipe(recipe));
+      const offer = await offers(h);
+      expect(fake.state.reconnects).toEqual([{ tabId: 1, frameId: 0 }]);
+      if (starts) return void (await vi.waitFor(() => expect(executes()).not.toEqual([])));
+      expect(offer).toMatchObject({ ok: true, targets: [expect.anything()] });
+      await settled(h);
+      expect(executes()).toEqual([]);
+    },
+  );
 });
