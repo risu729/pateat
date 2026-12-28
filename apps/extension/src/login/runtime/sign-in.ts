@@ -48,6 +48,7 @@ import { onSentPage } from "./sent-route";
 import { renewHeldWait } from "./sent-code-register";
 import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
+import { leftCaptcha, type StartShown } from "./captcha-left";
 import type { Runtime } from "./state";
 
 /**
@@ -631,7 +632,17 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // Each round re-authorizes against settings, so the longer advance budget polls slower.
   const interval = run.metadata.operationEffect === "advance" ? 200 : 50;
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const start: StartShown = {};
   while (current(rt, run) && observing()) {
+    // Back where the login began after a robot check, the login ends and the tab starts
+    // again (amendment of 2026-12-28); nothing is pressed or settled until that is sure.
+    const left = await leftCaptcha(rt, run, start);
+    if (left === "left" || !current(rt, run) || !observing()) return;
+    if (left === "shown") {
+      until = Math.max(until, Date.now() + budget());
+      await sleep(500);
+      continue;
+    }
     let settle = Date.now() >= until;
     // Whether this round read the page's CAPTCHA unsolved for the result's wait.
     let unsolvedRead = false;
@@ -641,7 +652,10 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     if (settle) {
       const read = await formWait(rt, run, waiting !== undefined);
       unsolvedRead = read === "unsolved";
-      if (unsolvedRead) lastUnsolved = Date.now();
+      if (unsolvedRead) {
+        lastUnsolved = Date.now();
+        run.captchaAsked = true;
+      }
       if (!current(rt, run) || !observing()) return;
       // A page that could not be read this round changes nothing about a running wait.
       const wait = read === "unread" ? waiting?.wait : read === "decides" ? undefined : read;
@@ -771,7 +785,10 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
   // Only a sign of a sign-in acts before the bound; the other readings, and the judge,
   // wait for it as after a click. Each reading waits for the one before.
   const until = Date.now() + WATCH_SETTLE_MS;
+  const start: StartShown = {};
   for (;;) {
+    const left = await leftCaptcha(rt, run, start);
+    if (left === "left" || !watching()) return;
     if (proof.targets.length > 0 && !startCodeField(run)) {
       const observed = await observe(rt, run, proof.targets, proof.shown, {
         links: proof.links,
@@ -789,7 +806,7 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
       await authenticated();
       return;
     }
-    if (Date.now() >= until) break;
+    if (left === undefined && Date.now() >= until) break;
     await new Promise<void>((resolve) => setTimeout(resolve, WATCH_POLL_MS));
   }
   if (!watching()) return;

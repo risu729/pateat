@@ -2885,6 +2885,8 @@ Decision (the owner's choice; the details are an agent's):
 - A login watched after a result read as unknown (`watch-abandoned`), one that
   stopped after a submission for another reason, a rejected one, a fill-only
   login and a login in a frame still make the tab ask, as before.
+  (Since 2026-12-28 an unknown result after a robot check starts again too:
+  [ADR 0029](0029-local-sign-in-state.md#amendment-back-at-the-start-after-a-robot-check-2026-12-28).)
 
 ## Amendment 2026-12-24: every judge request counts toward the day's 20
 

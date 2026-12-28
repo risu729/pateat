@@ -2610,3 +2610,59 @@ Decision (the owner's choice; the details are an agent's):
 Known limits: a tab left open on an unsolved CAPTCHA keeps the login, and the
 worker, up for as long as it stays open. A worker that Chrome stops anyway loses
 the wait as before. Tested on synthetic pages; not checked on Zenn yet.
+
+## Amendment: back at the start after a robot check (2026-12-28)
+
+[#2524](https://github.com/risu729/pateat/issues/2524), 2026-12-28, Cursor's
+sign-in in Lustret on extension 0.7.0: Pateat typed the email and the password
+and left the button to the person beside an unsolved Turnstile. The robot check
+failed and the page was back at its sign-in, but nothing was typed again. The
+login still waited for its result, so the site stayed held, and a second tab
+that opened the sign-in page was refused twice (`site-held` at 03:02 UTC,
+`origin-busy` at 03:03 UTC). The owner in the issue: "Returning to the login
+screen after a failed CAPTCHA should trigger sign-in again, rather than leaving
+the user to re-enter the email manually."
+
+On such a page the sign-in options, the email step and the password step swap in
+the same document, so no new page tells the worker that the login is over. A new
+document did not help either: the login took it for the page after its submit.
+
+Decision (what the owner asked for; the details are an agent's):
+
+- **Which login.** One whose last submission met a CAPTCHA the person had not
+  solved, whether it still waits for them, Pateat pressed once it passed, or its
+  result is unknown since. It runs in the tab's page, saw no failure, and does
+  not only fill. A login of an SSO flow is its flow's.
+- **What the start is.** The page shows the fields of the recipe's first step
+  and none of those the login filled last, as the email step without the
+  password input. Or it shows no field of the login, and its stored sign-in
+  entry can be pressed ([ADR 0031](0031-sign-in-entry-pages.md)), as "Continue
+  with email". A form that holds every field is still the submitted one in its
+  own document. In a new document it counts only without a password: the
+  password form shown again stays a failure, as before.
+- **Five seconds** (`CAPTCHA_LEFT_MS`). Every reading in that time must show the
+  start, so a page that closes its form on the way to the signed-in one is not
+  taken for it. Meanwhile nothing is pressed or settled. So the email step's
+  button, which on Cursor's page is the same element as the password step's, is
+  no longer pressed as the one the CAPTCHA held.
+- **Once.** The login ends (`cancelled`, reason `captcha-left` in the log),
+  which frees the site for other tabs, and the document announces itself as a
+  new page. The tab then starts again by the rule for a login that ended at a
+  challenge ([ADR 0027](0027-per-account-login-routes.md), amendment of
+  2026-12-19): once, never after a failure shown, and not with an account the
+  person picked. The one entry press per tab in 10 minutes and the form this
+  document submitted do not count against that start. A second time the tab asks
+  and presses nothing.
+- **Later pages.** A result that stayed unknown after Pateat's press past a
+  CAPTCHA also starts again, once, when a later page of the tab shows the first
+  step. Before, that page was only filled.
+- **A form that asks for the CAPTCHA again** is not the start. The login goes on
+  waiting there, and the site's other tabs wait too, as the owner chose on
+  2026-12-26.
+
+Known limits: once the result settled as unknown, a return to the start in that
+same document is not seen, as nothing reads it any more; a reload is. A worker
+that Chrome stopped knows only of a CAPTCHA that Pateat pressed past. A site
+that shows its first step and the password together, in the same document, looks
+the same before and after a failed check. Tested on synthetic pages; not checked
+on Cursor yet.

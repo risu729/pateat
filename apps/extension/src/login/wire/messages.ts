@@ -333,6 +333,12 @@ export const reconnectSchema = v.strictObject({
    */
   fresh: v.optional(v.literal(true)),
   /**
+   * With `fresh`: the login of this document ended back at its start and starts again (ADR
+   * 0029 amendment of 2026-12-28), so the form it submitted here no longer keeps the page
+   * from being read as one before a sign-in.
+   */
+  startOver: v.optional(v.literal(true)),
+  /**
    * The document answers only once it asks for no start any more, nor is about to ask again:
    * the worker's wait for a login on the page then belongs to one, or ends (ADR 0049 amendment
    * of 2026-12-25).

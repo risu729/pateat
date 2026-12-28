@@ -7,7 +7,7 @@ import {
   type LoginAttemptMetadata,
 } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
-import { startsAgain } from "./admit-record";
+import { startsAgain } from "./starts-again";
 import {
   nextRecordStep,
   type RecordPage,

@@ -282,12 +282,20 @@ export function entryPast(rt: Runtime, live: LiveDocument): boolean {
   );
 }
 
-/** Asks the document to announce as a new page, so what it shows by now is taken up. */
-const announceAgain = (live: LiveDocument) =>
+/**
+ * Asks the document to announce as a new page, so what it shows by now is taken up; after
+ * `startOver`, also as one whose own submitted form counts for nothing.
+ */
+export const announceAgain = (live: LiveDocument, startOver = false) =>
   browser.tabs
     .sendMessage(
       live.document.tabId,
-      { version: 1, type: "login.reconnect", fresh: true },
+      {
+        version: 1,
+        type: "login.reconnect",
+        fresh: true,
+        ...(startOver ? { startOver: true } : {}),
+      },
       { documentId: live.document.documentId, frameId: live.document.frameId },
     )
     .then(

@@ -2427,6 +2427,9 @@ failure after it closed, the result is neither settled nor judged, up to ten
 minutes, though the page is still read for a next step, a continuation, a
 failure or a sign-in
 ([ADR 0029, amended 2026-11-07](adr/0029-local-sign-in-state.md#amendment-a-captcha-after-the-step-2026-11-07)).
+A login that met such a CAPTCHA and whose page then shows, for five seconds,
+where the login began, ends there, and the tab starts again once
+([ADR 0029 amendment of 2026-12-28](adr/0029-local-sign-in-state.md#amendment-back-at-the-start-after-a-robot-check-2026-12-28)).
 The document of the `sent` route's press waits the same way, up to ten minutes
 in all, while its form still shows, with a failure beside it or none and without
 a CAPTCHA, unless the person starts another login in the tab from the popup

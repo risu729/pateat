@@ -123,6 +123,7 @@ export async function applyReply(
       // and a rejection the page already showed is not taken as the person's.
       run.heldClick = operation.stepIndex;
       run.heldForCaptcha = true;
+      run.captchaAsked = true;
       run.staleRejection = true;
       await reconcileBounded(rt, run);
       return true;

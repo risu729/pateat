@@ -211,7 +211,7 @@ export function createContentListener(context: ContentSession) {
         context.clearOffer();
         context.urlWatch?.();
         // A page already reported as stale is reported again, which the request waits for.
-        context.forgetShown();
+        context.forgetShown(reconnect.output.startOver);
       }
       // A restarted worker forgot earlier refusals; a ready form may start again. A fresh
       // announcement, like one after a URL change, keeps a login the document carries.

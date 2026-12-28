@@ -349,6 +349,12 @@ export type Execution = {
    */
   heldForCaptcha?: true;
   /**
+   * The login's last submission met a CAPTCHA the person had not solved, in this document or
+   * an earlier one of the login (ADR 0029 amendment of 2026-12-28). Kept in memory only: a
+   * restarted worker knows it of a press of its own past one (`captchaPressed`).
+   */
+  captchaAsked?: true;
+  /**
    * When the page's passkey button was pressed that led to no passkey request, once the
    * login went on to its password from there (ADR 0034 amendment of 2026-12-25). Kept in
    * memory: a request that still comes in this document stops the login.

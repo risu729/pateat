@@ -444,6 +444,8 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   )
     run.siblingsInPlace = before.siblingsInPlace;
 
+  if (before?.captchaAsked && before.metadata.id === metadata.id) run.captchaAsked = true;
+
   if (!manualCurrent()) {
     rt.begunIn.delete(metadata.id);
     rt.repromptTyped.delete(metadata.id);
