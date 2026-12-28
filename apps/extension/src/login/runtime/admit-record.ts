@@ -316,13 +316,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     // amendment of 2026-12-19), and so does one whose result stayed unknown after a robot
     // check (ADR 0029 amendment of 2026-12-28); any other the tab asks for. Either must hold after a
     // restart of the worker, so it is stored first.
-    const marks = startsAgain(
-      watchedLogin,
-      unpicked && !pick.site,
-      own?.captchaAsked === true && own.metadata.outcome === "unknown-submit",
-    )
-      ? rt.restarts
-      : rt.stoppedAsks;
+    const marks = startsAgain(watchedLogin, unpicked && !pick.site) ? rt.restarts : rt.stoppedAsks;
     const marked = !marks.has(watchedKey);
     marks.add(watchedKey);
     try {

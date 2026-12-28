@@ -48,7 +48,7 @@ import { onSentPage } from "./sent-route";
 import { renewHeldWait } from "./sent-code-register";
 import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
-import { leftCaptcha, type StartShown } from "./captcha-left";
+import { leftCaptcha, noteCaptcha, readEntry, type StartShown } from "./captcha-left";
 import type { Runtime } from "./state";
 
 /**
@@ -635,14 +635,11 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   const start: StartShown = {};
   while (current(rt, run) && observing()) {
     // Back where the login began after a robot check, the login ends and the tab starts
-    // again (amendment of 2026-12-28); nothing is pressed or settled until that is sure.
+    // again (amendment of 2026-12-28). Until that is sure nothing is pressed or settled,
+    // but a sign-in, a failure or a next step that shows meanwhile counts as usual.
     const left = await leftCaptcha(rt, run, start);
     if (left === "left" || !current(rt, run) || !observing()) return;
-    if (left === "shown") {
-      until = Math.max(until, Date.now() + budget());
-      await sleep(500);
-      continue;
-    }
+    if (left === "shown") until = Math.max(until, Date.now() + budget());
     let settle = Date.now() >= until;
     // Whether this round read the page's CAPTCHA unsolved for the result's wait.
     let unsolvedRead = false;
@@ -654,7 +651,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
       unsolvedRead = read === "unsolved";
       if (unsolvedRead) {
         lastUnsolved = Date.now();
-        run.captchaAsked = true;
+        // Its page is not read again until the CAPTCHA goes, so the entry is read now.
+        noteCaptcha(run);
+        await readEntry(rt, run);
       }
       if (!current(rt, run) || !observing()) return;
       // A page that could not be read this round changes nothing about a running wait.
@@ -717,6 +716,10 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     if (held === "pressed") {
       until = Date.now() + budget();
       await sleep(interval);
+      continue;
+    }
+    if (left === "shown") {
+      await sleep(500);
       continue;
     }
     if (waiting?.wait && !held) {

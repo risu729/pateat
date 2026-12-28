@@ -2629,22 +2629,30 @@ document did not help either: the login took it for the page after its submit.
 
 Decision (what the owner asked for; the details are an agent's):
 
-- **Which login.** One whose last submission met a CAPTCHA the person had not
-  solved, whether it still waits for them, Pateat pressed once it passed, or its
-  result is unknown since. It runs in the tab's page, saw no failure, and does
-  not only fill. A login of an SSO flow is its flow's.
-- **What the start is.** The page shows the fields of the recipe's first step
-  and none of those the login filled last, as the email step without the
-  password input. Or it shows no field of the login, and its stored sign-in
-  entry can be pressed ([ADR 0031](0031-sign-in-entry-pages.md)), as "Continue
-  with email". A form that holds every field is still the submitted one in its
-  own document. In a new document it counts only without a password: the
-  password form shown again stays a failure, as before.
-- **Five seconds** (`CAPTCHA_LEFT_MS`). Every reading in that time must show the
-  start, so a page that closes its form on the way to the signed-in one is not
-  taken for it. Meanwhile nothing is pressed or settled. So the email step's
-  button, which on Cursor's page is the same element as the password step's, is
-  no longer pressed as the one the CAPTCHA held.
+- **Which login.** One at a click that met a CAPTCHA the person had not solved,
+  whether it still waits for them, Pateat pressed once it passed, or its result
+  is unknown since. The login's record keeps that click's step (`captcha`), so a
+  CAPTCHA of an earlier step does not count. It runs in the tab's page, saw no
+  failure, and does not only fill. A login of an SSO flow is its flow's.
+- **What the start is.** The loaded page shows the fields of the recipe's first
+  step and none of those the login filled last, as the email step without the
+  password input. Where one step filled the whole form, only a new document
+  tells. Or it shows no field of the login, and its stored sign-in entry on that
+  path can be pressed ([ADR 0031](0031-sign-in-entry-pages.md)), as "Continue
+  with email". That counts only for an entry that could not be pressed beside
+  the form, read once while the form showed, since a button in a page's header
+  shows all along.
+- **Everything else wins.** A failure, a password or code input, evidence of a
+  sign-in, a passkey request, a dialog in front, or a CAPTCHA without the first
+  step's fields means the page is not the start. The next step and the
+  signed-in markers are read as before in the meantime. The password form shown
+  again in a new document stays a failure.
+- **Five seconds** (`CAPTCHA_LEFT_MS`), and every reading in that time must show
+  the start. A site may close its form a moment before it goes to the signed-in
+  page, and no signal tells that apart from a form that was left, so it takes a
+  time. Meanwhile nothing is pressed or settled. So the email step's button,
+  which on Cursor's page is the same element as the password step's, is no
+  longer pressed as the one the CAPTCHA held.
 - **Once.** The login ends (`cancelled`, reason `captcha-left` in the log),
   which frees the site for other tabs, and the document announces itself as a
   new page. The tab then starts again by the rule for a login that ended at a
@@ -2653,16 +2661,16 @@ Decision (what the owner asked for; the details are an agent's):
   person picked. The one entry press per tab in 10 minutes and the form this
   document submitted do not count against that start. A second time the tab asks
   and presses nothing.
-- **Later pages.** A result that stayed unknown after Pateat's press past a
-  CAPTCHA also starts again, once, when a later page of the tab shows the first
-  step. Before, that page was only filled.
+- **Later pages.** Such a login whose result stayed unknown also starts again,
+  once, when a later page of the tab shows the first step. Before, that page was
+  only filled.
 - **A form that asks for the CAPTCHA again** is not the start. The login goes on
   waiting there, and the site's other tabs wait too, as the owner chose on
   2026-12-26.
 
 Known limits: once the result settled as unknown, a return to the start in that
-same document is not seen, as nothing reads it any more; a reload is. A worker
-that Chrome stopped knows only of a CAPTCHA that Pateat pressed past. A site
-that shows its first step and the password together, in the same document, looks
-the same before and after a failed check. Tested on synthetic pages; not checked
-on Cursor yet.
+same document is not seen, as nothing reads it any more; a reload is. A person
+who goes back to type another address has five seconds before the usual account
+is filled again, as on any visit; the popup offers the other accounts. An entry
+on another path than the form is not looked for. Tested on synthetic pages; not
+checked on Cursor yet.

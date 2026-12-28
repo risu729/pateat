@@ -271,6 +271,18 @@ export const attemptMetadataSchema = v.pipe(
      */
     captchaPressed: v.optional(v.literal(true)),
     /**
+     * The click that met a CAPTCHA the person had not solved, in the page before it ran or
+     * in its result (ADR 0029 amendment of 2026-12-28): its step, and whether the site's
+     * sign-in entry on that path could not be pressed while the login's form showed, so its
+     * showing again tells that the form is gone. It counts only while the login is at `step`.
+     */
+    captcha: v.optional(
+      v.strictObject({
+        step: integer(MAX_ATTEMPT_STEPS - 1),
+        entryHidden: v.optional(v.literal(true)),
+      }),
+    ),
+    /**
      * The steps before the stop type nothing but the account identifier, as the login's
      * binding reads them when it starts or takes over a continuation
      * (`identifierOnlyBefore`, #1847); a login with a stop never switches layouts.

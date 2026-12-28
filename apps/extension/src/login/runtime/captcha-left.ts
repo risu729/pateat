@@ -1,18 +1,20 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  parseAttemptMetadata,
   transitionLoginAttempt,
   type LoginAttemptMetadata,
   type LoginStep,
+  type LoginTarget,
 } from "@pateat/contracts";
-import { entryInspectResultSchema } from "../wire";
-import { current, reportAttempt, saveSession, send } from "./attempt";
+import { entryInspectResultSchema, stateResultSchema } from "../wire";
+import { current, reportAttempt, save, saveSession, send } from "./attempt";
 import { CAPTCHA_LEFT_MS } from "./constants";
 import { announceAgain } from "./entry-press";
 import { observe } from "./reconcile";
 import { forgetSentCode } from "./sent-code";
 import { forget, quietly } from "./session-store";
-import { afterOwnStep } from "./sign-in";
+import { afterOwnStep, readSignInState } from "./sign-in";
 import { ssoChild } from "./sso-state";
 import { startsAgain } from "./starts-again";
 import type { Runtime } from "./state";
@@ -31,11 +33,19 @@ export interface StartShown {
   readAt?: number;
 }
 
-/** Whether the login's last submission met a robot check, and it still waits for its result. */
+/** Keeps with the login that the click it is at met a robot check; its next save stores it. */
+export function noteCaptcha(run: Execution): void {
+  const { captcha, stepIndex } = run.metadata;
+  if (captcha?.step === stepIndex) return;
+  run.metadata = parseAttemptMetadata({ ...run.metadata, captcha: { step: stepIndex } });
+  delete run.entryRead;
+}
+
+/** Whether the click the login is at met a robot check, and its result is still open. */
 function metCaptcha(rt: Runtime, run: Execution): boolean {
   const { metadata, live } = run;
   return (
-    (run.captchaAsked === true || metadata.captchaPressed === true) &&
+    metadata.captcha?.step === metadata.stepIndex &&
     ["awaiting-result", "reconciling", "watching"].includes(metadata.state) &&
     metadata.failureShown !== true &&
     metadata.fillOnly !== true &&
@@ -46,12 +56,78 @@ function metCaptcha(rt: Runtime, run: Execution): boolean {
   );
 }
 
+/** The site's stored sign-in entry on `path`, and whether it can be pressed now. Only reads. */
+async function entryOn(rt: Runtime, run: Execution, path: string) {
+  const recipe = (await rt.recipes.entries(run.live.document.origin).catch(() => [])).find(
+    (candidate) => candidate.entry.path === path,
+  );
+  if (!recipe || !current(rt, run)) return undefined;
+  const { target } = recipe.entry;
+  const inspected = v.safeParse(
+    entryInspectResultSchema,
+    await send(rt, run.live, { type: "login.entry.inspect", target, timeoutMs: 0 }).catch(
+      () => undefined,
+    ),
+  );
+  if (!inspected.success || !current(rt, run)) return undefined;
+  const { state, refusal, shows } = inspected.output;
+  return { target, pressable: state === "unique" && refusal === undefined, shows };
+}
+
+/**
+ * Reads once, while the login's form shows, whether the site's entry on its path can be
+ * pressed beside it, as a button in the header of a page whose form is a dialog can: only an
+ * entry the form takes the place of tells, once it shows again, that the form is gone.
+ */
+export async function readEntry(
+  rt: Runtime,
+  run: Execution,
+  path = run.readPath?.path ?? run.live.path,
+): Promise<void> {
+  if (run.entryRead || run.metadata.captcha?.entryHidden) return;
+  run.entryRead = true;
+  const entry = await entryOn(rt, run, path);
+  const { captcha } = run.metadata;
+  if (!entry || entry.pressable || !captcha || !current(rt, run)) return;
+  run.metadata = parseAttemptMetadata({
+    ...run.metadata,
+    captcha: { ...captcha, entryHidden: true },
+  });
+  await save(rt, run);
+}
+
+/**
+ * Whether the loaded page shows nothing of a sign-in going on, failed or done (ADR 0029) but,
+ * with `form`, the first step's fields: no failure, no password or code input, no request for
+ * a passkey, no evidence of a sign-in, and no modal dialog without `own`. A CAPTCHA may show
+ * beside those fields only.
+ */
+async function nothingElse(
+  rt: Runtime,
+  run: Execution,
+  own: LoginTarget[],
+  form: boolean,
+): Promise<boolean> {
+  const reading = await readSignInState(rt, run);
+  if (!reading?.loaded || !current(rt, run)) return false;
+  const { s1, s2, s3, s4, s5, e1, e2, e3 } = reading.signs;
+  if (s1 !== form || s2 || s3 || s5 || e1 || e2 || e3 || (s4 && !form)) return false;
+  const state = v.safeParse(
+    stateResultSchema,
+    await send(rt, run.live, { type: "login.state", own }).catch(() => undefined),
+  );
+  if (!state.success || !state.output.ok || !current(rt, run)) return false;
+  // Beside the entry a failure counts too: it says nothing of a form, but may be this login's.
+  const { modal, signs } = state.output;
+  return modal === undefined && !signs.alert && !signs.invalid;
+}
+
 /**
  * Whether the page is back where the login began: the fields of its first step without those
- * it filled last, or, with no field of the login's, the site's stored sign-in entry. A form
- * that holds both is still the submitted one in its own document; in a new one it counts
- * only without a password, as the password form shown again is a failure (ADR 0021 D). Only
- * reads.
+ * it filled last, or, with no field of the login's, the site's stored sign-in entry that its
+ * form had taken the place of. A form that holds both is still the submitted one in its own
+ * document. Anything else that a sign-in going on, failed or done shows means it is not
+ * (`nothingElse`). Only reads.
  */
 async function showsStart(rt: Runtime, run: Execution): Promise<boolean> {
   const fills = (attemptPlan(run.recipe, run.metadata) ?? [])
@@ -68,30 +144,21 @@ async function showsStart(rt: Runtime, run: Execution): Promise<boolean> {
     [...begins, ...ends].map(() => "writable" as const),
   );
   if (!observed) return false;
-  const form = observed.targets.slice(0, begins.length);
-  if (observed.targets.slice(begins.length).some((state) => state === "unique")) return false;
-  if (form.every((state) => state === "unique"))
+  const shows = observed.targets.map((state) => state === "unique");
+  const form = shows.slice(0, begins.length);
+  if (observed.path === last.path && shows.slice(last === first ? 0 : begins.length).some(Boolean))
+    await readEntry(rt, run, observed.path);
+  if (shows.slice(begins.length).some(Boolean) || !current(rt, run)) return false;
+  if (form.every(Boolean))
     return (
       observed.path === first.path &&
-      (last !== first ||
-        (afterOwnStep(rt, run) && first.fields.every(({ slot }) => slot !== "password")))
+      (last !== first || afterOwnStep(rt, run)) &&
+      nothingElse(rt, run, begins, true)
     );
-  if (form.includes("unique")) return false;
-  const entry = (await rt.recipes.entries(run.live.document.origin).catch(() => [])).find(
-    (candidate) => candidate.entry.path === observed.path,
-  );
-  if (!entry || !current(rt, run)) return false;
-  const inspected = v.safeParse(
-    entryInspectResultSchema,
-    await send(rt, run.live, {
-      type: "login.entry.inspect",
-      target: entry.entry.target,
-      timeoutMs: 0,
-    }).catch(() => undefined),
-  );
-  if (!inspected.success) return false;
-  const { state, refusal, shows } = inspected.output;
-  return state === "unique" && refusal === undefined && shows === undefined;
+  if (form.some(Boolean) || run.metadata.captcha?.entryHidden !== true) return false;
+  const entry = await entryOn(rt, run, observed.path);
+  if (!entry?.pressable || entry.shows) return false;
+  return nothingElse(rt, run, [entry.target], false);
 }
 
 /**
@@ -121,8 +188,8 @@ async function startOver(rt: Runtime, run: Execution): Promise<boolean> {
   // Nor does a login that ended or moved to another document meanwhile end here.
   if (!stored || !current(rt, run)) {
     if (marked) marks.delete(key);
-    if (picked) rt.picked.set(tabId, picked);
-    if (press) rt.entryPresses.set(tabId, press);
+    if (picked && !rt.picked.has(tabId)) rt.picked.set(tabId, picked);
+    if (press && !rt.entryPresses.has(tabId)) rt.entryPresses.set(tabId, press);
     if (stored) await quietly(rt, () => saveSession(rt));
     return false;
   }
@@ -147,7 +214,7 @@ async function startOver(rt: Runtime, run: Execution): Promise<boolean> {
 /**
  * Reads, in a round of a wait for the result of a login that met a robot check, whether the
  * tab is back where the login began, and once it showed that for `CAPTCHA_LEFT_MS` ends the
- * login there. `shown` until then: the page is neither pressed nor settled meanwhile.
+ * login there. `shown` until then: the login neither presses nor settles meanwhile.
  */
 export async function leftCaptcha(
   rt: Runtime,

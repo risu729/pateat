@@ -10,7 +10,9 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, sender, target, startsOf, uriMatch, harness } = createRuntimeTestHarness(fake);
+const fixtures = createRuntimeTestHarness(fake);
+const { origin, sender, target, startsOf, uriMatch, harness } = fixtures;
+const { connectionId, itemId, otherItemId } = fixtures;
 
 const path = "/sign-in";
 const recipe = parseLoginRecipe({
@@ -49,6 +51,10 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
   let shown: Page;
   let document: string;
   let login: ReturnType<typeof harness>["login"];
+  /** Whether the entry can be pressed beside the form, as a header's button. */
+  let entryBeside: boolean;
+  /** The next button that sends the form on meets an unsolved robot check. */
+  let checks: "email" | "password" | "result";
 
   /** What the tab shows now, as the content script and the worker's readings see it. */
   function show(page: Page, signs: typeof fake.state.signs = none, documentId = document) {
@@ -64,7 +70,7 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
           : ["email", "password", "submit"],
     );
     fake.state.entry.inspect =
-      page === "options"
+      page === "options" || entryBeside
         ? { ok: true, state: "unique", url: fake.state.pageUrl }
         : { ok: true, state: "missing", url: fake.state.pageUrl, shows: "sign-in" };
   }
@@ -75,6 +81,13 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     );
   /** Announces what the page shows, as the content script does when asked to start anew. */
   const announce = () => say(shown === "options" ? options : form);
+
+  /** The content script tells of the form's `submit` event, which guards the next page. */
+  const submitted = () =>
+    login.handle(
+      { version: 1, type: "login.document.submitted", token: "synthetic-token" },
+      sender({ documentId: document }),
+    );
 
   const sent = (type: string) => fake.state.messages.filter((message) => message.type === type);
   const presses = () => sent("login.entry.press").length;
@@ -114,21 +127,32 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     };
     document = "synthetic-document";
     reports = [];
+    entryBeside = false;
+    checks = "password";
     show("options");
     // The email's button opens the password step under a Turnstile; its button is the
     // person's while that is unsolved.
     fake.state.onExecute = async (message) => {
       const { step } = message["operation"] as { step: { purpose?: string } };
       fake.state.executeReply = undefined;
-      if (step.purpose === "advance") show("password", unsolved);
-      else if (step.purpose === "submit" && fake.state.signs === unsolved)
-        fake.state.executeReply = { ok: false, reason: "captcha" };
+      if (step.purpose === "advance") {
+        if (checks === "email" && fake.state.signs !== passed) {
+          show("email", unsolved);
+          fake.state.executeReply = { ok: false, reason: "captcha" };
+        } else show("password", checks === "password" ? unsolved : { ...none, password: true });
+      } else if (step.purpose === "submit") {
+        await submitted();
+        if (checks === "result") fake.state.signs = unsolved;
+        else if (fake.state.signs === unsolved)
+          fake.state.executeReply = { ok: false, reason: "captcha" };
+      }
     };
     // The form opens in place, and the content script announces its first step.
     fake.state.onPress = () => {
       show("email");
       setTimeout(() => void announce(), 100);
     };
+    fake.state.modal = false;
     fake.state.onReconnect = announce;
   });
   afterEach(() => {
@@ -137,12 +161,22 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
   });
 
   /** A login that filled the form and waits at its unsolved robot check. */
-  async function atCaptcha() {
+  async function atCaptcha(sends = 1, picks = false) {
     const h = harness(
       { siteDefaults: [], bindings: [] },
       {
         allowedOrigins: [],
-        uris: async () => ({ ok: true, data: uriMatch() }),
+        uris: async () => ({
+          ok: true,
+          data: picks
+            ? uriMatch({
+                candidates: [itemId, otherItemId].map((item) => ({
+                  itemId: item,
+                  matches: [{ uriIndex: 0, match: 0 }],
+                })),
+              })
+            : uriMatch(),
+        }),
         username: true,
         custom: [],
         entries: [entry],
@@ -153,8 +187,26 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     h.recipes.recipe.mockResolvedValue(recipe);
     h.recipes.starts.mockResolvedValue(startsOf([recipe.steps[0]!]));
     await announce();
+    if (picks) {
+      await sleep(500);
+      await login.handle(
+        {
+          version: 1,
+          type: "login.choice.pick",
+          tabId: 1,
+          documentId: document,
+          connectionId,
+          itemId,
+          makeDefault: false,
+        },
+        {
+          id: "synthetic-extension",
+          url: "chrome-extension://synthetic-extension/popup.html",
+        } as never,
+      );
+    }
     await sleep(3000);
-    expect([presses(), submits(), started()]).toEqual([1, 1, 1]);
+    expect([presses(), submits(), started()]).toEqual([1, sends, 1]);
     expect(records()).toMatchObject([{ state: "awaiting-result" }]);
   }
   /** The person solved it, and Pateat pressed the button once. */
@@ -220,6 +272,15 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     ).resolves.toMatchObject({ ok: true });
   });
 
+  it("asks instead of starting again with an account the person picked", async () => {
+    await atCaptcha(1, true);
+    show("email");
+    await sleep(12_000);
+    expect(left()).toHaveLength(1);
+    expect(submits()).toBe(1);
+    expect(records()).toEqual([]);
+  });
+
   it("goes on waiting while the form asks for the robot check again", async () => {
     await atCaptcha();
     await pressedPast();
@@ -258,5 +319,100 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     await sleep(12_000);
     expect(left()).toHaveLength(1);
     expect([presses(), started()]).toEqual([2, 2]);
+  });
+
+  it("starts again after a robot check the site showed only once the form was sent", async () => {
+    checks = "result";
+    await atCaptcha();
+    await sleep(2000);
+    checks = "password";
+    show("options");
+    await sleep(12_000);
+    expect(left()).toHaveLength(1);
+    expect([presses(), started()]).toEqual([2, 2]);
+  });
+
+  it("starts again at the first step a later page shows, while the result is unknown", async () => {
+    await atCaptcha();
+    await pressedPast();
+    await sleep(30_000);
+    show("email", none, "document-2");
+    await say(form);
+    await sleep(3000);
+    expect([started(), submits()]).toEqual([2, 3]);
+    expect(records()).toMatchObject([{ state: "awaiting-result", restarted: true }]);
+  });
+
+  // What a page shows of a sign-in that goes on, failed or is done wins over its start.
+  const alert = { ...none, alert: true };
+  const others = [
+    ["a failure beside the email step", "email", alert],
+    ["a failure beside the sign-in options", "options", alert],
+    ["the account's name beside the sign-in options", "options", { ...none, username: true }],
+    ["a code input beside the email step", "email", { ...none, code: true }],
+    ["a code input beside the sign-in options", "options", { ...none, code: true }],
+    ["a robot check beside the sign-in options", "options", { ...unsolved, password: false }],
+    ["a dialog over the sign-in options", "options", none, true],
+  ] as const;
+  for (const [name, page, signs, modal] of others)
+    for (const next of [undefined, "document-2"])
+      it(`does not start again at ${name} in ${next ? "a new" : "the same"} document`, async () => {
+        await atCaptcha();
+        await pressedPast();
+        fake.state.modal = modal === true;
+        show(page, signs, next);
+        if (next) await say({});
+        await sleep(30_000);
+        expect(left()).toEqual([]);
+        expect([presses(), submits(), started()]).toEqual([1, 2, 1]);
+        if (page === "email" && signs === alert)
+          expect(records()).toMatchObject([{ failureShown: true }]);
+        if ("username" in signs) expect(records()).toMatchObject([{ state: "authenticated" }]);
+      });
+
+  it("does not take an entry that also showed beside the form for the start", async () => {
+    entryBeside = true;
+    await atCaptcha();
+    await pressedPast();
+    show("options");
+    await sleep(30_000);
+    expect(left()).toEqual([]);
+    expect([presses(), started()]).toEqual([1, 1]);
+  });
+
+  it("goes on to the password in a new document after a robot check of the email step", async () => {
+    checks = "email";
+    await atCaptcha(0);
+    show("email", passed);
+    const { onExecute } = fake.state;
+    fake.state.onExecute = async () => {
+      fake.state.executeReply = undefined;
+      show("email", none);
+    };
+    await sleep(1500);
+    fake.state.onExecute = onExecute;
+    show("password", { ...none, password: true }, "document-2");
+    await say({});
+    await sleep(8000);
+    expect(left()).toEqual([]);
+    expect([started(), submits()]).toEqual([1, 1]);
+  });
+
+  it("does not start again when only an earlier button met the robot check", async () => {
+    checks = "email";
+    await atCaptcha(0);
+    show("email", passed);
+    await sleep(1500);
+    expect(submits()).toBe(1);
+    show("options");
+    await sleep(30_000);
+    expect(left()).toEqual([]);
+    expect(records()).toMatchObject([{ state: "reconciling", outcome: "unknown-submit" }]);
+    // The first step on a later page only asks, too.
+    show("email", none, "document-2");
+    await say(form);
+    await sleep(10_000);
+    expect(submits()).toBe(1);
+    expect(records().filter((record) => record["restarted"] === true)).toEqual([]);
   });
 });
