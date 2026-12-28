@@ -2679,5 +2679,10 @@ without an error that Pateat recognizes, looks the same as one that dropped the
 robot check: the password is then sent a second time, once. A person who goes
 back to type another address has five seconds before the usual account is filled
 again, as on any visit; the popup offers the other accounts. An entry on another
-path than the form is not looked for. Tested on synthetic pages; not checked on
-Cursor yet.
+path than the form is not looked for.
+
+Checked on Cursor's sign-in in Lustret on 2026-12-28 with 0.8.0. At the unsolved
+Turnstile the page's "Go back" led to the email step in the same document. The
+login ended, and the address and the password were filled again within 40
+seconds. After a second "Go back" the tab filled nothing for a minute, and a new
+tab of the site could start its own login.
