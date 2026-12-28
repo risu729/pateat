@@ -2,7 +2,6 @@ import * as v from "valibot";
 import { ssoBridged } from "./content-sso-bridge";
 import { browser } from "wxt/browser";
 import { formAccounts, showsOtherAccount, shownPasswordAccount } from "../page/accounts";
-import { findLogoutTargets, safeLogoutControl, shownLayers } from "../page/logout-controls";
 import { pressElement } from "../page/script-url-click";
 import { flatContains, formOf, readingPage } from "../page/shadow";
 import { codeMarked, keyable, targetCheck, targetState, writable } from "../page/target-state";
@@ -82,6 +81,8 @@ import {
 import { executeNative } from "./content-execute";
 import { stateWait } from "./content-state-wait";
 import { codeGone } from "./content-code-gone";
+import { clickLogout } from "./content-logout-click";
+import { lookTimedOut, pressTimedOut } from "./content-timed-out";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
 
 /** The input each of `targets` finds, for those that find exactly one. */
@@ -607,51 +608,21 @@ export function createContentListener(context: ContentSession) {
       return true;
     }
     if (command.type === "login.logout.click") {
-      // An account switch's click (ADR 0063): waits for the control to show, as a menu's
-      // item does once the menu opens, then presses it as the executor presses a button.
-      const url = location.href;
-      void (async () => {
-        const until = Date.now() + command.timeoutMs;
-        const find = () =>
-          findLogoutTargets(document, command.target).filter(
-            (element): element is HTMLElement => element instanceof HTMLElement && visible(element),
-          );
-        let found = find();
-        for (;;) {
-          if (context.cancelled || found.length > 0 || Date.now() >= until) break;
-          // eslint-disable-next-line no-await-in-loop
-          await pageChange(document, until, context.waits.signal);
-          found = find();
-        }
-        if (context.cancelled) return { ok: false, reason: "cancelled" };
-        if (location.href !== url) return { ok: false, reason: "page-changed" };
-        if (found.length !== 1)
-          return { ok: false, reason: found.length ? "ambiguous" : "missing" };
-        const control = found[0]!;
-        // A control that logs out everywhere or ends the account is never pressed, whoever
-        // named it: a stored recipe, the model or the control's words (ADR 0063).
-        if (!safeLogoutControl(control, command.purpose)) return { ok: false, reason: "unsafe" };
-        const before = shownLayers(document);
-        const pressed = await pressElement(
-          control,
-          () => !context.cancelled && location.href === url,
-        );
-        if (pressed === "missed")
-          return { ok: false, reason: context.cancelled ? "cancelled" : "page-changed" };
-        if (command.watchMs === undefined) return { ok: true };
-        // How the page reacts to a control found by its words (ADR 0063): a page that
-        // navigates away ends this script, which the worker reads as navigated.
-        const watchUntil = Date.now() + command.watchMs;
-        for (;;) {
-          if (context.cancelled) return { ok: false, reason: "cancelled" };
-          if (location.href !== url) return { ok: true, reacted: "navigated" };
-          if (shownLayers(document) > before) return { ok: true, reacted: "dialog" };
-          if (!control.isConnected || !visible(control)) return { ok: true, reacted: "changed" };
-          if (Date.now() >= watchUntil) return { ok: true, reacted: "none" };
-          // eslint-disable-next-line no-await-in-loop
-          await pageChange(document, watchUntil, context.waits.signal);
-        }
-      })().then(respond, () => respond({ ok: false, reason: "missing" }));
+      void clickLogout(command, () => context.cancelled, context.waits.signal).then(respond, () =>
+        respond({ ok: false, reason: "missing" }),
+      );
+      return true;
+    }
+    if (command.type === "login.timed-out.look") {
+      void lookTimedOut(command, () => context.cancelled).then(respond, () =>
+        respond({ ok: false }),
+      );
+      return true;
+    }
+    if (command.type === "login.timed-out.press") {
+      void pressTimedOut(command, () => context.cancelled).then(respond, () =>
+        respond({ ok: false }),
+      );
       return true;
     }
     if (command.type === "login.logout.local") {

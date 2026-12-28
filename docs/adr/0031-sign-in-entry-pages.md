@@ -97,6 +97,10 @@ Amended on 2026-12-25 (an agent's choice):
 Amended on 2026-12-26 (an agent's fix):
 [a form that opens at a URL of its own is taken up at once](#amendment-2026-12-26-a-form-at-a-url-of-its-own-in-the-pressed-page).
 
+Amended on 2026-12-28 (owner, decision card answered at 01:38 UTC, "press it by
+itself"):
+[a page that only says its session timed out is left by its one control](#amendment-2026-12-28-a-page-that-says-its-session-timed-out).
+
 Date: 2026-10-12
 
 ## Context
@@ -872,3 +876,65 @@ after a load ([ADR 0016](0016-recipe-generation-trigger.md)).
 
 Checked with local tests, one of them a synthetic page in Chromium that changes
 its URL and then shows an identifier field; not yet on the real page.
+
+## Amendment 2026-12-28: a page that says its session timed out
+
+Decided by the owner on 2026-12-28 (decision card, 01:38 UTC), for
+[#2347](https://github.com/risu729/pateat/issues/2347). With an old session
+cookie, `https://www.mobilesuica.com/` leads to `/cm/lb/SessionTimeout.html`. It
+says 「画面を操作することなく20分が経過しました」 and has one button,
+「会員メニュートップへ」, which leads to `/index.aspx`. Its URL names no page to
+return to, so nothing was pressed. After the button was pressed by hand, Pateat
+pressed the sign-in through JRE ID by itself and the login went through
+(2026-12-27, 12:12 UTC).
+
+The card's option: on a page that says time ran out and shows only one button,
+which leads back, Pateat presses it once, on other sites too, and goes on to the
+login. The rest is an agent's choice:
+
+- **The device reads the page by its words**, Japanese and English, and sends
+  nothing (`page/timeout-notice.ts`). A sentence must say as a fact that a
+  session timed out or expired, or that time passed without anything being done.
+  "The session ended" does not count, since a logout ends it too, and neither
+  does a warning or a rule ("if", 「場合」), a code or link that expired, or a
+  connection that timed out. A page of over 600 characters is no notice.
+- **A page that says the person signed out is left alone**, whatever else it
+  says, so a logout is not undone.
+- **One control.** The page shows nothing else to press, follow or type in, and
+  no frame; only links that open another tab are left out, as a company's logo.
+  The control's own text must lead back, as "top", "home", "back to" or "sign
+  in" do, and must not name signing out, signing up, paying or the previous
+  page. It may be pressed as an entry may: a button that submits a form is not,
+  and a link must stay on the site.
+- **The conditions of an entry hold**, except the page to return to in the URL
+  and the tab's attempt record: the tab's top page, not the next one after a
+  sign-in form submitted by hand, a vault item that matches, a site that is
+  neither paused, excluded nor only filled, and no login running in the tab or
+  holding the site. They are checked again right before the press. An earlier
+  login of the tab that ended does not count, since its session is what timed
+  out.
+- **At most one press per tab in 12 hours**, kept in `chrome.storage.session`
+  (`pateat.login-timed-out-presses.v1`) before the press. A site that leads back
+  to its notice is left there, and a tab left open on a site that moves it to
+  its notice every 20 minutes does not log in all night.
+- **A page whose URL names a page to return to is left to its entry**, so the
+  two presses never meet on one page.
+- **The press is no entry press.** It stores no recipe, and the page after it is
+  not checked for a sign-in: it is admitted as on any visit, so Mobile Suica's
+  top page then has its own entry pressed.
+- **The page is read once**, when it is quiet for a second (ADR 0057). Most
+  pages show a second control, which ends the reading before any text is read.
+- **The log** has `login.timed-out`, on the device only.
+
+Rejected:
+
+- Asking the model, as for an entry. The prompt's line names a control that
+  opens a sign-in, which this one does not, and a new line would need the page's
+  text, which an entry page's description does not carry.
+- Changing the vault item's URL to `/index.aspx`. The notice comes from the old
+  session cookie, not from that URL, and other sites have such pages too.
+
+Known limits: a notice beside a site's usual navigation has more than one
+control and is left to the person, as is one in other words or another language.
+
+Checked with local tests; not yet on the real page.

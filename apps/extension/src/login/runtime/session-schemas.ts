@@ -139,6 +139,12 @@ export const METHODS_KEY = "session:pateat.login-methods.v1";
 export const ENTRY_PRESSES_KEY = "session:pateat.login-entry-presses.v1";
 
 /**
+ * By tab: when Pateat last pressed the one control of a page that said its session timed out
+ * (ADR 0031 amendment of 2026-12-28).
+ */
+export const TIMED_OUT_PRESSES_KEY = "session:pateat.login-timed-out-presses.v1";
+
+/**
  * Per tab with an opener, its latest documents and the login that had submitted when each
  * came, until the tab closes (ADR 0022 amendment of 2026-12-26).
  */

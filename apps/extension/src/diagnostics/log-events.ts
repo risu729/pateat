@@ -292,6 +292,12 @@ export const LOG_EVENTS = {
     level: "info",
     fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
   },
+  // The one control of a page that only says its session timed out (ADR 0031 amendment of
+  // 2026-12-28). Kept on the device: the page it leads to says how its login went.
+  "login.timed-out": {
+    level: "info",
+    fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
+  },
   "login.code-wait": {
     level: "info",
     fields: {

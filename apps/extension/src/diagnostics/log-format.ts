@@ -209,6 +209,7 @@ const PRE_PRESS_ENTRY_REFUSALS: ReadonlySet<unknown> = new Set([
   "sign-in-shown",
   "accounts-shown",
   "asking",
+  "timed-out",
   "passkey",
 ]);
 /** Generation outcomes of a page that went out after its usernames were hidden (ADR 0039). */

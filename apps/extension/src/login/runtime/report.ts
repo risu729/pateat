@@ -797,6 +797,17 @@ export type LoginReport = (
       reason?: string;
     }
   | {
+      /**
+       * A page that only said its session timed out (ADR 0031 amendment of 2026-12-28):
+       * `pressed`, or `refused` with why its one control was left alone.
+       */
+      type: "timed-out";
+      tabId: number;
+      origin: string;
+      outcome: "pressed" | "refused";
+      reason?: string;
+    }
+  | {
       type: "handler";
       tabId: number;
       origin: string;

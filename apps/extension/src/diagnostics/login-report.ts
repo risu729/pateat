@@ -516,6 +516,17 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
           // A rule that could not be taken back leaves the site allowed until the next try.
           { source, level: report.outcome === "failed" ? "warn" : "info" },
         );
+      else if (report.type === "timed-out")
+        void logger.log(
+          "login.timed-out",
+          {
+            origin: report.origin,
+            url: report.url,
+            outcome: report.outcome,
+            reason: report.reason,
+          },
+          { source },
+        );
       else if (report.type === "repair")
         void logger.log(
           "recipe.repair",

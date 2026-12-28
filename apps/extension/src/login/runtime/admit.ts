@@ -47,6 +47,7 @@ import { nextLive } from "./admit-live";
 import { endLeftLogin, endMovedLogin } from "./admit-move";
 import { heldByOtherFrame, leftSite, repeatsAnnouncement } from "./admit-policy";
 import { refuseDocument } from "./admit-refuse";
+import { leaveTimedOut } from "./timed-out";
 
 export async function admit(
   rt: Runtime,
@@ -474,6 +475,9 @@ export async function admit(
     if (refused) return refused;
     const sso = await ssoAdmit(rt, ctx);
     if (sso) return sso;
+    // Not awaited: the page goes on to its admission, which finds nothing on such a page.
+    if (!ctx.manual && !ctx.paused && !ctx.start && !ctx.signIn && !ctx.list)
+      void leaveTimedOut(rt, ctx.live).catch(() => undefined);
     const offeredSso = ctx.ssoAsksAgain ? undefined : await offerSso(rt, ctx);
     if (offeredSso) return offeredSso;
   }

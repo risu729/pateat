@@ -51,6 +51,8 @@ export function createBrowserFake() {
     signIn: false as
       | boolean
       | { password?: boolean; identifier?: boolean; blank?: boolean; newPassword?: true },
+    /** What a page that may only say its session timed out answers (ADR 0031). */
+    timedOut: undefined as undefined | { look: unknown; press?: unknown },
     granted: true,
     pageUrl: "https://login.example/signin",
     onExecute: undefined as
@@ -536,6 +538,8 @@ export function createBrowserFake() {
           await state.onSiteAccount?.();
           return state.siteAccount;
         }
+        if (message["type"] === "login.timed-out.look") return state.timedOut?.look;
+        if (message["type"] === "login.timed-out.press") return state.timedOut?.press;
         if (message["type"] === "login.entry.hosts") return state.entry.hosts;
         if (message["type"] === "login.entry.inspect") return state.entry.inspect;
         if (message["type"] === "login.entry.check")
