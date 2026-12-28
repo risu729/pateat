@@ -233,7 +233,7 @@ button with that text.
 ## Amendment: a sign-in in a layer over the whole page (2026-12-27)
 
 Status: an agent's choice, not yet decided by the owner. Tested with DOM
-fixtures; not yet tried on the live site.
+fixtures; worked on KrisFlyer in the owner's Chrome on 2026-12-27 (11:21 UTC).
 
 ### Context
 

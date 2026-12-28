@@ -4057,7 +4057,8 @@ installed gains it with the service's release.
 
 ## Amendment 2026-12-27: a holder name in two inputs, and in kana
 
-Implemented; not yet tried on the live site.
+Implemented. Worked on Yahoo! Shopping in the owner's Chrome on 2026-12-27
+(11:27 UTC).
 
 The owner decided on 2026-12-27 (08:10 UTC), after the fill above left the name
 empty: the holder's name must be filled too. An English name may be turned into
