@@ -103,7 +103,7 @@ import { routedHere, describedHere, changedHere, terminal, idle } from "./attemp
 import { drive } from "./run-steps";
 import { withholdSpans } from "./spans";
 import { frameKey, choiceKey, mayPressKeys } from "./steps";
-import { noteCredentialSent } from "./credential-sent";
+import { noteCredentialSent, notePersonSubmitted } from "./credential-sent";
 import { ready } from "./generation";
 import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
 import { allowed } from "./plan-2";
@@ -428,6 +428,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
   }
   if (v.safeParse(submittedSchema, message).success) {
     const document = await identify(rt, sender);
+    if (document) notePersonSubmitted(rt, document);
     // A sign-in in a frame counts for the tab's page, whose next page is skipped.
     const page =
       document && document.frameId !== 0

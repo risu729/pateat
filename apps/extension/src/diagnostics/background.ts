@@ -14,6 +14,7 @@ import type { LoginRecordSent } from "../service/login-records";
 import type { LoginOutcomeSent } from "../service/outcomes";
 import type { ProblemsSent } from "../service/problems";
 import type { RecipeUseSent } from "../service/recipe-use";
+import type { SignInReportSent } from "../service/sign-in-reports";
 import type { RecipeSyncChanges, RecipeSyncOutcome } from "../service/recipes";
 import {
   KNOWN_ERROR_CODES,
@@ -48,7 +49,10 @@ const WARN_STATES: ReadonlySet<string> = new Set([
   "reauthentication-required",
 ]);
 
-/** Results of a login record's send that are expected, so logged at info (ADR 0055). */
+/**
+ * Results of a login record's or a sign-in report's send that are expected, so logged at
+ * info (ADR 0055, ADR 0095).
+ */
 const QUIET_LOGIN_RECORDS: ReadonlySet<string> = new Set(["kept", "refused", "failed:unreachable"]);
 
 /** Results of a recipe use's send that change nothing worth noting, logged at debug (ADR 0058). */
@@ -413,6 +417,17 @@ export function createDiagnosticsLog(options: {
               ? "info"
               : "warn",
         },
+      );
+    },
+    /**
+     * A sign-in sent to the service (ADR 0095): info when kept, refused or the service was
+     * unreachable, else warn. It is not sent again.
+     */
+    signInReport(sent: SignInReportSent) {
+      void logger.log(
+        "service.sign-in",
+        { origin: sent.origin, result: sent.result },
+        { level: QUIET_LOGIN_RECORDS.has(sent.result) ? "info" : "warn" },
       );
     },
     /**

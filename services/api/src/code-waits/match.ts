@@ -46,7 +46,7 @@ const IPV4 = /^[\d.]+$/u;
  * IP address in any form the URL parser reads as one, a bracketed IPv6 address, a bare
  * public suffix or `localhost`.
  */
-function siteOf(host: string): string | undefined {
+export function siteOf(host: string): string | undefined {
   const lower = host.toLowerCase().replace(/\.$/u, "");
   if (!HOST.test(lower)) return undefined;
   const hostname = URL.parse(`https://${lower}`)?.hostname;
@@ -114,6 +114,12 @@ const HOST_IN_TEXT = new RegExp(
   String.raw`(?<![\p{L}\p{N}._-])${HOST_NAME}(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])`,
   "giu",
 );
+
+/** The host names of `site` that `text` holds, each once, in lower case. */
+export function hostsOfSite(text: string, site: string): string[] {
+  const hosts = [...text.matchAll(HOST_IN_TEXT)].map(([host]) => plainHost(host));
+  return [...new Set(hosts)].filter((host) => siteOf(host) === site);
+}
 
 /**
  * A WebOTP line (`@luma.com #123456`, optionally followed by ` @embedded.example`): its

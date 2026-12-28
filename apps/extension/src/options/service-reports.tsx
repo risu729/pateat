@@ -52,7 +52,7 @@ export function ServiceReports({
             tone: "idle",
             icon: Info,
             text: t(
-              "Each ended login's result and times, and the diagnostics log's warnings, errors and reasons Pateat did nothing on a page. Off: none are sent, and what was logged while off is never sent. Applies on all your devices.",
+              "Each sign-in's site as it happens, each ended login's result and times, and the diagnostics log's warnings, errors and reasons Pateat did nothing on a page. Off: none are sent, and what was logged while off is never sent. Applies on all your devices.",
             ),
           },
         ]}

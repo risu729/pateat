@@ -301,6 +301,8 @@ describe("awaitSentLink", () => {
       registeredAt: Date.now(),
     } as unknown as SentCodeWait;
     const awaitCodeWait = vi.fn(async () => answer);
+    // Told before the tab moves on (ADR 0095).
+    const signingIn = vi.fn(() => expect(tabs.updates).toEqual([]));
     const rt = {
       attempts: new Map([[1, run]]),
       persisted: new Map(),
@@ -312,9 +314,9 @@ describe("awaitSentLink", () => {
       badge: { codeWait: vi.fn() },
       settings: { handle: async () => ({ ok: false }) },
       fields: vi.fn(async () => "person@example.com"),
-      options: { report: (value: LoginReport) => reports.push(value) },
+      options: { report: (value: LoginReport) => reports.push(value), signingIn },
     } as unknown as Runtime;
-    return { rt, run, wait, reports, awaitCodeWait };
+    return { rt, run, wait, reports, awaitCodeWait, signingIn };
   }
   const linked = (overrides: Record<string, unknown> = {}) =>
     ({
@@ -329,10 +331,11 @@ describe("awaitSentLink", () => {
 
   it("opens the link once in the login's tab, even when its page is entered again", async () => {
     const { promise, resolve } = Promise.withResolvers<CodeWaitResult>();
-    const { rt, run, wait, reports, awaitCodeWait } = setup(promise);
+    const { rt, run, wait, reports, awaitCodeWait, signingIn } = setup(promise);
     const challenge = vi.fn(async () => undefined);
     expect(await awaitSentLink(rt, run, "/check", challenge)).toBe(true);
     expect(await awaitSentLink(rt, run, "/check", challenge)).toBe(true);
+    expect(signingIn).not.toHaveBeenCalled();
     const result = linked();
     resolve(result);
     await vi.waitFor(() => expect(tabs.updates).toEqual([{ tabId: 1, url: link }]));
@@ -343,6 +346,7 @@ describe("awaitSentLink", () => {
     );
     expect(awaitCodeWait).toHaveBeenCalledTimes(1);
     expect(wait).toMatchObject({ link: true, delivered: true });
+    expect(signingIn.mock.calls).toEqual([["attempt", [run.live.document.origin]]]);
     // Blanked once used, and never logged.
     expect(result).toMatchObject({ url: "", recipient: "", sender: "" });
     expect(JSON.stringify(reports)).not.toContain("synthetic-link-token");

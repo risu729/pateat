@@ -11,6 +11,7 @@ import { browser } from "wxt/browser";
 import type { CodeWaitResult } from "../../service/code-waits";
 import { exportedSettings } from "../../service/settings-sync";
 import type { LinkOfferOpenRequest, LinkOfferOpenResponse } from "../code-wait-wire";
+import { noteSigningIn } from "./credential-sent";
 import {
   linkFits,
   recipientOf,
@@ -228,6 +229,7 @@ async function open(
   wait.delivered = true;
   wait.came = "email";
   showSentCode(rt, wait, false);
+  noteSigningIn(rt, scope.attemptId, [scope.origin]);
   const opened = await browser.tabs
     .update(scope.tabId, { url })
     .then(() => true)

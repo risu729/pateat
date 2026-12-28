@@ -172,6 +172,8 @@ export const LOG_EVENTS = {
     level: "info",
     fields: { recipe: "recipe", recipeRevision: "count", layout: "code", result: "code" },
   },
+  // A sign-in Pateat makes, sent so the site's notice of it is closed (ADR 0095).
+  "service.sign-in": { level: "info", fields: { origin: "origin", result: "code" } },
   // Warning and error lines sent to the service (ADR 0066). Never `warn`, so a
   // failed send is not itself a line to send.
   "service.problems": { level: "info", fields: { lines: "count", result: "code" } },

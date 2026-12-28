@@ -54,6 +54,7 @@ describe("problem report contract (ADR 0066)", () => {
       ["login.popup", { origin: "http://localhost:8080", choice: "none" }],
       ["login.choice", { origin: "http://[::1]:3000", url: "/" }],
       ["login.exception", { message: "storage-failed", url: "/a%2Fb/[id]/sign_in.php" }],
+      ["service.sign-in", { origin: "https://bank.example", result: "failed:rate-limited" }],
     ] as const)
       expect(accepts(problemReportSchema, withFields(event, fields)), event).toBe(true);
   });
@@ -98,6 +99,7 @@ describe("problem report contract (ADR 0066)", () => {
       ["login.attempt", { step: 1.5 }],
       ["login.attempt", { step: -1 }],
       ["vault.sync", { url: "/login" }],
+      ["service.sign-in", { url: "/login" }],
     ] as const)
       expect(accepts(problemReportSchema, withFields(event, fields)), JSON.stringify(fields)).toBe(
         false,

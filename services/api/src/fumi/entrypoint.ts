@@ -31,7 +31,7 @@ function fumiOwnerSecret(env: Env): string | undefined {
 }
 
 /** The owner whose `CodeWaits` fumi's offers go to, or `undefined` when none exists. */
-async function fumiOwner(env: Env): Promise<string | undefined> {
+export async function fumiOwner(env: Env): Promise<string | undefined> {
   const ownerId = fumiOwnerSecret(env);
   if (ownerId === undefined) return undefined;
   const [row] = await drizzle(env.DB)
@@ -43,7 +43,7 @@ async function fumiOwner(env: Env): Promise<string | undefined> {
 }
 
 /** A receipt that echoes the request's identity; `""` for a field that is not a string. */
-function receiptOf(request: unknown, result: FumiOfferResult): FumiReceipt {
+export function receiptOf(request: unknown, result: FumiOfferResult): FumiReceipt {
   const text = (key: string) => {
     const value: unknown =
       typeof request === "object" && request !== null ? Reflect.get(request, key) : undefined;
@@ -58,7 +58,7 @@ function receiptOf(request: unknown, result: FumiOfferResult): FumiReceipt {
 }
 
 /** What `takeFumiOffer` needs of the entrypoint's context. */
-type OfferContext = {
+export type OfferContext = {
   exports: object;
   waitUntil(promise: Promise<unknown>): void;
 };
@@ -175,6 +175,16 @@ export async function fumiReceipt(env: Env, ctx: OfferContext, request: unknown)
 export const AUDIENCE = "pateat-api/fumi-offer-v1";
 
 /**
+ * Lets only the deployed Worker `FUMI_WORKER_ID` through. Any other call throws before its
+ * request is read: every receipt speaks of the request or of its offer.
+ */
+export async function requireFumi(env: Env, token: unknown, entrypoint: string): Promise<void> {
+  const caller = await checkCaller(env, "FUMI_WORKER_ID", AUDIENCE, token);
+  if (caller === "refused") throw new Error(`Unexpected caller of ${entrypoint}`);
+  if (caller === "unavailable") throw new Error(`The caller of ${entrypoint} cannot be checked`);
+}
+
+/**
  * fumi's owner entrypoint (fumi ADR 0014: the named RPC owner `pateat`, Worker
  * `pateat-api`, entrypoint `FumiOffer`), reached only through a Service Binding of the same
  * account. It never logs a request: codes, links, subjects and texts stay in memory.
@@ -186,22 +196,12 @@ export class FumiOffer extends WorkerEntrypoint<Env> {
   }
 
   async offer(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    await this.#requireFumi(token);
+    await requireFumi(this.env, token, "FumiOffer");
     return takeFumiOffer(this.env, this.ctx, request);
   }
 
   async receipt(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    await this.#requireFumi(token);
+    await requireFumi(this.env, token, "FumiOffer");
     return fumiReceipt(this.env, this.ctx, request);
-  }
-
-  /**
-   * Lets only the deployed Worker `FUMI_WORKER_ID` through. Any other call throws before
-   * its request is read: every receipt speaks of the request or of its offer.
-   */
-  async #requireFumi(token: unknown) {
-    const caller = await checkCaller(this.env, "FUMI_WORKER_ID", AUDIENCE, token);
-    if (caller === "refused") throw new Error("Unexpected caller of FumiOffer");
-    if (caller === "unavailable") throw new Error("The caller of FumiOffer cannot be checked");
   }
 }

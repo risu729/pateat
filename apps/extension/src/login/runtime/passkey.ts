@@ -10,6 +10,7 @@ import { browser } from "wxt/browser";
 import type { ConditionalDecision } from "../../passkeys/runtime";
 import { newId } from "@pateat/contracts/ids";
 import { loginMoveFits } from "@pateat/contracts/site";
+import { noteSigningIn } from "./credential-sent";
 import { recordFor, tabAttempt } from "./hold";
 import { countSignIn } from "./relogin";
 import { terminal, idle, openStop } from "./attempt-state";
@@ -165,6 +166,8 @@ export function passkeyAnswered(
     signer.account.itemId === item.itemId
   )
     methodUsed(rt, signer.id, "passkey");
+  // The login under way in the tab, or else a sign-in of its own (ADR 0095).
+  noteSigningIn(rt, signer && !terminal(signer) ? signer.id : newId(), [siteOrigin]);
   // The page the answer went to signed in, as after a submitted password or code: the
   // tab's next page of its origin is the page after a sign-in (ADR 0028), whatever the
   // method (owner, 2026-11-08).

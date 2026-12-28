@@ -5,6 +5,7 @@ export * from "./code-waits";
 export * from "./extension-id";
 export * from "./device-model";
 export * from "./generation";
+export * from "./sign-in-report";
 export * from "./settings";
 export * from "./settings-store";
 export * from "./site-accounts";

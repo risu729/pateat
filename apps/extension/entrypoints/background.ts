@@ -86,6 +86,7 @@ import { readServiceReports } from "../src/service/reports-setting";
 import { createLoginOutcomes } from "../src/service/outcomes";
 import { createProblemReports } from "../src/service/problems";
 import { createRecipeUse } from "../src/service/recipe-use";
+import { createSignInReports } from "../src/service/sign-in-reports";
 import { createDeviceRecipes } from "../src/service/device-recipes";
 import { CODE_WAITS_KEY, createCodeWaits } from "../src/service/code-waits";
 import { createEntryBlocks, ENTRY_BLOCKS_KEY } from "../src/service/entry-blocks";
@@ -358,7 +359,7 @@ export default defineBackground(() => {
     storage: createBrowserLoginOutcomeStorage(),
     report: diagnosticsLog.loginOutcome,
   });
-  // The profile's `serviceReports` setting turns off both of the next two.
+  // The profile's `serviceReports` setting turns off the next three.
   const serviceReportsSetting = () =>
     readServiceReports(async () => (await settings.read()).settings);
   // ADR 0055: every login on a recipe revision sends its result and times once it ended.
@@ -368,6 +369,13 @@ export default defineBackground(() => {
     build: PATEAT_BUILD_REVISION,
     enabled: async () => (await serviceReportsSetting()).send,
     report: diagnosticsLog.loginRecord,
+  });
+  // ADR 0095: every sign-in Pateat makes, as it is made, closes the site's notice of it.
+  const signInReports = createSignInReports({
+    service,
+    transport: serviceTransport,
+    enabled: async () => (await serviceReportsSetting()).send,
+    report: diagnosticsLog.signInReport,
   });
   problemReports = createProblemReports({
     service,
@@ -624,6 +632,7 @@ export default defineBackground(() => {
     signedIn: (tabId, origin) => noteSignIn(tabId, origin),
     credentialSent: (tabId, origin) =>
       void signIns.add(tabId, { origin, sent: true }).catch(() => {}),
+    signingIn: signInReports.signIn,
     badge: loginBadge,
     ...reprompt,
     // ADR 0035 amendment of 2026-12-25: a card verification form of a confirmed login.

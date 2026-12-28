@@ -26,6 +26,7 @@ import { oidcRoutes } from "./routes/oidc";
 import { createPairedDevice, pairLimit } from "./routes/pair";
 import { createProfileEditorRoutes } from "./routes/profile-editor";
 import { recipeRoutes } from "./routes/recipes";
+import { signInRoutes } from "./routes/sign-ins";
 import { settingsRoutes } from "./routes/settings";
 import { jsonBody, requireJsonBody } from "./validation";
 import { appAsset, appPage } from "./web-app";
@@ -68,6 +69,8 @@ export function deviceApi(
       .all("/v1/code-waits", methodNotAllowed("POST"))
       .all("/v1/code-waits/:id", methodNotAllowed("GET, DELETE"))
       .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
+      .route("/v1/sign-ins", signInRoutes)
+      .all("/v1/sign-ins", methodNotAllowed("POST"))
       .route("/v1/card-forms", cardFormRoutes)
       .all("/v1/card-forms", methodNotAllowed("POST"))
       .route("/v1/card-choices", cardChoiceRoutes)

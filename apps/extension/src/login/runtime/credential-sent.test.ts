@@ -5,7 +5,7 @@ import {
   type LoginOperation,
   type LoginRecipe,
 } from "@pateat/contracts";
-import { noteCredentialSent } from "./credential-sent";
+import { noteCredentialSent, notePersonSubmitted, noteSigningIn } from "./credential-sent";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
 
@@ -74,19 +74,15 @@ const mailed = parseLoginRecipe({
 const TOTP = { index: 0, start: 4 };
 const PASSKEY = { index: 1, start: 4 };
 
-/** What `credentialSent` was told for the plan's step at `stepIndex`. */
-function told(
+type NoteOptions = { used?: LoginRecipe; throws?: boolean; press?: { stepIndex: number } };
+
+/** Notes the plan's step at `stepIndex` with the runtime's `options`. */
+function note(
+  options: Partial<Runtime["options"]>,
   stepIndex: number,
   metadata: Record<string, unknown> = {},
-  {
-    used = recipe,
-    throws = false,
-    press,
-  }: { used?: LoginRecipe; throws?: boolean; press?: { stepIndex: number } } = {},
+  { used = recipe, press }: NoteOptions = {},
 ) {
-  const credentialSent = vi.fn<(tabId: number, origin: string) => void>(() => {
-    if (throws) throw new Error("storage unavailable");
-  });
   const run = {
     recipe: used,
     metadata: { id: "attempt", route: "password", handlers: [], account: { origin }, ...metadata },
@@ -94,8 +90,20 @@ function told(
   } as unknown as Execution;
   const step = attemptPlan(used, run.metadata)?.[stepIndex]?.step;
   if (!step) throw new Error(`No step ${stepIndex}`);
-  const rt = { options: { credentialSent } } as unknown as Runtime;
+  const rt = { options } as unknown as Runtime;
   noteCredentialSent(rt, run, { stepIndex, step } as LoginOperation, press);
+}
+
+/** What `credentialSent` was told for the plan's step at `stepIndex`. */
+function told(
+  stepIndex: number,
+  metadata: Record<string, unknown> = {},
+  options: NoteOptions = {},
+) {
+  const credentialSent = vi.fn<(tabId: number, origin: string) => void>(() => {
+    if (options.throws) throw new Error("storage unavailable");
+  });
+  note({ credentialSent }, stepIndex, metadata, options);
   return credentialSent.mock.calls;
 }
 
@@ -160,6 +168,96 @@ describe("a step that may send a credential (ADR 0007 amendment of 2026-12-25)",
 
   it("never lets a failing listener stop the step", () => {
     expect(() => told(3, {}, { throws: true })).not.toThrow();
+  });
+});
+
+describe("a login that may be signing in (ADR 0095)", () => {
+  type SigningIn = NonNullable<Runtime["options"]["signingIn"]>;
+
+  it("tells of the login's origin and then its page's, once, before the step", () => {
+    const calls: unknown[] = [];
+    note(
+      {
+        signingIn: (login, origins) => void calls.push(["signing-in", login, [...origins]]),
+        credentialSent: (_tabId, sent) => void calls.push(["sent", sent]),
+      },
+      3,
+      { pageOrigin: "https://portal.example" },
+    );
+    expect(calls).toEqual([
+      ["signing-in", "attempt", [origin, "https://portal.example"]],
+      ["sent", origin],
+      ["sent", "https://portal.example"],
+    ]);
+  });
+
+  it("tells once of a page that is the login's own", () => {
+    const signingIn = vi.fn<SigningIn>();
+    note({ signingIn }, 3, { pageOrigin: origin });
+    note({ signingIn }, 3);
+    expect(signingIn.mock.calls).toEqual([
+      ["attempt", [origin]],
+      ["attempt", [origin]],
+    ]);
+  });
+
+  it.each<[string, number, Record<string, unknown>, NoteOptions]>([
+    ["a fill that only prepares", 0, {}, {}],
+    ["the identifier's Next", 1, {}, {}],
+    ["a passkey handler's button", 4, { handlers: [PASSKEY] }, {}],
+    ["a login that only fills", 0, { fillOnly: true }, { used: pinPad }],
+  ])("does not tell of %s", (_name, stepIndex, metadata, options) => {
+    const signingIn = vi.fn<SigningIn>();
+    note({ signingIn }, stepIndex, metadata, options);
+    expect(signingIn).not.toHaveBeenCalled();
+  });
+
+  it("never lets a failing listener stop the step or the other listener", () => {
+    const signingIn = vi.fn<SigningIn>(() => {
+      throw new Error("synthetic");
+    });
+    const credentialSent = vi.fn<(tabId: number, origin: string) => void>();
+    expect(() => note({ signingIn, credentialSent }, 3)).not.toThrow();
+    expect(credentialSent.mock.calls).toEqual([[7, origin]]);
+    const rt = { options: { signingIn } } as unknown as Runtime;
+    expect(() => noteSigningIn(rt, "attempt", [origin])).not.toThrow();
+    expect(signingIn).toHaveBeenCalledTimes(2);
+  });
+
+  const page = { tabId: 7, frameId: 0, documentId: "document-1", origin };
+  /** What the person's submit on `document` tells of a login with this metadata on `page`. */
+  function submitted(metadata: Record<string, unknown>, document: Partial<typeof page> = {}) {
+    const signingIn = vi.fn<SigningIn>();
+    const run = {
+      metadata: { id: "attempt", account: { origin }, ...metadata },
+      live: { document: page },
+    };
+    const rt = {
+      options: { signingIn },
+      attempts: new Map([[7, run]]),
+    } as unknown as Runtime;
+    notePersonSubmitted(rt, { ...page, ...document });
+    return signingIn.mock.calls;
+  }
+
+  it("tells as the person submits what Pateat filled for them", () => {
+    expect(submitted({ fillOnly: true })).toEqual([["attempt", [origin]]]);
+    expect(submitted({ signInFill: true, pageOrigin: "https://portal.example" })).toEqual([
+      ["attempt", [origin, "https://portal.example"]],
+    ]);
+  });
+
+  it("does not tell of a submit of a login that submits itself, or on another page", () => {
+    expect(submitted({})).toEqual([]);
+    expect(submitted({ fillOnly: true }, { documentId: "document-2" })).toEqual([]);
+    expect(submitted({ fillOnly: true }, { tabId: 8 })).toEqual([]);
+  });
+
+  it("does nothing without a listener", () => {
+    expect(() => note({}, 3)).not.toThrow();
+    expect(() =>
+      noteSigningIn({ options: {} } as unknown as Runtime, "attempt", [origin]),
+    ).not.toThrow();
   });
 });
 

@@ -455,6 +455,14 @@ export type LoginRuntimeOptions = {
    */
   credentialSent?: (tabId: number, origin: string) => void;
   /**
+   * Told of a login's ID and origins each time it may be signing in: just before a step that
+   * may send a credential or a sign-in link opens, as the person submits what Pateat filled,
+   * as the tab returns from an identity provider, as a passkey request is answered, also
+   * outside a login (an ID of its own), and once it reached signed in. The service explains
+   * the site's sign-in notice with it (ADR 0095). Never changes the login.
+   */
+  signingIn?: (login: string, origins: readonly string[]) => void;
+  /**
    * Automatic vault sync (ADR 0025). Each page announcement starts a due check and
    * holds vault replacement off while it is handled; a page that may start a login
    * first waits briefly for a running check.

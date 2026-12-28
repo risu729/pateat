@@ -28,6 +28,7 @@ import { LOGIN_STEP_WAIT_MS } from "../../wire/constants";
 import { send, publish, reportAttempt } from "../attempt";
 import { keep, quietly } from "../session-store";
 import { choiceAccount, itemMatchesUrl } from "../plan";
+import { noteSigningIn } from "../credential-sent";
 import { hideUsernames } from "../markers";
 import { openPasswordWindow } from "../master-password";
 import { openMethods, type MethodMarks } from "../methods";
@@ -640,6 +641,7 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
       // it the flow waits, as an RP page on the way to the IdP does.
       if (!original && work.phase === "entering-idp" && work.operation?.stage === "spent") {
         if (work.reading) return afterReading(rt, ctx, work);
+        if (work.parent) noteSigningIn(rt, work.parent.id, [work.account.origin]);
         const pressed = pressedEntry(work);
         // An entry pressed for its label alone and never seen at the mapped origin may
         // have gone to another provider that answered by a redirect alone, as an IdP with
@@ -682,6 +684,7 @@ export async function ssoAdmit(rt: Runtime, ctx: AdmitContext): Promise<Readines
     }
     if (work.reading) return afterReading(rt, ctx, work);
     work.phase = "returning-rp";
+    if (work.parent) noteSigningIn(rt, work.parent.id, [work.account.origin]);
     const { result, asks } = await whileReading(work, async () => {
       await detachChild(rt, work);
       const read = await returned(rt, work, ctx.live);

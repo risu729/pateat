@@ -39,6 +39,7 @@ import {
   type RecipeGenerationResult,
   type RecipePageSampleRequest,
   type RecipeUseReport,
+  type SignInReport,
   type SyncDeviceState,
   type SyncRecipeChange,
   type SyncRecipeChanges,
@@ -329,6 +330,8 @@ export interface ServiceTransport {
     recipeId: string,
     report: RecipeUseReport,
   ): Promise<OutcomeResult>;
+  /** `POST /v1/sign-ins`: Pateat signs in to a site now, its origin only (ADR 0095). */
+  reportSignIn(origin: string, credential: string, report: SignInReport): Promise<OutcomeResult>;
   /**
    * `POST /v1/device/problems`: the device's `warn` and `error` log lines, and `info` lines
    * saying why Pateat did nothing, not sent yet, as they may leave the device (ADR 0066).
@@ -636,6 +639,9 @@ export function createServiceTransport(
     },
     reportUse(origin, credential, recipeId, report) {
       return post(origin, credential, `/v1/recipes/${encodeURIComponent(recipeId)}/use`, report);
+    },
+    reportSignIn(origin, credential, report) {
+      return post(origin, credential, "/v1/sign-ins", report);
     },
     reportProblems(origin, credential, report) {
       // Until the service has the route, its 404 keeps the lines for a later run.

@@ -25,6 +25,14 @@ import {
   type StoredOfferResult,
 } from "./offer";
 import { importWaitKey, sealValue } from "./seal";
+import {
+  claimSignIn,
+  createSignInTable,
+  keepSignIn,
+  SIGN_IN_KEPT_MS,
+  type SignIn,
+  type SignInNotice,
+} from "../login-notices/store";
 
 /** How long a wait lasts from its registration (ADR 0092). */
 export const CODE_WAIT_MS = 10 * 60 * 1000;
@@ -136,7 +144,8 @@ const matchedWait = (row: WaitRow): MatchedWait => ({
  * are stored only encrypted to the wait's key and are never logged. A wait's learned
  * senders are stored as they came: they are the owner's synced settings, not vault values,
  * and are never logged either; the domain of a candidate is kept beside it for the wait's
- * life at most, and is never logged.
+ * life at most, and is never logged. It also keeps the owner's sign-ins of the last hour,
+ * which explain the sites' notices of them (ADR 0095).
  */
 export class CodeWaits extends DurableObject<Env> {
   /** Held `GET`s per wait, woken when the wait's state changes. */
@@ -179,6 +188,7 @@ export class CodeWaits extends DurableObject<Env> {
         created_at INTEGER NOT NULL
       );
     `);
+    createSignInTable(ctx.storage.sql);
   }
 
   #wait(id: string, deviceId: string): WaitRow | undefined {
@@ -222,17 +232,19 @@ export class CodeWaits extends DurableObject<Env> {
     });
   }
 
-  /** Sets the alarm to the next expiry, forgotten wait or old receipt, if any. */
+  /** Sets the alarm to the next expiry, forgotten wait, old receipt or sign-in, if any. */
   async #schedule(now: number) {
     const [next] = this.ctx.storage.sql
       .exec<{ at: number | null }>(
         `SELECT min(at) AS at FROM (
           SELECT CASE WHEN expires > ?1 THEN expires ELSE expires + ?2 END AS at FROM waits
           UNION ALL SELECT created_at + ?3 FROM receipts
+          UNION ALL SELECT last_at + ?4 FROM sign_ins
         )`,
         now,
         EXPIRED_KEPT_MS,
         RECEIPT_MS,
+        SIGN_IN_KEPT_MS,
       )
       .toArray();
     if (next?.at == null) await this.ctx.storage.deleteAlarm();
@@ -441,13 +453,52 @@ export class CodeWaits extends DurableObject<Env> {
     });
     const result = await this.#give(matches, source, options.modelKeywords ?? {});
     if (!matches.length) await this.#propose(fitting, source);
+    this.#keepReceipt(source, result, now);
+    await this.#schedule(now);
+    return result;
+  }
+
+  #keepReceipt(
+    { operationId, requestSha256 }: { operationId: string; requestSha256: string },
+    result: StoredOfferResult,
+    now: number,
+  ) {
     this.ctx.storage.sql.exec(
       "INSERT INTO receipts (operation_id, request_sha256, result, created_at) VALUES (?, ?, ?, ?)",
-      source.operationId,
-      source.requestSha256,
+      operationId,
+      requestSha256,
       result,
       now,
     );
+  }
+
+  /** Keeps a sign-in Pateat makes now on a device (ADR 0095). */
+  async signedIn(signIn: SignIn): Promise<void> {
+    const now = Date.now();
+    keepSignIn(this.ctx.storage.sql, signIn, now);
+    await this.#schedule(now);
+  }
+
+  /**
+   * Closes a site's sign-in notice that one of Pateat's own sign-ins explains (ADR 0095):
+   * `handled` then, else `not_applicable`, as always for a mail that is no such notice
+   * (`notice` undefined). Results are kept and repeated as `offer`'s are, and a new operation
+   * whose attempt expired takes no sign-in. It takes one before it first awaits, so two
+   * notices never share one.
+   */
+  async closeNotice(
+    operation: { operationId: string; requestSha256: string; expiresAt: number },
+    notice: SignInNotice | undefined,
+  ): Promise<CodeOfferResult> {
+    const stored = this.#receipt(operation.operationId);
+    if (stored)
+      return stored.request_sha256 === operation.requestSha256 ? stored.result : "rejected";
+    const now = Date.now();
+    if (now >= operation.expiresAt) return "retryable_error";
+    const closed =
+      notice !== undefined && claimSignIn(this.ctx.storage.sql, notice, operation.operationId);
+    const result = closed ? "handled" : "not_applicable";
+    this.#keepReceipt(operation, result, now);
     await this.#schedule(now);
     return result;
   }
@@ -568,7 +619,7 @@ export class CodeWaits extends DurableObject<Env> {
     return "handled";
   }
 
-  /** Forgets values of expired waits and deletes waits and receipts past their keeping. */
+  /** Forgets values of expired waits and deletes what is past its keeping. */
   override async alarm() {
     const now = Date.now();
     this.ctx.storage.sql.exec(
@@ -577,6 +628,7 @@ export class CodeWaits extends DurableObject<Env> {
     );
     this.ctx.storage.sql.exec("DELETE FROM waits WHERE expires + ? <= ?", EXPIRED_KEPT_MS, now);
     this.ctx.storage.sql.exec("DELETE FROM receipts WHERE created_at + ? <= ?", RECEIPT_MS, now);
+    this.ctx.storage.sql.exec("DELETE FROM sign_ins WHERE last_at + ? <= ?", SIGN_IN_KEPT_MS, now);
     await this.#schedule(now);
   }
 }

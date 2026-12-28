@@ -395,6 +395,26 @@ export function registerProblemCases({ setup }: Pick<LogTestContext, "setup">) {
         expect(v.is(problemEntrySchema, { seq: index + 1, ...line }), line.event).toBe(true);
   });
 
+  it("sends a sign-in report the service did not take, and no other (ADR 0095)", async () => {
+    const { logger, pseudonym } = setup();
+    const event = "service.sign-in" as const;
+    const warn = { level: "warn" } as const;
+    await logger.log(event, { origin: "https://bank.example", result: "kept" });
+    await logger.log(event, { origin: "https://bank.example", result: "rejected" }, warn);
+    await logger.log(event, { origin: "https://shop.example", result: "failed:threw" }, warn);
+    const [kept, ...left] = (await logger.entries()).map(problemLine);
+    expect(kept).toBeUndefined();
+    expect(left.map((line) => line?.fields)).toEqual([
+      { origin: "https://bank.example", result: "rejected" },
+      // A site not set up stays a pseudonym.
+      {
+        origin: `origin:${await pseudonym("origin", "https://shop.example", 8)}`,
+        result: "failed:threw",
+      },
+    ]);
+    for (const line of left) expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
+  });
+
   it("carries only what the contract lets each event carry", () => {
     // Each log event and its fields, less vault pseudonyms and any other page than the
     // line's own (`previousUrl`), with that URL as a path, is what `PROBLEM_EVENT_FIELDS`

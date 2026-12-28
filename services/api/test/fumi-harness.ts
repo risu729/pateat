@@ -44,10 +44,13 @@ export type Input = {
   };
 };
 
-/** A fumi owner request with its hash and an attempt that expires in five seconds. */
-export async function request(
-  input: Partial<Input> = {},
-  extra: { receivedAt?: string | null; expiresAt?: number; operationId?: string } = {},
+type RequestExtra = { receivedAt?: string | null; expiresAt?: number; operationId?: string };
+
+/** A fumi owner request to a plugin, with its hash and an attempt that expires in five seconds. */
+export async function ownerRequest<T extends object>(
+  pluginId: string,
+  input: T,
+  extra: RequestExtra = {},
 ) {
   const hashed = {
     schemaVersion: 1,
@@ -61,10 +64,23 @@ export async function request(
           ? new Date(Date.now() + 1000).toISOString()
           : extra.receivedAt,
     },
-    pluginId: "pateat",
+    pluginId,
     manifestVersion: "1",
     manifestSha256: hex("d"),
-    input: {
+    input,
+  };
+  return {
+    ...hashed,
+    requestSha256: await sha256(JSON.stringify(canonical(hashed))),
+    attempt: { generation: 1, expiresAt: extra.expiresAt ?? Date.now() + 5000 },
+  };
+}
+
+/** `ownerRequest` to `FumiOffer`'s plugin, by default mail with a sign-in code. */
+export const request = (input: Partial<Input> = {}, extra: RequestExtra = {}) =>
+  ownerRequest<Input>(
+    "pateat",
+    {
       channel: "mail",
       from: "Luma <no-reply@luma.com>",
       to: "person@example.com",
@@ -74,13 +90,8 @@ export async function request(
       signIn: { codes: [{ value: "482913", display: "482913" }], links: [] },
       ...input,
     },
-  };
-  return {
-    ...hashed,
-    requestSha256: await sha256(JSON.stringify(canonical(hashed))),
-    attempt: { generation: 1, expiresAt: extra.expiresAt ?? Date.now() + 5000 },
-  };
-}
+    extra,
+  );
 
 export const sms = (text: string, input: Partial<Input> = {}) =>
   request({
@@ -106,12 +117,16 @@ const FUMI = "d".repeat(32);
 /** The claims of the token that fumi's Worker sends, for `signWorkerToken`. */
 export const fumiClaims = { aud: "pateat-api/fumi-offer-v1", sub: `worker:${FUMI}` };
 
-/** `FumiOffer` as any caller of its binding sees it. */
-export const { FumiOffer } = exports as unknown as {
-  FumiOffer: Record<"offer" | "receipt", (body: unknown, token?: string) => Promise<unknown>> & {
-    manifest(): Promise<{ json: string; sha256: string }>;
-  };
-};
+type OwnerEntrypoint = Record<
+  "offer" | "receipt",
+  (body: unknown, token?: string) => Promise<unknown>
+> & { manifest(): Promise<{ json: string; sha256: string }> };
+
+/** `FumiOffer` and `FumiLoginNotice` as any caller of their bindings sees them. */
+export const { FumiOffer, FumiLoginNotice } = exports as unknown as Record<
+  "FumiOffer" | "FumiLoginNotice",
+  OwnerEntrypoint
+>;
 
 export const offer = async (body: unknown) =>
   FumiOffer.offer(body, await signWorkerToken(fumiClaims));

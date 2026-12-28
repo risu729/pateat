@@ -1,4 +1,10 @@
-import { attemptPlan, loginStepEffect, type LoginOperation } from "@pateat/contracts";
+import {
+  attemptPlan,
+  loginStepEffect,
+  sameLoginDocument,
+  type LoginDocument,
+  type LoginOperation,
+} from "@pateat/contracts";
 import type { Runtime } from "./state";
 import { selfSubmitStep } from "./steps";
 import type { Execution, KeypadPress } from "./types";
@@ -50,12 +56,36 @@ export function noteCredentialSent(
   operation: LoginOperation,
   press?: Pick<KeypadPress, "stepIndex">,
 ): void {
-  if (!rt.options.credentialSent || !sendsCredential(run, operation, press)) return;
+  const { credentialSent, signingIn } = rt.options;
+  if (!(credentialSent || signingIn) || !sendsCredential(run, operation, press)) return;
   const { account, pageOrigin } = run.metadata;
-  for (const origin of new Set([account.origin, pageOrigin ?? account.origin]))
+  const origins = new Set([account.origin, pageOrigin ?? account.origin]);
+  noteSigningIn(rt, run.metadata.id, origins);
+  for (const origin of origins)
     try {
-      rt.options.credentialSent(run.live.document.tabId, origin);
+      credentialSent?.(run.live.document.tabId, origin);
     } catch {
       // Never changes the login.
     }
+}
+
+/** Tells `options.signingIn` that `login` at `origins` may be signing in now (ADR 0095). */
+export function noteSigningIn(rt: Runtime, login: string, origins: Iterable<string>): void {
+  try {
+    rt.options.signingIn?.(login, [...origins]);
+  } catch {
+    // Never changes the login.
+  }
+}
+
+/**
+ * The person submitted a sign-in on `document`: with what a login of it filled for them to
+ * submit, that login may be signing in now (ADR 0095).
+ */
+export function notePersonSubmitted(rt: Runtime, document: LoginDocument): void {
+  const run = rt.attempts.get(document.tabId);
+  if (!run || !(run.metadata.fillOnly || run.metadata.signInFill)) return;
+  if (!sameLoginDocument(run.live.document, document)) return;
+  const { id, account, pageOrigin } = run.metadata;
+  noteSigningIn(rt, id, new Set([account.origin, pageOrigin ?? account.origin]));
 }
