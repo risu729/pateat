@@ -280,6 +280,19 @@ test("says plainly when the page has no sign-in form", async () => {
   await expect.element(button()).toBeDisabled();
 });
 
+test.each([
+  ["page-pending", "Waiting for this page to respond…"],
+  ["document-gone", "The page changed or is not ready. Reload it, then try again."],
+] as const)("asks again while the page is %s, and then lists its account", async (reason, text) => {
+  const h = await mount({ ok: true, targets: [], reason });
+  await expect.element(page.getByText(text)).toBeVisible();
+  await expect.element(button()).toBeDisabled();
+  h.client.get.mockResolvedValue({ ok: true, targets: [target()] });
+  // Only the open popup's own next question brings the answer.
+  await expect.element(button(), { timeout: 5000 }).toBeEnabled();
+  await expect.element(page.getByText(text)).not.toBeInTheDocument();
+});
+
 // A Log in now that waits for the person's sign-in method choice (ADR 0085, amended
 // 2026-11-18), and why one that could not start ended.
 test("points to the method choice while the request waits for it, and can cancel it", async () => {

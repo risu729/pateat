@@ -15,6 +15,7 @@ import {
   setupRequest,
   useOnly,
 } from "./connection-fixture";
+import { withStoppedLoginWorker } from "./login-fixture";
 import { startLoginFixture } from "./login-server";
 import { withVaultProfile, type VaultBrowser } from "./vault-fixture";
 
@@ -311,6 +312,46 @@ test("Log in now takes over a profile autofill parked on its read-only wait", as
       expect(after.attempts).toHaveLength(1);
       expect(after.attempts[0]).not.toHaveProperty("signInFill");
       await unchangedFillPolicy(options);
+    });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("Log in now lists the accounts once a page that was slow to answer a restarted worker does", async () => {
+  const fixture = await startLoginFixture(0, { password });
+  try {
+    await withVaultProfile(async (open) => {
+      const browser = await open();
+      const { options, accountValue } = await configure(browser, fixture);
+      // Without a saved default the restarted worker asks the page only for the popup.
+      const initial = await settingsRequest(options);
+      await settingsRequest(options, {
+        version: 1,
+        type: "settings.save",
+        expectedRevision: initial.snapshot.revision,
+        settings: { ...initial.snapshot.settings, siteDefaults: [] },
+      });
+      const site = await browser.context.newPage();
+      await site.goto(`${origin}/single`);
+      const before = await openPopup(browser.context, options, site, browser.extensionId);
+      const account = { name: "Account to log in with", exact: true };
+      await expect(before.getByRole("combobox", account)).toBeVisible();
+      await before.close();
+      await withStoppedLoginWorker(browser.context, browser.background, options, async () => {
+        // An open dialog stops the page's scripts, its content script's included.
+        const shown = site.waitForEvent("dialog");
+        await site.evaluate(() => void setTimeout(() => alert("Synthetic pause")));
+        const dialog = await shown;
+        const popup = await openPopup(browser.context, options, site, browser.extensionId);
+        await expect(popup.locator("#popup-manual-status")).toHaveText(
+          "Waiting for this page to respond…",
+        );
+        await expect(popup.getByRole("combobox", account)).toHaveCount(0);
+        await dialog.accept();
+        await expect(popup.getByRole("combobox", account)).toBeVisible();
+        await finishFromPopup(options, site, popup, accountValue);
+      });
     });
   } finally {
     await fixture.close();

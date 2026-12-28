@@ -33,6 +33,7 @@ export const manualEn = {
     "The login could not start. Check Diagnostics for the reason, then try again.",
   "Checking the page before starting the login…": "Checking the page before starting the login…",
   "Preparing this login…": "Preparing this login…",
+  "Waiting for this page to respond…": "Waiting for this page to respond…",
   "No sign-in form was found on this page.": "No sign-in form was found on this page.",
   "Cancel this login": "Cancel this login",
   "Cancelled. Nothing will start from this request.":

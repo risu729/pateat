@@ -597,7 +597,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
 
   /**
    * The `login.reconnect` sends in flight by tab: a restarted worker's own to each tab it
-   * asks to announce again, and the popup offer's to a verification page (ADR 0035).
+   * asks to announce again, and the popup offer's to a page the worker does not know.
    * `sent` settles once the restarted worker sent its own, or found none to send.
    */
   const reconnects = {

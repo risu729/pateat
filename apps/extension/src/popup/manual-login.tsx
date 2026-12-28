@@ -41,6 +41,8 @@ export function manualReason(reason: string | undefined, t: TFunction, fill = fa
     case "stale-document":
     case "document-gone":
       return t("The page changed or is not ready. Reload it, then try again.");
+    case "page-pending":
+      return t("Waiting for this page to respond…");
     // Shown on every web page: one without a sign-in form is not asked to reload.
     case "no-document":
       return t("No sign-in form was found on this page.");
@@ -291,6 +293,8 @@ export function ManualLogin({
           answer.status?.state === "choosing" ||
           fillRunning(answer.fill) ||
           answer.reason === "origin-busy" ||
+          answer.reason === "page-pending" ||
+          answer.reason === "document-gone" ||
           answer.reason === "login-running")
         ? 1000
         : false;

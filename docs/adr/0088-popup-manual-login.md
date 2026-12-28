@@ -366,3 +366,47 @@ replaced.
   site (`origin-busy`), as the owner decided on 2026-10-23 so that no second
   code is sent. The popup now says so and what to do: "A login in another tab
   still holds this site. Finish it there or close that tab, then try again."
+
+## Amendment 2026-12-28: a page that has not answered yet
+
+Decided by an agent as a fix, not confirmed by the owner. It replaces the end of
+"Each wait is bounded" in
+[ADR 0035's amendment of 2026-11-17](0035-page-kinds-per-site.md#amendment-2026-11-17-fill-after-a-worker-restart),
+by which the popup said that no sign-in form was found.
+
+Evidence (the owner's Chrome, 2026-12-28, 02:38 UTC): on `chatgpt.com`, with the
+site paused, the popup offered two accounts at 02:38:15. Opened again at
+02:38:31 and at 02:38:55, it said "No sign-in form was found on this page.": the
+worker no longer knew the page, and asking the page did not bring it back. The
+log has a start of the worker at 02:38:28, 13 seconds after that answer, which
+is before Chrome stops an idle worker. So the likely cause is a second reload of
+the extension, which cuts the open page off (`document-gone` below); a reload of
+the same build logs only the worker's start, so this is not confirmed. A
+Chromium test with a stopped worker and a page that takes longer than 1.5
+seconds to answer (`page-pending`) shows the same words, and the popup kept them
+for as long as it was open.
+
+- **`page-pending`.** The offer still waits 1.5 seconds at most. When the page
+  has by then not answered the worker's request to announce, its announcement is
+  still being admitted, as behind a vault update, or it still loads or was left
+  while it was asked, the popup says "Waiting for this page to respond…" and
+  asks again a second after each answer while it is open. The top page gets no
+  second request while its own is unanswered. A frame that answered already is
+  offered only once the top page did, whose answer changes the frame's
+  fingerprint and would undo a choice made before it.
+- **`document-gone`.** When a loaded page has no content script of this
+  extension, as one opened before the extension was reloaded or updated, the
+  popup asks for a reload of the page. Chrome tells the worker of such a page
+  and of one where it runs no extension, such as its Web Store, with the same
+  error, so the popup asks for a reload there too. A login that runs in a frame
+  of the tab is said first, since a reload would end it.
+- **`no-site-access`** for a site that Chrome does not let Pateat read, whose
+  text says to allow it.
+- **`no-document`** is left for a page that answered and is not tracked. It
+  keeps "No sign-in form was found on this page."
+- **A paused site is asked too.**
+  [ADR 0085's amendment of 2026-11-18](0085-one-item-for-native-and-sso-login.md#amendment-2026-11-18-sso-starts-automatically-on-the-login-page)
+  asked only a page whose site no rule pauses, so on a site paused until resumed
+  or left out of the allowed sites, **Log in now** was gone once the worker had
+  stopped, though it works there. The announcement is admitted as the page's
+  first was and starts nothing by itself.
