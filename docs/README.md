@@ -146,6 +146,7 @@ reason when the amendment changes a recorded owner instruction.
 - [0092: Codes and sign-in links sent to the person, through fumi](adr/0092-codes-and-links-sent-to-the-person.md)
 - [0093: Use Recludat in a managed browser](adr/0093-recludat-managed-vault.md)
 - [0094: Share the provider and managed client through Recludat packages](adr/0094-recludat-packages.md)
+- [0095: Close a site's notice of a sign-in Pateat made](adr/0095-close-notices-of-own-sign-ins.md)
 
 This layout follows the useful separation in
 [Kogane ADR 0041](https://github.com/risu729/kogane/blob/main/docs/adr/0041-documentation-scope.md),

@@ -233,6 +233,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       signedIn?: (tabId: number, origin: string) => void;
       /** Told of a login's step that may send a credential (ADR 0007). */
       credentialSent?: (tabId: number, origin: string) => void;
+      /** Told of a login's origins each time it may be signing in (ADR 0095). */
+      signingIn?: (login: string, origins: readonly string[]) => void;
       /** Spins a tab's toolbar badge while a model request is in flight. */
       spin?: (tabId: number) => () => void;
       /** The toolbar badge, which keeps the tab's page status for the popup (ADR 0038). */
@@ -524,6 +526,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
           current.userId !== undefined),
       ...(live.signedIn ? { signedIn: live.signedIn } : {}),
       ...(live.credentialSent ? { credentialSent: live.credentialSent } : {}),
+      ...(live.signingIn ? { signingIn: live.signingIn } : {}),
       ...(live.logout ? { logout: live.logout } : {}),
       ...(live.pauses ? { pauses: live.pauses } : {}),
       ...(live.askMasterPassword ? { askMasterPassword: live.askMasterPassword } : {}),

@@ -502,6 +502,54 @@ describe("reportUse", () => {
   });
 });
 
+describe("reportSignIn (ADR 0095)", () => {
+  const report = {
+    version: 1,
+    login: "0198a1c2-0000-7000-8000-000000000001",
+    origin: "https://bank.example",
+  } as const;
+  const send = (fetch: typeof globalThis.fetch) =>
+    createServiceTransport({ fetch }).reportSignIn(ORIGIN, CREDENTIAL, report);
+
+  it("posts only the site's origin with the device credential, no cookies and no redirects", async () => {
+    const fetch = respond(204);
+    expect(await send(fetch)).toEqual({ kind: "kept" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe(`${ORIGIN}/v1/sign-ins`);
+    expect(init).toMatchObject({
+      method: "POST",
+      redirect: "error",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+    expect(init!.headers).toEqual({
+      Authorization: `Bearer ${CREDENTIAL}`,
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(init!.body as string)).toEqual(report);
+  });
+
+  it.each([
+    // A service without the route refuses it.
+    [404, { error: "not_found" }, { kind: "refused" }],
+    [400, { error: "bad_request" }, { kind: "refused" }],
+    [401, { error: "device_revoked" }, { kind: "rejected" }],
+    [429, { error: "rate_limited" }, { kind: "failed", error: "rate-limited" }],
+    [500, { error: "internal_error" }, { kind: "failed", error: "unexpected-response" }],
+  ])("answers %i as its kind", async (status, body, expected) => {
+    expect(await send(respond(status, body))).toEqual(expected);
+  });
+
+  it("reports an unreachable service", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await send(fetch)).toEqual({ kind: "failed", error: "unreachable" });
+  });
+});
+
 describe("reportProblems (ADR 0066)", () => {
   const report: ProblemReport = {
     version: 1,

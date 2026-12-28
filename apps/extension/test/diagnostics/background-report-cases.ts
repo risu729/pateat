@@ -253,6 +253,41 @@ export function registerBackgroundReportCases() {
     vi.restoreAllMocks();
   });
 
+  it("logs each sign-in sent to the service by its site and result alone (ADR 0095)", async () => {
+    const log = createDiagnosticsLog({
+      build: { version: "0.1.0", revision: "1c42ad3" },
+      settings: async () => {
+        throw new Error("not needed");
+      },
+      recipeCache: async () => undefined,
+      connections: async () => ({ ok: true, kind: "status", connections: [] }),
+      databaseName: `log-test-${crypto.randomUUID()}`,
+      scope: { addEventListener: () => undefined } as never,
+    });
+    for (const level of ["debug", "info", "warn"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    const results = [
+      ["kept", "info"],
+      // A service without the route refuses it; that is expected, not a problem.
+      ["refused", "info"],
+      ["failed:unreachable", "info"],
+      ["rejected", "warn"],
+      ["failed:rate-limited", "warn"],
+      ["failed:threw", "warn"],
+    ] as const;
+    const signIns = async () =>
+      (await log.logger.entries()).filter((entry) => entry.event === "service.sign-in");
+    for (const [result] of results) log.signInReport({ origin: "https://bank.example", result });
+    await vi.waitFor(async () => expect(await signIns()).toHaveLength(results.length));
+    expect((await signIns()).map(({ level, fields }) => [fields["result"], level])).toEqual(
+      results.map((entry) => [...entry]),
+    );
+    for (const { fields } of await signIns())
+      expect(Object.keys(fields).toSorted()).toEqual(["origin", "result"]);
+    expect(LOG_EVENTS["service.sign-in"].fields).toEqual({ origin: "origin", result: "code" });
+    vi.restoreAllMocks();
+  });
+
   it("warns of recipe changes a sync left out as unreadable (#959)", async () => {
     const log = createDiagnosticsLog({
       build: { version: "0.1.0", revision: "1c42ad3" },

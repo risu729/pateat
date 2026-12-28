@@ -50,40 +50,56 @@ const signInSchema = v.strictObject({
   ),
 });
 
-/** The fields of fumi's owner request that `requestSha256` covers. */
-const hashedSchema = v.strictObject({
-  schemaVersion: v.literal(1),
-  kind: v.literal("owner"),
-  operationId: hex64,
-  source: v.strictObject({
-    eventId: hex64,
-    rawSha256: hex64,
-    receivedAt: v.nullable(v.pipe(v.string(), v.maxLength(40), v.isoTimestamp())),
-  }),
-  pluginId: v.literal(FUMI_PLUGIN_ID),
-  manifestVersion: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u)),
-  manifestSha256: hex64,
-  input: v.strictObject({
+/** The input fields that more than one of Pateat's owners takes. */
+export const mailFields = {
+  subject: field,
+  text: v.pipe(v.string(), v.maxLength(MAX_OFFER_TEXT)),
+  authenticatedDomain: v.nullish(v.pipe(v.string(), v.minLength(1), v.maxLength(253)), null),
+};
+
+/**
+ * fumi's owner request to the plugin `pluginId`: the fields `requestSha256` covers, with the
+ * `input` its manifest requests, then the hash and the attempt.
+ */
+export const ownerRequestSchema = <
+  const PluginId extends string,
+  Input extends v.GenericSchema<unknown>,
+>(
+  pluginId: PluginId,
+  input: Input,
+) =>
+  v.strictObject({
+    schemaVersion: v.literal(1),
+    kind: v.literal("owner"),
+    operationId: hex64,
+    source: v.strictObject({
+      eventId: hex64,
+      rawSha256: hex64,
+      receivedAt: v.nullable(v.pipe(v.string(), v.maxLength(40), v.isoTimestamp())),
+    }),
+    pluginId: v.literal(pluginId),
+    manifestVersion: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u)),
+    manifestSha256: hex64,
+    input,
+    requestSha256: hex64,
+    attempt: v.strictObject({
+      generation: v.pipe(v.number(), v.integer(), v.minValue(0)),
+      /** When fumi stops waiting for this attempt, in milliseconds since the epoch. */
+      expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+    }),
+  });
+
+/** `FumiOffer.offer()`'s argument. */
+export const fumiOfferRequestSchema = ownerRequestSchema(
+  FUMI_PLUGIN_ID,
+  v.strictObject({
+    ...mailFields,
     channel: v.picklist(["mail", "sms"]),
     from: field,
     to: field,
-    subject: field,
-    text: v.pipe(v.string(), v.maxLength(MAX_OFFER_TEXT)),
-    authenticatedDomain: v.nullish(v.pipe(v.string(), v.minLength(1), v.maxLength(253)), null),
     signIn: signInSchema,
   }),
-});
-
-/** `FumiOffer.offer()`'s argument: the hashed request with its hash and attempt. */
-export const fumiOfferRequestSchema = v.strictObject({
-  ...hashedSchema.entries,
-  requestSha256: hex64,
-  attempt: v.strictObject({
-    generation: v.pipe(v.number(), v.integer(), v.minValue(0)),
-    /** When fumi stops waiting for this attempt, in milliseconds since the epoch. */
-    expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
-  }),
-});
+);
 export type FumiOfferRequest = v.InferOutput<typeof fumiOfferRequestSchema>;
 
 /** `FumiOffer.receipt()`'s argument. */

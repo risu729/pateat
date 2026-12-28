@@ -51,6 +51,7 @@ import {
 } from "./session-schemas";
 import { scopes, quietly, keepRecord, forget } from "./session-store";
 import { type LiveDocument, type StartTiming, type Execution } from "./types";
+import { noteSigningIn } from "./credential-sent";
 import { signedInNow, countRelogin } from "./relogin";
 import { endPickedPause } from "./pause";
 import { reviewRequests } from "./passkey";
@@ -378,6 +379,7 @@ export const noteSignedIn = (
       (value): value is string => value !== undefined,
     ),
   );
+  noteSigningIn(rt, next.id, origins);
   for (const signedOrigin of origins)
     try {
       rt.options.signedIn?.(next.document.tabId, signedOrigin);

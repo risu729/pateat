@@ -147,6 +147,7 @@ describe("a sign-in link from another domain (ADR 0092, 2026-12-24)", () => {
     realTime();
     const waits = codeWaits();
     const report = vi.fn<(report: LoginReport) => void>();
+    const signingIn = vi.fn<(login: string, origins: readonly string[]) => void>();
     const h = harness(
       { bindings: [binding], ...settings },
       {
@@ -155,6 +156,7 @@ describe("a sign-in link from another domain (ADR 0092, 2026-12-24)", () => {
         passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
         codeWaits: waits,
         report,
+        signingIn,
         urls: true,
       },
     );
@@ -178,6 +180,7 @@ describe("a sign-in link from another domain (ADR 0092, 2026-12-24)", () => {
       h,
       waits,
       report,
+      signingIn,
       popup,
       codeWait,
       /** The outcomes and reasons logged for the wait. */
@@ -222,6 +225,8 @@ describe("a sign-in link from another domain (ADR 0092, 2026-12-24)", () => {
     // The wait is of no more use, and the login goes on watched as after its own link.
     expect(w.waits.removeCodeWait).toHaveBeenCalledOnce();
     expect(status()).toMatchObject([{ route: "sent", state: "watching" }]);
+    // The link may sign in, so the service is told of the login once (ADR 0095).
+    expect(w.signingIn.mock.calls).toEqual([[expect.any(String), [origin]]]);
     expect(await w.press()).toEqual(gone);
     expect(await w.codeWait()).toBeUndefined();
     await vi.waitFor(() => expect(w.badge()?.text).not.toBe("✉?"));

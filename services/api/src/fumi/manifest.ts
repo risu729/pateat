@@ -33,7 +33,10 @@ export const fumiManifest = {
 export const fumiManifestJson = JSON.stringify(fumiManifest);
 
 /** The publication `FumiOffer.manifest()` answers: the bytes and their SHA-256 in hex. */
-export async function fumiManifestPublication(): Promise<{ json: string; sha256: string }> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fumiManifestJson));
-  return { json: fumiManifestJson, sha256: new Uint8Array(digest).toHex() };
+export const fumiManifestPublication = () => publicationOf(fumiManifestJson);
+
+/** What an owner entrypoint's `manifest()` answers for the manifest's bytes. */
+export async function publicationOf(json: string): Promise<{ json: string; sha256: string }> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  return { json, sha256: new Uint8Array(digest).toHex() };
 }

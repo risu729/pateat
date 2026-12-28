@@ -58,6 +58,10 @@ only): a record always carries `branch`, which names the layout the login ran
 (`<key>`, or `<key>:account` / `<key>:other` for a chooser's branch), and the
 service marks that layout used.
 
+Extended on 2026-12-28 by [ADR 0095](0095-close-notices-of-own-sign-ins.md): a
+device also reports each sign-in as it makes it, its origin only, and
+`serviceReports` turns that off too.
+
 Date: 2026-10-18
 
 ## Context

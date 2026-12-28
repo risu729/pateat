@@ -244,6 +244,13 @@ service is used only by the person who runs it. The extension sends the service:
   page text, username or value is sent with a record, but the service knows the
   site from the recipe, so these records show when and on which sites you log
   in.
+- **Sign-ins**
+  ([ADR 0095](https://github.com/risu729/pateat/blob/main/docs/adr/0095-close-notices-of-own-sign-ins.md)):
+  each time Pateat signs you in to a site, or you submit what it filled, the
+  site's address without its path and a random ID of the login, as it happens.
+  When an email archive is connected to the service, the service uses it to
+  close the site's email about that sign-in without notifying you. It is deleted
+  after about an hour.
 - **Waiting for a code**
   ([ADR 0092](https://github.com/risu729/pateat/blob/main/docs/adr/0092-codes-and-links-sent-to-the-person.md)):
   when a login may lead to a code or sign-in link sent to you, which includes
@@ -273,9 +280,10 @@ service is used only by the person who runs it. The extension sends the service:
   tokens and email addresses replaced as in a page description; a username in
   such a path is not hidden. Values, page text and query strings are never sent.
 
-Login records and problem reports are sent by default. Both can be turned off
-for all your devices in the settings page's **Reports to the service** section;
-nothing logged while they are off is sent later.
+Login records, sign-ins and problem reports are sent by default. They can be
+turned off together for all your devices in the settings page's
+**Reports to the service** section; nothing logged while they are off is sent
+later.
 
 The service stores the recipes it writes, with which model wrote each part,
 when, and from which device's request, until that part is removed. It removes a

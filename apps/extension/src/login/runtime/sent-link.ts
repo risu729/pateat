@@ -2,6 +2,7 @@ import { opensLinksFrom } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import { browser } from "wxt/browser";
 import { learnedCodeWaitSenders, type CodeWaitResult } from "../../service/code-waits";
+import { noteSigningIn } from "./credential-sent";
 import { holdSentCode, offerLink } from "./link-offer";
 import { linkFits, recipientOf, scopedRun, tabOnPage, type SentLinkScope } from "./link-scope";
 import { answered, forgetResult, reportWait, type SentCodeWait } from "./sent-code";
@@ -147,6 +148,7 @@ async function holdSentLink(rt: Runtime, wait: SentCodeWait, scope: SentLinkScop
   // Opened once, in the login's own tab: the page it opens is read as after any move.
   wait.delivered = true;
   wait.came = result.channel;
+  noteSigningIn(rt, scope.attemptId, [scope.origin]);
   const opened = await browser.tabs
     .update(scope.tabId, { url })
     .then(() => true)

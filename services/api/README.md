@@ -23,7 +23,8 @@ step) and, once it sent the model request, `model`; a request refused at the
 credential step or by the role's local checks reports `token` alone. Parse it by
 metric name, as Cloudflare may add entries; no `Timing-Allow-Origin` is sent.
 Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
-`generation.ts`, `card-form.ts`, `card-choice.ts` and `code-waits.ts`.
+`generation.ts`, `card-form.ts`, `card-choice.ts`, `code-waits.ts` and
+`sign-in-report.ts`.
 
 | Route | Purpose |
 | --- | --- |
@@ -39,6 +40,7 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `POST /v1/recipes/:recipeId/outcome` | Keep how the first login of a revision ended, as result codes only; 204 |
 | `POST /v1/recipes/:recipeId/logins` | Keep one record of a login that ended: its result codes, extension build and times, with the recipe's origin; 204 |
 | `POST /v1/recipes/:recipeId/use` | Mark an active recipe used because a login started on one of its revisions; 204, or 404 |
+| `POST /v1/sign-ins` | Keep for an hour that Pateat signs in to an origin now, to close the site's mail about it ([sign-in notices](#fumiloginnotice)); 204 |
 | `POST /v1/recipes/:recipeId/entry-block` | Block an entry recipe's head revision whose press led nowhere, for every device of the owner; 204, 400 for a recipe that is no entry, or 404 |
 | `POST /v1/recipes/:recipeId/page-sample` | Log a repeat login's signed-in page for evaluation, without a model call; 201 when kept, 204 when a sample of the recipe and branch is from the last 30 days |
 | `POST /v1/card-forms` | Judge one document of a payment page: its card inputs and, for the top document, what each frame is ([card judgement](#card-judgement)); nothing is stored but the request log row |
@@ -1273,9 +1275,9 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   fumi evaluates it for SMS too, and it takes every source, as fumi offers
   Pateat only mail and SMS whose `signIn` holds a code or a link.
 
-The model check asks whether the sender is the waiting page's site. The question
-holds the wait's site and title, the channel, the sender, and the subject (mail
-only) and text with every code and link masked (`maskSource`,
+The model check of `FumiOffer` asks whether the sender is the waiting page's
+site. The question holds the wait's site and title, the channel, the sender, and
+the subject (mail only) and text with every code and link masked (`maskSource`,
 `src/code-waits/mask.ts`). Each is NFKC-normalized first, as fumi's extractor
 reads the text, so full-width digits and letters are masked as their ASCII
 forms. The links fumi offered (also HTML-escaped or percent-coded otherwise) and
@@ -1288,11 +1290,11 @@ run of whitespace, hyphens or dashes, dots or middle dots (`482 913`,
 service's model path under the judge role, with the owner's call slots, spend
 stops and Claude credential (an owner without one gets no call): Clef first
 through the Workers AI binding with one yes-or-no question (yes at a probability
-of 0.7 or more; below that Claude answers), then Claude with the judge's
-model choices, answering `yes`, `no` or `unclear` and, with `yes`, up to
-three `keywords` that name the site, copied from the masked sender or subject of
-a mail or the masked sender or first line of an SMS (`createCodeSourceDecider`
-and `createCodeSourceJudge` in `packages/inference/src/code-source.ts`).
+of 0.7 or more; below that Claude answers), then Claude with the judge's model
+choices, answering `yes`, `no` or `unclear` and, with `yes`, up to three
+`keywords` that name the site, copied from the masked sender or subject of a
+mail or the masked sender or first line of an SMS (`createCodeSourceDecider` and
+`createCodeSourceJudge` in `packages/inference/src/code-source.ts`).
 `codeSourceKeywords` keeps a keyword only when it is found there as a whole word
 and the rule of what is learned takes it (`codeKeywordAllowed`: 3 to 40
 characters, or 2 in Chinese, Japanese or Korean writing; a letter; shaped like a
@@ -1313,6 +1315,37 @@ recipe, and as its request only the instructions and
 kept, with how many keywords came, never the sender, subject, text, a keyword or
 a code. Two waits the model answers `yes` for are both made ambiguous, and so
 are a wait matched by step 1 or 2 and another the model answers `yes` for.
+
+### FumiLoginNotice
+
+`FumiLoginNotice` (`src/login-notices/`) is the entrypoint of fumi's second
+owner of this Worker, plugin `pateat-login-notice`
+([ADR 0095](../../docs/adr/0095-close-notices-of-own-sign-ins.md)). It checks
+its caller, the request and its hash, finds the owner and answers `receipt()` as
+[`FumiOffer`](#fumioffer) does, with the same audience and settings. Its
+manifest matches mail whose `subject` holds a word of signing in and one of a
+notice, and `input` is exactly `subject`, `text` and `authenticatedDomain`. fumi
+notifies the person of a matching mail whose text it cannot offer, as one over
+16 KiB, so it is kept narrow; `isSignInNotice` then decides.
+
+`POST /v1/sign-ins` takes `{ version: 1, login, origin }`, `login` being the
+login's UUID; another field answers 400 and a body over 512 bytes 413. The
+owner's `CodeWaits` keeps the device, the login, the registrable domain, the
+host and the first and last time in `sign_ins`, one row per host of a login. All
+rows of one login on one site are one sign-in. A row is deleted an hour after
+its last report. An origin without a registrable domain answers 204 and keeps
+nothing.
+
+`offer(request)` answers `handled` when the subject is a sign-in notice,
+`authenticatedDomain` is of the sign-in's site, and a sign-in that no other
+notice used was first or last reported between five minutes before
+`source.receivedAt` (`SIGN_IN_WINDOW_MS`) and 30 seconds after it
+(`SIGN_IN_LATE_MS`). When the text names hosts of the site that `login_timings`
+or `sign_ins` holds, the sign-in must be to one of those. The latest one is
+used, and only for this notice. Every other mail is `not_applicable`. Both
+results are stored with the operation, and a new operation whose attempt expired
+answers `retryable_error` and uses none. Nothing of the mail is stored or
+logged.
 
 ### ManagedBrowser
 

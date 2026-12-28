@@ -70,6 +70,16 @@ describe("a page around a passkey answered outside a login (ADR 0034)", () => {
       expect(await h.hello()).toEqual({ ok: false, reason: "passkey-signed-in" });
       expect(executes()).toEqual([]);
     });
+    it("tells of a sign-in of its own, with a new ID each time (ADR 0095)", () => {
+      const signingIn = vi.fn<(login: string, origins: readonly string[]) => void>();
+      const h = harness({}, { signingIn });
+      answered(h);
+      answered(h);
+      expect(signingIn.mock.calls.map(([, origins]) => origins)).toEqual([[origin], [origin]]);
+      const ids = signingIn.mock.calls.map(([login]) => login);
+      expect(new Set(ids).size).toBe(2);
+      for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u);
+    });
     it("starts no login when the answer comes while the page is admitted", async () => {
       realTime();
       const report = vi.fn<(entry: LoginReport) => void>();
