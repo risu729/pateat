@@ -159,6 +159,13 @@ export const WATCH_SETTLE_MS = 3000;
 /** How far apart a watched login's new page is read meanwhile, as a result's poll is. */
 export const WATCH_POLL_MS = 50;
 
+/**
+ * How long a page must show where the login began before a login that met a robot check ends
+ * there and starts again (ADR 0029 amendment of 2026-12-28): longer than a page takes to go
+ * on after a sign-in whose form it already closed.
+ */
+export const CAPTCHA_LEFT_MS = 5000;
+
 /** A tab presses a sign-in entry at most once in this time (ADR 0031). */
 export const ENTRY_PRESS_MS = 10 * 60_000;
 

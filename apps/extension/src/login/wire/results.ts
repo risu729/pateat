@@ -359,6 +359,8 @@ export const entryInspectResultSchema = v.strictObject({
   state: v.picklist(["missing", "unique", "ambiguous"]),
   shows: v.optional(v.picklist(["sign-in", "accounts"])),
   status: v.optional(v.pipe(v.number(), v.integer(), v.minValue(100), v.maxValue(599))),
+  /** With `missing`: a control with the target's words is in the page all the same, hidden. */
+  inPage: v.optional(v.literal(true)),
   refusal: v.optional(
     v.picklist([
       "not-link",

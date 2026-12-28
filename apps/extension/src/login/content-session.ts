@@ -585,8 +585,9 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       }).catch(() => undefined);
     },
   });
-  /** Lets every path be reported again, as after **Log in now** (`login.reconnect` `fresh`). */
-  function forgetShown(): void {
+  /** Lets every path be reported again, as after `login.reconnect` `fresh`; `startOver` too. */
+  function forgetShown(startOver = false): void {
+    if (startOver) submitPath = afterSubmit = undefined;
     opens.forget();
     clearTimeout(shownTimer);
     shownTimer = undefined;

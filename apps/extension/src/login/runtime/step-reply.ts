@@ -5,6 +5,7 @@ import { passwordNotSubmitted } from "./failure";
 import { type Execution } from "./types";
 import { change } from "./attempt";
 import { codeStep, selfSubmitStep } from "./steps";
+import { noteCaptcha } from "./captcha-left";
 import { reconcileBounded } from "./sign-in";
 import { codeSubmitted } from "./handlers";
 import { reportDetail } from "./detail-fill";
@@ -117,6 +118,7 @@ export async function applyReply(
     case "left-to-person":
       // The person's own click, while the button is held, is their time (ADR 0019).
       run.metadata = awaitPerson(run.metadata);
+      noteCaptcha(run);
       sentCodeLeft(rt, run);
       await change(rt, run, { type: "SUBMITTED", operationId }, undefined, "captcha-shown");
       // Its button is held until the person presses it or the hold ends (ADR 0029, S4),

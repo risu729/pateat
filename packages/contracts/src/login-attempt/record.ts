@@ -361,6 +361,8 @@ export function record(
     case "ROUTE":
       return {
         route: event.route,
+        // Its steps are other ones, so a CAPTCHA of a step before does not count for them.
+        captcha: undefined,
         ...(event.route === "password" ? { passkeyLeft: true as const } : {}),
         // The password route runs its own steps, the identifier's fills among them.
         identifierFirst: undefined,

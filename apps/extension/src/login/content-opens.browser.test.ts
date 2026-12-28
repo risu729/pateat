@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installLoginContent } from "./content";
 import type { LoginReadiness } from "./wire";
 
-const { sent, answer } = vi.hoisted(() => ({
+const { sent, answer, listeners } = vi.hoisted(() => ({
+  listeners: new Set<(...args: unknown[]) => unknown>(),
   sent: [] as Record<string, unknown>[],
   answer: { starts: [] as LoginReadiness[] },
 }));
@@ -18,7 +19,10 @@ vi.mock("wxt/browser", () => ({
   browser: {
     runtime: {
       id: "synthetic-extension",
-      onMessage: { addListener: () => undefined, removeListener: () => undefined },
+      onMessage: {
+        addListener: (listener: (...args: unknown[]) => unknown) => listeners.add(listener),
+        removeListener: (listener: (...args: unknown[]) => unknown) => listeners.delete(listener),
+      },
     },
   },
 }));
@@ -109,5 +113,24 @@ describe("a start page that shows only controls", () => {
     document.body.innerHTML = buttons;
     await vi.advanceTimersByTimeAsync(5000);
     expect(reports()).toEqual([]);
+  });
+
+  // A login that ended back at its start after a robot check (ADR 0029, 2026-12-28).
+  it.each([
+    ["not when it only announces again", {}, 0],
+    ["once its login starts over", { startOver: true }, 1],
+  ])("is reported there after that form: %s", async (_name, flags, times) => {
+    show('<form><input type="password"></form>');
+    document.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    document.body.innerHTML = buttons;
+    await vi.advanceTimersByTimeAsync(5000);
+    for (const listener of listeners)
+      listener(
+        { version: 1, type: "login.reconnect", fresh: true, ...flags },
+        { id: "synthetic-extension" },
+        () => undefined,
+      );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reports()).toHaveLength(times);
   });
 });

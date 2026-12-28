@@ -2,9 +2,10 @@
 // name, whether a link may be pressed, and whether the page after the press is a sign-up
 // form. Which hosts are on the page's site is the worker's answer; nothing here reads a
 // public suffix list.
+import type { LoginTarget } from "@pateat/contracts";
 import { namedHosts } from "../login/entry";
 import { visible } from "./code-submission";
-import { autocompleteTokens } from "./targets";
+import { autocompleteTokens, findTargets } from "./targets";
 import { closestAcross, formOf, queryAll } from "./shadow";
 import {
   collapseText,
@@ -156,6 +157,23 @@ export function entryRefusal(element: Element): EntryRefusal | undefined {
   }
   return undefined;
 }
+
+const packed = (text: string | null): string => (text ?? "").replace(/\s+/gu, "");
+
+/**
+ * Whether what the target names is in the page though the target finds no single control that
+ * shows, as a header's button that an open dialog hid from assistive technology. Words are
+ * compared without spaces, since a hidden control tells none of its line breaks.
+ */
+export const entryInPage = (document: Document, target: LoginTarget): boolean =>
+  target.by === "text"
+    ? queryAll(document, "button, input, a, [role=button]").some(
+        (element) =>
+          packed(element.textContent).includes(packed(target.value)) ||
+          packed(element.getAttribute("aria-label")) === packed(target.value) ||
+          (element instanceof HTMLInputElement && packed(element.value) === packed(target.value)),
+      )
+    : findTargets(document, target, { hidden: true }).length > 0;
 
 /**
  * A sign-up form on the page after the press (ADR 0031): a shown `new-password` input

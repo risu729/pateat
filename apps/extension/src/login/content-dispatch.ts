@@ -32,7 +32,7 @@ import {
 import { listChoice } from "../page/account-list";
 import { onlyListedAccount } from "../page/listed-account";
 import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
-import { entryHosts, entryHref, entryRefusal, showsSignUp } from "../page/entry";
+import { entryHosts, entryHref, entryInPage, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { codePageDigest, saysCodeSent } from "../page/code-page";
@@ -211,7 +211,7 @@ export function createContentListener(context: ContentSession) {
         context.clearOffer();
         context.urlWatch?.();
         // A page already reported as stale is reported again, which the request waits for.
-        context.forgetShown();
+        context.forgetShown(reconnect.output.startOver);
       }
       // A restarted worker forgot earlier refusals; a ready form may start again. A fresh
       // announcement, like one after a URL change, keeps a login the document carries.
@@ -551,6 +551,7 @@ export function createContentListener(context: ContentSession) {
             url,
             ...(shows ? { shows } : {}),
             ...(status ? { status } : {}),
+            ...(entryInPage(document, command.target) ? { inPage: true } : {}),
           };
         }
         const element = found[0]!;
