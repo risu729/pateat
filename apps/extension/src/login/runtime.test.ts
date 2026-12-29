@@ -341,12 +341,18 @@ describe("login runtime with a live vault field source", () => {
   });
   it("stops a login whose vault changes at every read", async () => {
     let reads = 0;
-    const run = await start(async () => `synthetic-${++reads}`, {
-      snapshot: () => `60000000-0000-4000-8000-${String(reads).padStart(12, "0")}`,
-    });
+    const report = vi.fn<(report: LoginReport) => void>();
+    const run = await start(
+      async () => `synthetic-${++reads}`,
+      { snapshot: () => `60000000-0000-4000-8000-${String(reads).padStart(12, "0")}` },
+      report,
+    );
     await vi.waitFor(async () => expect(await run.attempt()).toMatchObject({ state: "blocked" }));
     expect(executions()).toEqual([]);
     expect(reads).toBeLessThan(10);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ cause: "operation-invalid", reason: "vault-replaced" }),
+    );
   });
   it("presses the button though the vault changed since the check before it", async () => {
     let checks = 0;

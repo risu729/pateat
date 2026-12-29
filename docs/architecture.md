@@ -2149,7 +2149,8 @@ submission budget reserves each executor effect before delivery; only a
 validated failure proving that the current operation made no mutation can
 release its reservation. A fill whose operation no longer validates just before
 the worker reads its values (`operation-invalid`, as when it expired while its
-authorization was read) never reached the page, so it is such a failure and is
+authorization was read, or with the reason `vault-replaced` when the vault
+changed since its check) never reached the page, so it is such a failure and is
 tried again. A separate retry budget still applies: a failure that changed
 nothing on the page (`retryable`) is tried again from the same step at most
 twice, and a spent budget ends the attempt `blocked` with `retry-limit`. A TOTP

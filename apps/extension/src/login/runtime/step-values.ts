@@ -56,6 +56,7 @@ export async function expire(
   rt: Runtime,
   run: Execution,
   operation: LoginOperation,
+  reason?: "vault-replaced",
 ): Promise<void> {
   await change(
     rt,
@@ -75,13 +76,15 @@ export async function expire(
     },
     undefined,
     "operation-invalid",
+    undefined,
+    reason,
   );
 }
 
 /**
  * Whether a value that the vault did not give needs no other end: a vault that changed since
  * the check gives none for the old snapshot either, so a fill is tried again with the new one
- * (ADR 0027 amendment of 2026-12-29), or the check recorded why the login ends.
+ * (ADR 0027 amendment of 2026-12-29), or the check did not allow the step, as at any other.
  */
 export async function vaultMoved(
   rt: Runtime,
@@ -93,7 +96,7 @@ export async function vaultMoved(
   const latest = await allowed(rt, run);
   if (!latest || !current(rt, run)) return true;
   if (latest.connection.snapshotId === authorized.connection.snapshotId) return false;
-  await expire(rt, run, operation);
+  await expire(rt, run, operation, "vault-replaced");
   return true;
 }
 

@@ -511,6 +511,8 @@ export async function sentCodeValue(
   wait.delivered = true;
   wait.came = result.channel;
   const value = code;
+  // Told when the login ends before the page is given the code (`runSteps`).
+  wait.unread = unusedNotice(wait, result);
   forgetResult(result);
   return { code: value, authorized };
 }

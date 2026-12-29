@@ -3753,11 +3753,14 @@ newer:
 - a fill drops the values it read and is tried again, as one whose time passed.
   No value of the old vault goes to the page. The same holds when the read
   itself fails and the check after it finds a newer vault. Its tries are
-  limited as before, so a vault that always changes ends the login;
+  limited as before, so a vault that always changes ends the login. The log
+  names each as `operation-invalid` with the reason `vault-replaced`;
 - a mailed or texted code comes once, so its fill gets no second try. The vault
   is checked again when the code comes, which can be minutes after the step's
-  own check, and the address the code went to is compared with that vault. One
-  that changes after that still stops the login (`vault-replaced`);
+  own check, and the address the code went to is compared with that vault. A
+  change after that still stops the login, as `recipient-unread`,
+  `field-unavailable` or `vault-replaced` by the read that met it, and the popup
+  says that a code came;
 - a click that needs nothing of the vault goes on;
 - a click that is compared with the account the page shows, on a list of
   accounts or at a passkey's start, still stops (`vault-replaced`), also when

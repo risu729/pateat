@@ -290,12 +290,13 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
   });
 
   it.each([
-    ["the item's address", "person@example.com", 1],
-    ["another address", "other@example.com", 0],
+    ["the item's new address", "new@example.com", 1],
+    ["the item's old address", "person@example.com", 0],
   ])(
     "compares a code sent to %s with a vault that changed meanwhile",
     async (_to, recipient, fills) => {
       onClick({ login: toCode, confirm: toHome });
+      const first = "60000000-0000-4000-8000-000000000001";
       const replaced = "60000000-0000-4000-8000-000000000002";
       const h = harness(
         {},
@@ -308,21 +309,62 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
           username: true,
         },
       );
+      h.snapshot.current = first;
       // A managed vault gives nothing for a snapshot it replaced.
       h.fields.mockImplementation(async ({ fieldId, connection }) => {
         if (connection.snapshotId !== h.snapshot.current) throw new RemoteReadError(false);
-        return fieldId === "login.username" ? "person@example.com" : "synthetic-secret";
+        if (fieldId !== "login.username") return "synthetic-secret";
+        return connection.snapshotId === first ? "person@example.com" : "new@example.com";
       });
       h.recipes.recipe.mockResolvedValue(sent);
       expect(await h.hello()).toEqual({ ok: true });
       await until(() => codeFills().length > 0 || settled("watching", "challenge")());
       expect(h.snapshot.current).toBe(replaced);
       expect(codeFills()).toHaveLength(fills);
-      if (!fills)
-        expect((await pageStatus(h)).codeNotice).toEqual({
-          channel: "email",
-          reason: "recipient-differs",
-        });
+      expect((await pageStatus(h)).codeNotice).toEqual(
+        fills ? undefined : { channel: "email", reason: "recipient-differs" },
+      );
+    },
+  );
+
+  it.each([
+    ["while the page's account is read", true, "field-unavailable"],
+    ["after that read", false, "vault-replaced"],
+  ])(
+    "types no code of a vault that changed %s, and tells the popup",
+    async (_when, before, cause) => {
+      onClick({ login: toCode, confirm: toHome });
+      const reports: LoginReport[] = [];
+      let came = false;
+      let reads = 0;
+      const h = harness(
+        {},
+        {
+          passkeys: noPasskey,
+          codeWaits: codeWaits(async () => {
+            came = true;
+            return code({ recipient: "person@example.com" });
+          }).waits,
+          username: true,
+          report: (entry) => reports.push(entry),
+        },
+      );
+      h.fields.mockImplementation(async ({ fieldId, connection }) => {
+        // The code's address is compared first, then the account that the page shows.
+        const change = came && ++reads === 2;
+        const replaced = "60000000-0000-4000-8000-000000000002";
+        if (change && before) h.snapshot.current = replaced;
+        if (connection.snapshotId !== h.snapshot.current) throw new RemoteReadError(false);
+        if (change) h.snapshot.current = replaced;
+        return fieldId === "login.username" ? "person@example.com" : "synthetic-secret";
+      });
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(settled("blocked", "policy-changed"));
+      expect(codeFills()).toEqual([]);
+      expect(reports).toContainEqual(expect.objectContaining({ type: "attempt", cause }));
+      // The code was given to this wait only, so the person is told of it.
+      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "ended" });
     },
   );
 

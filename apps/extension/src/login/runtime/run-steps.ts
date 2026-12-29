@@ -577,7 +577,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       const basis = secrets.checked ?? authorized;
       if (latest.connection.snapshotId !== basis.connection.snapshotId) {
         if (operation.step.kind === "fill" && !secrets.checked) {
-          await expire(rt, run, operation);
+          await expire(rt, run, operation, "vault-replaced");
           return;
         }
         if (operation.step.kind === "fill" || secrets.list || pressCompared(run, operation)) {
@@ -602,6 +602,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         await reconcileBounded(rt, run);
         continue;
       }
+      // The page is given the code that came: from here it is not one that nothing typed.
+      if (secrets.checked) delete rt.sentCodes.get(run.metadata.id)?.unread;
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
       if (!run.delivered)
