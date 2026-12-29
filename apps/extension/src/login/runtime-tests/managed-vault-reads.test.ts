@@ -402,7 +402,7 @@ describe("the reads of a managed vault in one login", () => {
     expect(sent()).toEqual([]);
   });
 
-  it("types no value of a vault that changed while it was read", async () => {
+  it("reads the password again when the vault changed while it was read", async () => {
     const h = fixture();
     const answer = h.vault.field.getMockImplementation()!;
     h.vault.field.mockImplementationOnce(async (...args) => {
@@ -410,16 +410,35 @@ describe("the reads of a managed vault in one login", () => {
       return answer(...args);
     });
     await h.hello();
-    await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]));
-    expect(sent()).toEqual([]);
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    // What was read of the replaced vault is dropped before the page is asked to fill it.
+    expect(h.vault.field.mock.calls.map(([, , slot]) => slot)).toEqual([
+      "login.password",
+      "login.username",
+      "login.password",
+      "login.username",
+    ]);
+    expect(sent()).toHaveLength(2);
   });
 
-  it("holds nothing once the host refused a value, which may be a revocation", async () => {
+  it("asks the host anew once it refused a value, which may be a revocation", async () => {
     const h = fixture();
-    h.vault.field.mockRejectedValueOnce(new Error("revoked"));
+    h.vault.field.mockImplementationOnce(async () => {
+      h.vault.scan.mockRejectedValue(new Error("revoked"));
+      throw new Error("revoked");
+    });
     await h.hello();
     await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]));
     expect(await h.managed.heldCatalog(structuredClone(h.settings))).toBeUndefined();
+    expect(sent()).toEqual([]);
+  });
+
+  it("stops at a value that the host refuses though the vault is the same", async () => {
+    const h = fixture();
+    h.vault.field.mockRejectedValueOnce(new Error("refused"));
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]));
+    expect(h.vault.field).toHaveBeenCalledTimes(1);
     expect(sent()).toEqual([]);
   });
 

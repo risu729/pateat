@@ -14,6 +14,7 @@ import { timed } from "./spans";
 import { readField } from "./field-read";
 import { type Authorized, type Execution } from "./types";
 import { current, change } from "./attempt";
+import { allowed } from "./plan-2";
 import { codeStep } from "./steps";
 import { identifierSecret } from "./identifier-first";
 import { detailFill, reportDetail } from "./detail-fill";
@@ -73,6 +74,29 @@ export async function expire(
     undefined,
     "operation-invalid",
   );
+}
+
+/**
+ * Ends an operation whose value the vault did not give. A vault that changed since the check
+ * gives none for the old snapshot either: a fill is then tried again with the new one (ADR
+ * 0027 amendment of 2026-12-29).
+ */
+export async function readFailed(
+  rt: Runtime,
+  run: Execution,
+  operation: LoginOperation,
+  authorized: Authorized,
+): Promise<void> {
+  if (operation.step.kind === "fill") {
+    const latest = await allowed(rt, run);
+    // The check recorded why the login ends.
+    if (!latest || !current(rt, run)) return;
+    if (latest.connection.snapshotId !== authorized.connection.snapshotId) {
+      await expire(rt, run, operation);
+      return;
+    }
+  }
+  await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
 }
 
 /**
@@ -204,7 +228,7 @@ export async function readStepValues(
     if (!current(rt, run)) return false;
     // Locked, resynchronized or newly denied vault access withdraws this grant.
     if (value === undefined) {
-      await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
+      await readFailed(rt, run, operation, authorized);
       return false;
     }
     // An identifier its split inputs cannot take is left to the person, as a
