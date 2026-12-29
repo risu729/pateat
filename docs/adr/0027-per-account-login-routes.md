@@ -3754,10 +3754,15 @@ newer:
   No value of the old vault goes to the page. The same holds when the read
   itself fails and the check after it finds a newer vault. Its tries are
   limited as before, so a vault that always changes ends the login;
-- a click that read no value goes on;
-- a click that compares the page with a username it read, on a list of accounts
-  or at a passkey's start, still stops (`vault-replaced`). A click has no second
-  try, since a press that may have happened is never repeated.
+- a mailed or texted code comes once, so its fill gets no second try. The vault
+  is checked again when the code comes, which can be minutes after the step's
+  own check, and the address the code went to is compared with that vault. One
+  that changes after that still stops the login (`vault-replaced`);
+- a click that needs nothing of the vault goes on;
+- a click that is compared with the account the page shows, on a list of
+  accounts or at a passkey's start, still stops (`vault-replaced`), also when
+  the vault gave no username to compare. A click has no second try, since a
+  press that may have happened is never repeated.
 
-**Cost.** A value that the vault refuses takes one more check before the login
-stops.
+**Cost.** One more check when a mailed or texted code comes. A value that the
+vault refuses takes one more check before the login stops.

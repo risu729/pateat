@@ -40,6 +40,8 @@ export interface StepSecrets {
    * characters of, at the positions it names (`login.characters`).
    */
   readonly chosen: Map<string, string>;
+  /** The check made once a sent code came, which can be long after the step's own. */
+  checked?: Authorized;
   /** When the item's one-time code among the values was read. */
   codeReadAt?: number;
   expected?: { username: string };
@@ -77,26 +79,22 @@ export async function expire(
 }
 
 /**
- * Ends an operation whose value the vault did not give. A vault that changed since the check
- * gives none for the old snapshot either: a fill is then tried again with the new one (ADR
- * 0027 amendment of 2026-12-29).
+ * Whether a value that the vault did not give needs no other end: a vault that changed since
+ * the check gives none for the old snapshot either, so a fill is tried again with the new one
+ * (ADR 0027 amendment of 2026-12-29), or the check recorded why the login ends.
  */
-export async function readFailed(
+export async function vaultMoved(
   rt: Runtime,
   run: Execution,
   operation: LoginOperation,
   authorized: Authorized,
-): Promise<void> {
-  if (operation.step.kind === "fill") {
-    const latest = await allowed(rt, run);
-    // The check recorded why the login ends.
-    if (!latest || !current(rt, run)) return;
-    if (latest.connection.snapshotId !== authorized.connection.snapshotId) {
-      await expire(rt, run, operation);
-      return;
-    }
-  }
-  await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
+): Promise<boolean> {
+  if (operation.step.kind !== "fill") return false;
+  const latest = await allowed(rt, run);
+  if (!latest || !current(rt, run)) return true;
+  if (latest.connection.snapshotId === authorized.connection.snapshotId) return false;
+  await expire(rt, run, operation);
+  return true;
 }
 
 /**
@@ -122,9 +120,10 @@ export async function readStepValues(
   ]) {
     // A `sent-code` handler's code comes from the login's wait (ADR 0092).
     if (field.slot === SENT_CODE_HANDLER_SLOT) {
-      const code = await sentCodeValue(rt, run, operation, authorized);
-      if (code === undefined) return false;
-      values.push({ slot: field.slot, value: code, secret: "otp" });
+      const sent = await sentCodeValue(rt, run, operation);
+      if (sent === undefined) return false;
+      values.push({ slot: field.slot, value: sent.code, secret: "otp" });
+      secrets.checked = sent.authorized;
       continue;
     }
     // A `detail` handler's input reads the vault field linked to the login item,
@@ -163,6 +162,8 @@ export async function readStepValues(
         return false;
       }
       if (typeof made === "string") {
+        if (made === "unavailable" && (await vaultMoved(rt, run, operation, authorized)))
+          return false;
         if (handler !== undefined)
           reportDetail(rt, run.live.document, run.recipe, handler, `detail-${made}`);
         await change(
@@ -228,7 +229,8 @@ export async function readStepValues(
     if (!current(rt, run)) return false;
     // Locked, resynchronized or newly denied vault access withdraws this grant.
     if (value === undefined) {
-      await readFailed(rt, run, operation, authorized);
+      if (await vaultMoved(rt, run, operation, authorized)) return false;
+      await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
       return false;
     }
     // An identifier its split inputs cannot take is left to the person, as a

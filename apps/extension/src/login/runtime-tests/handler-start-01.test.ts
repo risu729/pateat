@@ -223,6 +223,20 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
     },
     20_000,
   );
+  it("presses nothing uncompared when the vault changed while the username was read", async () => {
+    shows(["Verify"]);
+    const { h, handlerHello } = start([remembered()]);
+    // A local vault gives nothing for a snapshot it replaced.
+    h.fields.mockImplementation(async () => {
+      h.snapshot.current = "60000000-0000-4000-8000-000000000002";
+      return undefined;
+    });
+    expect(await handlerHello()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(status()).toMatchObject([{ outcome: "policy-changed" }]), {
+      timeout: 10_000,
+    });
+    expect(executed()).toEqual([]);
+  }, 20_000);
   it("ends as wrong-account without a press when the page shows another account", async () => {
     shows(["Verify"]);
     fake.state.executeReply = { ok: false, reason: "wrong-account" };

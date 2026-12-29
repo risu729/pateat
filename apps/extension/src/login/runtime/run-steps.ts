@@ -16,7 +16,7 @@ import {
 import type { AwaitMiss, LoginReadiness } from "../wire";
 import { timed } from "./spans";
 import { RemoteReadError } from "../vault";
-import { shownAccountUsername } from "./shown-account";
+import { pressCompared, shownAccountUsername } from "./shown-account";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
 import {
@@ -69,7 +69,7 @@ import {
 } from "./sent-code-register";
 import { widenSentLink } from "./sent-link";
 import { readOperator } from "./site-operator";
-import { expire, readFailed, readStepValues, type StepSecrets } from "./step-values";
+import { expire, readStepValues, vaultMoved, type StepSecrets } from "./step-values";
 import { allowWindows, windowsOver } from "./login-windows";
 import { undeliveredFill } from "./undelivered-fill";
 import { deliverStep, type MeasuredNext } from "./step-delivery";
@@ -527,7 +527,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
           rt,
           run,
           operation,
-          authorized,
+          secrets.checked ?? authorized,
           fillsCode ? [{ secret: "otp" }] : secrets.values,
         );
       } catch (error) {
@@ -535,7 +535,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         if (!current(rt, run)) return;
         // Only a fill can be recorded as one that changed nothing. No other step was sent.
         if (error.expired && operation.step.kind === "fill") await expire(rt, run, operation);
-        else await readFailed(rt, run, operation, authorized);
+        else if (secrets.checked || !(await vaultMoved(rt, run, operation, authorized)))
+          await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "field-unavailable" });
         return;
       }
       if (!current(rt, run)) return;
@@ -570,15 +571,16 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       const latest = await timed(rt, run, "checkMs", () => allowed(rt, run));
       if (!latest) return;
       // Values belong to the snapshot that authorized them; a replacement withdraws them. A
-      // fill then reads them again in a new try, and a click that read none goes on, as the
+      // fill then reads them again in a new try, and a click that needs none goes on, as the
       // login's account was just checked against the new one (ADR 0027 amendment of
-      // 2026-12-29).
-      if (latest.connection.snapshotId !== authorized.connection.snapshotId) {
-        if (operation.step.kind === "fill") {
+      // 2026-12-29). A sent code comes once, so its fill gets no new try.
+      const basis = secrets.checked ?? authorized;
+      if (latest.connection.snapshotId !== basis.connection.snapshotId) {
+        if (operation.step.kind === "fill" && !secrets.checked) {
           await expire(rt, run, operation);
           return;
         }
-        if (secrets.expected || secrets.list) {
+        if (operation.step.kind === "fill" || secrets.list || pressCompared(run, operation)) {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
           return;
         }

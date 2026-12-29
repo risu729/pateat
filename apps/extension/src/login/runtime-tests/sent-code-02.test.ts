@@ -289,6 +289,43 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
     });
   });
 
+  it.each([
+    ["the item's address", "person@example.com", 1],
+    ["another address", "other@example.com", 0],
+  ])(
+    "compares a code sent to %s with a vault that changed meanwhile",
+    async (_to, recipient, fills) => {
+      onClick({ login: toCode, confirm: toHome });
+      const replaced = "60000000-0000-4000-8000-000000000002";
+      const h = harness(
+        {},
+        {
+          passkeys: noPasskey,
+          codeWaits: codeWaits(async () => {
+            h.snapshot.current = replaced;
+            return code({ recipient });
+          }).waits,
+          username: true,
+        },
+      );
+      // A managed vault gives nothing for a snapshot it replaced.
+      h.fields.mockImplementation(async ({ fieldId, connection }) => {
+        if (connection.snapshotId !== h.snapshot.current) throw new RemoteReadError(false);
+        return fieldId === "login.username" ? "person@example.com" : "synthetic-secret";
+      });
+      h.recipes.recipe.mockResolvedValue(sent);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => codeFills().length > 0 || settled("watching", "challenge")());
+      expect(h.snapshot.current).toBe(replaced);
+      expect(codeFills()).toHaveLength(fills);
+      if (!fills)
+        expect((await pageStatus(h)).codeNotice).toEqual({
+          channel: "email",
+          reason: "recipient-differs",
+        });
+    },
+  );
+
   it("tells the popup once, without the code, of a code sent to another address", async () => {
     onClick({ login: toCode, confirm: toHome });
     const { waits } = codeWaits(async () => code({ recipient: "other@example.com" }));

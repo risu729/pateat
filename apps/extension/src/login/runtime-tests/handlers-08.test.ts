@@ -954,6 +954,26 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         },
         10_000,
       );
+      it("reads the linked field again when the vault changed since the check", async () => {
+        onClick({ login: toConfirm, confirm: toHome });
+        const { h } = start([birthLink]);
+        const read = h.fields.getMockImplementation()!;
+        // The ID of a custom field names the snapshot it was read in.
+        const replaced = "60000000-0000-4000-8000-000000000009";
+        h.fields.mockImplementation(async (request) => {
+          if (request.fieldId === `custom.${replaced}.0`)
+            return read({ ...request, fieldId: birthField });
+          if (request.fieldId !== birthField) return read(request);
+          h.snapshot.current = replaced;
+          return undefined;
+        });
+        expect(await h.hello()).toEqual({ ok: true });
+        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+          timeout: 6_000,
+        });
+        expect(detailFills()).toHaveLength(1);
+        expect(clicks("confirm")).toBe(1);
+      }, 10_000);
     });
   });
 });

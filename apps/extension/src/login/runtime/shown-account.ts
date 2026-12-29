@@ -5,6 +5,15 @@ import { timed } from "./spans";
 import type { Authorized, Execution } from "./types";
 import type { Runtime } from "./state";
 
+/** Whether the step is the press of a login that started at a `passkey` handler. */
+export const pressCompared = (
+  run: Execution,
+  { step, stepIndex }: Pick<LoginOperation, "step" | "stepIndex">,
+) =>
+  step.kind === "click" &&
+  run.metadata.startHandler !== undefined &&
+  stepIndex === run.metadata.startStep;
+
 /**
  * The item's username to compare with the account the page shows before a step, or
  * undefined when the step is not compared or the username cannot be read (the page is then
@@ -33,9 +42,7 @@ export async function shownAccountUsername(
               entry.slot === field.slot && loginFillsUsername(connection, itemId, entry.fieldId),
           ),
         )
-      : step.kind === "click" &&
-        run.metadata.startHandler !== undefined &&
-        operation.stepIndex === run.metadata.startStep;
+      : pressCompared(run, operation);
   const fieldId = compared ? loginUsernameFieldId(connection, itemId) : undefined;
   if (!fieldId) return undefined;
   try {
