@@ -25,6 +25,7 @@ import {
   type Announced,
   type Unoffered,
 } from "./types";
+import { agentAnswered, agentAsks, agentPageHeld } from "./agent-account";
 import { report, send, spinning, spendBefore, saveSession } from "./attempt";
 import { terminal } from "./attempt-state";
 import { confirmCodeAnnounced } from "./confirm-code";
@@ -304,6 +305,7 @@ export async function generateFor(
         ];
     const spin = spinning(rt, live.document.tabId);
     const asked = Date.now();
+    let asks = false;
     const result = await rt.generation
       .generate(
         {
@@ -334,7 +336,11 @@ export async function generateFor(
               }
             : {}),
         },
-        spin.sent(() =>
+        spin.sent(() => {
+          if (!base && !repair) {
+            asks = true;
+            agentAsks(rt, live);
+          }
           report(rt, live.document, {
             type: "generation",
             tabId: live.document.tabId,
@@ -342,8 +348,8 @@ export async function generateFor(
             outcome: "sent",
             ...page,
             ...(signedIn === undefined ? {} : { signedIn }),
-          }),
-        ),
+          });
+        }),
       )
       .finally(spin.stop)
       .catch((): GenerationOutcome => ({ outcome: "failed", reason: "error" }));
@@ -358,7 +364,7 @@ export async function generateFor(
       result.reason === "insufficient-evidence"
         ? usernameTooLong(observation, slots)
         : undefined;
-    report(rt, live.document, {
+    const answer = {
       type: "generation",
       tabId: live.document.tabId,
       origin: live.document.origin,
@@ -366,7 +372,18 @@ export async function generateFor(
       ...(tooLong ? { usernameTooLong: tooLong } : {}),
       ...page,
       ...(signedIn === undefined ? {} : { signedIn }),
-    });
+    } as const;
+    report(rt, live.document, answer);
+    if (asks) agentAnswered(rt, live, answer);
+    // Another tab's page was sent since this one was offered.
+    else if (
+      !base &&
+      !repair &&
+      rt.documents.get(key) === live &&
+      result.outcome === "skipped" &&
+      (result.reason === "sending" || result.reason === "sent")
+    )
+      agentPageHeld(rt, live, result.reason, !list && !passkeyOnly);
     repair?.done(result);
     confirmation?.answered?.(result);
     const manual = manualPending(rt, live);

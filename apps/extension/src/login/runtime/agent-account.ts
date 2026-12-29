@@ -282,17 +282,48 @@ export function agentLoginFailed(
   if (rt.options.agentAccounts) setProgress(rt, tabId, origin, { state: "failed", reason });
 }
 
+/** The origin and path of a page. The space keeps it apart from a document's ID. */
+const pageKey = ({ document, path }: LiveDocument) => `${document.origin} ${path}`;
+
+/** The model is asked about a page without a recipe, and `agentAnswered` tells its answer. */
+export function agentAsks(rt: Runtime, live: LiveDocument): void {
+  if (rt.options.agentAccounts) rt.agentAsks.add(pageKey(live));
+}
+
 /**
- * Tells the agent that a page with a sign-in form waits for the model's answer about an
- * earlier one like it (`sending`), or that the model answered without a recipe (`sent`).
+ * Tells the agent the answer about `live` for each page like it that waited for it. With a
+ * recipe those pages announce again and start.
+ */
+export function agentAnswered(rt: Runtime, live: LiveDocument, answer: LoginReport): void {
+  const key = pageKey(live);
+  if (!rt.agentAsks.delete(key)) return;
+  for (const [tabId, progress] of [...rt.agentProgress])
+    if (progress.asked === key)
+      setProgress(rt, tabId, live.document.origin, nextProgress(progress, answer) ?? null);
+}
+
+/**
+ * Tells the agent that a page waits for the model's answer about an earlier one like it, as
+ * after a reload (`sending`), or that the model answered without a recipe (`sent`).
+ *
+ * A page is not asked for its form while the earlier one is in flight, so without `form` it
+ * waits as well, unless it follows a sign-in. An answer that an earlier worker asked for
+ * never comes.
  */
 export function agentPageHeld(
   rt: Runtime,
-  { tabId, origin }: LoginDocument,
+  live: LiveDocument,
   hold: "sending" | "sent",
+  form: boolean,
 ): void {
+  const { tabId, frameId, documentId, origin } = live.document;
   if (!rt.options.agentAccounts || rt.agentProgress.has(tabId)) return;
-  setProgress(rt, tabId, origin, { state: "not_started", reason: `generation-${hold}` });
+  const key = pageKey(live);
+  if (rt.agentAsks.has(key)) {
+    if (form || (frameId === 0 && rt.afterSignIn.get(tabId) !== documentId))
+      setProgress(rt, tabId, origin, { state: "running", asking: true }, key);
+  } else if (form)
+    setProgress(rt, tabId, origin, { state: "not_started", reason: `generation-${hold}` });
 }
 
 /** Drops what a page said of the tab's sign-in, once left. A login goes on over its pages. */

@@ -643,15 +643,19 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const agentTold = new Map<number, { page: string | undefined; key?: string }>();
   /**
    * How the sign-in of each such tab goes while it waits for no account; `page` is the top
-   * document that was shown then, and `asked` the document that was sent to the model.
+   * document that was shown then, and `asked` the document that was sent to the model, or
+   * for a page that waits for the answer about another one like it, their `pageKey`.
    */
   const agentProgress = new Map<
     number,
     TabProgress & { site: string; page: string | undefined; asked?: string | undefined }
   >();
+  /** The `pageKey` of each page that this worker asks the model about now. */
+  const agentAsks = new Set<string>();
   return {
     agentTold,
     agentProgress,
+    agentAsks,
     settings,
     options,
     fields,

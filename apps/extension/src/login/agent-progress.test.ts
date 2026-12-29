@@ -201,7 +201,21 @@ describe("what the agent is told of a page where no login runs", () => {
     ["no answer", generation("failed", "timeout"), notStarted("generation-failed:timeout")],
     ["no link to a sign-in", generation("abstained", "ambiguous", { page: "entry" }), null],
     ["a refusal meanwhile", refused("origin-busy"), notStarted("origin-busy")],
+    ["the path without a recipe", refused("not-started", "no-recipe-on-path"), undefined],
+    [
+      "the stale recipe it is asked to repair",
+      refused("not-started", "first-step-missing"),
+      undefined,
+    ],
   ])("hears %s from the model", (_name, report, next) => {
     expect(nextProgress(asking, report)).toEqual(next);
+  });
+
+  it("keeps why the model gave no recipe over the path having none", () => {
+    const report = refused("not-started", "no-recipe-on-path");
+    expect(nextProgress(notStarted("generation-sent"), report)).toBeUndefined();
+    expect(nextProgress(notStarted("vault-unavailable"), report)).toEqual(
+      notStarted("no-recipe-on-path"),
+    );
   });
 });

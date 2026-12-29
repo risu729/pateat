@@ -305,12 +305,15 @@ describe("the account an agent names", () => {
   });
 
   /** Pages without a recipe, for which the model is `available`. */
-  function modelFixture(available: LoginGeneration["available"]) {
+  function modelFixture(available: LoginGeneration["available"], racing = false) {
     type Outcome = Awaited<ReturnType<LoginGeneration["generate"]>>;
     const answers: ((outcome: Outcome) => void)[] = [];
     const h = agentFixture([id(1)], {}, items(1), {
       available,
       generate: async (_page, sent) => {
+        // Another tab's page was sent since this one was offered.
+        if (racing && answers.length)
+          return { outcome: "skipped", reason: "sending", retry: true } as const;
         sent?.();
         return new Promise((resolve) => {
           answers.push(resolve);
@@ -322,7 +325,12 @@ describe("the account an agent names", () => {
     });
     h.recipes.recipe.mockResolvedValue(undefined);
     h.recipes.starts.mockResolvedValue([]);
-    const show = (path: string) => {
+    const says = (message: Record<string, unknown>, from: Record<string, unknown>) =>
+      h.login.handle(
+        { version: 1, type: "login.document.ready", token: "synthetic-token", ...message },
+        tools.sender(from),
+      );
+    const show = (path: string, from: Record<string, unknown> = { documentId: path }) => {
       const target = (value: string) => ({ by: "id", value });
       fake.state.pageUrl = `${origin}${path}`;
       fake.state.extracted = {
@@ -343,17 +351,9 @@ describe("the account an agent names", () => {
           },
         },
       };
-      return h.login.handle(
-        {
-          version: 1,
-          type: "login.document.ready",
-          token: "synthetic-token",
-          signIn: { path },
-        },
-        tools.sender({ documentId: path }),
-      );
+      return says({ signIn: { path } }, from);
     };
-    return { ...h, answers, show };
+    return { ...h, answers, says, show };
   }
 
   it("says that a sign-in page was sent to the model before, but not of other pages", async () => {
@@ -379,6 +379,96 @@ describe("the account an agent names", () => {
     h.answers[1]!(refused);
     const reason = "generation-abstained:insufficient-evidence";
     await vi.waitFor(() => expect(h.told.at(-1)).toEqual({ site, state: "not_started", reason }));
+  });
+
+  // A Slack workspace's password page, loaded again while the model was asked about it, in
+  // Lustret (2026-12-29): the site has a recipe on another path.
+  describe("a page loaded again while the model is asked about it", () => {
+    const again = { documentId: "again" };
+    const shown = { shown: { path: "/signin" } };
+    /** The new document announces itself bare, as no form is asked for while one is sent. */
+    const loadedAgain = async (elsewhere = true) => {
+      const h = modelFixture(async () => (h.answers.length ? "sending" : true));
+      if (elsewhere) h.recipes.starts.mockResolvedValue([{ path: "/", steps: [], list: [] }]);
+      await h.show("/signin", { documentId: "first" });
+      await vi.waitFor(() => expect(h.answers).toHaveLength(1));
+      await h.says({}, again);
+      await vi.advanceTimersByTimeAsync(100);
+      return h;
+    };
+    const refused = { outcome: "abstained", reason: "insufficient-evidence" } as const;
+    const abstained = {
+      site,
+      state: "not_started",
+      reason: "generation-abstained:insufficient-evidence",
+    };
+
+    it.each([true, false])(
+      "still waits for the answer, and hears it (recipe on another path: %s)",
+      async (elsewhere) => {
+        const h = await loadedAgain(elsewhere);
+        expect(h.told.at(-1)).toEqual({ site, state: "running" });
+        // After its step wait the page says that its form shows, and no recipe is there.
+        await h.says(shown, again);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(h.told.at(-1)).toEqual({ site, state: "running" });
+        expect(h.told.filter((notice) => notice?.state === "not_started")).toEqual([]);
+        h.answers[0]!(refused);
+        await vi.waitFor(() => expect(h.told.at(-1)).toEqual(abstained));
+      },
+    );
+
+    it("keeps the answer when the page says afterwards that no recipe is there", async () => {
+      const h = await loadedAgain();
+      h.answers[0]!(refused);
+      await vi.waitFor(() => expect(h.told.at(-1)).toEqual(abstained));
+      await h.says(shown, again);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(h.told.at(-1)).toEqual(abstained);
+    });
+
+    it("leaves the rest to the page once a recipe came", async () => {
+      const h = await loadedAgain();
+      fake.state.reconnects = [];
+      h.answers[0]!({ outcome: "recipe" } as never);
+      await vi.waitFor(() => expect(h.told.at(-1)).toBeUndefined());
+      expect(fake.state.reconnects).toEqual([
+        expect.objectContaining({ tabId: 1, documentId: "again" }),
+      ]);
+    });
+
+    it("tells nothing of the answer once the tab shows another page", async () => {
+      const h = await loadedAgain();
+      await h.show("/other");
+      await vi.advanceTimersByTimeAsync(100);
+      const before = h.told.length;
+      h.answers[0]!(refused);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(h.told).toHaveLength(before);
+    });
+
+    it("waits also when another tab's page was sent since it was offered", async () => {
+      const available = vi.fn<LoginGeneration["available"]>(async () => "sending");
+      available.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+      const h = modelFixture(available, true);
+      const last = (tab: number) => h.tell.mock.calls.findLast(([to]) => to === tab)?.[1];
+      await h.show("/signin", { documentId: "first" });
+      await vi.waitFor(() => expect(h.answers).toHaveLength(1));
+      await h.show("/signin", { tab: { id: 2 }, documentId: "second" });
+      await vi.waitFor(() => expect(last(2)).toEqual({ site, state: "running" }));
+      // The skipped request ends no wait for the one that was sent.
+      await h.says({}, { tab: { id: 3 }, documentId: "third" });
+      await vi.waitFor(() => expect(last(3)).toEqual({ site, state: "running" }));
+      h.answers[0]!(refused);
+      await vi.waitFor(() => expect([1, 2, 3].map(last)).toEqual(Array(3).fill(abstained)));
+    });
+
+    it("waits for no answer that this worker did not ask for", async () => {
+      const h = modelFixture(async () => "sending");
+      await h.show("/signin");
+      const reason = "generation-sending";
+      await vi.waitFor(() => expect(h.told.at(-1)).toEqual({ site, state: "not_started", reason }));
+    });
   });
 
   it("fills no default into a tab that asks where several accounts match", async () => {

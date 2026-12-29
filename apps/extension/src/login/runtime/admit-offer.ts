@@ -110,7 +110,7 @@ export async function offerPage(
   // Only a page that was sent is held, so the log says why it is not sent again.
   if (availability === "sending" || availability === "sent") {
     skipGeneration(rt, ctx.live, availability);
-    if (plainSignIn(ctx)) agentPageHeld(rt, ctx.document, availability);
+    agentPageHeld(rt, ctx.live, availability, showsForm(ctx));
   }
   // Without the service no page is sent; logged at debug level, as every page is.
   if (availability === "not-connected") skipGeneration(rt, ctx.live, availability);
@@ -211,6 +211,14 @@ export async function offerPage(
  * with otherwise (ADR 0053); only a plain sign-in page counts as one.
  */
 const plainSignIn = (ctx: AdmitContext) => (ctx.signIn?.passkey ? undefined : ctx.signIn);
+
+/** Whether the page said that it asks for a sign-in, also only for the log. */
+const showsForm = (ctx: AdmitContext) =>
+  plainSignIn(ctx) !== undefined ||
+  (ctx.shown?.path === ctx.live.path &&
+    !ctx.shown.opens &&
+    !ctx.shown.accounts &&
+    !ctx.shown.passkey);
 
 /**
  * Sends a page for its passkey button alone. With `other`, the page is offered for
