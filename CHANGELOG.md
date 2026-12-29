@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.1](https://github.com/risu729/pateat/compare/v0.9.0...v0.9.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.26.2 ([#2537](https://github.com/risu729/pateat/issues/2537)) ([c1d563e](https://github.com/risu729/pateat/commit/c1d563ea6e2afe6dc3e85b9c801ec79cab4c8a8e))
+* **managed:** tell the agent that a reloaded page still waits for its recipe ([#2539](https://github.com/risu729/pateat/issues/2539)) ([8cc2a73](https://github.com/risu729/pateat/commit/8cc2a73d7c7e8b4c72107ab36bb4c9378f3afe41))
+
 ## [0.9.0](https://github.com/risu729/pateat/compare/v0.8.0...v0.9.0) (2026-12-28)
 
 
