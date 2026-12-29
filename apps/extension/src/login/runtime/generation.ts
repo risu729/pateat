@@ -25,6 +25,7 @@ import {
   type Announced,
   type Unoffered,
 } from "./types";
+import { agentAnswered, agentAsks } from "./agent-account";
 import { report, send, spinning, spendBefore, saveSession } from "./attempt";
 import { terminal } from "./attempt-state";
 import { confirmCodeAnnounced } from "./confirm-code";
@@ -334,7 +335,8 @@ export async function generateFor(
               }
             : {}),
         },
-        spin.sent(() =>
+        spin.sent(() => {
+          if (!base && !repair) agentAsks(rt, live);
           report(rt, live.document, {
             type: "generation",
             tabId: live.document.tabId,
@@ -342,8 +344,8 @@ export async function generateFor(
             outcome: "sent",
             ...page,
             ...(signedIn === undefined ? {} : { signedIn }),
-          }),
-        ),
+          });
+        }),
       )
       .finally(spin.stop)
       .catch((): GenerationOutcome => ({ outcome: "failed", reason: "error" }));
@@ -358,7 +360,7 @@ export async function generateFor(
       result.reason === "insufficient-evidence"
         ? usernameTooLong(observation, slots)
         : undefined;
-    report(rt, live.document, {
+    const answer = {
       type: "generation",
       tabId: live.document.tabId,
       origin: live.document.origin,
@@ -366,7 +368,9 @@ export async function generateFor(
       ...(tooLong ? { usernameTooLong: tooLong } : {}),
       ...page,
       ...(signedIn === undefined ? {} : { signedIn }),
-    });
+    } as const;
+    report(rt, live.document, answer);
+    if (!base && !repair) agentAnswered(rt, live, answer);
     repair?.done(result);
     confirmation?.answered?.(result);
     const manual = manualPending(rt, live);

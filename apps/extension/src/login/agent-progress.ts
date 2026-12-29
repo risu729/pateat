@@ -46,6 +46,12 @@ const SILENT_DETAILS = new Set([
 const UNSENT = new Set(["no-vault-match", "vault-unavailable"]);
 
 /**
+ * Details of `not-started` that a page gives again whenever it reports: they tell less than
+ * that the model is asked about it, or than why the model gave no recipe.
+ */
+const NO_RECIPE = new Set(["first-step-missing", "no-recipe-on-path"]);
+
+/**
  * Outcomes that say nothing about whether the site signed the person in: a page of another
  * origin is often the next one of the sign-in, and the page after a switch starts a login of
  * its own. The agent sees the page.
@@ -131,7 +137,9 @@ export function nextProgress(
   if (report.type !== "refused" || report.unrelated || SILENT.has(report.reason)) return undefined;
   const { reason, detail } = report;
   if (reason !== "not-started") return { state: "not_started", reason: code(reason, detail) };
-  return SILENT_DETAILS.has(detail ?? "")
+  const known =
+    before?.asking || (before?.state === "not_started" && before.reason.startsWith("generation-"));
+  return SILENT_DETAILS.has(detail ?? "") || (known && NO_RECIPE.has(detail ?? ""))
     ? undefined
     : { state: "not_started", reason: code(detail ?? reason) };
 }

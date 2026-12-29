@@ -691,7 +691,7 @@ with:
 
 | Notice | Meaning |
 | --- | --- |
-| `{"site":"…","state":"running"}` | A login runs, or the model is asked about the page |
+| `{"site":"…","state":"running"}` | A login runs, or the model is asked about the page or one with the same address |
 | `{"site":"…","state":"running","reason":"captcha-shown"}` | The login waits for a person. `challenge` is a second factor that Pateat cannot answer |
 | `{"site":"…","state":"failed","reason":"retry-limit:elements-timeout"}` | The login ended |
 | `{"site":"…","state":"not_started","reason":"default-not-set:no-uri-match"}` | A sign-in form shows, but no login started |

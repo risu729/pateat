@@ -395,6 +395,12 @@ An agent chose these details:
   sign-in form or an error page that answers the login is one.
 - A `reason` is a code of the log. It holds no text of a page, no username and
   no item name.
+- A page whose address the model is already asked about counts as running
+  (2026-12-29). A Slack workspace's password page was loaded again just before
+  its recipe came. The agent was told `no-recipe-on-path` and left, though the
+  login starts by itself once the recipe is there. The page now also hears
+  another answer. Only a request of the same service worker counts, as nobody
+  tells the answer to an earlier one.
 
 ### Amendment: Reads of several tabs take turns (2026-12-26)
 
