@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2](https://github.com/risu729/pateat/compare/v0.9.1...v0.9.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **extension:** go on with a login when the vault changes during a step ([#2542](https://github.com/risu729/pateat/issues/2542)) ([2c8cd88](https://github.com/risu729/pateat/commit/2c8cd88de2a4f053fd037790c85723cbfe7af94d))
+* **extension:** keep the day's repair while the saved username does not fit ([#2544](https://github.com/risu729/pateat/issues/2544)) ([ea88f5e](https://github.com/risu729/pateat/commit/ea88f5e1ec86a293fdf4d1a10b009e412051ebb4)), refs [#2541](https://github.com/risu729/pateat/issues/2541)
+
 ## [0.9.1](https://github.com/risu729/pateat/compare/v0.9.0...v0.9.1) (2026-12-29)
 
 
