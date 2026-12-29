@@ -312,25 +312,58 @@ describe("login runtime with a live vault field source", () => {
       cause: "field-unavailable",
     });
   });
-  it("withdraws resolved values when the catalog snapshot is replaced before delivery", async () => {
+  // Another session changed an item of the vault while a login ran in Lustret (2026-12-29).
+  it.each([
+    ["gives a value of", async () => "synthetic-old"],
+    [
+      "gives nothing for",
+      async () => {
+        throw new Error("synthetic replaced snapshot");
+      },
+    ],
+  ])("reads a fill's value again when the vault changes and %s the old one", async (_name, old) => {
     let snapshot = first;
+    const fields = vi.fn<LoginFieldSource>(async () => {
+      if (snapshot === second) return "synthetic-new";
+      snapshot = second;
+      return old();
+    });
+    const run = await start(fields, { snapshot: () => snapshot });
+    await vi.waitFor(async () =>
+      expect(await run.attempt()).toMatchObject({ state: "authenticated" }),
+    );
+    expect(fields.mock.calls.map(([read]) => read.connection.snapshotId)).toEqual([first, second]);
+    // The old value never went to the page.
+    expect(executions().map((message) => message.values?.map(({ value }) => value))).toEqual([
+      ["synthetic-new"],
+      [],
+    ]);
+  });
+  it("stops a login whose vault changes at every read", async () => {
+    let reads = 0;
     const report = vi.fn<(report: LoginReport) => void>();
     const run = await start(
-      async () => {
-        snapshot = second;
-        return "synthetic-secret";
-      },
-      { snapshot: () => snapshot },
+      async () => `synthetic-${++reads}`,
+      { snapshot: () => `60000000-0000-4000-8000-${String(reads).padStart(12, "0")}` },
       report,
     );
-    await vi.waitFor(async () =>
-      expect(await run.attempt()).toMatchObject({ state: "blocked", outcome: "policy-changed" }),
-    );
+    await vi.waitFor(async () => expect(await run.attempt()).toMatchObject({ state: "blocked" }));
     expect(executions()).toEqual([]);
-    expect(report.mock.calls.at(-1)![0]).toMatchObject({
-      state: "blocked",
-      cause: "vault-replaced",
-    });
+    expect(reads).toBeLessThan(10);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ cause: "operation-invalid", reason: "vault-replaced" }),
+    );
+  });
+  it("presses the button though the vault changed since the check before it", async () => {
+    let checks = 0;
+    // Once the password is typed, every check meets another vault. The press reads no value.
+    const snapshot = () =>
+      executions().length ? `60000000-0000-4000-8000-${String(++checks).padStart(12, "0")}` : first;
+    const run = await start(async () => "synthetic-secret", { snapshot });
+    await vi.waitFor(async () =>
+      expect(await run.attempt()).toMatchObject({ state: "authenticated" }),
+    );
+    expect(executions().map((message) => message.values?.length)).toEqual([1, 0]);
   });
   it.each(["synced", "saved"] as const)(
     "keeps a login running when settings %s while it runs still plan its account (ADR 0027)",

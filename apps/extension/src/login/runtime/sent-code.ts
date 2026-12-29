@@ -32,6 +32,7 @@ import { readField } from "./field-read";
 import { SENT_CODE_WATCH_MAX_MS } from "../wire";
 import { change, current, report, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
+import { allowed } from "./plan-2";
 import { codeStep, pathNow } from "./steps";
 import type { LoginReport } from "./report";
 import type { Authorized, Execution } from "./types";
@@ -357,8 +358,7 @@ export async function sentCodeValue(
   rt: Runtime,
   run: Execution,
   operation: LoginOperation,
-  authorized: Authorized,
-): Promise<string | undefined> {
+): Promise<{ code: string; authorized: Authorized } | undefined> {
   const wait = rt.sentCodes.get(run.metadata.id);
   const step = operation.step;
   const field = step.kind === "fill" ? step.fields[0] : undefined;
@@ -456,12 +456,15 @@ export async function sentCodeValue(
     reportWait(rt, run, "ended", { reason: "unreadable", waitedMs });
     return leave("code-wait-unreadable");
   }
+  // The vault may have changed while the code was awaited (ADR 0027 amendment of 2026-12-29).
+  const authorized = await allowed(rt, run);
   // The address the code went to is compared with the item's username. One that a remote
   // vault did not give stops the login rather than typing a code that may have gone to
   // another address.
-  const fieldId = loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
+  const fieldId =
+    authorized && loginUsernameFieldId(authorized.connection, run.metadata.account.itemId);
   const fits = await recipientCheck(
-    fieldId === undefined
+    !authorized || fieldId === undefined
       ? undefined
       : () =>
           readField(rt, run, {
@@ -471,7 +474,7 @@ export async function sentCodeValue(
           }),
     result.recipient,
   );
-  if (!current(rt, run)) {
+  if (!authorized || !current(rt, run)) {
     // Nothing types the code now: the popup is told, by the login's end when it still runs,
     // as another run of it may read the answer again, else at once.
     const notice = unusedNotice(wait, result);
@@ -508,8 +511,10 @@ export async function sentCodeValue(
   wait.delivered = true;
   wait.came = result.channel;
   const value = code;
+  // Told when the login ends before the page is given the code (`runSteps`).
+  wait.unread = unusedNotice(wait, result);
   forgetResult(result);
-  return value;
+  return { code: value, authorized };
 }
 
 /**
@@ -639,6 +644,7 @@ export function sentCodeTyped(rt: Runtime, run: Execution): void {
   const wait = rt.sentCodes.get(run.metadata.id);
   if (!wait || wait.ended || wait.typed) return;
   wait.typed = true;
+  if (wait.unread) wait.unread = { ...wait.unread, reason: "typed" };
   delete wait.candidate;
   delete wait.learn;
   showSentCode(rt, wait, false);

@@ -2149,7 +2149,8 @@ submission budget reserves each executor effect before delivery; only a
 validated failure proving that the current operation made no mutation can
 release its reservation. A fill whose operation no longer validates just before
 the worker reads its values (`operation-invalid`, as when it expired while its
-authorization was read) never reached the page, so it is such a failure and is
+authorization was read, or with the reason `vault-replaced` when the vault
+changed since its check) never reached the page, so it is such a failure and is
 tried again. A separate retry budget still applies: a failure that changed
 nothing on the page (`retryable`) is tried again from the same step at most
 twice, and a spent budget ends the attempt `blocked` with `retry-limit`. A TOTP
@@ -4211,10 +4212,11 @@ settings or vault no longer allow the login's account on this page, with the
 plan's refusal reason such as `connection-disabled`, or `account-changed`),
 `settings-synced` and `settings-saved` (logged only before 2026-12-26, when any
 saved or synced settings stopped a login that was not watched), `vault-replaced`
-(a vault sync replaced the snapshot that authorized a value before it was
-delivered), `field-unavailable` (a vault field could not be read) and
-`recipe-changed` (a page resumed the login after its cached recipe stopped
-running it).
+(a vault sync replaced the snapshot that authorized a click compared with the
+page's account or the typing of a sent code; since 2026-12-29 any other fill
+reads its values again instead, and any other click goes on),
+`field-unavailable` (a vault field could not be read) and `recipe-changed` (a
+page resumed the login after its cached recipe stopped running it).
 
 Other login events, judgement, handler, recipe generation and passkey events are
 limited to 30 per minute per tab and origin, since one login writes 6 to 8 of

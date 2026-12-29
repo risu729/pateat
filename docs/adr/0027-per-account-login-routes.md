@@ -3494,7 +3494,9 @@ are a layout switch, a disabled button's layout, a generated continuation and a
 passkey login that types its identifier first. A revision of only choices
 (`CHOICE_ONLY_CAUSES`) still leaves the login's revision as it was. A value
 already read still belongs to the vault snapshot that authorized it: a sync
-between that read and its delivery withdraws it (`vault-replaced`), as before.
+between that read and its delivery withdraws it (`vault-replaced`), as before
+(changed on 2026-12-29, see the
+[amendment](#amendment-2026-12-29-a-vault-that-changes-during-a-step)).
 The causes `settings-saved` and `settings-synced` are no longer logged for new
 logins.
 
@@ -3732,3 +3734,38 @@ When the site then draws another input that names an authenticator app, the
 app's code is typed there.
 
 Tested with synthetic pages; not yet seen on a real site.
+
+## Amendment 2026-12-29: a vault that changes during a step
+
+**Problem.** On 2026-12-29 at 06:30 UTC another session changed one item of the
+vault while a login to Slack ran in Lustret. The item was not the login's. The
+login had filled its form and was about to press the button. It stopped with
+`vault-replaced`, because the vault had changed between the two checks around
+that press. The owner had said on 2026-12-26 that a changing vault should not
+stop a login. That decision left this case as it was. A managed vault takes
+several seconds for each check, so a change falls between two checks often.
+
+**Decision** (by an agent, within the owner's decision of 2026-12-26, not
+confirmed by the owner). A check already refuses a login whose account the new
+vault no longer allows. When the account still holds and only the vault is
+newer:
+
+- a fill drops the values it read and is tried again, as one whose time passed.
+  No value of the old vault goes to the page. The same holds when the read
+  itself fails and the check after it finds a newer vault. Its tries are
+  limited as before, so a vault that always changes ends the login. The log
+  names each as `operation-invalid` with the reason `vault-replaced`;
+- a mailed or texted code comes once, so its fill gets no second try. The vault
+  is checked again when the code comes, which can be minutes after the step's
+  own check, and the address the code went to is compared with that vault. A
+  change after that still stops the login, as `recipient-unread`,
+  `field-unavailable` or `vault-replaced` by the read that met it, and the popup
+  says that a code came;
+- a click that needs nothing of the vault goes on;
+- a click that is compared with the account the page shows, on a list of
+  accounts or at a passkey's start, still stops (`vault-replaced`), also when
+  the vault gave no username to compare. A click has no second try, since a
+  press that may have happened is never repeated.
+
+**Cost.** One more check when a mailed or texted code comes. A value that the
+vault refuses takes one more check before the login stops.

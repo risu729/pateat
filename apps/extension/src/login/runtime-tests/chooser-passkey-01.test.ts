@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseLoginRecipe, type LoginChooserRecipe } from "@pateat/contracts";
 import type { LiveUriMatcher } from "../../vault/site-candidates";
 import type { LoginGeneration } from "../runtime/deps";
@@ -178,6 +178,31 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
     expect(clicks()[0]!.list).toMatchObject({ click: "entry" });
     expect(status()![0]).toMatchObject({ chooser: { click: "entry" } });
     expect(status()![0]).not.toMatchObject({ route: "passkey" });
+  });
+
+  it("stops the click on the list when the vault changed after its usernames were read", async () => {
+    const reports: LoginReport[] = [];
+    const h = onList(false, reports);
+    const read = h.fields.getMockImplementation()!;
+    const matched = uris.getMockImplementation()!;
+    onTestFinished(() => void uris.mockImplementation(matched));
+    uris.mockImplementation(async () => ({
+      ok: true as const,
+      data: uriMatch({ snapshotId: h.snapshot.current }),
+    }));
+    h.fields.mockImplementation(async (request) => {
+      const value = await read(request);
+      // The sync ends once the usernames are read for the click.
+      if (status()?.[0]?.["state"] === "submit-intent")
+        h.snapshot.current = "60000000-0000-4000-8000-000000000002";
+      return value;
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => status()?.[0]?.["state"] === "blocked");
+    expect(clicks()).toEqual([]);
+    expect(reports).toContainEqual(
+      expect.objectContaining({ type: "attempt", cause: "vault-replaced" }),
+    );
   });
 
   // Wise's form behind "Log in to another account" (2026-12-25), on the list's own path.

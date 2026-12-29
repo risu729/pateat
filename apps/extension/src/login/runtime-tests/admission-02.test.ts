@@ -471,6 +471,28 @@ describe("production login document admission", () => {
       .find((entry) => entry.type === "attempt" && entry.cause === "elements-timeout");
     expect(timedOut).toMatchObject({ fillOnly: true, reason: "fill-only" });
   });
+  it("keeps `fill-only` as the reason of a fill tried again for a newer vault (ADR 0027)", async () => {
+    fake.state.session["pateat.login-stopped-asks.v1"] = [{ tabId: 1, origin }];
+    const report = vi.fn<(report: LoginReport) => void>();
+    const h = harness({}, { report });
+    const read = h.fields.getMockImplementation()!;
+    let changed = false;
+    h.fields.mockImplementation(async (request) => {
+      if (!changed) h.snapshot.current = "60000000-0000-4000-8000-000000000002";
+      changed = true;
+      return read(request);
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ state: "retryable", cause: "operation-invalid" }),
+      ),
+    );
+    const retried = report.mock.calls
+      .map(([entry]) => entry)
+      .find((entry) => entry.type === "attempt" && entry.cause === "operation-invalid");
+    expect(retried).toMatchObject({ fillOnly: true, reason: "fill-only" });
+  });
   it("logs in when a retry finds the step's elements that the first wait did not", async () => {
     let waits = 0;
     fake.state.onAwait = () => {
