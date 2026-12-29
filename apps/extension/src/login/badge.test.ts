@@ -357,6 +357,23 @@ describe("page status", () => {
     fields: { detail?: string; repeat?: true; unrelated?: true; tabId?: number } = {},
   ): LoginReport => ({ type: "refused", tabId, origin, reason, ...fields });
 
+  it("records a page not sent only for a saved username its field does not take", () => {
+    const h = harness();
+    h.badge.observe(report({ outcome: "skipped", reason: "after-sign-in" }));
+    expect(h.badge.status(tabId)).toBeUndefined();
+    const skipped = {
+      outcome: "skipped",
+      reason: "username-too-long",
+      page: "repair",
+      usernameTooLong: { length: 16, maxLength: 7 },
+    } as const;
+    h.badge.observe(report(skipped));
+    expect(h.badge.status(tabId)).toEqual({ origin, generation: skipped });
+    // A login that starts later in the tab does not keep it.
+    h.badge.observe(start());
+    expect(h.badge.status(tabId)).toEqual({ origin, login: { state: "started" } });
+  });
+
   it("records a refusal that stops a login until the next login starts", async () => {
     const h = harness();
     h.badge.observe(attempt({ outcome: "timeout" }));

@@ -341,6 +341,10 @@ export const en = {
     "The AI chose not to make a recipe for {{what}} ({{reason}}).",
   "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.":
     "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.",
+  "The saved username ({{length}} characters) does not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then reload the page.":
+    "The saved username ({{length}} characters) does not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then reload the page.",
+  "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.":
+    "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.",
   "The AI could not make a recipe for {{what}} ({{reason}}).":
     "The AI could not make a recipe for {{what}} ({{reason}}).",
   "Waiting for an answer from the AI…": "Waiting for an answer from the AI…",

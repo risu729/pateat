@@ -494,8 +494,9 @@ export type LoginReport = (
       /** The `signedIn` hint the request carried (ADR 0035). */
       signedIn?: boolean;
       /**
-       * For a page the model abstained on for want of evidence: the saved username is too
-       * long for its account fields. For the popup only; the log leaves it out.
+       * For a page the model abstained on for want of evidence, or a repair not sent for it
+       * (`username-too-long`): the saved username is too long for its account fields. For the
+       * popup only; the log leaves it out.
        */
       usernameTooLong?: UsernameTooLong;
       /** How long the request took, once it was answered or failed (ADR 0019). */

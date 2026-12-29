@@ -214,6 +214,23 @@ describe("pageStatusLines", () => {
     ]);
   });
 
+  it("says that the saved username is too long for the field of a page not sent for repair", () => {
+    const generation = {
+      outcome: "skipped",
+      reason: "username-too-long",
+      page: "repair" as const,
+      usernameTooLong: { length: 16, maxLength: 7 },
+    };
+    expect(lines({ recipe: "page", generation })).toEqual([
+      ["recipe", "idle", "This site has a recipe for this page."],
+      [
+        "username-too-long",
+        "warn",
+        "The saved username (16 characters) does not fit the sign-in page's field (at most 7 characters). Correct it in the vault, sync, then reload the page.",
+      ],
+    ]);
+  });
+
   it("shows a failed request with its reason", () => {
     expect(
       lines({ generation: { outcome: "failed", reason: "invalid-output", page: "accounts" } }),

@@ -281,7 +281,8 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
         reason: generation.reason ?? "abstained",
       }),
     });
-  else if (generation)
+  // A page not sent only has the line on its username below.
+  else if (generation && generation.outcome !== "skipped")
     lines.push({
       id: "generation",
       tone: "err",
@@ -297,6 +298,16 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
       tone: "warn",
       text: t(
         "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.",
+        generation.usernameTooLong,
+      ),
+    });
+  // A recipe's page that was not sent for repair is sent on its next load.
+  if (generation?.outcome === "skipped" && generation.usernameTooLong)
+    lines.push({
+      id: "username-too-long",
+      tone: "warn",
+      text: t(
+        "The saved username ({{length}} characters) does not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then reload the page.",
         generation.usernameTooLong,
       ),
     });

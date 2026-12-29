@@ -341,6 +341,10 @@ export const ja = {
     "AI は{{what}}のレシピを作成しないと判断しました（{{reason}}）。",
   "The saved username ({{length}} characters) did not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then press Log in now.":
     "保存されたユーザー名（{{length}}文字）がログインページの欄（最大{{maxLength}}文字）に入りませんでした。保管庫で直して同期してから、「今すぐログイン」を押してください。",
+  "The saved username ({{length}} characters) does not fit the sign-in page's field (at most {{maxLength}} characters). Correct it in the vault, sync, then reload the page.":
+    "保存されたユーザー名（{{length}}文字）がログインページの欄（最大{{maxLength}}文字）に入りません。保管庫で直して同期してから、ページを再読み込みしてください。",
+  "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.":
+    "保存されたユーザー名が、このページの欄に入る長さを超えています。保管庫で直して同期してから、ページを再読み込みしてください。",
   "The AI could not make a recipe for {{what}} ({{reason}}).":
     "AI は{{what}}のレシピを作成できませんでした（{{reason}}）。",
   "Waiting for an answer from the AI…": "AI の応答を待っています…",

@@ -172,6 +172,11 @@ describe("what the agent is told of a page where no login runs", () => {
       generation("skipped", "no-vault-match", { detail: "no-passkey" }),
       undefined,
     ],
+    [
+      "a page whose recipe is not repaired, as the saved username is too long for its field",
+      generation("skipped", "username-too-long", { page: "repair" }),
+      notStarted("username-too-long"),
+    ],
     ["a page not sent for another reason", generation("skipped", "after-sign-in"), undefined],
     [
       "a tab that closed",
@@ -209,6 +214,17 @@ describe("what the agent is told of a page where no login runs", () => {
     ],
   ])("hears %s from the model", (_name, report, next) => {
     expect(nextProgress(asking, report)).toEqual(next);
+  });
+
+  it("keeps that the saved username is too long over the recipe not starting", () => {
+    const report = refused("not-started", "first-step-missing");
+    expect(nextProgress(notStarted("username-too-long"), report)).toBeUndefined();
+    expect(
+      nextProgress(
+        notStarted("first-step-missing"),
+        generation("skipped", "username-too-long", { page: "repair" }),
+      ),
+    ).toEqual(notStarted("username-too-long"));
   });
 
   it("keeps why the model gave no recipe over the path having none", () => {

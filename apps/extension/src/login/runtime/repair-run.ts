@@ -293,7 +293,11 @@ export async function repairStale(
       log("skipped", "person-step");
       return;
     }
-    await sendRepair(rt, live, recipe, { during: true, account: login.metadata.account });
+    await sendRepair(rt, live, recipe, {
+      during: true,
+      account: login.metadata.account,
+      identifier: miss?.identifier,
+    });
     return;
   }
   const accounts = instead?.accounts;
@@ -329,7 +333,12 @@ export async function repairStale(
     log("skipped", "handler");
     return;
   }
-  await sendRepair(rt, live, recipe, accounts ? listPage(instead?.names) : {});
+  await sendRepair(
+    rt,
+    live,
+    recipe,
+    accounts ? listPage(instead?.names) : { identifier: miss?.identifier },
+  );
 }
 
 /**
@@ -759,6 +768,8 @@ export async function sendRepair(
      */
     names?: readonly string[];
     other?: true;
+    /** The form asks for an identifier that the recipe's layout there does not type. */
+    identifier?: boolean | undefined;
   } = {},
 ): Promise<GenerationOutcome | EntryGenerationOutcome | undefined> {
   if (!rt.repairs) return undefined;
@@ -841,6 +852,7 @@ export async function sendRepair(
     revision: recipe.revision,
     ...(later ? { later } : {}),
     ofLogin,
+    ...(page.identifier ? { identifier: true } : {}),
     // An answer without a new revision holds the recipe until the next UTC day: the
     // service spent this device's repair of the day on it, or refused for that limit. That
     // includes the current recipe answered back, as when the answer equals a layout the

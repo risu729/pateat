@@ -29,7 +29,7 @@ import { agentAnswered, agentAsks, agentPageHeld } from "./agent-account";
 import { report, send, spinning, spendBefore, saveSession } from "./attempt";
 import { terminal } from "./attempt-state";
 import { confirmCodeAnnounced } from "./confirm-code";
-import { type GenerationOutcome } from "./report";
+import { type GenerationOutcome, type UsernameTooLong } from "./report";
 import {
   frameKey,
   logCode,
@@ -59,6 +59,8 @@ export function skipGeneration(
   page?: "entry" | "other" | "repair",
   /** A code that tells more, such as why a vault could not tell (ADR 0019). */
   detail?: string,
+  /** For `username-too-long`: both lengths, for the popup. */
+  tooLong?: UsernameTooLong,
 ): void {
   if (live.generationSkip === reason) return;
   live.generationSkip = reason;
@@ -70,6 +72,7 @@ export function skipGeneration(
     reason,
     ...(page ? { page } : {}),
     ...(detail ? { detail } : {}),
+    ...(tooLong ? { usernameTooLong: tooLong } : {}),
   });
 }
 
@@ -114,6 +117,8 @@ export async function generateFor(
     later?: { layout: string; step: number };
     /** The page is a login's own, which it stays: it is not asked to announce again. */
     ofLogin?: boolean;
+    /** The form asks for an identifier that the recipe's layout there does not type. */
+    identifier?: boolean;
     done(outcome: GenerationOutcome): void;
   },
   confirmation?: {
@@ -303,6 +308,14 @@ export async function generateFor(
           ),
           ...custom,
         ];
+    // No answer could sign in with a username the field cannot take, so the page is kept for
+    // once it is corrected: the recipe's one repair of the day is not spent (ADR 0041
+    // amendment of 2026-12-29).
+    const unfit = repair?.identifier ? usernameTooLong(observation, slots) : undefined;
+    if (unfit) {
+      skipGeneration(rt, live, "username-too-long", skipPage, undefined, unfit);
+      return;
+    }
     const spin = spinning(rt, live.document.tabId);
     const asked = Date.now();
     let asks = false;
