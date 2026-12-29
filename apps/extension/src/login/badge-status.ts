@@ -54,7 +54,8 @@ export type PageStatus = {
   /** A refusal that shows a failure badge, until a login of the tab moves on. */
   refused?: { reason: string; detail?: string };
   /**
-   * `sent` while a page is out, then what came back; `page` tells a list of accounts, a
+   * `sent` while a page is out, then what came back, or `skipped` with `usernameTooLong`
+   * for a repair not sent; `page` tells a list of accounts, a
    * sign-in entry or a continuation from a plain sign-in page, and `usernameTooLong` a
    * page whose account fields do not take the saved username's length.
    */
@@ -132,7 +133,11 @@ export function nextPageStatus(
         ...(report.fillDone ? { fillDone: true as const } : {}),
       },
     };
-  else if (report.type === "generation" && report.outcome !== "skipped") {
+  // A page not sent tells the popup only that the saved username does not fit it.
+  else if (
+    report.type === "generation" &&
+    (report.outcome !== "skipped" || report.usernameTooLong)
+  ) {
     // A chooser's `other` branch page goes on from its list, as a continuation does.
     const page =
       report.page === "other"
@@ -158,6 +163,8 @@ export function nextPageStatus(
   // A login that starts or moves on replaces the refusal before it. The badge keeps its
   // `!` until that login ends, while the popup already says the login runs.
   if (report.type === "start" || report.type === "attempt") delete next.refused;
+  // One that starts found a page its recipe fits, so the username's length no longer matters.
+  if (report.type === "start" && next.generation?.outcome === "skipped") delete next.generation;
   return next;
 }
 

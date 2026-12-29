@@ -207,14 +207,19 @@ async function repairManualPage(
     ? listPage(shown.names)
     : shown?.passkey
       ? { kind: "passkey" as const }
-      : {};
+      : { identifier: shown?.miss?.identifier };
   void sendRepair(rt, ctx.live, recipe, page).then(
     (outcome) => {
       if (manualPending(rt, ctx.live) === manual && outcome?.outcome !== "recipe")
         endManual(
           rt,
           ctx.document.tabId,
-          outcome && "reason" in outcome ? outcome.reason : "repair-not-due",
+          outcome && "reason" in outcome
+            ? outcome.reason
+            : // Its automatic report already found the saved username too long.
+              ctx.live.generationSkip === "username-too-long"
+              ? "username-too-long"
+              : "repair-not-due",
           manual,
         );
       return undefined;

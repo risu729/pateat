@@ -45,9 +45,12 @@ const SILENT_DETAILS = new Set([
  */
 const UNSENT = new Set(["no-vault-match", "vault-unavailable"]);
 
+/** The saved username does not fit the page's field, so its recipe was not repaired. */
+const USERNAME_TOO_LONG = "username-too-long";
+
 /**
  * Details of `not-started` that a page gives again whenever it reports: they tell less than
- * that the model is asked about it, or than why the model gave no recipe.
+ * that the model is asked about it, or than why the model gave no recipe or was not asked.
  */
 const NO_RECIPE = new Set(["first-step-missing", "no-recipe-on-path"]);
 
@@ -106,6 +109,9 @@ function afterGeneration(
   report: Report<"generation">,
 ): TabProgress | null | undefined {
   const { outcome, reason } = report;
+  // A person has to correct the vault item first, whatever recipe the page has.
+  if (outcome === "skipped" && reason === USERNAME_TOO_LONG)
+    return { state: "not_started", reason };
   if (outcome === "sent") return { state: "running", asking: true };
   if (outcome === "skipped")
     return !report.page && UNSENT.has(reason ?? "") && report.detail !== "no-passkey"
@@ -138,7 +144,9 @@ export function nextProgress(
   const { reason, detail } = report;
   if (reason !== "not-started") return { state: "not_started", reason: code(reason, detail) };
   const known =
-    before?.asking || (before?.state === "not_started" && before.reason.startsWith("generation-"));
+    before?.asking ||
+    (before?.state === "not_started" &&
+      (before.reason === USERNAME_TOO_LONG || before.reason.startsWith("generation-")));
   return SILENT_DETAILS.has(detail ?? "") || (known && NO_RECIPE.has(detail ?? ""))
     ? undefined
     : { state: "not_started", reason: code(detail ?? reason) };

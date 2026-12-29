@@ -6,6 +6,8 @@ import {
   type LoginRecipe,
   type LoginStep,
 } from "@pateat/contracts";
+import * as v from "valibot";
+import { manualOfferResponseSchema } from "../manual-wire";
 import { createRecipeRepairs } from "../repair";
 import type { LoginGeneration } from "../runtime/deps";
 import type { GenerationOutcome, LoginReport } from "../runtime/report";
@@ -14,8 +16,18 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, otherItemId, target, uriMatch, harness, shownHello, sender } =
-  createRuntimeTestHarness(fake);
+const {
+  origin,
+  connectionId,
+  itemId,
+  otherItemId,
+  target,
+  uriMatch,
+  harness,
+  shownHello,
+  realTime,
+  sender,
+} = createRuntimeTestHarness(fake);
 
 // JAL's sign-in pages share one path (#2342): a page that asks for the member number first, one
 // that asks for a remembered member's password alone, a code page that reuses the password
@@ -262,6 +274,104 @@ describe("a layout that types a password and no identifier (ADR 0049, #2342)", (
     expect(started(reports)).toEqual(["4000"]);
   });
 
+  it("keeps the day's repair while the saved username is too long for the number's input (#2541)", async () => {
+    formPage();
+    const [input] = (fake.state.extracted["login"] as { observation: { candidates: object[] } })
+      .observation.candidates;
+    Object.assign(input!, { maxLength: 7 });
+    const { h, generation, reports } = setup([passwordOnly], undefined, {
+      totp: false,
+      custom: [],
+    });
+    const username = vi.fn(() => "user@login.example");
+    h.fields.mockImplementation(async ({ fieldId }) =>
+      fieldId === "login.username" ? username() : "synthetic-secret",
+    );
+    const visit = (documentId: string) =>
+      shownHello(h, { documentId }, { miss: { missing: [], identifier: true, status: 200 } });
+    await visit("document-1");
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual({
+        type: "generation",
+        tabId: 1,
+        origin,
+        outcome: "skipped",
+        reason: "username-too-long",
+        page: "repair",
+        usernameTooLong: { length: 18, maxLength: 7 },
+      }),
+    );
+    expect(generation.generate).not.toHaveBeenCalled();
+    // Corrected in the vault: the page's next load the same day is sent.
+    username.mockReturnValue("0001234");
+    await visit("document-2");
+    await vi.waitFor(() => expect(generation.generate).toHaveBeenCalledOnce());
+    expect(generation.generate.mock.calls[0]![0]).toMatchObject({
+      repair: { recipeId: id },
+      slots: [{ id: "username", valueShape: { length: 7 } }, { id: "password" }],
+    });
+  });
+
+  it.each([
+    ["before", false],
+    ["after", true],
+  ])(
+    "keeps it also when Log in now is pressed %s the page's own report (#2541)",
+    async (_when, reported) => {
+      realTime();
+      formPage();
+      const [input] = (fake.state.extracted["login"] as { observation: { candidates: object[] } })
+        .observation.candidates;
+      Object.assign(input!, { maxLength: 7 });
+      const { h, generation, reports } = setup([passwordOnly], undefined, {
+        totp: false,
+        custom: [],
+      });
+      const popup = {
+        id: "synthetic-extension",
+        url: "chrome-extension://synthetic-extension/popup.html",
+      };
+      const visit = () =>
+        shownHello(h, {}, { miss: { missing: [], identifier: true, status: 200 } });
+      await (reported ? visit() : h.hello());
+      if (reported)
+        await vi.waitFor(() =>
+          expect(reports).toContainEqual(expect.objectContaining({ reason: "username-too-long" })),
+        );
+      const get = async () =>
+        v.parse(
+          manualOfferResponseSchema,
+          await h.login.handle({ version: 1, type: "login.manual.get", tabId: 1 }, popup),
+        );
+      const offered = await get();
+      if (!offered.ok || !offered.targets[0]) throw new Error("No offered page");
+      fake.state.onReconnect = visit;
+      const { document, scope } = offered.targets[0];
+      await h.login.handle(
+        {
+          version: 1,
+          type: "login.manual.start",
+          requestId: "manual-request",
+          document,
+          scope,
+          connectionId,
+          itemId,
+        },
+        popup,
+      );
+      await vi.waitFor(async () =>
+        expect(await get()).toMatchObject({
+          status: { state: "blocked", reason: "username-too-long" },
+        }),
+      );
+      expect(generation.generate).not.toHaveBeenCalled();
+      expect(fake.state.storage["repairs"]).toEqual({
+        version: 1,
+        recipes: [{ recipeId: id, revision: 5, documentId: "synthetic-document" }],
+      });
+    },
+  );
+
   it("still starts it on the page that asks for the password alone", async () => {
     passwordPage();
     const { h, reports } = setup([code, passwordOnly, whole]);
@@ -305,6 +415,26 @@ describe("a layout that types a password and no identifier (ADR 0049, #2342)", (
     expect(Object.values(fake.state.storage).flat()).toContainEqual(
       expect.objectContaining({ state: "blocked", outcome: "retry-limit" }),
     );
+  });
+
+  it("keeps the day's repair for a username too long also once the login started (#2541)", async () => {
+    passwordPage();
+    const [input] = (fake.state.extracted["login"] as { observation: { candidates: object[] } })
+      .observation.candidates;
+    Object.assign(input!, { maxLength: 7 });
+    const { h, generation, reports } = setup([passwordOnly], undefined, {
+      totp: false,
+      custom: [],
+      onStart: formPage,
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(reports).toContainEqual(
+        expect.objectContaining({ outcome: "skipped", reason: "username-too-long" }),
+      ),
+    );
+    expect(generation.generate).not.toHaveBeenCalled();
+    expect(executed()).toEqual([]);
   });
 
   describe("sends nothing of a page the number shows on once the login started", () => {

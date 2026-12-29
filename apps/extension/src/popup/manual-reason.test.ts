@@ -14,4 +14,11 @@ describe("manualReason", () => {
       "Another login is still running. Finish or stop it, then try again.",
     );
   });
+
+  it("tells to correct a saved username that is too long for the page's field", () => {
+    expect(manualReason("username-too-long", i18n.getFixedT("en"))).toBe(
+      "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.",
+    );
+    expect(manualReason("username-too-long", i18n.getFixedT("ja"))).toContain("再読み込み");
+  });
 });

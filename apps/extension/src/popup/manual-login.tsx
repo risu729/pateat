@@ -58,6 +58,10 @@ export function manualReason(reason: string | undefined, t: TFunction, fill = fa
       return t(
         "No login form could be used on this page. Open the site's sign-in page and try again.",
       );
+    case "username-too-long":
+      return t(
+        "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.",
+      );
     case "repair-not-due":
     case "sent":
     case "sending":

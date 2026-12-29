@@ -73,6 +73,12 @@ matches and whose later element is missing is sent too, while its login runs,
 and the login goes on with the answer. See
 [the amendment](#amendment-2026-12-25-a-pages-later-element-that-is-missing).
 
+Amended on 2026-12-29 (an agent's change, not confirmed by the owner;
+[#2541](https://github.com/risu729/pateat/issues/2541)): a page whose identifier
+field is too short for the saved username is not sent for repair until the
+username is corrected. See
+[the amendment](#amendment-2026-12-29-a-username-the-field-does-not-take).
+
 Date: 2026-10-23
 
 ## Context
@@ -463,3 +469,53 @@ each language runs its own.
 - **Match a button by its position or by its text in several languages.** The
   first may press another control, and the second is a list to maintain
   ([ADR 0033](0033-no-site-specific-features.md)).
+
+## Amendment 2026-12-29: a username the field does not take
+
+An agent's change, not confirmed by the owner;
+[#2541](https://github.com/risu729/pateat/issues/2541).
+
+**Problem.** `mypage.gaitame.com` signs in with a number, and its input has
+`maxlength="7"`. The vault item held a username of 16 characters when the recipe
+was made on 2026-12-25, so the model mapped no slot to that input, and the
+recipe types the password only. Such a recipe does not start beside an empty
+identifier input
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-25-a-password-alone-beside-an-empty-identifier-input)),
+so its page is stale. On 2026-12-29 a visit at 06:02 UTC sent it for repair, and
+with the same username the answer was the same. The username was corrected four
+minutes later, but the device's one repair of the UTC day was spent, so every
+later visit that day ended `not_started` with `first-step-missing`.
+
+**Decision.** When a page is stale because its form asks for an identifier that
+the recipe does not type, and every account field above the form's password has
+a `maxlength` below the saved username's length, the page is not sent, also when
+the person pressed **Log in now**. This is the comparison the popup already
+makes after an abstention. It is logged as
+`skipped` with `username-too-long`. The repair is not spent and the recipe is
+not held, so the first load after the username is corrected and synced sends the
+page. The popup shows both lengths, and an agent in Lustret gets `not_started`
+with `username-too-long` instead of `first-step-missing`.
+
+**Consequences.**
+
+- The limit of one repair per recipe, device and UTC day stays as it is.
+- A field without a `maxlength` gives no sign that the username is wrong. Its
+  page is sent as before and spends the day's repair. So is one with an
+  identifier split over several inputs or a code field, one whose matching
+  items' usernames differ in length or kind of characters or could not all be
+  checked, and one where another identifier of the item may fit.
+- A login that had already started when the identifier input appeared ends with
+  its own reason, which the agent keeps. The popup still shows both lengths.
+- A recipe's first generation is still sent with such a username, because the
+  model may find another way to sign in, as a passkey button.
+- Tested with a synthetic page. The real site signed in at 06:34 UTC on
+  2026-12-29 with the corrected username, after the old recipe was revoked and
+  before this change was released.
+
+**Alternatives.**
+
+- **Allow another repair on the same day when the username has changed.** The
+  service counts the repairs and does not know the username, so it would have to
+  store something derived from it.
+- **Raise the daily limit.** It would also raise the cost of every page that no
+  repair can fix.
