@@ -379,6 +379,7 @@ export async function generateFor(
     else if (
       !base &&
       !repair &&
+      rt.documents.get(key) === live &&
       result.outcome === "skipped" &&
       (result.reason === "sending" || result.reason === "sent")
     )

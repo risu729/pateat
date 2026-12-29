@@ -399,9 +399,9 @@ An agent chose these details:
   (2026-12-29). A Slack workspace's password page was loaded again just before
   its recipe came. The agent was told `no-recipe-on-path` and left, though the
   login starts by itself once the recipe is there. The page now also hears
-  another answer. It counts before it says that a form shows, as it says so only
-  after 10 seconds. Only a request of the same service worker counts, as nobody
-  tells the answer to an earlier one.
+  another answer. It counts before it says that a form shows, as it says so
+  after 10 seconds or, on a site without any recipe, never. Only a request of
+  the same service worker counts, as nobody tells the answer to an earlier one.
 
 ### Amendment: Reads of several tabs take turns (2026-12-26)
 
