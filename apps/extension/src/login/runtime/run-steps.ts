@@ -602,7 +602,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         await reconcileBounded(rt, run);
         continue;
       }
-      // The page is given the code that came: from here it is not one that nothing typed.
+      // The page is given the code that came, and says itself when it refused it.
       if (secrets.checked) delete rt.sentCodes.get(run.metadata.id)?.unread;
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {

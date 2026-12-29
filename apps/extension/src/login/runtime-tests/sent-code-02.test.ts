@@ -328,11 +328,12 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
   );
 
   it.each([
-    ["while the page's account is read", true, "field-unavailable"],
-    ["after that read", false, "vault-replaced"],
+    ["while the page's account is read", true, "field-unavailable", "ended"],
+    ["after that read", false, "vault-replaced", "ended"],
+    ["after the person typed into the code's input", false, "vault-replaced", "typed"],
   ])(
     "types no code of a vault that changed %s, and tells the popup",
-    async (_when, before, cause) => {
+    async (_when, before, cause, reason) => {
       onClick({ login: toCode, confirm: toHome });
       const reports: LoginReport[] = [];
       let came = false;
@@ -356,6 +357,11 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
         if (change && before) h.snapshot.current = replaced;
         if (connection.snapshotId !== h.snapshot.current) throw new RemoteReadError(false);
         if (change) h.snapshot.current = replaced;
+        if (change && reason === "typed")
+          await h.login.handle(
+            { version: 1, type: "login.document.code-typed", token: "synthetic-token" },
+            sender(),
+          );
         return fieldId === "login.username" ? "person@example.com" : "synthetic-secret";
       });
       h.recipes.recipe.mockResolvedValue(sent);
@@ -364,7 +370,7 @@ describe("the badge and popup of a code wait (ADR 0092)", () => {
       expect(codeFills()).toEqual([]);
       expect(reports).toContainEqual(expect.objectContaining({ type: "attempt", cause }));
       // The code was given to this wait only, so the person is told of it.
-      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason: "ended" });
+      expect((await pageStatus(h)).codeNotice).toEqual({ channel: "email", reason });
     },
   );
 

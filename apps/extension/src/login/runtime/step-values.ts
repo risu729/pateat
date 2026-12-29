@@ -77,7 +77,8 @@ export async function expire(
     undefined,
     "operation-invalid",
     undefined,
-    reason,
+    // A login that only fills keeps its own reason, by which it is told apart (ADR 0066).
+    run.metadata.fillOnly || run.metadata.signInFill ? undefined : reason,
   );
 }
 

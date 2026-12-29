@@ -644,6 +644,7 @@ export function sentCodeTyped(rt: Runtime, run: Execution): void {
   const wait = rt.sentCodes.get(run.metadata.id);
   if (!wait || wait.ended || wait.typed) return;
   wait.typed = true;
+  if (wait.unread) wait.unread = { ...wait.unread, reason: "typed" };
   delete wait.candidate;
   delete wait.learn;
   showSentCode(rt, wait, false);
