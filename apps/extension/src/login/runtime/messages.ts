@@ -832,8 +832,7 @@ export function forgetTab(rt: Runtime, tabId: number, closed = false): void {
   if (gone && closed) forgetSentCode(rt, gone.metadata.id, true);
   rt.attempts.delete(tabId);
   sweepSentCodes(rt);
-  rt.effects.delete(tabId);
-  rt.passkeyPages.delete(tabId);
+  for (const byTab of [rt.effects, rt.formsAgain, rt.passkeyPages]) byTab.delete(tabId);
   rt.movedCodes.delete(tabId);
   rt.movedAccounts.delete(tabId);
   rt.accountsMoved.delete(tabId);

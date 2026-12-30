@@ -87,6 +87,12 @@ Amended on 2026-12-30 by
 login's tab opened, too, a signed-in marker that the page showed before the
 login does not complete a watched login.
 
+Amended on 2026-12-30 (an agent's choice, not confirmed by the owner, for
+[#2576](https://github.com/risu729/pateat/issues/2576); implemented): once the
+site answered a login with its sign-in form again in a new page, a quiet page of
+another site no longer completes it; see
+[the last section](#amendment-2026-12-30-a-move-after-the-sign-in-form-showed-again).
+
 Date: 2026-10-11
 
 Amended on 2026-10-11 (18:27 UTC, owner's choice in the thread): a finished
@@ -669,7 +675,10 @@ and the stop condition of the page of any site that asks for a passkey:
 
 Accepted risk, as for the return to the attempt's own origin in ADR 0036: a site
 that rejects the credential and sends the tab to a quiet page of any site within
-30 seconds is recorded as signed in. That saves an automatic account choice and
+30 seconds is recorded as signed in (_since 2026-12-30 not when it first showed
+its sign-in form again,
+[below](#amendment-2026-12-30-a-move-after-the-sign-in-form-showed-again)_).
+That saves an automatic account choice and
 releases the origin early; it never submits anything again. A move to a page
 that asks for a code, a password or a CAPTCHA still ends `left-origin`. _Since
 2026-12-25 a page of the site that asks for the authenticator app's code right
@@ -1104,3 +1113,71 @@ there.
 **Known limits.** An amount outside the form without words of a payment no
 longer refuses the page when it stands neither in a heading nor at the field, as
 in a summary beside the form. An advert inside the code's form still does.
+
+## Amendment 2026-12-30: a move after the sign-in form showed again
+
+An agent's change, not confirmed by the owner.
+
+**Problem** ([#2576](https://github.com/risu729/pateat/issues/2576)). A site
+answered a submitted login with its sign-in form again, so the result was
+unknown and the login was watched. Within 30 seconds of the submission an agent
+opened its next address, a quiet page of an unrelated site, in the same tab. The
+rule of 2026-11-08 took that page for the login's result and completed it as
+`authenticated`.
+
+**Decision.** Once the site answered the login's last credential step with its
+sign-in form again, a quiet page of another registrable domain no longer
+completes the login (`credentialMoveFits` in
+`apps/extension/src/login/runtime/moves.ts`). It ends as the same move does
+after the 30 seconds. The answer is a loaded document of the login other than
+the one its last step ran in. It shows a sign-in field of the recipe (S1 of
+[ADR 0029](0029-local-sign-in-state.md)), alone, with a failure or with a
+CAPTCHA. Beside a code input, a passkey request or evidence of a sign-in it is
+no answer, as the login goes on there.
+
+A later credential step makes a move fit again: a code Pateat typed, or a
+passkey it answered, after that. A page of the login's own registrable domain
+completes it as before, and so does every move of a login that had no such
+answer.
+
+**A form shown for a moment.** The form counts only as the page's settled
+reading, about 3 seconds after the document announced itself and once it loaded.
+A site that shows its form on the way to its signed-in page of another domain,
+as from `id.logi.com` to `www.logicool.co.jp`, completes as before when it moves
+on within that time.
+
+**The step's own document** is left out, also when it shows a failure. A page
+that sends its form keeps showing it until the site answers, which can take
+longer than those 3 seconds: the owner's Logi ID login moved 5 seconds after its
+passkey. Nothing in the page tells such a wait from a refusal without a word. A
+new alert there is no safe sign either, as "Signed in, redirecting…" is one too.
+
+**Alternatives not taken.**
+
+- The account's username on the other site's page as proof. A page of an
+  unrelated site shows it when the person was signed in there before with the
+  same address, which says nothing of this login. Since 2026-11-08 no move to
+  another site reads it.
+- The judge for such a page. It would send a page of an unrelated site to the
+  service, and that page may well look signed in.
+- Asking who opened the page. A navigation's cause and its referrer are not
+  reliable signs, as in ADR 0029's amendment of the same day.
+
+**Known limits.**
+
+- A login that is refused in place, without a new document, is still completed
+  by a move to another site within the 30 seconds.
+- So is one whose code was refused with the code page again, as that page shows
+  a code input.
+- So is a `passkey` login whose next document shows the passkey button again.
+  It stops there as a `challenge` at once, and that document is not read again.
+- A person who signs in by hand on the form shown again, and is led to another
+  domain within the 30 seconds, ends the login without a confirmed result, as
+  after the 30 seconds.
+- A site that shows its form for longer than the settled reading before it goes
+  on to another domain does too. So does one whose signed-in page holds a field
+  of the recipe, such as an email box, and shows no evidence of a sign-in.
+- A login in a frame is unchanged: its next page must match the item's URL.
+
+The time of the answer is kept in memory only, as the steps' times are; without
+those no move completes a login. Tested on synthetic pages only.
