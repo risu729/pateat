@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signsInWithPasskey, type LoginObservation } from "@pateat/contracts";
 import { installLoginContent } from "./content";
 
 type Listener = (
@@ -370,6 +371,75 @@ describe("login.extract's sent code (ADR 0027 amendment of 2026-12-24)", () => {
     const answer = await extract(words, page);
     expect(answer.ok).toBe(true);
     expect(answer.codeSent).toBeUndefined();
+  });
+});
+
+// Yu ID's start page (#2557): the identifier's Next stays disabled until it holds text.
+describe("a start page with a passkey button beside its identifier (ADR 0036, 2026-12-30)", () => {
+  const label = "パスキーでログイン";
+  const key = { by: "text", value: label };
+  const id = { by: "id", value: "identifier" };
+  const next = { by: "id", value: "next" };
+  const page = (button: string) => `<main><h1>ゆうIDでログイン</h1><form>
+    <label for="identifier">メールアドレスまたはゆうID</label>
+    <input id="identifier" type="text" autocomplete="username webauthn">
+    <button id="next" type="submit" disabled>次へ</button></form>
+    <div><span>または</span>${button}</div>
+    <a href="/register">ゆうIDを新規登録</a></main>`;
+  const shown = `<button type="button">${label}</button>`;
+  /** What a login reads at its first step: the recipe's button, and the page to judge. */
+  const read = async (button: string) => {
+    document.body.innerHTML = page(button);
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    return state();
+  };
+  const state = async () => {
+    const { targets } = await observe({
+      targets: [id, next, key, key],
+      require: ["writable", "clickable", "clickable", "passkey-button"],
+    });
+    const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
+    let answer: unknown;
+    for (const listener of listeners)
+      listener(
+        { version: 1, type: "login.extract", token, page: "signed-in" },
+        { id: "synthetic-extension" },
+        (value) => (answer = value),
+      );
+    const { observation } = answer as { observation: LoginObservation };
+    expect(observation.complete).toBe(true);
+    return { targets, learns: observation.candidates.filter(signsInWithPasskey).length };
+  };
+
+  it("shows it to press and to learn while Next is disabled", async () => {
+    expect(await read(shown)).toEqual({
+      targets: ["unique", "unusable", "unique", "unique"],
+      learns: 1,
+    });
+  });
+
+  it("shows a disabled one, which cannot be pressed until the page enables it", async () => {
+    // The page's description keeps a disabled button, so it may be learned already.
+    expect(await read(shown.replace("type", "disabled type"))).toEqual({
+      targets: ["unique", "unusable", "unusable", "unique"],
+      learns: 1,
+    });
+    for (const button of document.querySelectorAll("button")) button.disabled = false;
+    expect(await state()).toEqual({
+      targets: ["unique", "unique", "unique", "unique"],
+      learns: 1,
+    });
+  });
+
+  it.each([
+    ["to register a passkey", '<button type="button">パスキーを登録</button>'],
+    ["not shown", shown.replace("type", "hidden type")],
+    ["that is only a text", `<p>${label}できます</p>`],
+  ])("shows none for a control %s", async (_, control) => {
+    expect((await read(control)).learns).toBe(0);
+    const { targets } = await state();
+    expect(targets[2] === "unique" && targets[3] === "unique").toBe(false);
   });
 });
 

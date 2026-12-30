@@ -1,6 +1,7 @@
 import {
   attemptPlan,
   signsInWithPasskey,
+  stopJudgedAs,
   transitionLoginAttempt,
   type LoginAttemptEvent,
 } from "@pateat/contracts";
@@ -74,7 +75,7 @@ export async function stopBeforePassword(rt: Runtime, run: Execution): Promise<v
       undefined,
       cause,
       undefined,
-      run.metadata.passkeyButton || run.metadata.facts.password
+      run.metadata.passkeyButton || run.metadata.pressedInstead || run.metadata.facts.password
         ? "passkey-button"
         : run.stopMiss
           ? `password-empty:${run.stopMiss}`
@@ -222,10 +223,11 @@ export async function pressAtStop(
  * judge's limits on the service (ADR 0036, owner 2026-10-13 05:39 UTC). The service keeps
  * only a `passkey` handler from it; the login takes the revision over and enters it
  * before the stop. Any other answer leaves the login to end at its stop. Returns whether
- * the caller leaves the login as it is. A login without a stop sends a page so too, only one
- * that shows a button naming a passkey (`named`, amendment of 2026-12-25), and goes on with
- * its own steps when none is learned; without `stop`, the page is one after an effect step
- * and its handlers are entered as usual.
+ * the caller leaves the login as it is. A login before its stop, or without one, sends a page
+ * so too, only one that shows a button naming a passkey (`named`, amendment of 2026-12-25),
+ * and goes on with its own steps when none is learned; one sent before a stop leaves the
+ * stop's page its own judgement (`stopJudgedAs`, amendment of 2026-12-30). Without `stop`,
+ * the page is one after an effect step and its handlers are entered as usual.
  */
 export async function judgeStop(
   rt: Runtime,
@@ -253,8 +255,9 @@ export async function judgeStop(
     return false;
   };
   const judging: LoginAttemptEvent = { type: "STOP_JUDGING" };
-  if (run.metadata.stopJudged) return notSent("stop-judged");
-  if (transitionLoginAttempt(run.metadata, judging).stopJudged !== true) return false;
+  const judgedAs = stopJudgedAs(run.metadata);
+  if (run.metadata[judgedAs]) return notSent("stop-judged");
+  if (transitionLoginAttempt(run.metadata, judging)[judgedAs] !== true) return false;
   const described = await describeForJudge(rt, run, path);
   if (!described) return true;
   if ("unsent" in described) return notSent(described.unsent);
@@ -263,7 +266,7 @@ export async function judgeStop(
   const { observation, disabledLeftOut, usernameShape: shape } = described;
   await change(rt, run, judging);
   if (!current(rt, run)) return true;
-  if (!stopped() || run.metadata.stopJudged !== true) return false;
+  if (!stopped() || run.metadata[judgedAs] !== true) return false;
   // The account's slots go with the page, as for every judged page (owner 2026-10-23).
   const judged = await judgeSlots(
     rt,

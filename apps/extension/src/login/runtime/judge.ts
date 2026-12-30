@@ -850,7 +850,7 @@ export async function learn(
     disabledLeftOut,
     // A page judged afresh completes only on the judge's own `signed-in`.
     hiddenField: hiddenField || rejudge,
-    passkeyButton: run.metadata.passkeyButton === true,
+    passkeyButton: run.metadata.passkeyButton === true || run.metadata.pressedInstead === true,
     // Only an optional page must still be on its path: an undecided one keeps ADR 0029's
     // rule, as on a single-page app that routes on while it is judged.
     ...(verdict === "optional" ? { path: remaining.path } : {}),

@@ -52,6 +52,11 @@ button too, before it types the password or a code. Amended on 2026-12-26 by
 (agent change, not confirmed by the owner): a login whose stop lies just past
 its last step opens a sign-in link the site mails, where the page after the
 identifier says one was sent and asks for neither a password nor a passkey.
+Amended on 2026-12-30
+([below](#amendment-a-passkey-before-the-identifier-2026-12-30), #2557; the
+owner's rule of 2026-12-25 applied by an agent, its details not confirmed by the
+owner): a login of an item without a password presses the page's passkey button
+before it types the identifier too.
 
 Date: 2026-10-13
 
@@ -759,3 +764,63 @@ from that click, both an agent's choices:
   list still shows and no field of the form does, the branch's handler is not
   entered: after a click for another account whatever its button, and after a
   click on an account when the button is the list layout's own.
+
+## Amendment: a passkey before the identifier (2026-12-30)
+
+On Japan Post's ゆうID ([#2557](https://github.com/risu729/pateat/issues/2557)),
+the start page has an identifier input (`autocomplete="username webauthn"`), a
+次へ button that is disabled until it holds text, and
+`<button type="button">パスキーでログイン</button>`. The item holds a
+discoverable passkey and a TOTP key, and no password. Its login typed the
+identifier and pressed 次へ, and only on the password page asked the service for
+a passkey button, which answered `unclear`. The page also makes a `conditional`
+passkey request that names no credential, but the login took the `password`
+route with its stop at the password.
+
+The cause: the amendment of 2026-12-25 looked for a button only on a login
+without a stop (`mayPressPasskey`), so the item with nothing but a passkey was
+the one whose start page was never read for it. The owner's rule of that day has
+no such exception: a registered passkey the page offers comes first, and another
+way follows only when it is not found on the page.
+
+Decision (the owner's rule; how it is applied is the agent's choice, not
+confirmed by the owner):
+
+1. **Before the stop.** A login with a stop before its item's missing password
+   follows rules 1 to 4 and 8 of that amendment at each step before the stop: it
+   enters the recipe's `passkey` handler of the page, or one learned there,
+   instead of the step. The passkey must be discoverable until the identifier
+   was sent. A button that is disabled then, one just learned too, is read again
+   before the next step, so one that waits for the identifier is pressed instead
+   of its Continue. This holds for an item with a password as well.
+2. **The stop moves.** The login's stop is then right after the handler, so no
+   later step of its route runs, whatever becomes of the passkey. A page after
+   it that asks for a code still gets the item's TOTP, as after any passkey. The
+   attempt records the press (`pressedInstead`): a second button is never
+   pressed so, a login that ends at that stop names `passkey-button` rather than
+   `password-empty`, and once Pateat answered the passkey its pages are read as
+   after any credential, as for an item that also holds a password.
+3. **Judged apart.** Such a page is sent to be judged only when it shows a
+   button that names a passkey, once per login, recorded as `judgedBeforeStop`.
+   The stop's page keeps its own judgement (`stopJudged`), so a first page that
+   shows no button, or teaches none, changes nothing after it: the identifier is
+   typed and the login goes on as before. A login with a stop asks at most one
+   question more than before, and none once the recipe knows the button.
+
+It stays left out where that amendment leaves it out, for a hand-off, and for a
+login that went on after its recipe's own passkey button (`passkeyButton`).
+
+Not chosen: one judgement for the whole login, which a first page that teaches
+nothing would take from the password page, where Dell shows its button; and
+typing the identifier before pressing a button that can be pressed, which sends
+the site an identifier the passkey does not need.
+
+Known limits:
+
+- A passkey that failed after such a press leaves the login to the person, also
+  on a site whose password page offers the passkey again.
+- Rule 5 of that amendment, a button learned on a page after a step that shows
+  another handler of the recipe, still holds only for a login without a stop
+  (`canJudgeSecondFactor`). A login with one enters the `passkey` handler such a
+  page has, but learns none there.
+- Checked with local tests only (`passkey-first.test.ts`), not on ゆうID yet.

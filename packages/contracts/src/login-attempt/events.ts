@@ -267,8 +267,8 @@ export const loginAttemptEventSchema = v.variant("type", [
     /**
      * A `passkey` handler pressed instead of the route steps still to run (`mayPressPasskey`,
      * ADR 0036 amendment of 2026-12-25): its steps go in before the step at hand, and the
-     * login gets a stop just after them, so it never types the password the page also asks
-     * for, whatever becomes of the passkey.
+     * login's stop is then just after them, so it never types the password the page also asks
+     * for, nor another step of a login that had a stop, whatever becomes of the passkey.
      */
     instead: v.optional(v.literal(true)),
   }),

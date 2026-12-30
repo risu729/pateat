@@ -21,6 +21,7 @@ import {
   replaceable,
   atStop,
   mayPressPasskey,
+  stopJudgedAs,
   mayRefill,
   mayEndInOpenedTab,
 } from "./policy";
@@ -574,10 +575,11 @@ function createLoginAttemptMachine() {
         context.maxSubmissions + event.effects <= MAX_ATTEMPT_SUBMISSIONS &&
         sameScope(context.document, event.document),
       // Once per attempt, at a stop step that is in the plan (ADR 0036), or before a step a
-      // passkey button may be pressed instead of (amendment of 2026-12-25).
+      // passkey button may be pressed instead of (amendment of 2026-12-25); a login with a
+      // stop once before it and once at it (of 2026-12-30).
       canJudgeAtStop: ({ context, event }) =>
         event.type === "STOP_JUDGING" &&
-        context.stopJudged !== true &&
+        context[stopJudgedAs(context)] !== true &&
         (atStop(context)
           ? context.stopAt! < context.stepCount
           : mayPressPasskey(context) &&

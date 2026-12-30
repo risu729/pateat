@@ -8,6 +8,7 @@ import {
   sameScope,
   confirmedNoMutation,
   failureSettles,
+  stopJudgedAs,
   stopsPastPlan,
 } from "./policy";
 import { watched, judgedPages, MAX_ATTEMPT_SUBMISSIONS } from "./schema-primitives";
@@ -311,7 +312,7 @@ export function record(
         // The handler's steps go in before the stop, which moves along with the plan.
         // Pressed instead of the steps still to run, they get a stop right after them.
         ...(event.instead
-          ? { stopAt: start + event.steps }
+          ? { stopAt: start + event.steps, pressedInstead: true }
           : context.route === "password" && context.stopAt !== undefined
             ? { stopAt: context.stopAt + event.steps }
             : {}),
@@ -330,7 +331,7 @@ export function record(
       };
     }
     case "STOP_JUDGING":
-      return { stopJudged: true };
+      return { [stopJudgedAs(context)]: true };
     case "AUTO_SUBMITTED":
       return {
         // A fill still in flight is done, so the step is its handler's click.

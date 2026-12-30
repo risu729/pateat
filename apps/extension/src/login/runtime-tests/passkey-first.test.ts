@@ -1,12 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseLoginRecipe } from "@pateat/contracts";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { laterStartSteps, parseLoginRecipe } from "@pateat/contracts";
+import type { ConditionalDecision } from "../../passkeys/runtime";
 import type { LoginGeneration } from "../runtime/deps";
+import type { LoginReport } from "../runtime/report";
+import { laterReadiness } from "../wire";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
 type JudgeAnswer = Awaited<ReturnType<LoginGeneration["judge"]>>;
-const { origin, target, recipe, harness, startsOf } = createRuntimeTestHarness(fake);
+const { origin, connectionId, itemId, target, recipe, harness, startsOf } =
+  createRuntimeTestHarness(fake);
 
 /** ADR 0036 amendment of 2026-12-25; the pages follow login.ibm.com's of 2026-11-12. */
 describe("a passkey before the password and before a code", () => {
@@ -286,6 +290,487 @@ describe("a passkey before the password and before a code", () => {
       await until(() => clicks("login") === 1);
       expect(clicks(start.value)).toBe(0);
       expect(asked(generation)).toBe(0);
+    });
+
+    it("learns one that cannot be pressed yet, and types the password", async () => {
+      vi.useFakeTimers();
+      shows();
+      fake.state.disabled = new Set([start.value]);
+      const generation = service({ verdict: "challenge", recipe: withStart });
+      const h = harness({}, { ...holds(true, true), generation });
+      h.recipes.recipe.mockResolvedValue(unlearned as typeof recipe);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+      expect(clicks(start.value)).toBe(0);
+      expect(asked(generation)).toBe(1);
+      expect(status()![0]).toMatchObject({ stopJudged: true, handlers: [] });
+      expect(status()![0]).not.toHaveProperty("stopAt");
+    });
+
+    it("learns one that the identifier enables, and presses it before the password", async () => {
+      vi.useFakeTimers();
+      const steps = [
+        { kind: "fill", path: "/signin", fields: [{ slot: "username", target: target("email") }] },
+        { kind: "click", path: "/signin", target: target("next"), purpose: "advance" },
+        {
+          kind: "fill",
+          path: "/password",
+          fields: [{ slot: "password", target: target("password") }],
+        },
+        { kind: "click", path: "/password", target: target("login"), purpose: "submit" },
+      ];
+      const split = { slots: ["username", "password"], steps, maxSubmissions: 2 };
+      shows();
+      fake.state.present = new Set(["email", "next", start.value]);
+      fake.state.disabled = new Set([start.value]);
+      const press = fake.state.onExecute!;
+      fake.state.onExecute = async (message, tabId) => {
+        const { kind } = (message["operation"] as { step: { kind: string } }).step;
+        if (kind === "fill") fake.state.disabled = new Set();
+        await press(message, tabId);
+      };
+      const generation = service({
+        verdict: "challenge",
+        recipe: parseLoginRecipe({ ...withStart, ...split }),
+      });
+      const h = harness({}, { username: true, ...holds(true, true), generation });
+      h.recipes.recipe.mockResolvedValue(parseLoginRecipe({ ...unlearned, ...split }));
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks(start.value) + clicks("next") > 0);
+      expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+      expect(clicks(start.value)).toBe(1);
+      expect(asked(generation)).toBe(1);
+      expect(status()![0]).toMatchObject({ stopAt: 2, pressedInstead: true });
+    });
+  });
+
+  // ADR 0036 amendment of 2026-12-30: the pages follow Yu ID's of issue #2557.
+  describe("before the identifier of an item without a password", () => {
+    const start = { by: "text" as const, value: "Sign in with a passkey" };
+    const identifierFirst = parseLoginRecipe({
+      ...unlearned,
+      slots: ["username", "password"],
+      steps: [
+        { kind: "fill", path: "/signin", fields: [{ slot: "username", target: target("email") }] },
+        { kind: "click", path: "/signin", target: target("next"), purpose: "advance" },
+        {
+          kind: "fill",
+          path: "/password",
+          fields: [{ slot: "password", target: target("password") }],
+        },
+        { kind: "click", path: "/password", target: target("login"), purpose: "submit" },
+      ],
+      completion: home,
+      maxSubmissions: 2,
+    });
+    const known = parseLoginRecipe({
+      ...identifierFirst,
+      revision: identifierFirst.revision + 1,
+      handlers: [{ kind: "passkey", path: "/signin", target: start }],
+    });
+    const email = { id: "c1", role: "email", target: target("email"), label: "ID" };
+    const password = { id: "c1", role: "password", target: target("password"), label: "Password" };
+    /** The page's button shows on these paths; pressing it signs in. */
+    const run = async (
+      recipeOf: typeof known,
+      answer: JudgeAnswer,
+      { on, discoverable = true }: { on: string[]; discoverable?: boolean },
+      prepare?: (h: ReturnType<typeof harness>, generation: ReturnType<typeof service>) => void,
+      live: Parameters<typeof harness>[1] = {},
+    ) => {
+      vi.useFakeTimers();
+      const shown = (path: string) => (on.includes(path) ? [button("c3", start)] : []);
+      fake.state.present = new Set(["email", "next", ...shown("/signin").map((b) => b.label)]);
+      fake.state.extracted = { "signed-in": observation("/signin", [email, ...shown("/signin")]) };
+      onClick({
+        next: {
+          path: "/password",
+          present: ["password", "login", ...shown("/password").map((b) => b.label)],
+          extracted: observation("/password", [password, ...shown("/password")]),
+        },
+        [start.value]: toHome,
+      });
+      const generation = service(answer);
+      const h = harness(
+        {},
+        { username: true, password: "empty", ...holds(true, discoverable), generation, ...live },
+      );
+      h.recipes.recipe.mockResolvedValue(recipeOf);
+      prepare?.(h, generation);
+      expect(await h.hello()).toEqual({ ok: true });
+      return generation;
+    };
+    const ended = () =>
+      until(() => ["watching", "authenticated"].includes(status()?.[0]?.["state"] as string));
+
+    it.each([
+      ["presses a button the recipe knows", known, 0],
+      ["learns one and presses it", identifierFirst, 1],
+    ] as const)("%s, and types nothing", async (_name, recipeOf, calls) => {
+      const generation = await run(
+        recipeOf,
+        { verdict: "challenge", recipe: known },
+        { on: ["/signin"] },
+      );
+      await ended();
+      expect(executed().map((step) => step.kind)).toEqual(["click"]);
+      expect(clicks(start.value)).toBe(1);
+      expect(asked(generation)).toBe(calls);
+      expect(status()![0]).toMatchObject({
+        state: "authenticated",
+        stopAt: 1,
+        pressedInstead: true,
+        handlers: [{ index: 0, start: 0 }],
+      });
+    });
+
+    it.each([
+      ["no page shows a button", [], 1, { stopJudged: true }],
+      ["only the password page shows one", ["/password"], 1, { stopJudged: true }],
+      [
+        "neither page teaches the one it shows",
+        ["/signin", "/password"],
+        2,
+        { judgedBeforeStop: true, stopJudged: true },
+      ],
+    ] as const)(
+      "types the identifier and judges the stop's page once when %s",
+      async (_name, on, calls, record) => {
+        const generation = await run(identifierFirst, { verdict: "unclear" }, { on: [...on] });
+        await ended();
+        expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+        expect(asked(generation)).toBe(calls);
+        expect(status()![0]).toMatchObject({ outcome: "challenge", stopAt: 2, ...record });
+        expect("judgedBeforeStop" in status()![0]!).toBe("judgedBeforeStop" in record);
+      },
+    );
+
+    it("types the identifier first for a passkey that is not discoverable", async () => {
+      const generation = await run(
+        known,
+        { verdict: "unclear" },
+        { on: ["/signin"], discoverable: false },
+      );
+      await ended();
+      expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+      expect(asked(generation)).toBe(1);
+    });
+
+    it("presses a button that is disabled until the identifier is typed", async () => {
+      fake.state.disabled = new Set([start.value]);
+      const go = run(known, { verdict: "unclear" }, { on: ["/signin"] });
+      const press = fake.state.onExecute;
+      fake.state.onExecute = async (message, tabId) => {
+        const { kind } = (message["operation"] as { step: { kind: string } }).step;
+        if (kind === "fill") fake.state.disabled = new Set();
+        await press?.(message, tabId);
+      };
+      await go;
+      await ended();
+      expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+      expect(clicks(start.value)).toBe(1);
+      expect(status()![0]).toMatchObject({ state: "authenticated", stopAt: 2 });
+    });
+
+    it("learns a button that is disabled until the identifier is typed, and presses it then", async () => {
+      fake.state.disabled = new Set([start.value]);
+      fake.state.awaitReply = (readiness) => {
+        const { targets, require } = readiness as unknown as {
+          targets: { value: string }[];
+          require: string;
+        };
+        return require === "clickable" &&
+          targets.some(({ value }) => fake.state.disabled.has(value))
+          ? { ok: false, reason: "timeout", miss: "not-clickable" }
+          : undefined;
+      };
+      onTestFinished(() => void (fake.state.awaitReply = undefined));
+      const go = run(identifierFirst, { verdict: "challenge", recipe: known }, { on: ["/signin"] });
+      const press = fake.state.onExecute;
+      fake.state.onExecute = async (message, tabId) => {
+        const { kind } = (message["operation"] as { step: { kind: string } }).step;
+        if (kind === "fill") fake.state.disabled = new Set();
+        await press?.(message, tabId);
+      };
+      await go;
+      await until(() =>
+        ["watching", "authenticated", "blocked"].includes(status()?.[0]?.["state"] as string),
+      );
+      expect(status()![0]).toMatchObject({ state: "authenticated", stopAt: 2 });
+      expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+      expect(clicks(start.value)).toBe(1);
+    });
+
+    it("goes on with the identifier when the button stays disabled", async () => {
+      fake.state.disabled = new Set([start.value]);
+      const generation = await run(known, { verdict: "unclear" }, { on: ["/signin"] });
+      await ended();
+      expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+      expect(clicks(start.value)).toBe(0);
+      expect(asked(generation)).toBe(1);
+      expect(status()![0]).toMatchObject({ outcome: "challenge", stopAt: 2, stopJudged: true });
+      expect(status()![0]).not.toHaveProperty("pressedInstead");
+    });
+
+    it("presses it at a later step the login starts at", async () => {
+      const entered = (recipeOf: typeof known) =>
+        parseLoginRecipe({
+          ...recipeOf,
+          steps: [
+            { kind: "click", path: "/welcome", target: target("begin"), purpose: "advance" },
+            ...recipeOf.steps,
+          ],
+          maxSubmissions: 3,
+        });
+      const used = entered(known);
+      const generation = await run(used, { verdict: "unclear" }, { on: ["/signin"] }, (h) => {
+        h.recipes.recipe.mockResolvedValue(undefined);
+        h.recipes.starts.mockResolvedValue([
+          {
+            path: "/welcome",
+            steps: [used.steps[0]!],
+            later: laterStartSteps(used).map(laterReadiness),
+          },
+        ]);
+        Object.assign(h.recipes, { later: vi.fn(async () => [used]) });
+      });
+      await ended();
+      expect(executed().map((step) => step.kind)).toEqual(["click"]);
+      expect(clicks(start.value)).toBe(1);
+      expect(asked(generation)).toBe(0);
+      expect(status()![0]).toMatchObject({
+        state: "authenticated",
+        stopAt: 2,
+        pressedInstead: true,
+        handlers: [{ index: 0, start: 1 }],
+      });
+    });
+
+    describe("after the press", () => {
+      const { completion: _marker, ...markerless } = known;
+      /** Pateat answers the passkey request of the press; the page then does `then`. */
+      const answered = async (then: () => void, recipeOf = known) => {
+        let h!: ReturnType<typeof harness>;
+        const go = run(
+          recipeOf,
+          { verdict: "signed-in" },
+          { on: ["/signin"] },
+          (made) => (h = made),
+        );
+        fake.state.onExecute = async () => {
+          h.login.passkeyRequested(1, origin);
+          await vi.advanceTimersByTimeAsync(1);
+          h.login.passkeyAnswered(1, origin, "login.example", { connectionId, itemId });
+          then();
+        };
+        await go;
+      };
+
+      it("reads the page after the passkey's answer as after any credential", async () => {
+        await answered(() => {
+          fake.state.observedPath = "/home";
+          fake.state.present = new Set(["logout"]);
+          fake.state.extracted = { "signed-in": homePage };
+        }, parseLoginRecipe(markerless));
+        await ended();
+        expect(status()![0]).toMatchObject({ state: "authenticated", pressedInstead: true });
+      });
+
+      it("waits for the site on a start page that stays after the answer, typing nothing", async () => {
+        // The button goes, so only the identifier's form is left.
+        await answered(() => void fake.state.present!.delete(start.value));
+        await until(() => status()?.[0]?.["outcome"] === "unknown-submit");
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(executed().map((step) => step.kind)).toEqual(["click"]);
+        expect(status()![0]).toMatchObject({ outcome: "unknown-submit", stopAt: 1 });
+      });
+
+      it("types nothing on a new start page that shows without an answer", async () => {
+        let h!: ReturnType<typeof harness>;
+        const go = run(known, { verdict: "unclear" }, { on: ["/signin"] }, (made) => (h = made));
+        fake.state.onExecute = undefined;
+        await go;
+        await until(() => clicks(start.value) === 1);
+        await vi.advanceTimersByTimeAsync(2000);
+        fake.state.present!.delete(start.value);
+        void h.hello({ documentId: "reloaded" }, false);
+        await until(() => status()?.[0]?.["state"] === "watching");
+        expect(executed().map((step) => step.kind)).toEqual(["click"]);
+        expect(status()![0]).toMatchObject({ outcome: "challenge", stopAt: 1 });
+      });
+
+      describe("that leads to a code page and back to the start page", () => {
+        const code = parseLoginRecipe({
+          ...known,
+          handlers: [
+            ...known.handlers!,
+            { kind: "totp", path: "/code", field: target("code"), target: target("verify") },
+          ],
+        });
+        const back = async (reports: LoginReport[], conditional = false) => {
+          let request: Promise<ConditionalDecision> | undefined;
+          let h!: ReturnType<typeof harness>;
+          const holdsCode = (made: typeof h) => {
+            h = made;
+            const original = h.store.handle.getMockImplementation()!;
+            h.store.handle.mockImplementation(async () => {
+              const response = await original();
+              if (response.ok)
+                response.catalog.connections[0]!.items[0]!.fields.push({
+                  id: "login.totp-code",
+                  label: "Verification code",
+                  name: null,
+                  kind: "otp",
+                });
+              return response;
+            });
+          };
+          const go = run(code, { verdict: "unclear" }, { on: ["/signin"] }, holdsCode, {
+            report: (entry) => reports.push(entry),
+          });
+          onClick({
+            [start.value]: { path: "/code", present: ["code", "verify"] },
+            verify: { path: "/signin", present: ["email", "next"] },
+          });
+          const press = fake.state.onExecute!;
+          fake.state.onExecute = async (message, tabId) => {
+            await press(message, tabId);
+            const { step } = message["operation"] as { step: { target?: { value: string } } };
+            if (conditional && step.target?.value === "verify")
+              request = h.login.conditionalRequest({
+                tabId: 1,
+                origin,
+                documentId: "synthetic-document",
+                signal: new AbortController().signal,
+              });
+          };
+          await go;
+          return () => request;
+        };
+        const last = (reports: LoginReport[]) =>
+          reports.findLast((entry) => entry.type === "attempt" && entry.reason !== undefined);
+
+        it("ends at its stop, naming the button and not the missing password", async () => {
+          const reports: LoginReport[] = [];
+          await back(reports);
+          await ended();
+          expect(executed().map((step) => step.kind)).toEqual(["click", "fill", "click"]);
+          expect(status()![0]).toMatchObject({ outcome: "challenge", stepIndex: 3, stopAt: 3 });
+          expect(last(reports)).toMatchObject({ state: "watching", reason: "passkey-button" });
+        });
+
+        it("names it too when the form stays after the page's own request is answered", async () => {
+          const reports: LoginReport[] = [];
+          const request = await back(reports, true);
+          await until(() => request() !== undefined);
+          let decided: ConditionalDecision | undefined;
+          void request()!.then((value) => (decided = value));
+          await until(() => decided !== undefined);
+          expect(decided).toMatchObject({ kind: "answer", item: { connectionId, itemId } });
+          (decided as Extract<ConditionalDecision, { kind: "answer" }>).answered(true);
+          await ended();
+          expect(executed().map((step) => step.kind)).toEqual(["click", "fill", "click"]);
+          expect(status()![0]).toMatchObject({ outcome: "challenge", stepIndex: 3, stopAt: 3 });
+          expect(last(reports)).toMatchObject({ state: "watching", reason: "passkey-button" });
+        });
+      });
+
+      it("does not say the password is missing when the page after it is unclear", async () => {
+        const reports: LoginReport[] = [];
+        const go = run(
+          parseLoginRecipe(markerless),
+          { verdict: "unclear" },
+          { on: ["/signin"] },
+          undefined,
+          { report: (entry) => reports.push(entry) },
+        );
+        await go;
+        await ended();
+        const judged = reports.filter((entry) => entry.type === "judge").at(-1);
+        expect(judged).toMatchObject({ verdict: "unclear" });
+        expect(judged).not.toHaveProperty("notCompleted");
+      });
+    });
+
+    describe("when the worker restarts", () => {
+      /** Another worker over the same storage, whose tab shows the given page. */
+      const restart = async (documentId: string, recipeOf = known) => {
+        const query = fake.browser.tabs.query;
+        fake.browser.tabs.query = async () => [{ id: 1 }] as never;
+        onTestFinished(() => void (fake.browser.tabs.query = query));
+        const generation = service({ verdict: "unclear" });
+        const h = harness(
+          {},
+          { username: true, password: "empty", ...holds(true, true), generation },
+        );
+        h.recipes.recipe.mockResolvedValue(recipeOf);
+        fake.state.messages = [];
+        void h.hello({ documentId }, false);
+        return { h, generation };
+      };
+      /** The press leaves the login waiting for the passkey's answer. */
+      const pressed = async () => {
+        const go = run(known, { verdict: "unclear" }, { on: ["/signin"] });
+        fake.state.onExecute = undefined;
+        await go;
+        await until(() => clicks(start.value) === 1);
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(status()![0]).toMatchObject({ pressedInstead: true, stopAt: 1 });
+        expect(["watching", "authenticated"]).not.toContain(status()![0]!["state"]);
+      };
+
+      const showHome = () => {
+        fake.state.observedPath = "/home";
+        fake.state.pageUrl = `${origin}/home`;
+        fake.state.present = new Set(["logout"]);
+        fake.state.extracted = { "signed-in": homePage };
+      };
+
+      it("signs in on the page after the press", async () => {
+        await pressed();
+        showHome();
+        await restart("home");
+        await ended();
+        expect(status()![0]).toMatchObject({ state: "authenticated", pressedInstead: true });
+        expect(executed()).toEqual([]);
+      });
+
+      it.each([
+        ["the same document", "synthetic-document"],
+        ["a new document of the start page", "reloaded"],
+      ])("leaves %s to the person, pressing and typing nothing more", async (_name, documentId) => {
+        await pressed();
+        const { h, generation } = await restart(documentId);
+        await ended();
+        expect(status()![0]).toMatchObject({
+          state: "watching",
+          outcome: "challenge",
+          pressedInstead: true,
+        });
+        expect(asked(generation)).toBe(0);
+        // The passkey answered there still signs the watched login in on the next page.
+        showHome();
+        void h.hello({ documentId: "home" }, false);
+        await until(() => status()?.[0]?.["state"] === "authenticated");
+        expect(executed()).toEqual([]);
+      });
+
+      it("asks about the start page no second time, and still judges the stop's", async () => {
+        await run(
+          identifierFirst,
+          { verdict: "unclear" },
+          { on: ["/signin", "/password"] },
+          (_h, first) => void first.judge.mockReturnValue(new Promise(() => undefined)),
+        );
+        await until(() => status()?.[0]?.["judgedBeforeStop"] === true);
+        expect(executed()).toEqual([]);
+        const { generation } = await restart("reloaded", identifierFirst);
+        await ended();
+        expect(executed().map((step) => step.kind)).toEqual(["fill", "click"]);
+        expect(asked(generation)).toBe(1);
+        expect(status()![0]).toMatchObject({ judgedBeforeStop: true, stopJudged: true });
+      });
     });
   });
 });

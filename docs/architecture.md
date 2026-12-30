@@ -2649,24 +2649,29 @@ the button pressed the same way, and the handler is kept on that branch; it is
 not entered while the list still shows without a field of the form, after a
 click on an account only when its button is the list's own (`stillOnList`), nor,
 after a click for another account, before the page was sent the account for a
-passkey that is not discoverable (`passkeyUnnamed`). A login
-on the `password` route without a stop, in the tab's page, whose item holds a
+passkey that is not discoverable (`passkeyUnnamed`). A login on the `password`
+route, before its stop if it has one, in the tab's page, whose item holds a
 passkey for the page, presses the page's passkey button before it types the
 password or a code: before each ready route step until the password was typed,
 and before a step that types a code, it enters the recipe's `passkey` handler of
 that path when its button can be pressed (`instead`), and the login stops just
-past it, so no password is typed after it. A handler whose button is a bare step
-button that names no passkey, as "Continue", is entered only while the page
-shows no field to type in but its search (`passkey-button`). One missing when
-the step's elements show is waited for once per document and path, for up to a
-second. When the recipe has no such handler there, the page is described once
-per document, path and step, and a page with a button that names a passkey
+past it (`pressedInstead`), so no password is typed after it, nor the identifier
+of an item without a password. A handler whose button is a bare step button that
+names no passkey, as "Continue", is entered only while the page shows no field
+to type in but its search (`passkey-button`). One missing when the step's
+elements show is waited for once per document and path, for up to a second. When
+the recipe has no such handler there, the page is described once per document,
+path and step, and a page with a button that names a passkey
 (`signsInWithPasskey`) is sent to be judged as a stop's page is, once per
-attempt; a page that shows a handler for a code, or for how to confirm the
-sign-in or goes on to the password, is treated the same before that handler is
-entered. Once Pateat answered that passkey, the login's pages are read as after
-any credential, not as a stop's (`openStop`)
-([ADR 0036 amendment of 2026-12-25](adr/0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)).
+attempt, recorded apart from the stop's own judgement before a stop
+(`judgedBeforeStop`); for a login without a stop, a page that shows a handler
+for a code, or for how to confirm the sign-in or goes on to the password, is
+treated the same before that handler is entered. Once Pateat answered that
+passkey, the login's pages are read as after any credential, not as a stop's
+(`openStop`) (ADR 0036 amendments of
+[2026-12-25](adr/0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-password-and-before-a-code-2026-12-25)
+and
+[2026-12-30](adr/0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-identifier-2026-12-30)).
 The service judges such a page only when a fill field of its route, or an
 element of a handler on its path, matches exactly, and answers `not-judgeable`
 otherwise (a known gap, ADR 0036). Without a request or a button, after an

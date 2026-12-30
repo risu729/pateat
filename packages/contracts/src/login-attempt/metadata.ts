@@ -266,6 +266,18 @@ export const attemptMetadataSchema = v.pipe(
      */
     stopJudged: v.optional(v.literal(true)),
     /**
+     * A login with a stop sent a page before it to be judged for a passkey button, at most
+     * once per attempt and apart from `stopJudged` (`stopJudgedAs`, ADR 0036 amendment of
+     * 2026-12-30).
+     */
+    judgedBeforeStop: v.optional(v.literal(true)),
+    /**
+     * The login entered a `passkey` handler instead of the steps still to run (`HANDLER`
+     * with `instead`, ADR 0036 amendment of 2026-12-25), so its stop is the one just after
+     * that handler, whatever its item holds.
+     */
+    pressedInstead: v.optional(v.literal(true)),
+    /**
      * The login went back to a click left to the person once its CAPTCHA passed
      * (`CAPTCHA_PASSED`, ADR 0029, S4): at most once per attempt.
      */
@@ -407,6 +419,7 @@ export const attemptMetadataSchema = v.pipe(
         metadata.identifierStop === true &&
         metadata.handlers.length === 0 &&
         metadata.stopJudged === undefined &&
+        metadata.judgedBeforeStop === undefined &&
         metadata.passkeyButton === undefined),
     "A hand-off stops on its password route with nothing entered or judged",
   ),

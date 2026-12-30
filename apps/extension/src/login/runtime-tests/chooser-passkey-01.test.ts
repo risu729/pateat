@@ -114,6 +114,7 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
   const onList = (
     held: boolean | { passkey: boolean; discoverable: boolean },
     reports?: LoginReport[],
+    password?: "empty",
   ) => {
     const facts = typeof held === "boolean" ? { passkey: held, discoverable: held } : held;
     const service = generation();
@@ -126,6 +127,7 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
         custom: [],
         generation: service,
         passkeys: vi.fn(async () => facts),
+        ...(password ? { password } : {}),
         ...(reports ? { report: (value: LoginReport) => reports.push(value) } : {}),
       },
     );
@@ -338,6 +340,78 @@ describe("a chooser's passkey button beside its list (ADR 0079)", () => {
       await until(() => steps().length > 1);
       expect(steps()).toEqual([other.value, button.value]);
       expect(status()![0]).toMatchObject({ stopAt: 2, handlers: [{ index: 0, start: 1 }] });
+    });
+
+    // ADR 0036 amendment of 2026-12-30: the form asks for the identifier alone first.
+    describe("for an item without a password", () => {
+      const first = (known: boolean, revision: number) =>
+        parseLoginRecipe({
+          ...form(known, revision),
+          steps: [
+            {
+              kind: "fill",
+              path: "/signin",
+              fields: [{ slot: "username", target: target("email") }],
+            },
+            { kind: "click", path: "/signin", target: target("next"), purpose: "advance" },
+            {
+              kind: "fill",
+              path: "/password",
+              fields: [{ slot: "password", target: target("password") }],
+            },
+            { kind: "click", path: "/password", target: target("login"), purpose: "submit" },
+          ],
+          maxSubmissions: 2,
+        });
+      const open = async (known: boolean, discoverable: boolean) => {
+        const h = onList({ passkey: true, discoverable }, undefined, "empty");
+        fake.state.present = new Set();
+        fake.state.chosen = { ok: true, click: "other" };
+        h.recipes.chooser.mockResolvedValue(listed(1, first(known, 1)));
+        h.generation.judge.mockImplementation(async (_id, revision) => ({
+          verdict: "challenge",
+          recipe: listed(revision + 1, first(true, revision + 1)),
+        }));
+        onOther(() => {
+          showForm();
+          fake.state.present = new Set(["email", "next", button.value]);
+        });
+        const press = fake.state.onExecute!;
+        fake.state.onExecute = async (message, tabId) => {
+          const { step } = message["operation"] as { step: { target?: { value: string } } };
+          if (step.target?.value === "next") {
+            fake.state.observedPath = "/password";
+            fake.state.present = new Set(["password", "login"]);
+          }
+          await press(message, tabId);
+        };
+        expect(await h.hello()).toEqual({ ok: true });
+        await until(() =>
+          ["authenticated", "watching", "blocked"].includes(status()?.[0]?.["state"] as string),
+        );
+        return h.generation.judge.mock.calls.filter((call) => call[7] === true).length;
+      };
+
+      it.each([
+        ["the recipe knows", true, 0],
+        ["it learns", false, 1],
+      ] as const)("presses a button %s before the identifier", async (_name, known, judged) => {
+        expect(await open(known, true)).toBe(judged);
+        expect(steps()).toEqual([other.value, button.value]);
+        expect(status()![0]).toMatchObject({
+          state: "authenticated",
+          chooser: { click: "other" },
+          stopAt: 2,
+          pressedInstead: true,
+          handlers: [{ index: 0, start: 1 }],
+        });
+      });
+
+      it("sends the account first for a passkey the page cannot name", async () => {
+        await open(true, false);
+        expect(steps()).toEqual([other.value, "fill", "next"]);
+        expect(status()![0]).toMatchObject({ state: "watching", outcome: "challenge", stopAt: 3 });
+      });
     });
   });
 });

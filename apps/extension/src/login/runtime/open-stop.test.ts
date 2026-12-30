@@ -4,13 +4,19 @@ import { openStop } from "./attempt-state";
 import type { Runtime } from "./state";
 
 const origin = "https://login.example";
-const attempt = (given: { stopAt?: number; password?: boolean; ssoHandoff?: true }) =>
+const attempt = (given: {
+  stopAt?: number;
+  password?: boolean;
+  ssoHandoff?: true;
+  pressedInstead?: true;
+}) =>
   ({
     id: "attempt",
     document: { tabId: 1, origin },
     facts: { password: given.password ?? true, passkey: true },
     ...(given.stopAt === undefined ? {} : { stopAt: given.stopAt }),
     ...(given.ssoHandoff ? { ssoHandoff: true } : {}),
+    ...(given.pressedInstead ? { pressedInstead: true } : {}),
   }) as unknown as LoginAttemptMetadata;
 /** The passkey step asked at 10; Pateat answered at `answeredAt`, on `from`. */
 const runtime = (answeredAt?: number, from = origin, attemptId = "attempt") =>
@@ -32,6 +38,12 @@ describe("the stop of a login that pressed the passkey instead (ADR 0036, 2026-1
     expect(openStop(runtime(11, other), attempt({ stopAt: 1 }))).toBe(1);
     expect(openStop(runtime(11, other), attempt({ stopAt: 1 }), [origin, other])).toBeUndefined();
     expect(openStop(runtime(11, origin, "older"), attempt({ stopAt: 1 }))).toBe(1);
+  });
+
+  it("no longer counts for an item without a password that pressed it before its stop", () => {
+    const pressed = attempt({ stopAt: 1, password: false, pressedInstead: true });
+    expect(openStop(runtime(), pressed)).toBe(1);
+    expect(openStop(runtime(11), pressed)).toBeUndefined();
   });
 
   it("always counts before a missing password and for a hand-off", () => {

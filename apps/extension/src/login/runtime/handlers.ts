@@ -55,8 +55,9 @@ export type HandlerStop = {
   /** The login ends, or goes on, without a handler. */
   end: () => Promise<void>;
   /**
-   * The handler is pressed instead of the steps still to run, by a login without a stop that
-   * may type its password (`mayPressPasskey`, ADR 0036 amendment of 2026-12-25).
+   * The handler is pressed instead of the steps still to run, by a login that may still type
+   * its password or has its stop ahead (`mayPressPasskey`, ADR 0036 amendments of 2026-12-25
+   * and 2026-12-30).
    */
   instead?: true;
 };
@@ -362,6 +363,8 @@ export async function enterHandler(
     const targets = [
       ...handlerTargets(handler),
       ...(!ran && typing && typing.target ? [typing.target] : []),
+      // Pressed instead of a step, its button must be enabled too: the step may enable it.
+      ...(!ran && stop?.instead ? handlerTargets(handler) : []),
     ];
     // Which of its elements need only be there once it ran: an input, which a choice page may
     // disable.
@@ -458,7 +461,10 @@ export async function enterHandler(
                             : handler.kind === "passkey"
                               ? // Not a bare "Continue" or "ログイン" beside a field to type in
                                 // (ADR 0036 amendment of 2026-12-25).
-                                [passkeyRequirement(run.recipe, handler)]
+                                [
+                                  passkeyRequirement(run.recipe, handler),
+                                  ...(stop?.instead ? (["clickable"] as const) : []),
+                                ]
                               : (["shown"] as const)),
           // A link page needs the route's inputs hidden or gone: one that still shows, only
           // disabled while the site answers the press, is the sign-in page (ADR 0092
