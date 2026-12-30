@@ -6,6 +6,8 @@ import type { ContentSession } from "./content-session";
 export type PressResponses = {
   /** One of them came back with an HTTP error. */
   failed: boolean;
+  /** The status of the last one that said the site takes no attempt now (`refusing`). */
+  refused?: number;
   /** When the last of them ended, on `performance.now()`'s clock. */
   endedAt: number;
   /** The person typed or clicked in the page. */
@@ -16,6 +18,12 @@ export type PressResponses = {
   modals: ReadonlySet<Element>;
   stop: () => void;
 };
+
+/**
+ * A status that says nothing of what was typed: too many requests, or a fault of the site
+ * (ADR 0029 amendment of 2026-12-30). Not 401 or 403, which some sites give a wrong password.
+ */
+const refusing = (status: number) => status === 429 || (status >= 500 && status <= 599);
 
 /** Whether a resource is a script's own request to `site` or one of its subdomains. */
 function ownRequest(entry: PerformanceResourceTiming, site: string): boolean {
@@ -29,8 +37,8 @@ function ownRequest(entry: PerformanceResourceTiming, site: string): boolean {
  * own site: whether one came back with an HTTP error, and when the last ended (ADR 0034
  * amendment of 2026-12-25). An observer rather than the page's list of resources, which
  * stops at 250. A response of another origin that it does not share has no status, so it
- * counts as no error. Only the two facts are kept, never a URL, with whether the person
- * typed or clicked in the page since.
+ * counts as no error. Only these facts and the status of a refusal are kept, never a URL,
+ * with whether the person typed or clicked in the page since.
  */
 export function watchResponses(context: ContentSession, site: string, pressed: Element): void {
   const since = performance.now();
@@ -38,6 +46,9 @@ export function watchResponses(context: ContentSession, site: string, pressed: E
     for (const entry of entries as PerformanceResourceTiming[]) {
       if (entry.startTime < since || !ownRequest(entry, site)) continue;
       if (entry.responseStatus >= 400) responses.failed = true;
+      // A later answer about what was typed, as to a try of the person's, takes its place.
+      if (refusing(entry.responseStatus)) responses.refused = entry.responseStatus;
+      else if (entry.responseStatus >= 400) delete responses.refused;
       responses.endedAt = Math.max(responses.endedAt, entry.responseEnd);
     }
   };

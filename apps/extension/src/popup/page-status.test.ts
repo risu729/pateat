@@ -371,9 +371,13 @@ describe("pageStatusLines", () => {
       [
         "login",
         "warn",
-        "The site answered the sign-in with an error page (HTTP 403), so the login could not be confirmed. Try again on the page later.",
+        "The site answered the sign-in with an error (HTTP 403), so the login could not be confirmed. Try again on the page later.",
       ],
     ]);
+    // More than that the form still shows, which would put the password in doubt.
+    expect(lines({ login: { ...login, errorPage: 429, formShown: true } })[1]?.[2]).toMatch(
+      /^The site answered the sign-in with an error \(HTTP 429\)/u,
+    );
     // A failure the site showed since, and a later result of the login, say more.
     expect(lines({ login: { ...login, cause: "failure-shown" } })[1]?.[2]).toMatch(
       /^The site showed an error/u,

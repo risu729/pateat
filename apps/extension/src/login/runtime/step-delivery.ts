@@ -169,7 +169,11 @@ export function deliverStep(
       : undefined;
   const codeStart = startKind === "sent-code" || startKind === "totp" ? startKind : undefined;
   const responses =
-    mayGoUnasked(rt, run, operation.stepIndex) || mayTypeAfterPress(run, operation.stepIndex)
+    mayGoUnasked(rt, run, operation.stepIndex) ||
+    mayTypeAfterPress(run, operation.stepIndex) ||
+    (run.metadata.route === "password" &&
+      operation.step.kind === "click" &&
+      operation.step.purpose === "submit")
       ? registrableSite(run.live.document.origin)
       : undefined;
   const execute = () =>
@@ -230,7 +234,8 @@ export function deliverStep(
       // just before its effect, in the same task (ADR 0013).
       ...(inPlace ? { next: inPlace } : {}),
       ...(siblingsNext.length ? { siblings: siblingsNext.map(({ next }) => next) } : {}),
-      // The press of the page's passkey button the login may go on from (ADR 0034).
+      // The press of the page's passkey button the login may go on from (ADR 0034), or the
+      // one that sends the password, whose answer may refuse every attempt (ADR 0029).
       ...(responses === undefined ? {} : { responses }),
     });
   // How long a fill took is never recorded: it would tell a value's length (ADR 0012).

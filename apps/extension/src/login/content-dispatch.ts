@@ -774,6 +774,9 @@ export function createContentListener(context: ContentSession) {
           loaded: document.readyState === "complete",
           // An empty document may still render its page, whatever its status.
           ...(failed !== undefined && !showsNothing() ? { errorStatus: failed } : {}),
+          ...(context.responses?.refused === undefined
+            ? {}
+            : { refusedStatus: context.responses.refused }),
         };
       };
       const wait = stateWait(document, command, read, inputs, context.waits.signal);

@@ -58,6 +58,42 @@ test("ignores another site's answers, those before the press and those after it 
   expect(quietSinceError(context)).toBeUndefined();
 });
 
+test("keeps the status of an answer that says nothing of what was typed", () => {
+  let told: PerformanceObserverCallback | undefined;
+  vi.stubGlobal(
+    "PerformanceObserver",
+    class {
+      constructor(callback: PerformanceObserverCallback) {
+        told = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  try {
+    context = session();
+    watchResponses(context, "login.example", document.body);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  const answer = (responseStatus: number, name = "https://api.login.example/auth") => {
+    const at = performance.now();
+    const entry = { initiatorType: "fetch", startTime: at, responseEnd: at, responseStatus, name };
+    told!({ getEntries: () => [entry] } as never, {} as never);
+    return context!.responses!.refused;
+  };
+  expect(answer(200)).toBeUndefined();
+  // Some sites answer a wrong password so.
+  expect(answer(401)).toBeUndefined();
+  expect(answer(403)).toBeUndefined();
+  expect(answer(429, "https://ads.example/log")).toBeUndefined();
+  expect(answer(429)).toBe(429);
+  expect(answer(200)).toBe(429);
+  expect(answer(503)).toBe(503);
+  // The person tried again, and the site read what they typed.
+  expect(answer(401)).toBeUndefined();
+});
+
 const pressed = (html: string) => {
   document.body.innerHTML = html;
   context = session();

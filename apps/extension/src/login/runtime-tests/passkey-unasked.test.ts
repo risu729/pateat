@@ -96,12 +96,9 @@ describe("a passkey button whose press leads to no passkey request", () => {
     await until(() => status()?.["state"] === "authenticated");
     expect(status()).toMatchObject({ route: "password", variant: 0, passkeyLeft: true });
     expect(fills()).toBe(1);
-    // Only the press of the passkey button follows the page's requests.
-    expect(
-      executed()
-        .slice(1)
-        .some((entry) => "responses" in entry),
-    ).toBe(false);
+    // The page's requests are followed from this press and from the one that sends the
+    // password (ADR 0029 amendment of 2026-12-30), not from the steps between.
+    expect(executed().map((entry) => "responses" in entry)).toEqual([true, false, true]);
     expect(
       report.mock.calls.flatMap(([entry]) =>
         entry.type === "attempt" && entry.routeChange ? [entry.routeChange] : [],

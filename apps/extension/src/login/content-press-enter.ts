@@ -9,6 +9,7 @@ import { submittedPage, unsolvedCaptcha } from "../page/sign-in-state";
 import { pictureCheck } from "../page/picture-check";
 import { pagePath, matches, shownSubmit, submitButton } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
+import { watchResponses } from "./content-responses";
 
 /**
  * Submits the form of `target`, the field the fill just before typed last, as pressing
@@ -26,7 +27,7 @@ import type { NativeStep } from "./content-native-step";
  * CAPTCHA left to the person, who then presses Enter or the button.
  */
 export async function pressEnter(native: NativeStep, target: LoginTarget, submit: boolean) {
-  const { context, step, effects, fail, checks, destinationRefusal, measureNext } = native;
+  const { context, command, step, effects, fail, checks, destinationRefusal, measureNext } = native;
   const waited = await checks.deferredLoad(true);
   if (waited) return waited;
   const found = matches(target);
@@ -96,6 +97,7 @@ export async function pressEnter(native: NativeStep, target: LoginTarget, submit
   context.submitted = submittedPage(document, formInputs.filter(writable));
   if (leftForPicture || unsolvedCaptcha(document, formInputs)) return fail("captcha");
   effects.mutated = true;
+  if (command.responses) watchResponses(context, command.responses, button ?? field);
   if (button) clickElement(button);
   else submitForm(form);
   return { ok: true, mutation: "possible" } as const;

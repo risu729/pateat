@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 const target = { by: "id" as const, value: "password" };
-async function execute(kind: "fill" | "click") {
+async function execute(kind: "fill" | "click", more: Record<string, unknown> = {}) {
   const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
   const path = observedPath(location.pathname);
   const operationId = `operation-enter-${++operations}`;
@@ -80,6 +80,7 @@ async function execute(kind: "fill" | "click") {
           : { kind, path, target, purpose: "submit", press: "enter" },
     },
     values: kind === "fill" ? [{ slot: "password", value: "synthetic-secret" }] : [],
+    ...more,
   };
   const answer: { value?: unknown } = {};
   for (const listener of listeners)
@@ -121,6 +122,15 @@ describe("Enter submission with form properties shadowed by named controls", () 
       expect(submitted).toHaveBeenCalledOnce();
     },
   );
+
+  it("follows the answers to the page's requests from then on (ADR 0029 amendment of 2026-12-30)", async () => {
+    const observe = vi.spyOn(PerformanceObserver.prototype, "observe");
+    const { submitted } = await formWith([]);
+    expect(await execute("click", { responses: "login.example" })).toMatchObject({ ok: true });
+    expect(submitted).toHaveBeenCalledOnce();
+    expect(observe).toHaveBeenCalledWith({ type: "resource" });
+    observe.mockRestore();
+  });
 
   it("refuses an invalid form even when a hidden noValidate control is present", async () => {
     const { form, submitted } = await formWith(["noValidate", "checkValidity"], { invalid: true });

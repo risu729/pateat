@@ -494,6 +494,24 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
       ...confirmLines(status, t),
     ];
   const outcome = login.outcome ?? "";
+  // What the site answered, which says more than that its form still shows, but less than a
+  // failure the page showed or a window Chrome may have blocked.
+  if (
+    login.errorPage &&
+    outcome === "unknown-submit" &&
+    login.cause !== "failure-shown" &&
+    !login.passkeyFormShown
+  )
+    return [
+      {
+        id: "login",
+        tone: "warn",
+        text: t(
+          "The site answered the sign-in with an error (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.",
+          { status: login.errorPage },
+        ),
+      },
+    ];
   // Said at once, and kept after the login's watch ends (ADR 0029). A refused password is
   // the usual reason, but the site did not say so.
   if (login.formShown && outcome === "unknown-submit")
@@ -522,18 +540,6 @@ function attemptLines(status: Status, t: TFunction): StatusLine[] {
       ]
     : [];
   if (windowHint.length && login.cause !== "failure-shown") return windowHint;
-  // Not a failure the page showed, which says more: only what the site answered.
-  if (login.errorPage && outcome === "unknown-submit" && login.cause !== "failure-shown")
-    return [
-      {
-        id: "login",
-        tone: "warn",
-        text: t(
-          "The site answered the sign-in with an error page (HTTP {{status}}), so the login could not be confirmed. Try again on the page later.",
-          { status: login.errorPage },
-        ),
-      },
-    ];
   // A result that settled as unknown is watched as after a `challenge` (ADR 0027).
   if (login.cause === "failure-shown" && FAILURE_OUTCOMES.has(outcome))
     return [
