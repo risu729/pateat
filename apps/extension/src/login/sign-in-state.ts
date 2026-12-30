@@ -37,6 +37,11 @@ export interface SignInSigns {
    * without an earlier reading to compare with.
    */
   readonly reshown?: true;
+  /**
+   * A signed-in marker shows that proves nothing: the page showed it before the watched login
+   * began, while nobody was known to be signed in (amendment of 2026-12-30).
+   */
+  readonly e1Seen?: true;
 }
 
 /**
@@ -58,7 +63,7 @@ export type ReshownMiss =
 
 /**
  * What ADR 0029 would do with the page: `rejected` (a failure shows next to the sign-in
- * fields), `unknown` (the sign-in fields show), `continuing` (another sign-in step shows;
+ * fields), `unknown` (the sign-in fields show, or a marker that proves nothing: `e1Seen`), `continuing` (another sign-in step shows;
  * the judge learns a handler), `signed-in` (evidence without a model call) or `judge` (no
  * sign and no evidence; the judge decides, and an undecided answer completes). A failure
  * beside a CAPTCHA counts too: it says that the sign-in did not go through, not that the
@@ -70,7 +75,8 @@ export function decideSignInState(signs: SignInSigns): SignInDecision {
   if (signs.s1) return signs.f1 || signs.f2 ? "rejected" : "unknown";
   if (signs.s2 || signs.s3 || signs.s4 || signs.s5) return "continuing";
   if (signs.e1 || signs.e2 || signs.e3) return "signed-in";
-  return "judge";
+  // A page that shows such a marker to anyone looks signed in to the judge too.
+  return signs.e1Seen ? "unknown" : "judge";
 }
 
 /**

@@ -30,6 +30,8 @@ import {
   RELOGINS_KEY,
   OPENED_TABS_KEY,
   OPENED_JUDGED_KEY,
+  SEEN_MARKERS_KEY,
+  seenMarkersSchema,
   openedTabSchema,
   ACCOUNTS_MOVED_KEY,
   TIMED_OUT_PRESSES_KEY,
@@ -55,6 +57,7 @@ import { probeMode } from "./constants";
 import { pausesOfLastBrowser, pausingSettings, showTabPause, pauseOf } from "./pause";
 import { frameLeftInPlace, movedLogin } from "./moves";
 import { moveOpenedTab } from "./opened-tab";
+import { seenKey } from "./seen-markers";
 import { ssoTabLoaded } from "./sso-choices";
 import {
   forgetTab,
@@ -336,6 +339,7 @@ function startRuntime(rt: Runtime) {
       RELOGINS_KEY,
       OPENED_TABS_KEY,
       OPENED_JUDGED_KEY,
+      SEEN_MARKERS_KEY,
       CODE_STARTS_KEY,
       ACCOUNTS_MOVED_KEY,
       TIMED_OUT_PRESSES_KEY,
@@ -412,6 +416,8 @@ function startRuntime(rt: Runtime) {
     if (opened.success) for (const entry of opened.output) rt.openedTabs.set(entry.tabId, entry);
     const judged = v.safeParse(v.array(v.string()), stored[OPENED_JUDGED_KEY] ?? []);
     if (judged.success) for (const id of judged.output) rt.openedJudged.add(id);
+    const seen = v.safeParse(v.array(seenMarkersSchema), stored[SEEN_MARKERS_KEY] ?? []);
+    if (seen.success) for (const entry of seen.output) rt.seenMarkers.set(seenKey(entry), entry);
     const codes = v.safeParse(
       v.pipe(v.array(codeStartSchema), v.maxLength(256)),
       stored[CODE_STARTS_KEY] ?? [],

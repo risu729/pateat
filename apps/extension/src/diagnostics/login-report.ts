@@ -389,7 +389,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             errorStatus: report.errorStatus,
             // Only the signs that show, to keep the entry short.
             ...Object.fromEntries(
-              (["s1", "s2", "s3", "s4", "s5", "f1", "f2", "e1", "e2", "e3"] as const).map(
+              (["s1", "s2", "s3", "s4", "s5", "f1", "f2", "e1", "e1Seen", "e2", "e3"] as const).map(
                 (sign) => [sign, report[sign] || undefined],
               ),
             ),

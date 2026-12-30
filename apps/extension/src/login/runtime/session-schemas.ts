@@ -156,6 +156,12 @@ export const OPENED_TABS_KEY = "session:pateat.login-opened-tabs.v1";
  */
 export const OPENED_JUDGED_KEY = "session:pateat.login-opened-judged.v1";
 
+/**
+ * Pages that showed a signed-in marker while nobody was known to be signed in, for
+ * `SEEN_MARKER_MS` (ADR 0029 amendment of 2026-12-30). The oldest go first.
+ */
+export const SEEN_MARKERS_KEY = "session:pateat.login-seen-markers.v1";
+
 export const tabIdSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 
 /**
@@ -218,6 +224,17 @@ export const openedTabSchema = v.strictObject({
   openerTabId: tabIdSchema,
   pages: v.array(v.strictObject({ documentId: v.string(), attemptId: v.optional(v.string()) })),
 });
+
+/** One such page, when it was last kept, and the recipe's markers it showed. */
+export const seenMarkersSchema = v.strictObject({
+  origin: v.string(),
+  path: v.string(),
+  incognito: v.boolean(),
+  at: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  markers: v.array(v.string()),
+});
+
+export type SeenMarkers = v.InferOutput<typeof seenMarkersSchema>;
 
 export type OpenedTab = v.InferOutput<typeof openedTabSchema>;
 

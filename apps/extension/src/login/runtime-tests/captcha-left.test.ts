@@ -173,7 +173,12 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
   });
 
   /** A login that filled the form and waits at its unsolved robot check. */
-  async function atCaptcha(sends = 1, picks = false) {
+  async function atCaptcha(
+    sends = 1,
+    picks = false,
+    /** What happens before the login; without it, Pateat opens the form by its entry. */
+    before?: (h: ReturnType<typeof harness>) => Promise<void>,
+  ) {
     const h = harness(
       { siteDefaults: [], bindings: [] },
       {
@@ -198,6 +203,7 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     ({ login } = h);
     h.recipes.recipe.mockResolvedValue(recipe);
     h.recipes.starts.mockResolvedValue(startsOf([recipe.steps[0]!]));
+    await before?.(h);
     await announce();
     if (picks) {
       await sleep(500);
@@ -218,7 +224,7 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
       );
     }
     await sleep(3000);
-    expect([presses(), submits(), started()]).toEqual([1, sends, 1]);
+    expect([presses(), submits(), started()]).toEqual([before ? 0 : 1, sends, 1]);
     expect(records()).toMatchObject([{ state: "awaiting-result" }]);
   }
   /** The person solved it, and Pateat pressed the button once. */
@@ -331,6 +337,35 @@ describe("a login back where it began after its robot check (ADR 0029, 2026-12-2
     await sleep(12_000);
     expect(left()).toHaveLength(1);
     expect([presses(), started()]).toEqual([2, 2]);
+  });
+
+  // A fixed menu shows its sign-out link beside the options too (amendment of 2026-12-30).
+  it("ends the login beside a marker the page showed before it, and presses nothing there", async () => {
+    const marked = parseLoginRecipe({ ...recipe, completion: [{ target: target("sign-out") }] });
+    await atCaptcha(1, false, async (h) => {
+      h.recipes.recipe.mockResolvedValue(marked);
+      h.recipes.routes.mockResolvedValue([marked]);
+      fake.state.present!.add("sign-out");
+      await announce();
+      await sleep(500);
+      expect(fake.state.session["pateat.login-seen-markers.v1"]).toMatchObject([{ path }]);
+      // The person opens the form.
+      show("email");
+    });
+    await pressedPast();
+    await sleep(30_000);
+    expect(records()).toMatchObject([{ state: "reconciling", outcome: "unknown-submit" }]);
+    reports.length = 0;
+    show("options", none, "document-2");
+    fake.state.present!.add("sign-out");
+    await say({});
+    await sleep(12_000);
+    expect(left()).toHaveLength(1);
+    expect(records()).toEqual([]);
+    expect(reports).toContainEqual(
+      expect.objectContaining({ type: "entry", outcome: "refused", reason: "signed-in" }),
+    );
+    expect([presses(), started()]).toEqual([0, 0]);
   });
 
   it("starts again after a robot check the site showed only once the form was sent", async () => {

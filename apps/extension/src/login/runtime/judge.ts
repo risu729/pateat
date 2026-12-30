@@ -647,7 +647,8 @@ export async function learn(
     !besideCandidate &&
     (reading?.decision === "unknown" || reading?.decision === "rejected" || fieldShown)
   )
-    return notSent("sign-in-shown");
+    // On a page without a form, only a marker it showed before the login keeps it back.
+    return notSent(reading?.markerSeen ? "marker-shown" : "sign-in-shown");
   // A marker shows, but the completion check did not prove the sign-in: more than one
   // match, or an element it needs gone is there. On a page whose route input is only
   // hidden in a closed dialog, the page goes to the judge with `rejudge`, which the service

@@ -52,6 +52,12 @@ export const PERSON_STEP_MS = 60_000;
 export const SIGNED_IN_ELSEWHERE_MS = 60 * 60_000;
 
 /**
+ * How long a page that showed a signed-in marker while nobody was known to be signed in
+ * proves no watched login (ADR 0029 amendment of 2026-12-30).
+ */
+export const SEEN_MARKER_MS = 30 * 60_000;
+
+/**
  * How far apart the pages Pateat does not fill (ADR 0035) and the new page of a move to
  * another origin of the site (ADR 0022) are read while they render.
  */

@@ -683,21 +683,24 @@ export function markerProof(
       ...(marker.absent ?? []).map(() => (hiddenGone ? ("shown" as const) : ("present" as const))),
     ]),
     proves(states: readonly string[], offset = 0): boolean {
+      return this.shownIn(states, offset).length > 0;
+    },
+    /** The markers that prove it, each as its element's locator. */
+    shownIn(states: readonly string[], offset = 0): string[] {
       let at = offset;
-      for (const marker of markers) {
+      return markers.flatMap((marker) => {
         const absent = marker.absent ?? [];
-        if (
-          states[at] === "unique" &&
+        const from = at;
+        at += 1 + absent.length;
+        return states[from] === "unique" &&
           absent.every(
             (_target, index) =>
-              states[at + 1 + index] === "missing" ||
-              (hiddenGone && states[at + 1 + index] === "unusable"),
+              states[from + 1 + index] === "missing" ||
+              (hiddenGone && states[from + 1 + index] === "unusable"),
           )
-        )
-          return true;
-        at += 1 + absent.length;
-      }
-      return false;
+          ? [JSON.stringify(marker.target)]
+          : [];
+      });
     },
   };
 }

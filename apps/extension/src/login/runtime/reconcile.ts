@@ -41,6 +41,7 @@ import { addressSubmitted } from "./sent-route";
 import { advanceMiss, afterOwnStep, signInState, signedInAtOnce } from "./sign-in";
 import { repairLaterStep } from "./repair-run";
 import { pressStaySignedIn } from "./stay-signed-in";
+import { markersSay } from "./seen-markers";
 import type { Runtime } from "./state";
 
 export async function observe(
@@ -211,7 +212,7 @@ export async function reconcile(
   if (!observed) return undefined;
   // Without a marker only the sign-in state below proves a sign-in, and so for a login that
   // started at a code page (`startCodeField`).
-  if (!startCodeField(run) && proof.proves(observed.targets)) {
+  if (!startCodeField(run) && markersSay(rt, run, proof, observed) === "proved") {
     const before = run.metadata;
     await change(rt, run, {
       type: "OBSERVED",
@@ -660,12 +661,16 @@ export function notePage(
   state: Awaited<ReturnType<typeof signInState>>,
 ): void {
   if (!state || !current(rt, run)) return;
-  pageToAgent(rt, run, { formShown: state.formShown === true, errorPage: state.errorPage });
+  const { tabId } = run.live.document;
+  // A page whose marker proves nothing leaves the result as it was, and a new page withdrew it
+  // from the agent: what the login's last other page showed (amendment of 2026-12-30).
+  const shown = state.markerSeen ? rt.badge.status(tabId)?.login : state;
+  pageToAgent(rt, run, { formShown: shown?.formShown === true, errorPage: shown?.errorPage });
+  if (state.markerSeen) return;
   // An SSO flow's IdP login has no line of its own: the tab's status is the flow's.
-  if (!ssoChild(rt.sso, run.metadata))
-    rt.badge.errorPage?.(run.live.document.tabId, state.errorPage);
+  if (!ssoChild(rt.sso, run.metadata)) rt.badge.errorPage?.(tabId, state.errorPage);
   if (run.metadata.route !== "password") return;
-  rt.badge.formShown?.(run.live.document.tabId, state.formShown === true);
+  rt.badge.formShown?.(tabId, state.formShown === true);
 }
 
 /**

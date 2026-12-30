@@ -23,6 +23,7 @@ import { SWITCH_CHECK_MS, SWITCH_POLL_MS, SWITCH_SETTLE_MS, SWITCH_QUIET_MS } fr
 import { quietly, forget } from "./session-store";
 import { forgetSentCode } from "./sent-code";
 import { startsFor } from "./generation-scope";
+import { forgetSeenMarkers } from "./seen-markers";
 import type { Runtime } from "./state";
 
 /**
@@ -276,6 +277,8 @@ export async function runSwitch(
       connectionId: request.connectionId,
       itemId: request.itemId,
     });
+  // Someone was signed in until now, so a marker shown before was true.
+  forgetSeenMarkers(rt, started.document.origin, tab.id);
   // Signed out, the pick waits for the login page also past a worker restart.
   await rt.accountPicks.signedOut(tab.id).catch(() => undefined);
   // The signed-out account's records no longer hold the tab: its next login page logs in

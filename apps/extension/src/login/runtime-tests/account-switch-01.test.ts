@@ -253,6 +253,27 @@ describe("account switching from the popup (ADR 0063)", () => {
       expect.objectContaining({ at: [expect.any(Number)] }),
     ]);
   }, 15_000);
+  it("forgets the markers the site showed, as someone was signed in there", async () => {
+    // Signed in without Pateat, whose marker then showed on a page of the site.
+    const page = { origin, path: "/menu", incognito: false, at: Date.now(), markers: ["shown"] };
+    const other = { ...page, origin: "https://other.example" };
+    fake.state.session["pateat.login-seen-markers.v1"] = [page, other];
+    const logout = {
+      recipes: vi.fn(async () => [
+        logoutRecipe([{ target: target("sign-out"), purpose: "logout" }]),
+      ]),
+      generate: vi.fn<LogoutService["generate"]>(),
+    };
+    const h = harness({}, { uris: async () => ({ ok: true, data: both }), logout });
+    await home(h);
+    leadsToSignIn(h);
+    // No page confirms the switch's own login, which would forget them as well.
+    fake.state.observed = ["missing", "missing"];
+    expect(await switchTo(h)).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(fake.state.session["pateat.login-seen-markers.v1"]).toEqual([other]),
+    );
+  });
   it("clicks the control that says it logs out by its words, without the service", async () => {
     const logout = { recipes: vi.fn(async () => []), generate: vi.fn<LogoutService["generate"]>() };
     const { h, reports } = await signedIn({ logout });

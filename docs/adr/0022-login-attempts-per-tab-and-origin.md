@@ -81,6 +81,12 @@ Amended on 2026-12-25 by
 longer ends `credential-rejected`. It stays watched without holding the origin,
 and other tabs ask.
 
+Amended on 2026-12-30 by
+[ADR 0029](0029-local-sign-in-state.md#amendment-a-marker-the-page-showed-before-the-login-2026-12-30)
+(agent change, not confirmed by the owner; implemented): in a tab that the
+login's tab opened, too, a signed-in marker that the page showed before the
+login does not complete a watched login.
+
 Date: 2026-10-11
 
 Amended on 2026-10-11 (18:27 UTC, owner's choice in the thread): a finished

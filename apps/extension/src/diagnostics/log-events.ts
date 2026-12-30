@@ -348,6 +348,9 @@ export const LOG_EVENTS = {
       e1: "flag",
       e2: "flag",
       e3: "flag",
+      // A marker the page showed before the login (ADR 0029, amended 2026-12-30), kept on the
+      // device.
+      e1Seen: "flag",
       reshown: "flag",
       reshownMiss: "code",
       alertMiss: "code",

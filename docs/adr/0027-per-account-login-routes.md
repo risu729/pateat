@@ -294,6 +294,11 @@ Amended on 2026-12-26 (chosen by an agent, see
 [below](#amendment-2026-12-26-a-tel-input-longer-than-a-code)): the judge's code
 field may also be a tel input whose `maxlength` is over 10.
 
+Amended on 2026-12-30 by the
+[ADR 0029 amendment of 2026-12-30](0029-local-sign-in-state.md#amendment-a-marker-the-page-showed-before-the-login-2026-12-30)
+(agent change, not confirmed by the owner; implemented): a signed-in marker that
+a page showed before the login began does not complete a watched login there.
+
 Date: 2026-10-11
 
 ## Context

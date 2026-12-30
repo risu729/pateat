@@ -27,6 +27,7 @@ import { noteUnadmitted, note, loginRelated } from "./generation";
 import { tabAttempt, recordFor } from "./hold";
 import { terminal } from "./attempt-state";
 import { dropReprompt } from "./master-password";
+import { noteSeenMarkers } from "./seen-markers";
 import type { Runtime } from "./state";
 import { enterConfirmPath, hasConfirmAuthentication, leaveConfirmDocuments } from "./confirm-state";
 import { confirmPickFor, confirmPickWaits } from "./confirm-pick-scope";
@@ -486,5 +487,10 @@ export async function admit(
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
 
   if (pressed) return pressed;
-  return admitRecord(rt, ctx);
+  const answer = await admitRecord(rt, ctx);
+  // A page that starts no login may show the site's signed-in marker to anyone (ADR 0029
+  // amendment of 2026-12-30). Not awaited: the page's answer does not depend on it.
+  if (!answer.ok && rt.documents.get(ctx.key) === ctx.live)
+    void noteSeenMarkers(rt, ctx.live).catch(() => undefined);
+  return answer;
 }
