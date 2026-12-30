@@ -484,8 +484,57 @@ export function loginDisplayNames(
   };
 }
 
-/** Slot references a binding can be built from: another item's binding, or a generated map. */
+/** Slot references a binding can be built from: another item's binding, a generated map, or on a
+ * verification page the names alone (`sameNameTemplate`). */
 export type LoginBindingTemplate = readonly { slot: string; field: VaultFieldReference }[];
+
+/** A slot's or custom field's name without what a page sets around a label, as the colon of
+ * `取引パスワード :`, and without its letter case. */
+const plainName = (name: string) =>
+  name
+    .replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .normalize("NFKC")
+    .replaceAll(/\s+/gu, " ")
+    .replaceAll(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, "")
+    .toLowerCase();
+
+/**
+ * A verification page's last template (ADR 0027, amended 2026-12-30): each of `slots` that
+ * alone has the name of exactly one custom field of the item reads that field. A device that
+ * did not generate the recipe holds no slot map for it, and a fill of the page saves no
+ * binding. `known` are the entries of the saved bindings and the map: a slot they name keeps
+ * their answer, also one that no longer resolves, and a field they give one of `slots` goes
+ * into no other. A slot name with a number is no page label but numbered by the service
+ * (amended 2026-10-18).
+ */
+export function sameNameTemplate(
+  recipe: Parameters<typeof runsLogin>[0],
+  slots: readonly string[],
+  fields: readonly LocalItemField[],
+  known: LoginBindingTemplate = [],
+): LoginBindingTemplate {
+  // Never for a login, which submits what it fills.
+  if (runsLogin(recipe)) return [];
+  const names = slots.map(plainName);
+  const told = known.filter((entry) => slots.includes(entry.slot));
+  return slots.flatMap((slot, index) => {
+    const name = names[index]!;
+    // A name reserved for SSO methods stays so with a colon around it.
+    if (builtinSlots.has(slot) || !name || /\p{N}/u.test(name) || isSsoFieldName(name)) return [];
+    if (names.indexOf(name) !== names.lastIndexOf(name)) return [];
+    const named = fields.filter(
+      (field) => customFieldId.test(field.id) && field.name && plainName(field.name) === name,
+    );
+    const field = named.length === 1 ? customFieldReference(fields, named[0]!.id) : undefined;
+    if (!field) return [];
+    const taken = told.some(
+      (entry) =>
+        entry.slot === slot ||
+        (typeof entry.field !== "string" && entry.field.custom === field.custom),
+    );
+    return taken ? [] : [{ slot, field }];
+  });
+}
 
 /**
  * Builds an item's binding from templates when it has none saved (ADR 0027): each slot
@@ -600,7 +649,8 @@ export function bindingGaps(
  * other gaps
  * take a template's references by name, the first template whose references for every
  * such gap resolve on the item winning. `templates` are those `templateLoginBinding` would
- * get: the recipe's other saved bindings of the origin, then the generated slot map. The
+ * get: the recipe's other saved bindings of the origin, then the generated slot map, and
+ * on a verification page `sameNameTemplate`'s. The
  * saved entries are kept as they are and in their order, and the filled ones follow in
  * `slots` order; `widened` says whether any was added. A gap named `username`, `password`
  * or `totp` whose field the saved binding already names directly under another slot

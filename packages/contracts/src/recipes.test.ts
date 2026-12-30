@@ -9,6 +9,7 @@ import { registerRecipeSelection } from "../test/recipes/selection-cases";
 import { registerSyncedBindings } from "../test/recipes/synced-binding-cases";
 import { registerAutomaticChoice } from "../test/recipes/automatic-choice-cases";
 import { registerTemplateBindings } from "../test/recipes/template-cases";
+import { registerSameNameTemplates } from "../test/recipes/same-name-cases";
 import { registerBindingGaps } from "../test/recipes/binding-gap-cases";
 import {
   registerDetailSources,
@@ -105,6 +106,10 @@ describe("automatic account choice", () => {
 
 describe("bindings built from templates (ADR 0027)", () => {
   registerTemplateBindings({ origin, binding, snapshotId, fields, resolve });
+});
+
+describe("the template of same names (ADR 0027, amended 2026-12-30)", () => {
+  registerSameNameTemplates({ origin, binding, snapshotId, fields, resolve });
 });
 
 describe("saved bindings with gaps (ADR 0027, amended 2026-10-19)", () => {
