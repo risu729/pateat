@@ -146,7 +146,7 @@ describe("the pages of a tab that may move money", () => {
     await visit(first, info!, none);
     const second = createPageMoney(session);
     expect(await second.around(1, info!)).toBe("none");
-    expect(await second.leftLogin(1, "login", info!, order)).toBe(true);
+    expect(await second.leftLogin(1, "login", next!, order)).toBe(true);
     await second.replaced(9, 1);
     expect(await second.around(9, info!)).toBe("none");
     expect(await second.around(1, info!)).toBe("unknown");
@@ -184,53 +184,93 @@ describe("what the login's own page says of money", () => {
     await store.reported(1, { ...signIn, signs: order });
     expect(await store.around(1, menu!)).toBe("before");
   });
-  it("tells a page the login did not lead to from its second factor", async () => {
+  const left = (store: Store, at: Id, signs = order, login = "login") =>
+    store.leftLogin(1, login, at, signs);
+  it("takes a page the site itself led to for its second factor, whatever it shows", async () => {
     const store = await signedIn();
-    const left = (at: Id, signs: MoneySigns, login = "login") =>
-      store.leftLogin(1, login, at, signs);
+    const words = says("安全なお取引のために", "取引パスワードで認証する");
     const factor = page("factor");
-    expect(await left(signIn, order)).toBe(false);
-    expect(await left(factor, none)).toBe(false);
-    expect(await left(factor, brand)).toBe(false);
-    // Neither a title nor an advert's amount tells it from a second factor's page.
-    expect(await left(factor, titled("ネット取引 認証"))).toBe(false);
-    expect(await left(factor, amount("shown"))).toBe(false);
-    expect(await left(transfer!, order)).toBe(true);
-    expect(await left(page("sign-in", "/transfer"), order)).toBe(true);
-    expect(await left(transfer!, amount("asked"))).toBe(true);
-    // Also by what the page reported before it asked.
-    await visit(store, transfer!, order);
-    expect(await left(transfer!, none)).toBe(true);
-    expect(await left(transfer!, order, "another-login")).toBe(false);
+    for (const signs of [none, brand, words, amount("asked")])
+      // oxlint-disable-next-line no-await-in-loop -- one request after another
+      expect(await left(store, factor, signs)).toBe(false);
+    // Also once it reported that itself, was pressed, or a page only forwarded to it.
+    await visit(store, page("working"), none, false);
+    await visit(store, factor, words);
+    expect(await left(store, factor, words)).toBe(false);
+    expect(await left(store, signIn)).toBe(false);
   });
-  it("knows the pages of a login that sends more than one credential", async () => {
+  it("tells a page opened with a press on one after the login", async () => {
+    const store = await signedIn();
+    await visit(store, menu!, none);
+    expect(await left(store, transfer!)).toBe(true);
+    expect(await left(store, page("menu", "/transfer"))).toBe(true);
+    expect(await left(store, transfer!, amount("asked"))).toBe(true);
+    // Neither a title nor an advert's amount tells it from a second factor's page.
+    for (const signs of [none, brand, titled("ネット取引 認証"), amount("shown")])
+      // oxlint-disable-next-line no-await-in-loop -- one request after another
+      expect(await left(store, transfer!, signs)).toBe(false);
+    expect(await left(store, transfer!, order, "another-login")).toBe(false);
+    // The page the press was on is the asking one itself.
+    expect(await left(store, menu!)).toBe(false);
+    // Also by what the page reported before it asked.
+    await visit(store, transfer!, order, false);
+    expect(await left(store, transfer!, none)).toBe(true);
+  });
+  it("still knows the press after pages that only forwarded, however many", async () => {
+    const store = await signedIn();
+    await visit(store, menu!, none);
+    for (const at of ["one", "two", "three", "four"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one page after another
+      await visit(store, page(at), none, false);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await left(store, transfer!)).toBe(true);
+    }
+    // A later step of the login makes its page the login's own again.
+    await store.loginActed(1, "login", true);
+    expect(await left(store, transfer!)).toBe(false);
+  });
+  it("does not count a press on the login's own pages or on those before it", async () => {
+    const store = createPageMoney(memory());
+    await visit(store, menu!, none);
+    await visit(store, signIn, brand);
+    await store.loginActed(1, "login", true);
+    expect(await left(store, transfer!)).toBe(false);
+    // Nor once the site shows its sign-in page again before the factor.
+    await visit(store, page("sign-in-again", signIn.path), brand, false);
+    expect(await left(store, transfer!)).toBe(false);
+  });
+  it("ignores an asked amount that the sign-in page had too", async () => {
+    const store = await signedIn({ ...brand, amount: "asked" });
+    await visit(store, menu!, none);
+    expect(await left(store, transfer!, amount("asked"))).toBe(false);
+    expect(await left(store, transfer!)).toBe(true);
+  });
+  it("knows what each page the login did a step on says", async () => {
     const store = await signedIn();
     const code = page("code");
     await visit(store, code, says("取引を続ける"), false);
     await store.loginActed(1, "login", true);
-    expect(await store.leftLogin(1, "login", code, order)).toBe(false);
-    const words = says("取引をはじめる", "取引を続ける");
-    expect(await store.leftLogin(1, "login", page("factor"), words)).toBe(false);
+    expect(await left(store, code)).toBe(false);
+    await visit(store, menu!, none);
+    expect(await left(store, transfer!, says("取引をはじめる", "取引を続ける"))).toBe(false);
+    expect(await left(store, transfer!)).toBe(true);
   });
-  it("knows each page the login did a step on, and tells no page before it sent a credential", async () => {
+  it("tells no page before the login sent a credential", async () => {
     const store = createPageMoney(memory());
     await visit(store, signIn, brand, false);
     await store.loginActed(1, "login", false);
     // As a page that asks for the passkey right after the username.
-    expect(await store.leftLogin(1, "login", page("password"), order)).toBe(false);
+    await visit(store, page("chooser"), none);
+    expect(await left(store, page("password"))).toBe(false);
     await store.loginActed(1, "login", true);
-    const factor = page("factor");
-    expect(await store.leftLogin(1, "login", factor, order)).toBe(true);
-    // It presses the page's button that asks for the passkey, before the page said anything.
-    await visit(store, factor);
-    await store.loginActed(1, "login", false);
-    expect(await store.leftLogin(1, "login", factor, order)).toBe(false);
-    expect(await store.leftLogin(1, "login", transfer!, order)).toBe(true);
+    await visit(store, menu!, none);
+    expect(await left(store, transfer!)).toBe(true);
   });
   it("tells no page from a login whose page did not say what it shows", async () => {
     const store = createPageMoney(memory());
     await visit(store, signIn);
     await store.loginActed(1, "login", true);
-    expect(await store.leftLogin(1, "login", transfer!, order)).toBe(false);
+    await visit(store, menu!, none);
+    expect(await left(store, transfer!)).toBe(false);
   });
 });

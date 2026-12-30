@@ -144,9 +144,9 @@ export const runtimeMessageSchema = v.variant("type", [
     path: v.optional(v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS))),
     /**
      * What the isolated world read of the top page as a request outside conditional
-     * mediation came: its path, and what it says of money (`moneySigns`). A passkey asked again
-     * after the login, or on a page a running login did not lead to, is answered by it (ADR
-     * 0035 amendment of 2026-12-30).
+     * mediation came: its path, and what it says of money (`moneySigns`). They help decide
+     * whether a passkey asked again after the login is answered, or one asked while the login
+     * still answers, on a page after a press (ADR 0035 amendment of 2026-12-30).
      */
     page: v.optional(
       v.strictObject({

@@ -237,7 +237,7 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
     ) => passkeyReverification(rt, tabId, siteOrigin, documentId, named),
     /** Whose passkey answers a re-verification, or why none does (ADR 0035, 2026-12-30). */
     decideReverification: (page: ReverificationPage) => decideReverification(rt, page),
-    /** Whether a login's request comes from a page it did not lead to, where money may move. */
+    /** Whether a login's request comes from where money may move, after a press since the login. */
     leftLogin: (tabId: number, siteOrigin: string, documentId: string, page: PageRead) =>
       leftLogin(rt, tabId, siteOrigin, documentId, page),
     passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean, documentId?: string) =>

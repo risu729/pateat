@@ -309,8 +309,8 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
   });
 
   // Until its result is confirmed, and for 30 seconds in the document it completed in, a login
-  // answers the tab's requests with its own item: never on a page it did not lead to where
-  // money may move.
+  // answers the tab's requests with its own item: never on a page that something was pressed
+  // to reach since and where money may move.
   describe("while the login itself still answers", () => {
     const brand: MoneySigns = {
       amount: "none",
@@ -353,15 +353,26 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
       const advert: MoneySigns = { ...brand, amount: "shown" };
       expect(await ask(h, { ...factor, signs: advert })).toMatchObject({ kind: "assertion" });
     });
-    it("hands on the request of another page that may move money", async () => {
+    it("answers a page the site led to that names a trade or shows a fee", async () => {
       const h = await submitted();
+      await show(h, "factor", "/two-factor", undefined);
+      const factor = { click: false, documentId: "factor", path: "/two-factor" };
+      for (const signs of [says("不正取引防止のため、パスキーで認証してください"), order])
+        for (const amount of ["none", "asked"] as const)
+          // oxlint-disable-next-line no-await-in-loop -- one request after another
+          expect(await ask(h, { ...factor, signs: { ...signs, amount } })).toMatchObject({
+            kind: "assertion",
+          });
+    });
+    it("hands on the request of a page opened with a press that may move money", async () => {
+      const h = await submitted();
+      await show(h, "home", "/home", none);
+      fake.state.tabUrls[1] = `${origin}/transfer`;
       const transfer = { documentId: "transfer", path: "/transfer", signs: order };
       expect(await ask(h, transfer)).toEqual(handedOn("confirm-money"));
       expect(await ask(h, { ...transfer, click: false })).toEqual(handedOn("confirm-money"));
-      // Also of the sign-in page's own document, on another path.
-      expect(await ask(h, { ...transfer, documentId: signInPage })).toEqual(
-        handedOn("confirm-money"),
-      );
+      // Also of the document that was pressed, on another path.
+      expect(await ask(h, { ...transfer, documentId: "home" })).toEqual(handedOn("confirm-money"));
       expect(await ask(h, { ...transfer, signs: { ...none, amount: "asked" } })).toEqual(
         handedOn("confirm-money"),
       );
@@ -393,9 +404,10 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
       expect(await ask(h, { ...here, path: "/factor", signs: brand })).toMatchObject({
         kind: "assertion",
       });
-      expect(await ask(h, { ...here, path: "/transfer", signs: order })).toEqual(
-        handedOn("confirm-money"),
-      );
+      const transfer = { ...here, path: "/transfer", signs: order };
+      expect(await ask(h, transfer)).toMatchObject({ kind: "assertion" });
+      await tells(h, signInPage, "/home", none, true);
+      expect(await ask(h, transfer)).toEqual(handedOn("confirm-money"));
     });
   });
 });

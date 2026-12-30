@@ -359,6 +359,45 @@ test("a login goes on where its page asked for the passkey before the button was
   }
 });
 
+// The login's own second factor is a page of its own that asks as it loads, and speaks of trades
+// and fees as banks and brokers do (ADR 0035 amendment of 2026-12-30).
+test("a managed browser answers the second factor of a login on a page that speaks of trades", async () => {
+  await managed(async (context) => {
+    const fee = "<p>国内株式手数料0円</p>";
+    const pages: Record<string, string> = {
+      "/login": `${fee}<form method="post" action="/two-factor">
+        <input id="account" name="account" autocomplete="username">
+        <input id="password" name="password" type="password">
+        <button id="login">Sign in</button>
+      </form>`,
+      "/two-factor": `<h2>不正取引防止のため、パスキーで認証してください</h2>
+        <form>${fee}<button type="button">お取引を中止する</button></form>
+        <output id="answer"></output><script>
+        const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
+        navigator.credentials.get({ publicKey: {
+          challenge: new Uint8Array(32).fill(7),
+          rpId: location.hostname,
+          userVerification: "required",
+          allowCredentials: [{ type: "public-key", id }],
+        } }).then((found) => JSON.stringify(found.toJSON()), (error) => error.name)
+          .then((said) => { document.querySelector("#answer").textContent = said; });
+      </script>`,
+    };
+    await context.route(`${site}/**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="ja"><meta charset="utf-8"><title>Synthetic</title>${pages[new URL(route.request().url()).pathname] ?? ""}</html>`,
+      }),
+    );
+    const tab = await context.newPage();
+    await tab.goto(`${site}/login`);
+    const answer = tab.locator("#answer");
+    await expect(answer).not.toBeEmpty({ timeout: 15_000 });
+    await expect(answer).toContainText(credentialId);
+    checkSigned(await answer.textContent(), site);
+  });
+});
+
 // A page after the login that asks for the passkey again (#2561, ADR 0035 amendment of
 // 2026-12-30): opened from a menu page, with one button.
 test("a managed browser answers a passkey asked again after the login, but not after a transfer page", async () => {

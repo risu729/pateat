@@ -1536,8 +1536,8 @@ passkey request on the site. Each entry holds:
   is its second factor
   ([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17)).
   Such a second factor, and any request while the login runs, is handed on as
-  `confirm-money` too, without `reverification`, from a page the login did not
-  lead to that may move money;
+  `confirm-money` too, without `reverification`, from a page that may move money
+  once something was pressed on a page after the login's last step;
 - once the request is admitted, `rpId` and `allowCredentials` (how many
   credential IDs the site listed);
 - once the vault was searched, `stored` (eligible stored passkeys with that RP

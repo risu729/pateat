@@ -1553,7 +1553,7 @@ not a setting but a secret, a sign-in, this device's own data or a cache:
 | The logins no card is chosen for any more, the tries and kept links of a guessed card, and the AI's choices of a card ([ADR 0035](adr/0035-page-kinds-per-site.md#how-often-a-guess-is-made)) | `storage.local` `pateat.card-picks.v1` | SHA-256 digests of a page origin with a login item, for some with the item IDs of the cards tried there (two at most) and of the one its links were guessed as, with what chose it, and digests of a question's names and items with the chosen card's item ID or none, at most 1,000 of each, the oldest dropped first; no name, site or value. They say what this device did or asked; the card itself syncs as the login item's detail links |
 | The pages the AI was asked to choose a card for ([ADR 0035](adr/0035-page-kinds-per-site.md#the-question-to-the-ai)) | `storage.session` `pateat.card-choice-asks.v1` | SHA-256 digests of a question with a document and its path, at most 256, the oldest dropped first, so a restarted worker does not ask again for a page that got no answer |
 | Each tab's last card fill still in its page ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-fill-watches.v1` | The tab's top document, the fill's ID and its documents' frame and document IDs, for at most the fill's 10-minute watch, so a second press of the card shortcut opens the popup; no card, value or host |
-| Whether the last pages of a tab may move money ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)) | `storage.session` `pateat.page-money.v1` | For the last three pages of at most 64 tabs where Pateat signed in, the document's ID, its path as observed, how an amount shows, digests of the words that name a transfer or the like and whether something was pressed, and the same of the page the login signed in on, so a restarted worker still knows the page before; no text or amount |
+| Whether the last pages of a tab may move money ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)) | `storage.session` `pateat.page-money.v1` | For the last three pages of at most 64 tabs where Pateat signed in, the document's ID, its path as observed, how an amount shows, digests of the words that name a transfer or the like and whether something was pressed or the login did its last step on it, and the same of the page the login signed in on, so a restarted worker still knows the page before; no text or amount |
 | The card shortcut's last notice in each tab ([ADR 0035](adr/0035-page-kinds-per-site.md#implementation-of-the-keyboard-shortcut)) | `storage.session` `pateat.card-notices.v1` | The tab, its top page, when the notice ends (10 minutes at most) and what the press did: the card item's name, its connection and each host with the details it took, or why nothing was filled; never a value or a digit. It lets a restarted worker draw the badge again |
 | Copies of synced state: recipes, the settings base, the blocks of synced entry recipes and the owner web UI's theme | `storage.local`, and the web UI's `localStorage` `pateat.theme` | Caches only, for a page to render or a login to start before the service answers; the service's copy replaces them |
 
@@ -6251,8 +6251,10 @@ login and the store are read again after the signature.
 
 Once a login sent a credential, while it runs and for its second factor right
 after it, `leftLogin` hands on a request from another page than the one it last
-did a step on, if that page asks for an amount or names a money's move in a
-heading or button that the login's pages did not.
+did a step on, if something was pressed on a page between the two and the page
+asks for an amount or names a money's move in a heading or button, as the
+login's pages did not. Without a press the site itself led there, as to its
+second factor.
 
 Chrome Immediate UI requests (`uiMode: "immediate"`) are answered like modal
 requests, chooser window and 10-second limit included

@@ -25,6 +25,8 @@ const pageSchema = v.strictObject({
   signs: v.optional(moneySignsSchema),
   /** The person, or their agent, pressed something on it. */
   pressed: v.optional(v.literal(true)),
+  /** The tab's login did its last step on it: the pages after it are not the login's own. */
+  acted: v.optional(v.literal(true)),
   /** What came before the oldest page kept, once an older one was dropped. */
   after: v.optional(beforeSchema),
 });
@@ -39,6 +41,8 @@ const signInSchema = v.strictObject({
   signs: moneySignsSchema,
   /** It sent a credential: the tab may be signed in, and show other pages. */
   sent: v.optional(v.literal(true)),
+  /** Something was pressed on a page after it that is no longer kept. */
+  pressedSince: v.optional(v.literal(true)),
 });
 const tabSchema = v.strictObject({
   tabId: v.pipe(v.number(), v.integer(), v.minValue(0)),
@@ -99,12 +103,24 @@ function leaves({ pages, signIn }: Tab, index: number): Before {
   return "unknown";
 }
 
-/** Only the last pages, the oldest of which keeps what the dropped ones leave to it. */
+/** Whether something was pressed on a page before `end` that came after the login's last step. */
+function pressedSince({ pages, signIn }: Tab, end: number): boolean {
+  const acted = pages.findLastIndex((page) => page.acted);
+  return signIn?.pressedSince === true || pages.slice(acted + 1, end).some((page) => page.pressed);
+}
+
+/** Only the last pages; the oldest, and the login's page, keep what the dropped ones leave. */
 function trimmed(tab: Tab): Tab {
   const dropped = tab.pages.length - MAX_PAGES;
   if (dropped <= 0) return tab;
   const [oldest, ...rest] = tab.pages.slice(dropped);
-  return { ...tab, pages: [{ ...oldest!, after: leaves(tab, dropped - 1) }, ...rest] };
+  return {
+    pages: [{ ...oldest!, after: leaves(tab, dropped - 1) }, ...rest],
+    signIn: tab.signIn && {
+      ...tab.signIn,
+      ...(pressedSince(tab, dropped) ? { pressedSince: true } : {}),
+    },
+  };
 }
 
 export function createPageMoney(session: SessionValue) {
@@ -196,7 +212,8 @@ export function createPageMoney(session: SessionValue) {
           signs: mergeSigns(before?.signs ?? noMoneySigns, page.signs ?? noMoneySigns),
           ...(sent || before?.sent ? { sent: true } : {}),
         };
-        return { ...tab, signIn };
+        const pages: Page[] = tab.pages.map(({ acted: _acted, ...entry }) => entry);
+        return { pages: pages.with(-1, { ...pages.at(-1)!, acted: true }), signIn };
       }),
     /** What is known of the page a tab shows, with what it says itself, and the one before. */
     around: (tabId: number, shown: PageId, said: MoneySigns = noMoneySigns): Promise<MoneyAround> =>
@@ -210,22 +227,27 @@ export function createPageMoney(session: SessionValue) {
         return before < 0 ? (here?.after ?? "unknown") : leaves(tab, before);
       }),
     /**
-     * Whether the page a tab shows after `login` sent a credential is none of that login's own
-     * and may move money: it asks for an amount, or a heading or button names a transfer, an
-     * order or the like that no page the login did a step on did. A title alone, or an amount
-     * beside the form as in an advert, does not tell it from the site's second factor.
+     * Whether the person, or their agent, left the pages of `login`, which sent a credential,
+     * for the page the tab shows, and it may move money: something was pressed on a page
+     * between the login's last step and this one, which asks for an amount or has a heading or
+     * button that names a transfer, an order or the like, as no page the login did a step on
+     * did. Without such a press the site itself led here, as to its own second factor. A title
+     * alone, or an amount beside the form as in an advert, does not count.
      */
     leftLogin: (tabId: number, login: string, shown: PageId, said: MoneySigns): Promise<boolean> =>
       inTurn(() => {
-        const { pages, signIn } = tabs.get(tabId) ?? { pages: [] };
+        const tab = tabs.get(tabId) ?? { pages: [] };
+        const { pages, signIn } = tab;
         if (signIn?.login !== login || !signIn.sent || isSignIn(signIn, shown)) return false;
         const last = pages.at(-1);
-        const signs = mergeSigns(
-          said,
-          (last && same(last, shown) ? last.signs : undefined) ?? noMoneySigns,
-        );
+        const here = last && same(last, shown) ? last : undefined;
+        if (!pressedSince(tab, pages.length - (here ? 1 : 0))) return false;
+        const signs = mergeSigns(said, here?.signs ?? noMoneySigns);
         const site = [...signIn.signs.titles, ...signIn.signs.words];
-        return signs.amount === "asked" || signs.words.some((word) => !site.includes(word));
+        return (
+          (signs.amount === "asked" && signIn.signs.amount !== "asked") ||
+          signs.words.some((word) => !site.includes(word))
+        );
       }),
     /** The tab closed, or no login of it is known any more. */
     removed: (tabId: number): Promise<void> =>

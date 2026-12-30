@@ -404,9 +404,9 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
     documentId?: string,
   ) => Promise<PasskeyItem | undefined> | PasskeyItem | undefined;
   /**
-   * Whether a request `loginAccount` names the item of comes from a page the login did not
-   * lead to, which may move money: it is handed on as `confirm-money`, as after the login (ADR
-   * 0035 amendment of 2026-12-30).
+   * Whether a request `loginAccount` names the item of comes from a page that may move money,
+   * after a press on a page since the login's last step: it is handed on as `confirm-money`, as
+   * after the login (ADR 0035 amendment of 2026-12-30).
    */
   leftLogin?: (
     tabId: number,

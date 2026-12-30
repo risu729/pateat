@@ -100,6 +100,27 @@ export function registerRecentCases({
     expect(v.is(recentLogSchema, recent)).toBe(true);
   });
 
+  it("counts the requests a managed browser refused beside those handed on (ADR 0093)", () => {
+    const asked = (outcome: string, reason?: string) =>
+      entry(NOW - HOUR, "info", "passkey.request", { outcome, ...(reason ? { reason } : {}) });
+    const recent = recentLog(
+      [
+        asked("not-allowed", "confirm-money"),
+        asked("not-allowed", "confirm-money"),
+        asked("delegate", "confirm-fill"),
+        // A chooser left unanswered has no reason.
+        asked("not-allowed"),
+        asked("assertion"),
+      ],
+      NOW,
+    );
+    expect(recent.passkeyDelegations).toEqual([
+      { reason: "confirm-money", count: 2 },
+      { reason: "confirm-fill", count: 1 },
+    ]);
+    expect(v.is(recentLogSchema, recent)).toBe(true);
+  });
+
   it("counts pages that looked like a verification but were not sent, by reason (ADR 0035)", () => {
     const skipped = (time: number, reason: string, outcome = "skipped") =>
       entry(time, "info", "recipe.generate", { origin: "https://bank.example", outcome, reason });

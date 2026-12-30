@@ -250,8 +250,8 @@ Since the
 [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login),
 such a request is answered right after a press on its page. The rules below say
 which requests these are, and still hold for one without a press. A request of
-the login itself is no longer answered on a page that the login did not lead to
-and that may move money.
+the login itself is no longer answered on a page that may move money, once
+something was pressed on a page after the login's last step.
 
 A passkey request that names its credentials, from a tab whose Pateat login of
 the origin finished with no logout detected since, is `confirm` (owner, 21:29
@@ -4231,18 +4231,24 @@ value leaves the page.
 ([ADR 0029](0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17)),
 a login answers its tab's requests with its own item, also without a press. The
 person can open a transfer in that time. So a request is handed on as
-`confirm-money` when the login has sent a credential and both of these hold
+`confirm-money` when the login has sent a credential and all of these hold
 (`leftLogin`):
 
 - It comes from another page than the one the login last did a step on: another
   document, or another path in the same one.
-- That page asks for an amount, or a heading or button on it has such a word
-  that no page the login did a step on had.
+- A trusted click or key press was reported on a page shown between that step
+  and the page that asks. Without one the site itself led there.
+- That page asks for an amount, where no page the login did a step on asked for
+  one, or a heading or button on it has such a word that none of those pages
+  had.
 
-A site's second factor often is such another page. It must keep working, so a
-word in the title alone and an amount that only stands on the page, as in an
-advert, do not count here. A login none of whose pages said what it shows before
-the credential went out is answered as before.
+A site's second factor often is such another page, and a bank's or a broker's
+speaks of money: a heading that asks for the passkey to prevent fraudulent
+trades, a button that stops the trade, or a fee beside the form. So the words
+alone do not tell it from a transfer, and the press does. A word in the title
+alone and an amount that only stands on the page, as in an advert, do not count
+here either. A login none of whose pages said what it shows before the
+credential went out is answered as before.
 
 **Checks that stay.** The site's `confirm` setting, browser-only sites, user
 verification, the checks that the page did not move, and the signing limits
@@ -4264,14 +4270,19 @@ Known limits:
   names its credentials is answered as a sign-in's is, also on a transfer page.
   So is one of a tab whose login's result settled as unknown.
 - While the login still answers, a page of the sign-in page's own document and
-  path, as on a site that signs in in place, counts as the login's. So does a
-  page that names money only in its title or beside an amount. A tab that the
-  login moved to another origin
+  path, as on a site that signs in in place, counts as the login's, and a press
+  on it does not count. A page that names money only in its title or beside an
+  amount counts as the login's too. A tab that the login moved to another origin
   ([ADR 0036](0036-passkey-after-the-identifier.md)) is not held to these rules,
   as that origin's words cannot be told from the sign-in page's.
-- A second factor's page that names the site with such a word in a heading
-  outside its header is not answered where neither the sign-in page nor the
-  site's own name has that word.
+- In that time a transfer page is answered where no press came before it, as
+  when it is opened by its address or a bookmark. So is one that opens in place,
+  on the path of the page that was pressed, and one after a page that was
+  pressed before Pateat watched it. The time ends with the login's result, or 30
+  seconds after it in the document the login completed in.
+- A second factor's page with such a word is not answered where something was
+  pressed on a page before it, as on a page that offers several factors, unless
+  the login did a step there itself.
 - After the login, a site whose name has such a word, but whose sign-in page and
   metadata do not say it, is not answered.
 - An agent that opens each page by its address presses nothing, so the pages in

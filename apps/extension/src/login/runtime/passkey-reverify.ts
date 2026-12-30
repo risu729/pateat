@@ -76,10 +76,11 @@ export async function decideReverification(
 
 /**
  * Whether a request answered as the tab's login, while its result is not confirmed or as the
- * second factor right after (`secondFactorAfterCompletion`), comes from a page that is none of
- * that login's own and may move money (`PageMoney.leftLogin`, ADR 0035 amendment of
- * 2026-12-30). The person can leave the signed-in page for a transfer before the login's
- * result is read. A login whose pages did not say what they show is answered as ever.
+ * second factor right after (`secondFactorAfterCompletion`), comes from a page that may move
+ * money, after a press on a page since that login's last step (`PageMoney.leftLogin`, ADR
+ * 0035 amendment of 2026-12-30). The person can leave the signed-in page for a transfer before
+ * the login's result is read. A login whose pages did not say what they show is answered as
+ * ever.
  */
 export async function leftLogin(
   rt: Runtime,
