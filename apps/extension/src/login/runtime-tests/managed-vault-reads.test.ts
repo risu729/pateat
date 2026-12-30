@@ -1,107 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createSettingsStore,
-  parseLoginRecipe,
-  type SettingsResponse,
-  type SettingsSnapshot,
-} from "@pateat/contracts";
-import { login as managedItem } from "../../vault/__fixtures__/recludat";
-import type { RecludatItem } from "../../vault/recludat";
-import { keyGeneration, registered } from "./managed-host";
+import { parseLoginRecipe } from "@pateat/contracts";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 const { createRecludatLogin, HELD_MS } = await import("../../vault/recludat-login");
 const { createRuntimeTestHarness } = await import("./harness");
 
-const { harness, origin, connectionId, itemId, userId, liveAccountPolicy, sender, recipe, target } =
-  createRuntimeTestHarness(fake);
-const loginItem = (changes: Partial<RecludatItem> = {}) =>
-  managedItem({
-    id: itemId,
-    uris: [{ uri: `${origin}/`, match: null }],
-    fields: [],
-    credentials: [],
-    ...changes,
-  });
-
-type Live = NonNullable<Parameters<typeof harness>[1]>;
-
-/**
- * The one connection of Lustret's browser. Each request to it reads the whole vault anew.
- * `live` adds options of the login runtime.
- */
-function fixture(
-  items = [loginItem()],
-  live: Live = {},
-  settings: NonNullable<Parameters<typeof harness>[0]> = {},
-) {
-  const vault = registered({ connectionId, userId }, items);
-  const { server } = vault.host;
-  const registration = { connectionId, server, userId, keyGeneration };
-  const launch = { ready: true, connections: [registration] };
-  const heldSettings = vi.fn(async (since?: number): Promise<SettingsResponse | undefined> => {
-    const snapshot = await stored.read();
-    const catalog = await managed.heldCatalog(snapshot, since);
-    return catalog && { version: 1, ok: true, snapshot, catalog };
-  });
-  const h = harness(
-    { accountPolicies: [liveAccountPolicy()], ...settings },
-    {
-      uris: (...args) => managed.uris(...args),
-      usernames: (...args) => managed.usernames(...args),
-      heldSettings: (since) => heldSettings(since),
-      ...live,
-    },
-  );
-  const managed = createRecludatLogin({
-    hosts: [vault.host],
-    launch: async () => structuredClone(launch),
-    settings: async () => (await stored.readStored()).settings,
-    regex: { run: async () => new Map() },
-  });
-  // The settings store as the managed build has it, over the harness's settings.
-  const stored = createSettingsStore(
-    {
-      read: async () => structuredClone(h.settings),
-      write: async (snapshot: SettingsSnapshot) => void Object.assign(h.settings, snapshot),
-    },
-    managed.metadata.catalog,
-    undefined,
-    { slowCatalog: true },
-  );
-  // Every request of the login runtime to the store is this one.
-  h.store.handle.mockImplementation(() => stored.handle({ version: 1, type: "settings.get" }));
-  h.fields.mockImplementation(managed.fields);
-  /** Runs `event` right after the check before the wait for the step's elements. */
-  const afterCheck = (event: () => void) => {
-    const read = heldSettings.getMockImplementation()!;
-    heldSettings.mockImplementationOnce(async (since) => {
-      const held = await read(since);
-      event();
-      return held;
-    });
-  };
-  return { ...h, stored, vault, managed, launch, heldSettings, afterCheck };
-}
-
-const recorded = () =>
-  (fake.state.storage["pateat.login-attempts.v5"] ?? []) as Record<string, unknown>[];
-const sent = () => fake.state.messages.filter((message) => message.type === "login.execute");
+const tools = createRuntimeTestHarness(fake);
+const { origin, connectionId, itemId, userId, recipe, target } = tools;
+const { createHeldFixture } = await import("./managed-held-fixture");
+const { fixture, loginItem, recorded, sent, ask, pageAsks, reset } = createHeldFixture(
+  fake,
+  tools,
+  createRecludatLogin,
+);
+type Live = NonNullable<Parameters<typeof fixture>[1]>;
 
 describe("the reads of a managed vault in one login", () => {
-  beforeEach(() => {
-    fake.state.storage = {};
-    fake.state.session = {};
-    fake.state.messages = [];
-    fake.state.present = undefined;
-    fake.state.signs = undefined;
-    fake.state.pageChanges = undefined;
-  });
+  beforeEach(reset);
   afterEach(() => {
     for (const listener of fake.state.removed.splice(0)) listener(1);
   });
 
-  it("reads the vault once for each value and before and after each step", async () => {
+  it("reads the vault at the start, for each value and before each step is sent", async () => {
     const h = fixture();
     await h.hello();
     await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
@@ -110,9 +30,41 @@ describe("the reads of a managed vault in one login", () => {
       "login.password",
       "login.username",
     ]);
-    // The start, and twice each for the fill and the press. Reading the page takes none.
-    expect(h.vault.scan).toHaveBeenCalledTimes(5);
-    expect(h.heldSettings).toHaveBeenCalledTimes(5);
+    // The start, the fill and the press. Reading the page takes none.
+    expect(h.vault.scan).toHaveBeenCalledTimes(3);
+    expect(h.heldSettings).toHaveBeenCalledTimes(7);
+  });
+
+  it("reads it no more for a page that asks at once before it runs each step", async () => {
+    const h = fixture();
+    const page = pageAsks(h);
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(page).toEqual({ answers: [true, true], ran: ["fill", "click"] });
+    expect(h.vault.field).toHaveBeenCalledTimes(2);
+    expect(h.vault.scan).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ["wait", { timeoutMs: 1_000 }],
+    ["assert", {}],
+  ])("reads it once for a step that does nothing but %s", async (kind, more) => {
+    const h = fixture();
+    const [fill, press] = recipe.steps;
+    const step = { kind, path: "/signin", target: target("login"), present: true, ...more };
+    h.recipes.recipe.mockResolvedValue(parseLoginRecipe({ ...recipe, steps: [fill, step, press] }));
+    const page = pageAsks(h);
+    const scans: number[] = [];
+    const run = fake.state.onExecute!;
+    fake.state.onExecute = async (...args) => {
+      scans.push(h.vault.scan.mock.calls.length);
+      await run(...args);
+    };
+    await h.hello();
+    await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+    expect(page).toEqual({ answers: [true, true, true], ran: ["fill", kind, "click"] });
+    expect(scans).toEqual([2, 3, 4]);
+    expect(h.vault.scan).toHaveBeenCalledTimes(4);
   });
 
   /**
@@ -206,32 +158,14 @@ describe("the reads of a managed vault in one login", () => {
     function authorizes(h: ReturnType<typeof fixture>) {
       const taken: number[] = [];
       fake.state.onExecute = async (message) => {
-        const { attemptId, operationId, expiresAt } = (
-          message as unknown as {
-            operation: { attemptId: string; operationId: string; expiresAt: number };
-          }
-        ).operation;
+        const { expiresAt } = message["operation"] as { expiresAt: number };
         const from = Date.now();
-        expect(
-          await h.login.handle(
-            {
-              version: 1,
-              type: "login.operation.authorize",
-              token: "synthetic-token",
-              attemptId,
-              operationId,
-            },
-            sender(),
-          ),
-        ).toBe(true);
+        expect(await ask(h, message)).toBe(true);
         taken.push(Date.now() - from);
         expect(Date.now()).toBeLessThan(expiresAt);
       };
       return taken;
     }
-    afterEach(() => {
-      fake.state.onExecute = undefined;
-    });
 
     it.each([2_000, 6_000])(
       "signs in without a retry while eight tabs read a vault that takes %i ms for each request",
@@ -408,7 +342,7 @@ describe("the reads of a managed vault in one login", () => {
     h.afterCheck(() => h.vault.change(items));
     await h.hello();
     await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]));
-    expect(h.vault.field).not.toHaveBeenCalled();
+    expect(h.vault.released).toEqual([]);
     expect(sent()).toEqual([]);
   });
 
@@ -523,9 +457,8 @@ describe("the reads of a managed vault in one login", () => {
       vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
 
     it.each([
-      // The offer of SSO, the start, and the check of the fill's intent; then those after the
-      // values and around the press.
-      ["with held metadata", true, 3, 6],
+      // The offer of SSO and the start; then one before each of the two steps is sent.
+      ["with held metadata", true, 2, 4],
       ["without any", false, 5, 12],
     ])("counts the reads of a login of an item without SSO %s", async (_n, held, first, all) => {
       const h = services(undefined, { held });
@@ -545,11 +478,11 @@ describe("the reads of a managed vault in one login", () => {
       expect(await h.hello({}, false)).toMatchObject({ reason: "form-not-ready", codes: {} });
       expect(h.scans()).toBe(1);
       await later();
-      // Its form is ready now: only the start reads the vault, and the fill's own check.
+      // Its form is ready now: only the start reads the vault before the fill's values.
       expect(await h.hello()).toEqual({ ok: true });
       expect(h.scans()).toBe(2);
       await signedIn();
-      expect(h.before[0]).toBe(3);
+      expect(h.before[0]).toBe(2);
     });
 
     it("looks a new document up in a vault that was edited since the last read", async () => {

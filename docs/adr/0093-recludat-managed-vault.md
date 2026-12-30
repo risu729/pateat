@@ -253,7 +253,9 @@ details, which keep the check that a value belongs to the current vault:
 - A login checks its settings, page and account four times for each step. The
   two checks before the step's intent authorize nothing, so they use the vault
   metadata of the last read with the current settings. The other two, before the
-  step's values are read and before it goes to the page, still read the vault.
+  step's values are read and before it goes to the page, still read the vault. A
+  [later amendment](#amendment-one-read-for-each-step-2026-12-30) uses that
+  metadata for some of them.
   A sign-in through an identity provider checks its scope with a new read at all
   four, so it saves less.
 - A login also checks its settings, page and account each time it reads its
@@ -271,9 +273,12 @@ details, which keep the check that a value belongs to the current vault:
   when its item is removed or its account is revoked.
 - An item that was changed, or an account that was revoked, in those 30 seconds
   now stops the login at the next step's third check instead of the first or
-  second. A login that has no step left may go on for that long. It compares the
-  page with the username that it read before, and it records a sign-in that the
-  page shows. It gets no new value of the changed vault.
+  second. Since
+  [a later amendment](#amendment-one-read-for-each-step-2026-12-30) that is the
+  check before the step goes to its page, or the request for a fill's value. A
+  login that has no step left may go on for that long. It compares the page with
+  the username that it read before, and it records a sign-in that the page
+  shows. It gets no new value of the changed vault.
 - Lists of accounts to choose from are read again before they are shown, as the
   [catalog amendment](#amendment-catalog-reuse-2026-12-20) requires.
 
@@ -615,9 +620,11 @@ details, which follow the
 - Registering a wait for a code needs only the settings, so it reads no vault
   while metadata is held.
 - The login's start still reads the vault, and so do the two checks of each step
-  after its intent. So does everything that is shown or pressed: an item with an
-  SSO method, a list of accounts and a refusal are decided again from a new
-  read. A page that is sent for a recipe is matched with a new read too.
+  after its intent, which
+  [a later amendment](#amendment-one-read-for-each-step-2026-12-30) changed. So
+  does everything that is shown or pressed: an item with an SSO method, a list
+  of accounts and a refusal are decided again from a new read. A page that is
+  sent for a recipe is matched with a new read too.
 
 In a test with two sign-in items and about two seconds for each read, the reads
 before the first value fell from nine to four, and the whole login took 25
@@ -629,6 +636,48 @@ not offered, and the login goes on with the password. A second matching account
 is then not listed on a page that starts no login. The login's start finds the
 accounts in a new read, as before, so it never takes one of two that match.
 Loading the page again shows the change.
+
+### Amendment: One read for each step (2026-12-30)
+
+A login in Lustret's browser still took 21 to 26 seconds on December 30
+([issue 2593](https://github.com/risu729/pateat/issues/2593)), and most of that
+was the vault: 10 to 15 reads, one after another, of 1.3 to 2 seconds each.
+Every step read the vault three times: after its intent, before it went to the
+page, and when the page asked at once whether it may run it. An agent chose
+these details. They change the
+[reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25) and keep what
+it protects: no value of a changed vault is used, and the vault is read anew
+just before a step goes to its page.
+
+- After the intent of a step, the login uses the metadata of the last read, at
+  most 30 seconds old. The request for a fill's value names that metadata's
+  revision, and Recludat reads the vault for it and refuses when the vault has
+  changed.
+- The read before a step goes to its page stays for every step.
+- The page's first question about the step uses that read, if it comes within a
+  second and the settings, the page and the account still allow the step. A
+  later question reads the vault anew, such as the second one on a page that
+  Pateat fills without submitting.
+- A press that is compared with the item's username, and one on a list of
+  accounts, still read the vault after their intent. They get no second try, so
+  a vault that changed a while ago must not stop them.
+
+This is not the rejected reuse for a second or two. The page used to ask
+milliseconds after the read before delivery had ended. What is lost is a change
+of the vault between those two reads. The step then runs, as it did for a change
+that came just after the second read. A page that is slow to ask adds up to one
+second to that time. A change of the settings is still seen at the page's
+question.
+
+When the vault changed since the last read, a fill is now refused its value and
+tried again with the new vault. That uses one of the login's two retries, where
+the read after the intent used to notice the change first. After a retry, the
+login reads the vault after the intent of each fill again, so this costs one
+retry at most.
+
+In the test of a password page with one press, a login used to read the vault's
+metadata seven times: at its start and three times for each of the two steps. It
+now reads it three times. The requests for the two values stay as they were.
 
 ### Amendment: Catalog reuse (2026-12-20)
 
