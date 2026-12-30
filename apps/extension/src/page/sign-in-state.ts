@@ -7,6 +7,7 @@ import { findKeypad, keypadField } from "./keypad";
 import { pictureCheck } from "./picture-check";
 import { characterMember } from "./chosen-characters";
 import { boxInput } from "../login/inputs";
+import { robotCheckPage } from "./robot-check-page";
 import { codeMarked } from "./target-state";
 import { autocompleteTokens } from "./targets";
 import { collapseText, readBehindModal, renderedText } from "./text";
@@ -72,6 +73,11 @@ export interface PageSigns {
    * button stays the person's (ADR 0029 amendment of 2026-12-30).
    */
   readonly captchaPicture?: true;
+  /**
+   * The page is only a robot check in place of the site's page ({@link robotCheckPage}), which
+   * counts as S4, unsolved for as long as it shows; only then.
+   */
+  readonly robotCheck?: true;
   /**
    * F1: a sign-in input of the effect step became `aria-invalid="true"`, in its document;
    * in a new document that shows the sign-in form again, one of its sign-in inputs is.
@@ -609,16 +615,18 @@ export function pageSigns(
         [...alertTexts(document, submitted.fields)].some((text) => !submitted.alerts.has(text));
   const picture = pictureCheck(inputs);
   const widget = showsCaptcha(document);
+  const robotCheck = robotCheckPage(document);
   const next = nextCode ? nextCodeSign(document) : undefined;
   return {
     password: showsPassword(document),
     code: showsCode(document) || (!form && showsNamedCode(document)) || pageAsksForCode(document),
     ...(next ? { nextCode: next } : {}),
-    captcha: widget || picture !== undefined,
-    ...((widget && !passedCaptcha(document)) || picture === "empty"
+    captcha: robotCheck || widget || picture !== undefined,
+    ...(robotCheck || (widget && !passedCaptcha(document)) || picture === "empty"
       ? { captchaUnsolved: true as const }
       : {}),
     ...(picture ? { captchaPicture: true as const } : {}),
+    ...(robotCheck ? { robotCheck: true as const } : {}),
     invalid,
     alert,
     ...(reshown !== undefined && !alert ? { alertMiss: alertMiss(document, reshown) } : {}),

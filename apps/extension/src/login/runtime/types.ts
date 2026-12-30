@@ -77,6 +77,11 @@ type SignInReading = {
    * 2026-11-22).
    */
   asksCode?: true;
+  /**
+   * The page is only a robot check in place of the site's page, which comes as the tab's next
+   * document (ADR 0029 amendment of 2026-12-30).
+   */
+  robotCheck?: true;
 };
 
 export /** Why the page after an entry press blocked its recipe revision (ADR 0031). */
@@ -172,6 +177,13 @@ export type LiveDocument = {
    * not fill (ADR 0035).
    */
   previousUrl?: string;
+  /**
+   * Since when the document is only a robot check in place of the site's page, or its frame's
+   * last one was, and until when (ADR 0029 amendment of 2026-12-30): on pages of the check's
+   * `origin` that time does not count toward how soon after a login's step the page came
+   * (`soonAfter`).
+   */
+  robotCheck?: { origin: string; since: number; until?: number };
   /** The tab's top page went on to a page Pateat does not admit, so it is no previous page. */
   leftUnread?: true;
   /**

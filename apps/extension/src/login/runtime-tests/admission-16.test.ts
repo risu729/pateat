@@ -262,6 +262,18 @@ describe("production login document admission", () => {
           await h.hello(next, false);
           expect(sent("login.entry.check")).toHaveLength(1);
         });
+        it("blocks nothing for a page that is only a robot check", async () => {
+          const { h, reports } = await pressed();
+          fake.state.entry.check = { ok: true, signIn: false, start: false, signUp: false };
+          const signs = { password: false, code: false, captcha: true, invalid: false };
+          fake.state.signs = { ...signs, alert: false, robotCheck: true } as never;
+          fake.state.pageUrl = loginUrl;
+          const answer = await h.hello(next, false);
+          fake.state.signs = undefined;
+          expect(answer).not.toMatchObject({ reason: "entry-blocked" });
+          expect(reports("entry")).toHaveLength(1);
+          expect(blocks()).toBeUndefined();
+        });
         it.each([
           ["a list by email beside a control for another account", { other: true }, true],
           ["an email address alone, as a support address", {}, false],

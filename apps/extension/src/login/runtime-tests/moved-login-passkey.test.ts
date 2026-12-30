@@ -166,6 +166,46 @@ describe("the passkey request of a page a login moved to", () => {
     expect(status()![0]).toMatchObject({ state: "authenticated", outcome: "authenticated" });
   });
 
+  // A robot check in place of the page after the answer (ADR 0029 amendment of 2026-12-30).
+  describe("on a robot check after its item answered there", () => {
+    const checked = async () => {
+      const h = await moved();
+      const auth = "https://auth.login.example";
+      h.login.passkeyRequested(1, auth);
+      const visit = (url: string, documentId: string) => {
+        fake.state.tabUrls[1] = url;
+        void h.hello({ documentId, url }, false);
+      };
+      visit(`${auth}/passkey`, "auth-document");
+      await vi.advanceTimersByTimeAsync(5000);
+      h.login.passkeyAnswered(1, auth, "login.example", item);
+      const quiet = fake.state.signs;
+      fake.state.signs = { ...quiet, captcha: true, robotCheck: true } as never;
+      visit(`${origin}/callback`, "check-document");
+      return () => {
+        fake.state.signs = quiet;
+        visit(`${origin}/callback`, "callback-document");
+      };
+    };
+
+    it.each([20_000, 90_000])("completes on the page after one of %i ms", async (ms) => {
+      const passes = await checked();
+      await vi.advanceTimersByTimeAsync(ms);
+      expect(status()![0]).toMatchObject({ state: "submit-intent" });
+      passes();
+      await until(() => status()![0]!["state"] !== "submit-intent");
+      expect(status()![0]).toMatchObject({ state: "authenticated", outcome: "authenticated" });
+    });
+
+    it("ends with the login's wait for the site when it never passes", async () => {
+      await checked();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(status()![0]).toMatchObject({ state: "submit-intent" });
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(status()![0]).toMatchObject({ state: "blocked", outcome: "left-origin" });
+    });
+  });
+
   it("is not a login's that ended on the page before the request", async () => {
     const h = await moved();
     const auth = "https://auth.elsewhere.example";

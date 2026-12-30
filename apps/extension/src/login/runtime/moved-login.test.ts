@@ -39,6 +39,7 @@ function runtime(extra: Partial<LoginAttemptMetadata> = {}) {
     vars: { loaded: Promise.resolve() },
     attempts: new Map([[1, { metadata, running: true }]]),
     persisted: new Map(),
+    documents: new Map(),
     effects: new Map([
       [
         1,

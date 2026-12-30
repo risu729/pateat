@@ -325,15 +325,25 @@ export async function admit(
   // The first other document in the step's frame after an effect step (the tab's top
   // document for a top-level step, ADR 0086), when it comes soon enough to be the site's
   // answer to it (ADR 0029). One announced later, as after the person's own retry in a page
-  // the login settled on, is never read as that answer.
+  // the login settled on, is never read as that answer. A page that was only a robot check is
+  // no answer either: the document after it at its own address, which the check loads again once
+  // it passed, takes its place (ADR 0029 amendment of 2026-12-30).
   const effect = rt.effects.get(document.tabId);
+  const checked =
+    !sameDocument &&
+    oldLive?.robotCheck !== undefined &&
+    oldLive.robotCheck.until === undefined &&
+    oldLive.document.origin === document.origin &&
+    oldLive.path === path &&
+    effect?.next === oldLive.document.documentId;
 
   if (
     effect &&
-    effect.next === undefined &&
-    document.frameId === effect.document.frameId &&
-    !sameLoginDocument(effect.document, document) &&
-    Date.now() - effect.at <= SITE_MOVE_MS
+    (checked ||
+      (effect.next === undefined &&
+        document.frameId === effect.document.frameId &&
+        !sameLoginDocument(effect.document, document) &&
+        Date.now() - effect.at <= SITE_MOVE_MS))
   )
     effect.next = document.documentId;
 

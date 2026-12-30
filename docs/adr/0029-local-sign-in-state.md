@@ -229,6 +229,12 @@ whose characters the login's own form asks for is a CAPTCHA (S4) too, and its
 button is always the person's; see
 [the amendment below](#amendment-the-characters-of-a-picture-2026-12-30).
 
+Amended on 2026-12-30 (agent change, not confirmed by the owner;
+[#2559](https://github.com/risu729/pateat/issues/2559), implemented): a page
+that is only a robot check in place of the site's page is not read as the page
+after a step; the login waits for the site's page. See
+[the amendment below](#amendment-a-robot-check-in-place-of-the-page-2026-12-30).
+
 Date: 2026-10-12
 
 ## Context
@@ -2866,3 +2872,83 @@ was not looked at. An optional code field beside a picture is still held where
 the text beside it speaks of a picture's characters in a way not known here, as
 "Text and image size"; the person can press the button then. Tested on synthetic
 pages in Chromium, one built like SEGA's; not checked on the real site yet.
+
+## Amendment: a robot check in place of the page (2026-12-30)
+
+[#2559](https://github.com/risu729/pateat/issues/2559), 2026-12-29, OpenAI's
+sign-in (`auth.openai.com`): after the password step the tab moved to
+`/mfa-challenge/[id]`, where Cloudflare's managed challenge page answered first,
+at the same URL, with no input. The judge was asked about that page and answered
+`challenge` without naming a code, the `totp` handler was `not-shown`, and the
+login stopped for the person. The check then passed by itself and the six-digit
+code page loaded as a new document, but the login no longer typed anything. In
+runs without the check the same recipe typed the code.
+
+Such a page says nothing of the login: the site has not answered yet. A page of
+the site with a CAPTCHA in it, which S4 was made for, is something else.
+
+Decision (the agent's choice, not confirmed by the owner):
+
+- **What counts.** The document holds the script of Cloudflare's challenge page:
+  an inline script that sets `_cf_chl_opt`, or one from
+  `/cdn-cgi/challenge-platform/…/orchestrate/`. It also shows no input to type
+  in, select or text area. The page's title and words are not read, as they are
+  translated. `/cdn-cgi/challenge-platform/` alone is not enough, as Cloudflare
+  adds its JavaScript detections (`…/scripts/jsd/`) to ordinary pages, and a
+  site's own Turnstile box has neither script. Cloudflare documents only the
+  `cf-mitigated: challenge` response header
+  ([detect a challenge page](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)).
+  A content script cannot read it, and the extension would need the `webRequest`
+  permission for it. The two scripts are not documented and may change; the page
+  is then read as before this amendment.
+- **S4.** The page counts as a CAPTCHA that is unsolved for as long as it shows,
+  also once its check passed (`robotCheck` in the answer to `login.state`), so
+  what already leaves such a page alone still does.
+- **The result of a step.** The login neither settles nor judges there. It waits
+  as over an unsolved CAPTCHA (amendment of 2026-12-26): the page tells when it
+  changed, and once the step's usual wait ran out the login is logged and shown
+  as `captcha-shown`, since the person may have to act. Pateat touches nothing
+  in the page. The tab's next document is then read as the page after the step,
+  by the next step, the handlers and the judge.
+- **The site's answer.** The document that follows the check on the check's own
+  origin and path, which the check loads again once it passed, is the first one
+  after a submission, not the check itself, however long the check took, so a
+  sign-in form shown there again is still a failure. One on another path is not,
+  as the person may have opened it instead of the check.
+- **The times of a move.** The time the check took does not count toward the 30
+  seconds within which a page of another origin
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)) must come, while the
+  tab's page is on the check's origin. On any other origin it counts, or a quiet
+  page of any site that a person who gave up on the check opens would complete
+  the login. The cost: a check of over 30 seconds that leads straight to another
+  origin ends the login `left-origin`.
+- **Another origin.** A check on the page a login's tab moved to does not end
+  the login (`login.move` with `robot-check` and `kept`): the tab's next page is
+  read instead. A page that holds the login for a passkey or for the
+  authenticator app's code keeps it for as long as a check stands in for the
+  page after it. The login's wait for the site, 150 seconds from the step, still
+  bounds both.
+- **A watched login** reads neither a code nor a sign-in there and stays watched
+  for the page after it.
+- **An RP page after an IdP**
+  ([ADR 0026](0026-sign-in-through-identity-providers.md)) that is only a check
+  waits (`rp-return:captcha`) instead of ending the flow.
+- **Before a login.** Nothing starts on such a page, as it shows no sign-in, and
+  the site's page announces itself. After Pateat pressed a sign-in entry
+  ([ADR 0031](0031-sign-in-entry-pages.md)), a check that is still there when
+  the press is decided no longer blocks the entry as `no-sign-in`. One that went
+  away before it could be read settles nothing: the page after it is checked
+  instead.
+
+Alternatives: judging the page and going on with the login once the next page
+comes, as after a stop, spends a model call and one of the step's judged pages
+on a page that cannot tell anything, and shows the login as stopped meanwhile. A
+fixed wait before judging is not a signal
+([ADR 0082](0082-waits-on-signals.md)).
+
+Known limits: only Cloudflare's page is known, and robot checks of other
+services are read as before. A sign-in form on another path that the site sends
+the tab to right after the check is not read as a failure. A check that never
+passes keeps the login as an unsolved CAPTCHA does. A check inside a frame that
+holds the login counts as the first document after the step. Tested on synthetic
+pages; not checked on OpenAI yet.

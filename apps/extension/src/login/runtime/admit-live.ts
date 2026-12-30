@@ -44,6 +44,7 @@ export function nextLive(
   });
   // What the document keeps of its current path: nothing once its time starts again.
   const keepsPath = sameDocument && oldLive.path === path && !restart;
+  const now = Date.now();
 
   return {
     document,
@@ -53,6 +54,14 @@ export function nextLive(
     ...(topUrl ? { topUrl } : {}),
     ...(incognito === undefined ? {} : { incognito }),
     ...(previousUrl ? { previousUrl } : {}),
+    // The page after a robot check knows how long it lasted (`soonAfter`).
+    ...(oldLive?.robotCheck
+      ? {
+          robotCheck: sameDocument
+            ? oldLive.robotCheck
+            : { ...oldLive.robotCheck, until: oldLive.robotCheck.until ?? now },
+        }
+      : {}),
     // A document announcing again on the same path logs each generation skip once.
     ...(sameDocument && oldLive.path === path && oldLive.generationSkip
       ? { generationSkip: oldLive.generationSkip }
@@ -70,7 +79,7 @@ export function nextLive(
       (sameDocument && oldLive.path === path && oldLive.textAnswer))
       ? { textAnswer: true as const }
       : {}),
-    seenAt: sameDocument ? oldLive.seenAt : Date.now(),
+    seenAt: sameDocument ? oldLive.seenAt : now,
     // When it first announced a sign-in on this path, for the local log (ADR 0019).
     ...(announcing
       ? { shownAt: (keepsPath && oldLive.shownAt) || receivedAt }

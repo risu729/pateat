@@ -366,6 +366,9 @@ export async function returned(
   // A sign-in form is the site's sign-in again. Its invalid marks and alert are read only
   // after a submission in the same document, never on a return page.
   if (signs.password) return "refused";
+  // One that is only a robot check says nothing of the site: its page comes next (ADR 0029
+  // amendment of 2026-12-30).
+  if (signs.robotCheck) return "captcha";
   // After the IdP, a code or CAPTCHA page of the RP proves nothing the flow can confirm.
   if (signs.code || signs.captcha) return instant ? (signs.code ? "code" : "captcha") : "refused";
   const own = work.recipe?.sso.layouts.find((entry) => entry.key === work.layout);

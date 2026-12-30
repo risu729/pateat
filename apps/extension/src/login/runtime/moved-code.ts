@@ -43,7 +43,7 @@ import { pageScope } from "./field-read";
 import { tabAttempt } from "./hold";
 import { announceAgain, announceMovedFrames, endMove } from "./move-end";
 import { askMoveJudge, describeMove } from "./move-judge";
-import { attemptRecipe, moveUsername, quietMove } from "./moves";
+import { attemptRecipe, holdLonger, moveUsername, quietMove, soonAfter } from "./moves";
 import { signInPermission } from "./page-permission";
 import { pauseOf } from "./pause";
 import type { LoginReport } from "./report";
@@ -67,7 +67,9 @@ export interface MovedCodePage {
   live: LiveDocument;
   /**
    * When the hold ends at the latest: no code is typed over 60 seconds after the password was
-   * sent, and the site has 30 seconds to answer it.
+   * sent, or over 30 seconds after the page came later than that because of a robot check, and
+   * the site has 30 seconds to answer it. A robot check in place of the page after this one
+   * keeps the hold longer (`holdLonger`; ADR 0029 amendment of 2026-12-30).
    */
   until: number;
   /** When the page was last allowed to type or send the code, which it is once a login. */
@@ -118,8 +120,9 @@ const holding = (rt: Runtime, page: MovedCodePage) =>
  * Whether `live`, the new top page of a login's tab, which shows a code input and no password
  * input or CAPTCHA (`asksCode`), may hold the login for its authenticator app's code: an HTTPS
  * page of another origin of the same registrable site, at most `SITE_MOVE_MS` after the login
- * sent the item's password (a later submitting step does not count), for a login that does not
- * only fill and typed no code.
+ * sent the item's password (a later submitting step does not count, nor does the time of a
+ * robot check on that origin, `soonAfter`), for a login that does not only fill and typed no
+ * code.
  */
 export function movedCodeFits(
   rt: Runtime,
@@ -148,7 +151,7 @@ export function movedCodeFits(
     fill?.attemptId === record.id &&
     fill.submitted &&
     fill.sentAt !== undefined &&
-    Date.now() - fill.sentAt <= SITE_MOVE_MS &&
+    soonAfter(rt, tabId, fill.sentAt) &&
     effect?.attemptId === record.id &&
     effect.code === undefined
   );
@@ -181,7 +184,11 @@ export function holdForCode(rt: Runtime, record: LoginAttemptMetadata, live: Liv
     attemptId: record.id,
     document: { tabId, frameId: 0, documentId, origin },
     live,
-    until: (rt.passwordFills.get(tabId)?.sentAt ?? Date.now()) + 2 * SITE_MOVE_MS,
+    until: Math.max(
+      (rt.passwordFills.get(tabId)?.sentAt ?? Date.now()) + 2 * SITE_MOVE_MS,
+      // The page may have come later than that after a robot check (`soonAfter`).
+      Date.now() + SITE_MOVE_MS,
+    ),
   };
   rt.movedCodes.set(tabId, page);
   reportCode(rt, page, record, "held");
@@ -212,15 +219,20 @@ function startHold(rt: Runtime, page: MovedCodePage, record: LoginAttemptMetadat
     .finally(() => delete page.running);
 }
 
-/** Ends the hold once its time is over, unless a check of the tab's next page decides it. */
+/**
+ * Ends the hold once its time is over, unless a check of the tab's next page decides it or a
+ * robot check stands in for that page (`holdLonger`).
+ */
 function boundHold(rt: Runtime, page: MovedCodePage): void {
+  const { tabId } = page.document;
+  const longer = () => holdLonger(rt, tabId, page.until, page.live.seenAt);
   setTimeout(
     () => {
-      if (rt.movedCodes.get(page.document.tabId) !== page) return;
-      if (Date.now() < page.until || rt.siteMoves.has(page.document.tabId)) boundHold(rt, page);
+      if (rt.movedCodes.get(tabId) !== page) return;
+      if (Date.now() < page.until || longer() > 0 || rt.siteMoves.has(tabId)) boundHold(rt, page);
       else void finish(rt, page, { reason: "timeout" });
     },
-    Math.max(page.until - Date.now(), SIGN_IN_RECHECK_MS),
+    Math.max(page.until - Date.now(), longer(), SIGN_IN_RECHECK_MS),
   );
 }
 

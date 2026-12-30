@@ -252,6 +252,63 @@ describe("a control that opens the sign-in form in place (ADR 0031 amendment of 
     );
   });
 
+  // A robot check in place of the page after the press (ADR 0029 amendment of 2026-12-30).
+  describe("a robot check that passes before it is read", () => {
+    const url = `${origin}/signin`;
+    const signIn = { ok: true, signIn: true, start: true, signUp: false };
+    const pressed = async () => {
+      fake.state.entry.pressed = { ok: false };
+      const context = setup({ entries: [entry] });
+      await context.opens();
+      await vi.waitFor(() => expect(sent("login.entry.check")).toHaveLength(1));
+      fake.state.tabUrls[1] = url;
+      return {
+        ...context,
+        announced: (documentId: string) => context.announce({}, { documentId, url }),
+        passed: () => {
+          expect(presses()).toMatchObject([{ checked: true }]);
+          expect(context.reports("entry")).toHaveLength(1);
+          expect(blocks()).toBeUndefined();
+        },
+      };
+    };
+
+    it("blocks nothing once it is gone, and the page after it is checked", async () => {
+      const { announced, passed } = await pressed();
+      onTestFinished(() => void (fake.state.signs = undefined));
+      fake.state.signs = () => {
+        throw new Error("Receiving end does not exist.");
+      };
+      await announced("check-page");
+      expect(presses()).not.toMatchObject([{ checked: true }]);
+      fake.state.entry.check = signIn;
+      await announced("next-page");
+      passed();
+    });
+
+    it("blocks nothing once the page after it told it to stop", async () => {
+      const { announced, passed } = await pressed();
+      const answers: ((value: unknown) => void)[] = [];
+      const asked = async (documentId: string) => {
+        fake.state.entry.check = new Promise((resolve) => answers.push(resolve));
+        const before = sent("login.entry.check").length;
+        const answer = announced(documentId);
+        await vi.waitFor(() => expect(sent("login.entry.check")).toHaveLength(before + 1));
+        return answer;
+      };
+      const check = asked("check-page");
+      await vi.waitFor(() => expect(sent("login.entry.check")).toHaveLength(2));
+      const next = asked("next-page");
+      await vi.waitFor(() => expect(sent("login.entry.check")).toHaveLength(3));
+      // It says `ok: false` to the state asked of it, as a page told to stop does.
+      answers[0]!({ ...signIn, signIn: false, start: false });
+      await check;
+      answers[1]!(signIn);
+      await next;
+      passed();
+    });
+  });
+
   it("finds a form that opened while the worker restarted, once the timer comes due", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     fake.state.entry.pressed = { ok: false };

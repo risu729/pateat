@@ -17,7 +17,7 @@ import { type Execution, type LiveDocument } from "./types";
 import { send, reportAttempt } from "./attempt";
 import { frameKey } from "./steps";
 import { pageUsernames } from "./field-read";
-import { SITE_MOVE_READINGS, SIGN_IN_RECHECK_MS, SITE_MOVE_MS } from "./constants";
+import { SITE_MOVE_READINGS, SIGN_IN_RECHECK_MS, SITE_MOVE_MS, SITE_WAIT_MS } from "./constants";
 import { tabAttempt } from "./hold";
 import { siteWaitOver, terminal, watchOver } from "./attempt-state";
 import { keep } from "./session-store";
@@ -48,13 +48,73 @@ export async function attemptRecipe(
 }
 
 /**
+ * Marks `live` as a page that is only a robot check in place of the site's (`soonAfter`); one
+ * right after another such page of its origin goes on with that one's time.
+ */
+export function noteRobotCheck(live: LiveDocument): void {
+  const { robotCheck: check, seenAt } = live;
+  const { origin } = live.document;
+  if (check && check.until === undefined) return;
+  const same = check?.until === seenAt && check.origin === origin;
+  live.robotCheck = { origin, since: same ? check.since : seenAt };
+}
+
+/**
+ * How long since `at` the tab showed only a robot check in place of the site's page (ADR 0029
+ * amendment of 2026-12-30), for a page of `origin`, the tab's own unless given: nothing on
+ * another origin than the check's, as the page a person who gave up on the check opened.
+ */
+function robotCheckMs(
+  rt: Runtime,
+  tabId: number,
+  at: number,
+  now: number,
+  origin?: string,
+): number {
+  const live = rt.documents.get(frameKey({ tabId, frameId: 0 }));
+  const check = live?.robotCheck;
+  if (!check || check.since < at || check.origin !== (origin ?? live.document.origin)) return 0;
+  return Math.max(0, Math.min(check.until ?? now, now) - check.since);
+}
+
+/**
+ * Whether `now` is at most `SITE_MOVE_MS` after `at`, a step of the tab's login, without the
+ * time of a robot check since then (`robotCheckMs`).
+ */
+export function soonAfter(
+  rt: Runtime,
+  tabId: number,
+  at: number,
+  now = Date.now(),
+  origin?: string,
+): boolean {
+  return now - at - robotCheckMs(rt, tabId, at, now, origin) <= SITE_MOVE_MS;
+}
+
+/**
+ * How much longer a page's hold on the tab's login, which ends at `until`, lasts because of a
+ * robot check since `at`, when that page was there: for as long as the check took, but no
+ * longer than the login's wait for the site. 0 without one.
+ */
+export function holdLonger(rt: Runtime, tabId: number, until: number, at: number): number {
+  const now = Date.now();
+  const checked = robotCheckMs(rt, tabId, at, now);
+  if (checked === 0) return 0;
+  const login = rt.attempts.get(tabId)?.metadata ?? tabAttempt(rt, tabId);
+  // A press still under way has no such wait yet.
+  const since = login?.timing.pageSince ?? at;
+  return Math.max(0, Math.min(until + checked, since + SITE_WAIT_MS) - now);
+}
+
+/**
  * Whether `live`, the new top page of a move to another origin (ADR 0022), once loaded
  * and read again a second later, shows no password field, code input or CAPTCHA and has
  * not asked for a passkey since `since`, the page signs of ADR 0029. With `username`, it
  * must also show the account's username in its header or navigation (E2) in both
  * readings; the username goes to the page's content script for that comparison only, as
  * for E2 after an effect step. A page still loading, or not showing the username yet, is
- * read again, a second apart. Only reads.
+ * read again, a second apart. One that is only a robot check is not the page the move led to
+ * (`robot-check`): the tab's next one is. Only reads.
  */
 export async function quietMove(
   _rt: Runtime,
@@ -107,6 +167,11 @@ export async function quietMove(
     }
     const { signs } = parsed.output;
     const requested = rt.passkeyRequests.get(`${tabId} ${pageOrigin}`);
+    if (signs.robotCheck) {
+      noteRobotCheck(live);
+      live.moveMiss = "robot-check";
+      return false;
+    }
     if (signs.password || signs.code || signs.captcha) {
       live.moveMiss = "sign-in-shown";
       live.asksCode = signs.code && !signs.password && !signs.captcha;
@@ -169,7 +234,7 @@ export function lastCredential(
     ),
   ];
   const at = steps.length > 0 ? Math.max(...steps) : undefined;
-  return at !== undefined && Date.now() - at <= SITE_MOVE_MS ? at : undefined;
+  return at !== undefined && soonAfter(rt, tabId, at) ? at : undefined;
 }
 
 /**
@@ -238,7 +303,7 @@ export function passkeyPageFits(
     !answered &&
     requested !== undefined &&
     requested >= effect.at &&
-    requested - effect.at <= SITE_MOVE_MS &&
+    soonAfter(rt, tabId, effect.at, requested, siteOrigin) &&
     (page === undefined || requested > page.requestedAt) &&
     // Any site may hold it, as OpenAI's sign-in on `auth.openai.com` for `chatgpt.com`.
     loginMoveFits(record.document.origin, siteOrigin, true)
@@ -300,7 +365,7 @@ export function requestMoveFits(
   const step = rt.effects.get(tabId);
   return record.document.frameId === 0 &&
     step?.attemptId === record.id &&
-    Date.now() - step.at <= SITE_MOVE_MS &&
+    soonAfter(rt, tabId, step.at) &&
     rt.passkeyPages.get(tabId)?.attemptId !== record.id &&
     loginMoveFits(record.document.origin, siteOrigin, true)
     ? step
@@ -348,17 +413,27 @@ export function answeredOutside(
 /**
  * Ends a moved attempt still held by a page that asked for a passkey once no next page
  * can complete it any more (ADR 0022), as when that page stays open: `left-origin`, on
- * that page, without resubmitting. Kept in memory only, as the hold is.
+ * that page, without resubmitting. It lasts longer while the tab shows only a robot check in
+ * place of the next page (`holdLonger`). Kept in memory only, as the hold is.
  */
-export function holdForPasskey(rt: Runtime, tabId: number): void {
+export function holdForPasskey(
+  rt: Runtime,
+  tabId: number,
+  until = Date.now() + 2 * SITE_MOVE_MS + SIGN_IN_RECHECK_MS,
+): void {
   const held = rt.passkeyPages.get(tabId);
   if (!held) return;
+  const longer = () => holdLonger(rt, tabId, until, held.requestedAt);
   setTimeout(
     () => {
       if (rt.passkeyPages.get(tabId) !== held) return;
       // A check of the tab's next page decides instead.
       if (rt.siteMoves.has(tabId)) {
         holdForPasskey(rt, tabId);
+        return;
+      }
+      if (longer() > 0) {
+        holdForPasskey(rt, tabId, until);
         return;
       }
       const run = rt.attempts.get(tabId);
@@ -379,7 +454,7 @@ export function holdForPasskey(rt: Runtime, tabId: number): void {
       reportAttempt(rt, ended, run?.recipe, undefined, { endedAt });
       void keep(rt, ended).catch(() => undefined);
     },
-    2 * SITE_MOVE_MS + SIGN_IN_RECHECK_MS,
+    Math.max(until - Date.now(), longer(), SIGN_IN_RECHECK_MS),
   );
 }
 
@@ -407,7 +482,7 @@ export function stepMoveFits(
     !credentialMoveFits(rt, record, tabId, siteOrigin) &&
     rt.passkeyPages.get(tabId)?.attemptId !== record.id &&
     !effect.request &&
-    Date.now() - effect.at <= SITE_MOVE_MS &&
+    soonAfter(rt, tabId, effect.at) &&
     loginMoveFits(record.document.origin, siteOrigin, false)
     ? effect
     : undefined;
@@ -433,7 +508,7 @@ export function frameMoveFits(
   const effect = rt.effects.get(tabId);
   const own = effect?.attemptId === record.id && !effect.request ? effect : undefined;
   const at = own?.at;
-  if (at !== undefined && now >= at && now - at <= SITE_MOVE_MS) return { at };
+  if (at !== undefined && now >= at && soonAfter(rt, tabId, at, now)) return { at };
   if (record.watch !== undefined && !watchOver(record, now))
     return { at: at ?? record.watch.since };
   return undefined;

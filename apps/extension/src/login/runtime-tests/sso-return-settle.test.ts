@@ -244,3 +244,23 @@ describe("an RP page that stays and proves nothing before the IdP was seen", () 
     expect(h.work.ended).toBe(false);
   });
 });
+
+describe("an RP page after the IdP that is only a robot check", () => {
+  it.each([
+    ["the page it stands in for", { robotCheck: true, captchaUnsolved: true }, true],
+    ["nothing, for the site's own page with a CAPTCHA", {}, false],
+  ])("waits for %s", async (_label, more, waits) => {
+    const h = await harness();
+    h.work.phase = "at-idp";
+    answers("login.state", (reply: { signs: object }) => ({
+      ...reply,
+      signs: { ...reply.signs, captcha: true, ...more },
+    }));
+    const page = h.page(rp, "rp-check", "/home");
+    const answer = await ssoAdmit(h.rt, page.ctx);
+    expect(h.work.ended).toBe(!waits);
+    if (!waits) return;
+    expect(answer).toEqual(waiting);
+    expect(page.ctx.refuse).toHaveBeenCalledWith("sso-in-progress", "rp-return:captcha");
+  });
+});

@@ -14,6 +14,7 @@ export type MoveMiss =
   | "no-vault-match"
   | "no-username"
   | "page-gone"
+  | "robot-check"
   | "unreadable"
   | "sign-in-shown"
   | "passkey-request"

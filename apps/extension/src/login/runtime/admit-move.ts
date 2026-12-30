@@ -26,6 +26,12 @@ const moveOf = ({ document, incognito }: AdmitContext) => ({
   incognito: incognito === true,
 });
 
+/**
+ * Whether the page was not where the move ended, as one that went away before it could be read
+ * or that is only a robot check: the tab's next page is checked instead.
+ */
+const passing = (miss: MoveMiss) => miss === "page-gone" || miss === "robot-check";
+
 /** Logs why a move of `record` did not complete it, or that it was kept (ADR 0022). */
 const reportMove = (
   rt: Runtime,
@@ -128,8 +134,9 @@ export async function endLeftLogin(
     return latest?.id === holder.id && !terminal(latest);
   };
   // A page that went away before it could be read, as a redirect through another
-  // page does, is not where the move ended: the tab's next page is checked instead.
-  if (miss === "page-gone" && running()) {
+  // page does, is not where the move ended: the tab's next page is checked instead. Nor is one
+  // that is only a robot check (ADR 0029 amendment of 2026-12-30).
+  if (miss !== undefined && passing(miss) && running()) {
     reportMove(rt, ctx, holder, miss, true);
     return { ok: false, reason: "stale-document" };
   }
@@ -241,7 +248,7 @@ export async function endMovedLogin(
     if (latest?.id === holder.id && !terminal(latest)) {
       // A page that went away before it could be read leaves the login to the tab's next
       // page, which must still come within the same bounds.
-      if (ctx.live.moveMiss === "page-gone") {
+      if (ctx.live.moveMiss !== undefined && passing(ctx.live.moveMiss)) {
         reportMove(rt, ctx, holder, ctx.live.moveMiss, true);
         return { ok: false, reason: "stale-document" };
       }
@@ -289,7 +296,7 @@ export async function endMovedLogin(
     const run = rt.attempts.get(ctx.document.tabId);
     const latest = run?.metadata ?? tabAttempt(rt, ctx.document.tabId);
     if (latest?.id === holder.id && !terminal(latest)) {
-      if (ctx.live.moveMiss === "page-gone") {
+      if (ctx.live.moveMiss !== undefined && passing(ctx.live.moveMiss)) {
         reportMove(rt, ctx, holder, ctx.live.moveMiss, true);
         return { ok: false, reason: "stale-document" };
       }
