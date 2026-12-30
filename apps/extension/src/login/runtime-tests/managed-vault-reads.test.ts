@@ -366,6 +366,25 @@ describe("the reads of a managed vault in one login", () => {
       expect(sent()).toEqual([]);
     });
 
+    it("reads no vault for whether the site asks every time while metadata is held", async () => {
+      const h = fixture();
+      await h.stored.handle({ version: 1, type: "settings.get" });
+      const scans = h.vault.scan.mock.calls.length;
+      const controller = new AbortController();
+      const request = h.login.conditionalRequest({
+        tabId: 1,
+        origin,
+        documentId: "synthetic-document",
+        signal: controller.signal,
+      });
+      // The request then waits for the login of its page, which never starts here.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      controller.abort();
+      await request;
+      expect(h.heldSettings).toHaveBeenCalled();
+      expect(h.vault.scan).toHaveBeenCalledTimes(scans);
+    });
+
     it("stops without an answer when its item was deleted between the two checks", async () => {
       const h = asked();
       const deleted = vi.fn(() => h.vault.change([]));

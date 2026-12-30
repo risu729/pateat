@@ -47,6 +47,7 @@ import { skipGeneration } from "./generation";
 import { readUsernames, hideUsernames } from "./markers";
 import { DocumentGone } from "./document-gone";
 import { pauseOf } from "./pause";
+import { heldSettings } from "./plan-2";
 import { repairEntry } from "./repair-run";
 import { explicitlyPicked, signInPermission } from "./page-permission";
 import type { Runtime } from "./state";
@@ -593,9 +594,8 @@ export async function asksEveryTime(
   if (site === undefined) return false;
   let defaults = siteDefaults;
   if (!defaults) {
-    const read =
-      snapshot ??
-      (await rt.settings.handle({ version: 1, type: "settings.get" }).catch(() => undefined));
+    // The defaults are local settings, so the vault metadata read with them may be held.
+    const read = snapshot ?? (await heldSettings(rt).catch(() => undefined));
     if (!read?.ok) return false;
     defaults = read.snapshot.settings.siteDefaults;
   }
