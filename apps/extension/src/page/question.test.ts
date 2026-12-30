@@ -198,6 +198,62 @@ describe("askedQuestion", () => {
     expect(askedQuestion(answer, [{ whole: "登録情報の確認" }, { whole: "母親の旧姓" }])).toBe(1);
   });
 
+  it.each([
+    "全角20文字以内",
+    "（全角20文字以内）",
+    "全角カタカナで入力",
+    "ひらがな・カタカナ・漢字",
+    "半角英数字 4〜20文字",
+    "全角10文字まで、スペース不可",
+    "※20文字以内",
+    "Up to 20 characters",
+    "Letters and numbers only",
+    "「-」は入力できません",
+  ])("passes over a hint on what to type: %s", (hint) => {
+    const answer = input(
+      `<form><h1>メールアドレス</h1><p>母親の旧姓は？</p><p>${hint}</p><input id="answer"></form>`,
+    );
+    expect(askedQuestion(answer, [{ whole: "メールアドレス" }, { whole: "母親の旧姓" }])).toBe(1);
+  });
+
+  // A text that asks for something is the question, whatever characters it speaks of.
+  it.each([
+    "好きな数字は",
+    "カタカナの氏名",
+    "4桁の暗証番号",
+    "20文字以内の合図",
+    "好きな漢字1文字",
+    "Lucky number",
+    "Name in katakana",
+    "「好きな色」を入力してください",
+  ])("passes over no question that speaks of characters: %s", (text) => {
+    const answer = input(`<form><p>母親の旧姓は？</p><p>${text}</p><input id="answer"></form>`);
+    expect(askedQuestion(answer, [{ whole: "母親の旧姓" }])).toBeUndefined();
+  });
+
+  it("passes over a note that quotes the button or the answer's label", () => {
+    for (const note of ["「次へ」を押してください。", "「秘密のこたえ」を入力してください。"]) {
+      const answer = input(`<form><p>母親の旧姓は？</p><p>${note}</p><input id="answer"></form>`);
+      expect(askedQuestion(answer, [{ whole: "母親の旧姓" }]), note).toBe(0);
+    }
+  });
+
+  it.each([
+    "「母親の旧姓は？」",
+    "『母親の旧姓』",
+    "「母親の旧姓」は？",
+    "秘密の質問：「母親の旧姓は？」",
+    "「母親の旧姓は？」（全角）",
+  ])("reads a question in brackets: %s", (question) => {
+    const answer = input(
+      `<form><h1>メールアドレス</h1><p>${question}</p><p>全角20文字以内</p><input id="answer"></form>`,
+    );
+    expect(askedQuestion(answer, [{ whole: "メールアドレス" }, { whole: "母親の旧姓" }])).toBe(1);
+    // As is a field's name; a part of the question is still none.
+    expect(askedQuestion(answer, [{ whole: "「母親の旧姓」" }])).toBe(0);
+    expect(askedQuestion(answer, [{ whole: "「母親」" }, { whole: "母親の旧" }])).toBeUndefined();
+  });
+
   it("measures and compares a name as a whole, not a part of a number", () => {
     const answer = input(`<form><p>二十一番の数字</p><p>一番</p><input id="answer"></form>`);
     for (const whole of ["一番", "いちばんの数字", "一番の数字"])

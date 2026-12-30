@@ -3180,12 +3180,12 @@ A secret question's answer is filled without a link too, from the login item's
 one custom field named as the whole question that labels the input or stands
 right before it (`apps/extension/src/page/question.ts`), and a whole phone
 number from the login item's phone field or else the identities', with the
-country's code unless the page shows that country and no other beside the input,
-lets the login choose it, or shows none and is Japanese
-(`apps/extension/src/page/phone-country.ts`). Neither field becomes a link, and
-a value the site refused is not sent again while its item is unchanged
-(`refusedDetailValues`, `apps/extension/src/login/runtime/detail-once.ts`;
-owner, 2026-12-30;
+country's code unless the page shows that country and no other in the input's
+form or right around it, lets the login choose it, or shows none and is Japanese
+(`apps/extension/src/page/phone-country.ts`, `country-list.ts` and
+`form-block.ts`). Neither field becomes a link, and a value the site refused is
+not sent again while its item is unchanged (`refusedDetailValues`,
+`apps/extension/src/login/runtime/detail-once.ts`; owner, 2026-12-30;
 [amendment](adr/0061-personal-details-during-a-login.md#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
 The popup's **Fill** fills the input, unless the page shows another account than
 the login item's, without pressing the button and keeps the link for the tab,

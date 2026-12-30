@@ -1177,12 +1177,16 @@ The rest was chosen by an agent.
 - The question is what labels the answer's input (`aria-labelledby`, `<label>`
   or `aria-label`), else the text block right before the input or its
   placeholder. The answer's own label (「回答」, "Your answer") and a note on
-  how to type are passed over on the way there. Any other block is no question.
-  Counting every block of the form, as the first version did, took a heading
-  「メールアドレス」 above another question for the question, and the item's
-  field of that name would have gone in as the answer. A question that stands
-  elsewhere, or is worded otherwise, leaves the page to the person. This holds
-  for a verification page too.
+  how to type are passed over on the way there, as is a hint that holds nothing
+  but words for characters and lengths (「全角20文字以内」). A note that quotes
+  something else than the answer's label or a button to press is not passed
+  over, as it may quote the question. Brackets around a question
+  (「母親の旧姓は？」) are left out of the comparison. Any other block is no
+  question. Counting every block of the form, as the first version did, took a
+  heading 「メールアドレス」 above another question for the question, and the
+  item's field of that name would have gone in as the answer. A question that
+  stands elsewhere, or is worded otherwise, leaves the page to the person. This
+  holds for a verification page too.
 - Exactly one field must be named so. A second one, also one that may not be
   used, leaves the page to the person, as the two may hold different answers.
 - A link the person confirmed comes first. A field linked to a stored question
@@ -1211,14 +1215,25 @@ sees what stands beside the input:
   when exactly one option says it, then types the number without its code, with
   the leading 0 in Japan. The press of the button checks that the select still
   shows it. When something beside the input still names another country after
-  the choice, nothing is typed. A list of names in a row of its own, or labelled
+  the choice, nothing is typed. A code is read with its `+`, and a country by
+  its name or flag, when most options have one. A code without the `+` (`81`,
+  `0081`, `JP 81`) and an ISO 3166-1 code (`JP`, `JPN`) are read in the text or
+  the value only when every option is one, since the same letters and numbers
+  mean other things elsewhere. Numbers alone must all be calling codes in use,
+  and hold `81`, or `1` beside a code that is no round number, so amounts, days
+  and kinds of phone are none. A list named as a country code's, by its label,
+  its `name` or `id`, or the text or a `+` right before it, needs only most
+  options to be codes; when it can't be read, it counts as another country's
+  sign. A list of names in a row of its own, or labelled
   as the person's nationality or residence, may be another answer about the
   person, so Pateat chooses nothing in it and only reads the country it shows.
 - Otherwise every sign of a country counts: a calling code or a country's name
   or flag in the input's label and description, in the text of its row and of
   the boxes around it, before or after the input; a code in another input of the
   form, also a locked one, or an empty input for a code; a button or list that
-  opens countries; and a select of the form that shows another country. The
+  opens countries; and a select of the form that shows another country. A `+`
+  counts together with the digits that follow it in another element. A `+` right
+  before the number's own input counts as a country Pateat can't tell. The
   browser's own country names are used, in English, Japanese and the page's
   language. The number goes in without its code only when all signs say its own
   country (`+81`, 「日本」). Pateat does not open a list that is no select.
@@ -1229,10 +1244,32 @@ sees what stands beside the input:
   code (`+81…`), if the input's length, pattern and keyboard allow it. Otherwise
   nothing is filled (`detail-unfit`, with `phone-country` as the cause).
 
-So a field that shows `+1` anywhere beside it, or a country the page does not
-name, never gets a number of Japan without its code: it would be another
-person's number. A sign that has nothing to do with the number, as a foreign
-support number in the same row, costs a fill at most.
+Signs are read in the number's own form and in a bounded block around it:
+
+- In the form: every element that no other writable input parts from the
+  number's input, and all its text inputs and selects. A code by itself, with a
+  country's name, flag or letters at most, counts anywhere there. A code or
+  country within other text counts in the form's own text, in the boxes around
+  the input, and in elements within three boxes of it.
+- Beside the form: the up to three boxes around it, below `<body>`. The reading
+  stops before a box that holds another shown form, and leaves out `<nav>`,
+  `<footer>` and elements with their roles when they stand directly in one of
+  the boxes. In the nearest box that shows anything but the form, all the signs
+  above count. In the boxes further out only a code by itself, a code in an
+  input and a select of calling codes do, as a site's header may name countries.
+  Of `<body>` itself, only what stands right before and right after the form's
+  part of the page counts, when it holds at most 40 characters.
+- A whole phone number beside the form is the site's own and says nothing. A
+  select beside the form is only read, never changed, as the form may not send
+  it.
+- Without a form, or for an input that stands outside the form it names, the
+  whole page is read as a form is.
+
+So a field with `+1` in that block, or with a country there that the page does
+not say plainly, never gets a number of Japan without its code: it would be
+another person's number. A code further away is not seen. A sign that has
+nothing to do with the number, as a foreign support number in the same row,
+costs a fill at most.
 
 **Sent once.** A value the site refused is not sent again without the person:
 
@@ -1250,7 +1287,14 @@ support number in the same row, costs a fill at most.
   have asked again in place, where no new document tells. A press left to the
   person under a CAPTCHA may have sent nothing, so it refuses nothing.
 - What a login answered is kept across its documents, so a second question on
-  the next page is a new question and no refusal of the first answer.
+  the next page is a new question and no refusal of the first answer. For an
+  answer sent for a field's whole name, the page's question is compared with
+  whole names first, then with questions the person confirmed, and with nothing
+  else. A link's answer compares confirmed questions first, then whole names; a
+  name merely contained in the text counts only once the linked one is gone from
+  it. Taking contained names first let a field 「メールアドレス」, named as the
+  page's heading, pass for a new question, and the refused answer was sent again
+  by the next login.
 - The refusal is kept in the owner's settings (`refusedDetailValues`), written
   with the cause `detail-refused`. They sync, so a browser that starts empty for
   each task knows of it too. A recipe could not hold it: recipes are shared and

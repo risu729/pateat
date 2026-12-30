@@ -14,6 +14,7 @@ import {
   detailLinkSchema,
   addRefusedDetails,
   isOnceDetail,
+  namesSecretAnswer,
   refusedDetailKey,
   type RefusedDetailValue,
   type DetailLink,
@@ -471,13 +472,19 @@ export async function askedSource<T extends { ask: AskedQuestion }>(
 }
 
 /**
- * Whether the page now asks, beside an answer input of `handler`, another of the login
- * item's questions than the one whose answer this login filled (ADR 0061).
+ * Whether the page now asks, beside an answer input of `handler`, the recipe's `index`, another
+ * of the login item's questions than the one whose answer this login filled (ADR 0061). The
+ * surest reading goes first: for an answer sent for a field named as the page's whole question,
+ * whole names, then questions the person confirmed; for a link's, the other way round. A name
+ * that the text around the input merely contains, as a heading or the answer's own label, counts
+ * last, for a link's answer alone, and only once its own question is gone: a refusal taken for a
+ * new question would let the next login send the answer again.
  */
 export async function asksAnotherQuestion(
   rt: Runtime,
   run: Execution,
   handler: DetailHandler,
+  index: number,
   answered: DetailSourceField,
 ): Promise<boolean> {
   const authorized = await allowed(rt, run);
@@ -498,17 +505,33 @@ export async function asksAnotherQuestion(
     const question = confirmedQuestion(rt, authorized.settings, found.owner, item, fieldId);
     return name ? [{ fieldId, name, ask: askOf(rt, name, question) }] : [];
   });
-  const wholes = questions.flatMap(({ fieldId, name, ask }) =>
-    "name" in ask ? [{ fieldId, ask: { whole: name } }] : [],
+  const confirmed = questions.filter(({ ask }) => "question" in ask);
+  const named = questions.filter(({ ask }) => "name" in ask);
+  // The label of any secret question names none.
+  const other = named.filter(
+    ({ fieldId, name }) => fieldId !== answeredId && !namesSecretAnswer(name),
   );
+  const own = named.filter(({ fieldId }) => fieldId === answeredId);
+  const wholes = [...own, ...other].map(({ fieldId, name }) => ({ fieldId, ask: { whole: name } }));
+  const byName = (rt.pendingDetails.get(run.live.document.tabId) ?? []).some(
+    (entry) => entry.once && entry.attemptId === run.metadata.id && entry.handler === index,
+  );
+  const readings = byName ? [wholes, confirmed] : [confirmed, wholes, own, other];
+  /* eslint-disable no-await-in-loop -- one input and reading at a time, as in `detailInput` */
   for (const field of handler.fields) {
     if (field.detail !== "secret-answer" || "parts" in field) continue;
-    const ask = (fields: { fieldId: string; ask: AskedQuestion }[]) =>
-      askedSource(rt, run.live, handler.path, field.target, fields);
-    // eslint-disable-next-line no-await-in-loop -- one input at a time, as in `detailInput`
-    const asked = (await ask(questions)) ?? (await ask(wholes));
-    if (asked) return asked.fieldId !== answeredId;
+    for (const reading of readings) {
+      const asked = await askedSource<{ fieldId: string; ask: AskedQuestion }>(
+        rt,
+        run.live,
+        handler.path,
+        field.target,
+        reading,
+      );
+      if (asked) return asked.fieldId !== answeredId;
+    }
   }
+  /* eslint-enable no-await-in-loop */
   return false;
 }
 

@@ -347,6 +347,41 @@ describe("a secret question's answer from the login item's field named as the qu
     expect(h.settings.settings.refusedDetailValues).toBeUndefined();
   });
 
+  it.each([
+    ["a heading above it", "メールアドレス", `メールアドレスの確認\n${QUESTION}`],
+    ["the answer's own label", "秘密の質問のこたえ", `秘密の質問のこたえ：${QUESTION}`],
+  ])("refuses the answer though a field is named as %s", async (_name, name, shown) => {
+    fake.state.question = shown;
+    presses(refusing);
+    const h = await start(
+      asking("secret-answer"),
+      { custom: custom(name, QUESTION) },
+      { [own(1)]: ANSWER },
+    );
+    await refused(h);
+    expect(fills()).toMatchObject([{ value: ANSWER }]);
+    expect(h.outcomes().map(({ outcome }) => outcome)).toContain("detail-forgotten");
+    expect(h.settings.settings.refusedDetailValues).toMatchObject([{ source: { field: 1 } }]);
+  });
+
+  it.each([
+    ["named as the question", QUESTION],
+    ["named as a part of it", "母親の旧"],
+  ])("removes a refused link to a field %s below such a heading", async (_name, name) => {
+    fake.state.question = `メールアドレスの確認\n秘密のこたえ：${QUESTION}`;
+    presses(refusing);
+    const h = await start(
+      asking("secret-answer"),
+      { custom: custom("メールアドレス", "秘密のこたえ", name) },
+      { [own(2)]: ANSWER },
+      { detailLinks: [link("secret-answer", { itemId, field: { custom: name } })] },
+    );
+    await refused(h);
+    expect(fills()).toMatchObject([{ value: ANSWER }]);
+    expect(h.settings.settings.detailLinks).toEqual([]);
+    expect(h.settings.settings.refusedDetailValues).toMatchObject([{ source: { field: 2 } }]);
+  });
+
   it("lifts the refusal of a field the person fills from the popup, once signed in", async () => {
     presses(accepting);
     const refusedField = {

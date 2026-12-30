@@ -97,11 +97,36 @@ const ANSWER =
   /^(?:(?:your|the) )?answer$|^ご?(?:登録の|質問の|質問への)?(?:お?答え?|こたえ|回答|解答)欄?$/iu;
 /** A note on how to fill an input: in brackets, a mark, or a sentence that asks for it. */
 const NOTE =
-  /^※|^\(.*\)$|^(?:必須|任意|required|optional)$|(?:ください|下さい|ます|です)[。.]?$|^(?:please|enter)\b/iu;
+  /^※|^\(.*\)$|^(?:必須|任意|required|optional)$|(?:ください|下さい|ます|です|(?:入力|使用|利用)できません)[。.]?$|^(?:please|enter)\b/iu;
+/** The brackets a page puts around a question, as 「母親の旧姓は？」, or a word in a note. */
+const QUOTES = /[「」『』""]/gu;
+/** A note that quotes the button to press, as 「次へ」を押してください. */
+const PRESS = /[」』"]\s*(?:ボタン)?を?(?:押|クリック|タップ|選択)/u;
+/** The words of a hint on the characters or the length to type, as 「全角20文字以内」. */
+const HINT_NOUN =
+  /全角|半角|文字種?|英数字?|英字|英文字?|数字|記号|ひらがな|平仮名|カタカナ|片仮名|カナ|かな|漢字|ローマ字|アルファベット|スペース|空白|ハイフン|桁|characters?|chars?|letters?|digits?|numbers|numerals?|(?:full|half)-?width|alphanumerics?|katakana|hiragana|kanji|symbols?|spaces?/giu;
+/** What else such a hint holds: numbers, limits and the words between them. */
+const HINT_REST =
+  /\d+|以内|以下|以上|未満|まで|から|最大|最小|最低|程度|大|小|のみ|だけ|または|又は|もしくは|および|及び|混在|使用|利用|入力|記入|指定|区別|不可|可能?|なし|無し|あり|不要|せず|して|する|しない|できません|できます|字|で|の|は|を|と|か|も|が|に|\b(?:up|to|at|least|most|max(?:imum)?|min(?:imum)?|no|more|less|fewer|than|or|and|between|from|only|in|with|without|of|use|using|upper|lower|case|uppercase|lowercase|long|length|not|allowed|be|must|are|is)\b/giu;
+
+/** Whether a block speaks only of the characters or the length to type. */
+const typingHint = (block: string): boolean => {
+  const rest = block.replace(HINT_NOUN, " ");
+  return rest !== block && !/[\p{L}\p{N}]/u.test(rest.replace(HINT_REST, " "));
+};
 
 /** Whether a block between a question and its input says nothing of which question it is. */
 function besideQuestion(block: string): boolean {
   if (labelled(block) !== undefined || block.includes("?")) return false;
+  if (typingHint(block)) return true;
+  // What a note quotes may be the question, as in 「母親の旧姓」を入力してください.
+  const quoted = [...block.matchAll(/[「『"]([^「」『』""]*)[」』"]/gu)].map(([, text]) => text!);
+  const asks = (text: string) =>
+    /[\p{L}\p{N}]/u.test(text) &&
+    !namesSecretAnswer(text) &&
+    !ANSWER.test(text) &&
+    !typingHint(text);
+  if (quoted.some(asks) && !PRESS.test(block)) return false;
   if (NOTE.test(block)) return true;
   const text = questionText(block.replace(/(?:\s*(?:\([^()]*\)|\*|必須|required))+$/iu, ""));
   return namesSecretAnswer(text) || ANSWER.test(text);
@@ -109,14 +134,16 @@ function besideQuestion(block: string): boolean {
 
 /**
  * A question as a field is named after it, in its compared form: without a note in brackets
- * at its end, as 「（全角）」, and without the Japanese ending 「は」, 「は何ですか」 or
- * 「は何でしょうか」, which a name leaves out.
+ * at its end, as 「（全角）」, without the brackets a page puts around it (`QUOTES`), and without
+ * the Japanese ending 「は」, 「は何ですか」 or 「は何でしょうか」, which a name leaves out.
  */
 const wholeName = (question: string) =>
-  questionText(question.normalize("NFKC").replace(/\([^()]*\)\s*$/u, "")).replace(
-    /は(?:(?:何|なに|なん)?(?:ですか|でしょうか)?)?$/u,
-    "",
-  );
+  questionText(
+    question
+      .normalize("NFKC")
+      .replace(/\([^()]*\)\s*$/u, "")
+      .replace(QUOTES, ""),
+  ).replace(/は(?:(?:何|なに|なん)?(?:ですか|でしょうか)?)?$/u, "");
 
 /**
  * Words of Japanese secret questions that are written in kanji or in kana with the same reading

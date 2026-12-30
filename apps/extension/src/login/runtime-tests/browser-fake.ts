@@ -244,7 +244,8 @@ export function createBrowserFake() {
     /**
      * The secret question the page shows beside an answer input (ADR 0061), compared with
      * the names a `login.detail.question` sends as the content script does: the entry with
-     * an alternative contained in it, after the same normalization. None when unset.
+     * an alternative contained in it, after the same normalization. None when unset. Of
+     * several lines, each is a text block, and the last stands beside the input.
      */
     question: undefined as string | undefined,
     /**
@@ -523,8 +524,11 @@ export function createBrowserFake() {
             while (end > 0 && (folded[end - 1] === "?" || folded[end - 1] === ":")) end -= 1;
             return folded.slice(0, end);
           };
-          const page = normalized(shown);
-          const whole = [page, normalized(page.slice(page.indexOf(":") + 1))];
+          const blocks = shown.split("\n").map(normalized);
+          const wholes = blocks.map((block) => [
+            block,
+            normalized(block.slice(block.indexOf(":") + 1)),
+          ]);
           const names = message["names"] as (
             | { name: string }
             | { question: string }
@@ -532,9 +536,14 @@ export function createBrowserFake() {
           )[];
           const asks = (ask: (typeof names)[number]) =>
             "name" in ask
-              ? page.includes(normalized(ask.name))
-              : whole.includes(normalized("whole" in ask ? ask.whole : ask.question));
-          const index = names.findIndex(asks);
+              ? blocks.some((block) => block.includes(normalized(ask.name)))
+              : "whole" in ask
+                ? wholes.at(-1)!.includes(normalized(ask.whole))
+                : wholes.flat().includes(normalized(ask.question));
+          const lengthOf = (ask: (typeof names)[number]) =>
+            asks(ask) ? Object.values(ask)[0]!.length : -1;
+          const longest = Math.max(...names.map(lengthOf));
+          const index = longest < 0 ? -1 : names.findIndex((ask) => lengthOf(ask) === longest);
           // Two unconfirmed names of one question answer none.
           const tie = names.filter((ask) => "whole" in ask && asks(ask)).length > 1;
           return index < 0 || tie ? { ok: true } : { ok: true, index };

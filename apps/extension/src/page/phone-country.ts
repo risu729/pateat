@@ -4,13 +4,26 @@
 // a field that shows another country's code would make it another person's number.
 
 import { fieldLabel, idList, ownLabel } from "../observation/extract-labels";
+import {
+  CODE,
+  codeBefore,
+  codesIn,
+  countryList,
+  endsInPlus,
+  folded,
+  labelsCode,
+  UNKNOWN,
+  type CountryList,
+} from "./country-list";
 import { countriesIn, countryNamed } from "./country-names";
 import { chooseOption } from "./select-option";
 import { choosableOptions } from "./options";
 import { inputValueMismatch } from "./fill-checks";
+import { besideForm, flow } from "./form-block";
+import { isElement, isText } from "./node-kind";
 import { composedOrder, composedParent, containsAcross, formOf, queryAll, treeOf } from "./shadow";
 import { choosable, textInput, writable } from "./target-state";
-import { collapseText, fieldName, renderedText, shown, widthFolded } from "./text";
+import { fieldName, renderedText, shown } from "./text";
 
 /** What goes into the input, and the country to choose beside it before. */
 export type PhoneEntry = {
@@ -18,55 +31,18 @@ export type PhoneEntry = {
   choose?: { select: HTMLSelectElement; option: HTMLOptionElement };
 };
 
-/** A country's calling code in a text, with an area it names after it, as `+1 242`. */
-const CODE = /\+\s?(\d{1,4}(?:[\s-]\d{3,4}(?!\d))?)(?![\d-])/gu;
-/** A code said in words, as 「国番号: 81」. */
-const CODE_WORDS = /(?:国番号|国コード|country code)\s*[:(]?\s*(\d{1,4})(?!\d)/giu;
 /** A whole number after its code, as in an example. */
 const WHOLE_NUMBER = /\+\s?\d(?:[\s()-]{0,2}\d){7,}/u;
 /** A text that is a code alone, or a number after its code. */
 const SHOWN_CODE = /^\(?\+\s?\d/u;
 const CODE_ALONE = /^\(?\+\s?[\d\s-]+\)?$/u;
-const JAPAN_VALUE = /^(?:jp|jpn)$/iu;
 /** Any country but Japan. */
 const ABROAD = /日本(?:国内)?以外|日本国外|outside (?:of )?japan/iu;
 const COUNTRY = /country|region|calling code|dial(?:l?ing)? code|国番号|国コード|国・地域|^国$/iu;
-/** What names an input for a calling code. */
-const CODE_FIELD = /(?:country|calling|dial(?:l?ing)?)[\s_-]?code|国番号|国コード/iu;
 /** What a list of countries that belongs to a phone number is labelled with, if anything. */
 const PHONE = /phone|mobile|\btel\b|code|電話|携帯|番号|コード/iu;
 /** What one that asks for something else about the person is. */
 const PERSON = /resid|citizen|national|birth|address|shipping|国籍|居住|住所|住まい|出身/iu;
-/** A country that is not Japan and whose calling code the page does not say. */
-const UNKNOWN = "unknown";
-
-const folded = (text: string | null | undefined) => collapseText(widthFolded(text ?? ""));
-
-/** The calling codes `text` names, as digits. */
-const codesIn = (text: string): string[] => [
-  ...new Set(
-    [...text.matchAll(CODE), ...text.matchAll(CODE_WORDS)].map((match) =>
-      match[1]!.replace(/\D/gu, ""),
-    ),
-  ),
-];
-
-/** The one calling code `text` names. */
-function codeIn(text: string): string | undefined {
-  const codes = codesIn(text);
-  return codes.length === 1 ? codes[0] : undefined;
-}
-
-/** The code a select's option stands for: its text's, else its value's. */
-const optionCode = (option: HTMLOptionElement) =>
-  codeIn(folded(option.text)) ?? /^\+(\d{1,4})$/u.exec(option.value.trim())?.[1];
-
-/** The country a select's option names, as its ISO code. */
-const optionCountry = (option: HTMLOptionElement): string | undefined =>
-  JAPAN_VALUE.test(option.value.trim())
-    ? "JP"
-    : (countryNamed(option.text, option.ownerDocument) ??
-      countriesIn(option.text, option.ownerDocument)[0]);
 
 /**
  * The calling codes a text says for a number: each it names, Japan's for its name, and
@@ -99,7 +75,7 @@ function near(element: Element, input: Element): boolean {
   return false;
 }
 
-/** The fields and texts of the input's form, or of the page without one. */
+/** The fields and texts of the input's form and beside it, or of the page without one. */
 type Around = {
   before: Element[];
   /** The elements that belong to the input: those that no other field parts from it. */
@@ -109,10 +85,30 @@ type Around = {
   selects: HTMLSelectElement[];
   /** Whether no other field parts `node`, of a box around the input, from it. */
   mine: (node: Node) => boolean;
+  /** Whether `node` stands beside the form (`besideForm`), and there in its nearest box. */
+  outside: (node: Node) => boolean;
+  close: (node: Node) => boolean;
+  /** The texts beside the form that no element there holds. */
+  texts: Text[];
+  /** The texts and fields in the order they render, and the text right before a field. */
+  order: (Text | Element)[];
+  textBefore: (field: Element) => string;
 };
 
 function around(input: HTMLInputElement): Around {
-  const elements = queryAll(formOf(input) ?? input.ownerDocument.body, "*");
+  const { body } = input.ownerDocument;
+  const owner = formOf(input);
+  // An input that only names its form stands elsewhere on the page.
+  const form = owner && containsAcross(owner, input) ? owner : undefined;
+  const beside = form && besideForm(form);
+  const roots = form && beside ? [...beside.before, form, ...beside.after] : [body];
+  const elements = roots.flatMap((root) =>
+    root === form || root === body
+      ? queryAll(root as Element, "*")
+      : isElement(root)
+        ? [root, ...queryAll(root, "*")]
+        : [],
+  );
   const inputs = elements.filter(textInput).filter((entry) => entry !== input);
   const others = inputs.filter(writable);
   const previous = others.findLast((entry) => composedOrder(entry, input) < 0);
@@ -129,6 +125,8 @@ function around(input: HTMLInputElement): Around {
     !field ||
     field.getRootNode() !== node.getRootNode() ||
     (field.compareDocumentPosition(node) & side) !== 0;
+  const order = flow(roots);
+  const outside = (node: Node) => form !== undefined && !containsAcross(form, node);
   return {
     before: all.filter((entry) => composedOrder(entry, input) < 0),
     all,
@@ -137,6 +135,15 @@ function around(input: HTMLInputElement): Around {
     mine: (node) =>
       from(node, previous, Node.DOCUMENT_POSITION_FOLLOWING) &&
       from(node, next, Node.DOCUMENT_POSITION_PRECEDING),
+    outside,
+    close: (node) =>
+      outside(node) && [...(beside?.close ?? [])].some((root) => containsAcross(root, node)),
+    texts: roots.filter(isText),
+    order,
+    textBefore: (field) => {
+      const text = order[order.indexOf(field) - 1];
+      return isText(text) ? folded(text.data) : "";
+    },
   };
 }
 
@@ -159,35 +166,25 @@ function numbersList(select: HTMLSelectElement, input: HTMLInputElement): boolea
 
 /** What the page says of the number's country: one, `other` for one it can't tell, or none. */
 type Shown =
-  | { select: HTMLSelectElement; said: ReadonlySet<string> }
+  | { select: HTMLSelectElement; list: CountryList; said: ReadonlySet<string> }
   | { code: string }
   | "other"
   | undefined;
 
-/** The options of a select that lists countries: most of them name one or its code. */
-function countryList(select: HTMLSelectElement): "codes" | "names" | undefined {
-  const options = [...select.options].filter((option) => option.value !== "");
-  const most = (count: number) => count > 0 && count * 2 >= options.length;
-  if (most(options.filter((option) => optionCode(option) !== undefined).length)) return "codes";
-  return most(options.filter((option) => optionCountry(option) !== undefined).length)
-    ? "names"
-    : undefined;
-}
-
-const optionSays = (option: HTMLOptionElement): string[] => {
-  const code = optionCode(option);
-  if (code !== undefined) return [code];
-  const country = optionCountry(option);
-  return country === undefined ? [] : [country === "JP" ? "81" : UNKNOWN];
-};
-
-/** What another text input of the form says: a code in it, or that it takes one. */
-function fieldSays(field: HTMLInputElement): string[] {
+/**
+ * What another text input says: a code in it, or that it takes one, also by the text right
+ * before it, as a `+`.
+ */
+function fieldSays(field: HTMLInputElement, before: string): string[] {
   if (!shown(field)) return [];
   const value = folded(field.value);
   if (CODE_ALONE.test(value)) return codesIn(value);
   const names = `${folded(ownLabel(field))} ${folded(field.placeholder)} ${field.name} ${field.id}`;
-  if (/(?:^|\s)tel-country-code(?:\s|$)/iu.test(field.autocomplete) || CODE_FIELD.test(names)) {
+  if (
+    /(?:^|\s)tel-country-code(?:\s|$)/iu.test(field.autocomplete) ||
+    labelsCode(names) ||
+    codeBefore(before)
+  ) {
     const code = /^(?:00)?([1-9]\d{0,3})$/u.exec(value)?.[1];
     return [code ?? UNKNOWN];
   }
@@ -224,10 +221,23 @@ const namesGiven = (element: Element) =>
   ["aria-label", "title", "alt"].map((name) => folded(element.getAttribute(name))).join(" ");
 
 /** The calling codes that the page says beside the input, other than by a select it chooses. */
-function saidBeside(input: HTMLInputElement, { before, all, inputs, mine }: Around): Set<string> {
+function saidBeside(input: HTMLInputElement, page: Around): Set<string> {
+  const { before, all, inputs, mine, outside, close } = page;
   const { ownerDocument } = input;
   const saidIn = (text: string) => countriesSaid(text, ownerDocument);
-  const said = new Set([...namesOf(input).flatMap(saidIn), ...inputs.flatMap(fieldSays)]);
+  // A whole number beside the form, as the site's own, says nothing of the one it asks for.
+  const saidAt = (node: Node, text: string) =>
+    outside(node) && WHOLE_NUMBER.test(text) ? [] : saidIn(text);
+  const said = new Set([
+    ...namesOf(input).flatMap(saidIn),
+    ...inputs.flatMap((field) =>
+      outside(field) && !close(field)
+        ? CODE_ALONE.test(folded(field.value)) && shown(field)
+          ? codesIn(folded(field.value))
+          : []
+        : fieldSays(field, page.textBefore(field)),
+    ),
+  ]);
   const add = (codes: string[]) => {
     for (const code of codes) said.add(code);
   };
@@ -235,31 +245,49 @@ function saidBeside(input: HTMLInputElement, { before, all, inputs, mine }: Arou
     add(saidIn(ownText(box, mine)));
     if (box.localName === "form") break;
   }
+  // A code by itself, with a country's name or flag at most, counts wherever it stands.
+  const alone = (text: string) => {
+    const bare = text
+      .replace(CODE, "")
+      .replace(/[^\p{L}\p{N}\p{RI}]+/gu, " ")
+      .trim();
+    return /^(?:[A-Z]{2,3})?$/u.test(bare) || countriesIn(bare, ownerDocument).length
+      ? codesIn(text)
+      : [];
+  };
+  for (const node of page.texts) {
+    if (!mine(node)) continue;
+    const text = folded(node.data);
+    add(close(node) ? saidAt(node, text) : alone(text));
+  }
+  // The `+` may stand in an element of its own before the digits, or before the input.
+  page.order.forEach((node, at) => {
+    const next = page.order[at + 1];
+    if (!isText(node) || !next || !mine(node) || !endsInPlus(folded(node.data))) return;
+    if (next === input) said.add(UNKNOWN);
+    else if (isText(next) && mine(next) && /^\d/u.test(folded(next.data)))
+      add(saidAt(next, `+${folded(next.data)}`));
+  });
   const ahead = new Set(before);
   for (const element of all) {
     if (!shown(element) || element instanceof HTMLSelectElement) continue;
     const text = folded(renderedText(element, 200));
     const says = `${text} ${namesGiven(element)}`.trim();
-    // A code by itself, with a country's name or flag at most, counts wherever it stands.
-    const bare = text
-      .replace(CODE, "")
-      .replace(/[^\p{L}\p{N}\p{RI}]+/gu, " ")
-      .trim();
-    const codes = codesIn(text);
-    if (/^(?:[A-Z]{2,3})?$/u.test(bare) || countriesIn(bare, ownerDocument).length) add(codes);
-    if (near(element, input))
-      add(saidIn(`${ownText(element, mine)} ${namesGiven(element)}`.trim()));
+    add(alone(text));
+    // Beside the form, a country without a code counts only in the nearest box.
+    if (outside(element) && !close(element)) continue;
+    const beside = near(element, input) || close(element);
+    if (beside) add(saidAt(element, `${ownText(element, mine)} ${namesGiven(element)}`.trim()));
     // A control that opens a list of countries.
     const control = element.matches(
       'button, [role="button"], [role="combobox"], [aria-haspopup]:not([aria-haspopup="false"])',
     );
     if (!control || !ahead.has(element)) continue;
-    const listed = saidIn(says);
+    const listed = saidAt(element, says);
     add(listed);
     if (
       !listed.length &&
-      (COUNTRY.test(says) ||
-        (element.matches("[aria-haspopup], [role=combobox]") && near(element, input)))
+      (COUNTRY.test(says) || (element.matches("[aria-haspopup], [role=combobox]") && beside))
     )
       said.add(UNKNOWN);
   }
@@ -275,31 +303,39 @@ function countryShown(input: HTMLInputElement): Shown {
   const own = new Set<Element>(page.all);
   const ahead = new Set<Element>(page.before);
   const lists = page.selects.flatMap((select) => {
-    const list = countryList(select);
-    return list ? [{ select, list }] : [];
+    const list = countryList(select, page.textBefore(select));
+    // Far from the form only one by codes is surely the number's.
+    const far = page.outside(select) && !page.close(select);
+    return !list || (far && !(list !== "unread" && list.codes)) ? [] : [{ select, list }];
   });
-  // The one that belongs to the number: by codes, else by names beside the input.
-  const coded = lists.filter(({ select, list }) => list === "codes" && own.has(select));
-  const named = lists.filter(
-    ({ select, list }) => list === "names" && ahead.has(select) && numbersList(select, input),
+  // The one that belongs to the number: by codes, else by names beside the input. One beside the
+  // form says its country, but the form may not send a choice in it.
+  const usual = lists.flatMap(({ select, list }) =>
+    list === "unread" || page.outside(select) ? [] : [{ select, list }],
   );
-  const [mine, ...more] = (coded.length ? coded : named).map(({ select }) => select);
+  const coded = usual.filter(({ select, list }) => list.codes && own.has(select));
+  const named = usual.filter(
+    ({ select, list }) => !list.codes && ahead.has(select) && numbersList(select, input),
+  );
+  const [mine, ...more] = coded.length ? coded : named;
   if (more.length) return "other";
-  // Without one by codes, any other of the form that shows another country may be the number's.
-  const shows = (select: HTMLSelectElement) => {
+  // Without one by codes, any other of the form that shows another country may be the number's,
+  // as may one for a country's code that can't be read.
+  const shows = ({ select, list }: (typeof lists)[number]) => {
     const option = shown(select) ? select.selectedOptions[0] : undefined;
-    return option ? optionSays(option) : [];
+    if (list === "unread") return option || own.has(select) ? [UNKNOWN] : [];
+    const says = option ? list.says(option) : [];
+    return !says.length && list.codes && page.outside(select) && shown(select) ? [UNKNOWN] : says;
   };
   if (!coded.length)
-    for (const { select } of lists)
-      if (select !== mine)
-        for (const code of shows(select)) {
+    for (const entry of lists)
+      if (entry.select !== mine?.select)
+        for (const code of shows(entry)) {
           if (code !== "81") return "other";
-          if (own.has(select)) said.add(code);
+          if (own.has(entry.select)) said.add(code);
         }
   if (mine) {
-    const usable: boolean = choosable(mine);
-    if (usable) return { select: mine, said };
+    if (choosable(mine.select)) return { ...mine, said };
     // One the page draws over, or does not let a person choose from, says a country all the
     // same; a locked one says the one it shows.
     const [code] = shows(mine);
@@ -369,8 +405,7 @@ export function phoneEntry(input: HTMLInputElement, number: string): PhoneEntry 
     if (own(country.code) && !showsOther(input, country.code)) entry = short(country.code);
   } else if (country !== "other") {
     const { select, said } = country;
-    const codeOf = (option: HTMLOptionElement) =>
-      optionCode(option) ?? (optionCountry(option) === "JP" ? "81" : undefined);
+    const { codeOf } = country.list;
     const now = select.selectedOptions[0];
     // The longest code that starts the number is its own, as `+1 242` beside `+1`.
     const mine = choosableOptions(select).filter((option) => own(codeOf(option)));
