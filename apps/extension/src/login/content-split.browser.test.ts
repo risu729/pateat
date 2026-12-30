@@ -392,3 +392,86 @@ describe("a login's fill of a split detail (login.execute)", () => {
     });
   });
 });
+
+describe("a whole phone number beside its country (ADR 0061 amendment of 2026-12-30)", () => {
+  const page = (more = "", others = "") => `<form>
+    <select id="country"><option value="US">United States +1</option>${others}</select>
+    <input id="phone" type="tel" ${more}><button id="confirm" type="button">Continue</button></form>`;
+  const japan = `<option value="JP">Japan +81</option>`;
+  const number = (): Field => ({
+    target: id("phone"),
+    value: "+819000001234",
+    secret: "phone-number",
+  });
+  const filled = { ok: true, mutation: "possible" };
+
+  it.each([
+    ["the popup's fill", async () => await fill([number()]), { ok: true }],
+    ["a login's fill", async () => execute({ kind: "fill", fields: [number()] }), filled],
+  ])("chooses the country, then types the number, in %s", async (_name, run, answer) => {
+    await install(page("", japan));
+    const events: string[] = [];
+    document.body.addEventListener("change", (event) => {
+      events.push((event.target as HTMLElement).id);
+    });
+    expect(await run()).toEqual(answer);
+    expect([value("country"), value("phone")]).toEqual(["JP", "09000001234"]);
+    expect(events).toEqual(["country", "phone"]);
+  });
+
+  it("types the number with its code where the country can't be chosen", async () => {
+    await install(page());
+    expect(await execute({ kind: "fill", fields: [number()] })).toEqual(filled);
+    expect([value("country"), value("phone")]).toEqual(["US", "+819000001234"]);
+  });
+
+  it("types nothing where the input has no room for the code", async () => {
+    await install(page('maxlength="11"'));
+    expect(await execute({ kind: "fill", fields: [number()] })).toEqual({
+      ok: false,
+      reason: "value-mismatch",
+      detail: "phone-country",
+      mutation: "none",
+    });
+    expect(await fill([number()])).toEqual({ ok: false });
+    expect([value("country"), value("phone")]).toEqual(["US", ""]);
+  });
+
+  it("types nothing once the page changes the country back", async () => {
+    await install(page("", japan));
+    const country = document.getElementById("country") as HTMLSelectElement;
+    country.addEventListener("change", () => (country.value = "US"));
+    expect(await execute({ kind: "fill", fields: [number()] })).toMatchObject({
+      ok: false,
+      reason: "cancelled",
+      detail: "field-changed",
+    });
+    expect(value("phone")).toBe("");
+  });
+
+  it("presses nothing once the page shows another country than the one chosen", async () => {
+    await install(page("", japan));
+    expect(await execute({ kind: "fill", fields: [number()] })).toEqual(filled);
+    (document.getElementById("country") as HTMLSelectElement).value = "US";
+    let presses = 0;
+    document.getElementById("confirm")!.addEventListener("click", () => (presses += 1));
+    expect(await execute({ kind: "click", target: "confirm" })).toMatchObject({
+      ok: false,
+      detail: "field-changed",
+    });
+    expect(presses).toBe(0);
+  });
+
+  it("goes on when the page writes the number with its separators", async () => {
+    await install(page("", japan));
+    const phone = document.getElementById("phone") as HTMLInputElement;
+    phone.addEventListener("input", () => {
+      const digits = phone.value.replaceAll("-", "");
+      phone.value = [digits.slice(0, 3), digits.slice(3, 7), digits.slice(7)]
+        .filter(Boolean)
+        .join("-");
+    });
+    expect(await execute({ kind: "fill", fields: [number()] })).toEqual(filled);
+    expect(value("phone")).toBe("090-0000-1234");
+  });
+});

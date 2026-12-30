@@ -12,6 +12,7 @@ import {
   detailFormatFits,
   detailFormatSchema,
   loginFieldTargetSchema,
+  refusedDetailValueSchema,
 } from "@pateat/contracts";
 import { askReasonSchema } from "../choice-wire";
 import { isoTimeSchema } from "../../time";
@@ -411,6 +412,11 @@ export const pendingDetailSchema = v.strictObject({
    * owner 2026-11-21 10:12 UTC), rather than by the popup's Fill.
    */
   proposed: v.optional(v.literal(true)),
+  /**
+   * With `proposed`, for a value sent once (ADR 0061 amendment of 2026-12-30): what a refusal
+   * keeps of it. Its field never becomes a link.
+   */
+  once: v.optional(v.omit(refusedDetailValueSchema, ["refusedAt"])),
 });
 
 export type PendingDetail = v.InferOutput<typeof pendingDetailSchema>;

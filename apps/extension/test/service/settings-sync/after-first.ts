@@ -104,6 +104,7 @@ export function registerAfterFirst({
       ssoMappings: [],
       codeSenders: [],
       linkSenders: [],
+      refusedDetailValues: [],
       popupPageSection: true,
     });
   });

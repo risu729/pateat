@@ -525,13 +525,19 @@ export function createBrowserFake() {
           };
           const page = normalized(shown);
           const whole = [page, normalized(page.slice(page.indexOf(":") + 1))];
-          const index = (message["names"] as ({ name: string } | { question: string })[]).findIndex(
-            (ask) =>
-              "name" in ask
-                ? page.includes(normalized(ask.name))
-                : whole.includes(normalized(ask.question)),
-          );
-          return index < 0 ? { ok: true } : { ok: true, index };
+          const names = message["names"] as (
+            | { name: string }
+            | { question: string }
+            | { whole: string }
+          )[];
+          const asks = (ask: (typeof names)[number]) =>
+            "name" in ask
+              ? page.includes(normalized(ask.name))
+              : whole.includes(normalized("whole" in ask ? ask.whole : ask.question));
+          const index = names.findIndex(asks);
+          // Two unconfirmed names of one question answer none.
+          const tie = names.filter((ask) => "whole" in ask && asks(ask)).length > 1;
+          return index < 0 || tie ? { ok: true } : { ok: true, index };
         }
         if (message["type"] === "login.code.watch")
           return state.codeDigest === undefined

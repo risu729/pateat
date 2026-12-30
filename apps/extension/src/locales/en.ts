@@ -552,6 +552,7 @@ export const en = {
   "your birth year and month": "your birth year and month",
   "your birth month and day": "your birth month and day",
   "your birth date": "your birth date",
+  "your phone number": "your phone number",
   "the last 4 digits of your phone number": "the last 4 digits of your phone number",
   "the last 4 digits of your card number": "the last 4 digits of your card number",
   "your card's security code": "your card's security code",

@@ -687,6 +687,7 @@ export function registerDetailHandler({
       expect(handlerFact.detail).toBeUndefined();
       expect(manualDetails).toEqual([]);
       expect(detailLength({ detail: "phone-last-4" })).toBe(4);
+      expect(detailLength({ detail: "phone-number" })).toBe(10);
       expect(detailLength({ detail: "card-last-4" })).toBe(4);
       expect(detailLength({ detail: "card-code" })).toBe(3);
       expect(detailLength({ detail: "birth-date" })).toBe(8);
@@ -814,6 +815,7 @@ export function registerDetailHandler({
         ],
         ["seven groups", groups("card-number", [2, 2, 2, 2, 2, 2, 2])],
         ["a phone's last four digits split", groups("phone-last-4", [2, 2])],
+        ["a whole phone number split", groups("phone-number", [3, 4, 4])],
         ["a security code split", groups("card-code", [1, 1, 1])],
         [
           "a part with the format of a whole value",

@@ -2,6 +2,7 @@ import {
   type LoginAccount,
   type LoginAttemptMetadata,
   type LoginDocument,
+  type RefusedDetailValue,
 } from "@pateat/contracts";
 import { frameKey } from "./steps";
 import { createSsoState } from "./sso-state";
@@ -537,6 +538,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   /** Refused links not removed yet, by site, login item and detail (ADR 0061). */
   const refusedDetails = new Map<string, RefusedDetail>();
 
+  /** Refused values that the settings may not hold yet, by `refusedDetailKey` (ADR 0061). */
+  const refusedValues = new Map<string, RefusedDetailValue>();
+
   /**
    * The fields of a birth date or phone number that a site refused when a login filled one,
    * or whose link the person removed (`proposalKey`, ADR 0061), so no later login in this
@@ -753,6 +757,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     cardGuesses,
     pendingDetails,
     refusedDetails,
+    refusedValues,
     refusedProposals,
     shownDetails,
     savingChoices,

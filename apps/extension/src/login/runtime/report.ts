@@ -891,8 +891,8 @@ export type LoginReport = (
        */
       why?: string;
       /**
-       * With `detail-unlinked`: the kinds of detail the page asks for, each of them enough
-       * for it, which the agent of a managed browser is told (ADR 0093).
+       * With `detail-unlinked`, `detail-unfit` or a `detail` handler's `shown-again`: the kinds
+       * of detail the page asks for, each of them enough for it, which the agent of a managed browser is told (ADR 0093).
        */
       details?: SignInDetail[];
     }
@@ -913,8 +913,14 @@ export type LoginReport = (
 export const reportLeavesLog = (report: LoginReport): boolean =>
   !(report.type === "attempt" && report.ssoChild === true);
 
-/** The kinds of detail a page asks for that Pateat cannot fill, for a handler's report. */
+/** Handler outcomes that leave a detail the page asks for to the person. */
+const UNFILLED = new Set(["detail-unlinked", "detail-unfit", "shown-again"]);
+
+/**
+ * The kinds of detail a page asks for that Pateat cannot fill, for a handler's report: no field
+ * gives one, no input takes it, or the page asked again after it.
+ */
 export const unfilledDetails = (handler: LoginHandler, outcome: string) =>
-  handler.kind === "detail" && outcome === "detail-unlinked"
+  handler.kind === "detail" && UNFILLED.has(outcome)
     ? { details: handler.fields.map(({ detail }) => detail) }
     : {};

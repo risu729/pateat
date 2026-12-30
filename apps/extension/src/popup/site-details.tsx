@@ -21,6 +21,7 @@ type DetailLink = Extract<DetailResponse, { ok: true }>["links"][number];
 const DETAIL_ICON = {
   "birth-date": CalendarDays,
   "phone-last-4": Smartphone,
+  "phone-number": Smartphone,
   "card-last-4": CreditCard,
   "card-code": CreditCard,
   "card-number": CreditCard,
@@ -29,6 +30,9 @@ const DETAIL_ICON = {
   "secret-answer": MessageCircleQuestionMark,
   "member-id": IdCard,
 } as const satisfies Record<SignInDetail, unknown>;
+
+/** The details a person saves in an identity, which the popup lists without a field too. */
+const OWN_DETAILS = new Set<SignInDetail>(["phone-last-4", "phone-number", "birth-date"]);
 
 const sourceValue = (source: DetailSource) =>
   JSON.stringify([source.connectionId, source.itemId, source.fieldId]);
@@ -144,11 +148,11 @@ export function DetailSection({
                 )}
               </p>
             )}
-            {candidates.length === 0 && (detail === "phone-last-4" || detail === "birth-date") ? (
+            {candidates.length === 0 && OWN_DETAILS.has(detail) ? (
               // No field gives a birth date or phone number: the popup says where to save
               // one (ADR 0061, owner 2026-11-21 10:12 UTC).
               <p id={`popup-detail-none-${detail}`} className="popup-choice-sub">
-                {detail === "phone-last-4"
+                {detail !== "birth-date"
                   ? t(
                       "Save your phone number in a Bitwarden identity, and Pateat fills it from there.",
                     )

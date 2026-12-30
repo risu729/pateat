@@ -29,6 +29,7 @@ import type { AlertMiss } from "../../page/sign-in-state";
 import { loginUsernameFieldId } from "../vault";
 import { type Execution, type SignInReading } from "./types";
 import { type AdvanceMiss } from "./report";
+import { refuseStaying } from "./detail-once";
 import { formAgain, formInAnswer, onlyForm, sameMarkers, markerProof, stepTargets } from "./steps";
 import {
   ADVANCE_LOG_TARGETS,
@@ -781,6 +782,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
       if (await wentOnUnasked(rt, run, expired)) return;
       if (!current(rt, run) || !observing()) return;
       if (expired) {
+        // A press left to the person under a CAPTCHA may have sent nothing.
+        if (run.heldForCaptcha !== true) await refuseStaying(rt, run);
+        if (!current(rt, run) || !observing()) return;
         await change(rt, run, {
           type: "OBSERVED",
           result: "challenge",

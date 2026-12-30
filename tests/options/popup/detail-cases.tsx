@@ -283,33 +283,39 @@ export function registerPopupDetailCases({
     await expect.element(asks.getByText("1234")).toBeVisible();
   });
 
-  test("a phone number no field gives says where to save it, with nothing to fill", async () => {
-    const { client } = store();
-    const offer = {
-      documentId: "detail-document",
-      details: [{ detail: "phone-last-4" as const, candidates: [] }],
-    };
-    await mount(
-      client,
-      "https://bank.example/login",
-      noChoice(),
-      false,
-      undefined,
-      withDetails({ offer }),
-    );
-    const asks = page.getByRole("group", {
-      name: "This page asks for the last 4 digits of your phone number.",
-    });
-    await expect
-      .element(
-        asks.getByText(
-          "Save your phone number in a Bitwarden identity, and Pateat fills it from there.",
-        ),
-      )
-      .toBeVisible();
-    expect(asks.getByRole("radio").elements()).toHaveLength(0);
-    expect(page.getByRole("button", { name: "Fill" }).query()).toBeNull();
-  });
+  test.each([
+    ["phone-last-4", "the last 4 digits of your phone number"],
+    ["phone-number", "your phone number"],
+  ] as const)(
+    "a %s no field gives says where to save it, with nothing to fill",
+    async (detail, name) => {
+      const { client } = store();
+      const offer = {
+        documentId: "detail-document",
+        details: [{ detail, candidates: [] }],
+      };
+      await mount(
+        client,
+        "https://bank.example/login",
+        noChoice(),
+        false,
+        undefined,
+        withDetails({ offer }),
+      );
+      const asks = page.getByRole("group", {
+        name: `This page asks for ${name}.`,
+      });
+      await expect
+        .element(
+          asks.getByText(
+            "Save your phone number in a Bitwarden identity, and Pateat fills it from there.",
+          ),
+        )
+        .toBeVisible();
+      expect(asks.getByRole("radio").elements()).toHaveLength(0);
+      expect(page.getByRole("button", { name: "Fill" }).query()).toBeNull();
+    },
+  );
 
   test("a card detail says how many cards it leaves out and why, naming none", async () => {
     const { client } = store();

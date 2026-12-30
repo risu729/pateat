@@ -177,15 +177,16 @@ async function rejectValue(
   { stage, reply }: { stage: "before-fill" | "code-refused" | "after-fill"; reply: StepReply },
 ): Promise<void> {
   // A `detail` handler's value split over several inputs that fits none of them, as
-  // when no option of a select matches its part, fills nothing and leaves the page
-  // to the person (ADR 0061).
+  // when no option of a select matches its part, or a phone number that its input takes in
+  // no form, fills nothing and leaves the page to the person (ADR 0061).
   const own = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex]?.handler;
   const unfit =
     stage === "before-fill" &&
     own !== undefined &&
     run.recipe.handlers?.[own]?.kind === "detail" &&
     operation.step.kind === "fill" &&
-    operation.step.fields.filter((field) => isDetailSlot(field.slot)).length > 1;
+    (reply.detail === "phone-country" ||
+      operation.step.fields.filter((field) => isDetailSlot(field.slot)).length > 1);
   if (unfit) reportDetail(rt, run.live.document, run.recipe, own, "detail-unfit");
   // The page's detail goes to the log and the popup, as `keypad-pressed` after a key
   // press on its keypad (ADR 0067).

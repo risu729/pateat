@@ -312,6 +312,7 @@ export function createSettingsSync(options: {
         ssoMappings: ownerParts.ssoMappings,
         codeSenders: ownerParts.codeSenders,
         linkSenders: ownerParts.linkSenders,
+        refusedDetailValues: ownerParts.refusedDetailValues,
       };
       // Named after the merge, so the names are uploaded and written like any change.
       if (unnamed(mergedEntries)) catalog ??= options.catalog?.().catch(() => undefined);

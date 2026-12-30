@@ -5,6 +5,7 @@ import {
   getItemEligibility,
   isSiteAllowed,
   isSiteExcluded,
+  isOnceDetail,
   detailFieldFormat,
   detailFieldInputs,
   customFieldReference,
@@ -169,9 +170,16 @@ export async function answerCandidate<T extends { itemId: string; fieldId: strin
     const question = name
       ? confirmedQuestion(rt, policy, found.owner, item, candidate.fieldId)
       : undefined;
-    return name ? [{ candidate, ask: askOf(rt, name, question) }] : [];
+    return name ? [{ candidate, name, ask: askOf(rt, name, question) }] : [];
   });
-  const asked = await askedSource(rt, live, path, field.target, named);
+  // A field named as the page's whole question in other spellings answers it too, as a login
+  // without a link takes it (`answerFields`).
+  const wholes = named.flatMap(({ candidate, name, ask }) =>
+    "name" in ask ? [{ candidate, ask: { whole: name } }] : [],
+  );
+  const asked =
+    (await askedSource(rt, live, path, field.target, named)) ??
+    (await askedSource(rt, live, path, field.target, wholes));
   if (asked) return { candidate: asked.candidate, ask: asked.ask };
   const { paired } = field;
   const pairing =
@@ -521,7 +529,8 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
     for (const entry of offered)
       report(rt, { frameId: 0 }, { type: "detail-offer", tabId, origin: pageOrigin, ...entry });
   }
-  const kept = rt.pendingDetails.get(tabId) ?? [];
+  // The field of a value sent once is no link (ADR 0061 amendment of 2026-12-30).
+  const kept = (rt.pendingDetails.get(tabId) ?? []).filter((entry) => !entry.once);
   const label = (detail: SignInDetail, itemId: string, field: DetailLink["source"]["field"]) => {
     const item = found.connection.items.find((entry) => entry.id === itemId);
     const fieldId = item && resolveDetailSourceField(field, item.fields);
@@ -819,10 +828,11 @@ export async function popupDetailRemove(
   if (!found || !snapshot?.ok) return { ok: false, reason: "no-link" };
   const kept = rt.pendingDetails.get(tabId) ?? [];
   const rest = kept.filter((entry) => !sameLink(rt, entry.link, found.owner, detail));
-  // A removed link to a birth date's or phone number's field is not filled unasked
-  // again in this browser session (ADR 0061).
+  // A removed link's birth date, phone number or answer is not filled unasked again in this
+  // browser session (ADR 0061).
   const decline = (links: DetailLink[]) => {
-    for (const link of links) if (isPersonalDetail(link.detail)) declineProposal(rt, link);
+    for (const link of links)
+      if (isPersonalDetail(link.detail) || isOnceDetail(link.detail)) declineProposal(rt, link);
   };
   if (rest.length !== kept.length) {
     decline(kept.filter((entry) => !rest.includes(entry)).map((entry) => entry.link));

@@ -22,8 +22,7 @@ import type { LoginSecretKind } from "./wire";
 // Personal details asked during a login (ADR 0061): which vault fields may give each
 // detail, the owner's links to them, and the value a page wants made from a field's
 // value. Values are made here, in the service worker, right after the vault read, so a
-// whole phone number never reaches the page, nor a whole card number except for a
-// `card-number` input, and a value split over several inputs reaches it only as its
+// whole phone or card number reaches the page only for an input that asks for all of it, and a value split over several inputs reaches it only as its
 // parts: a date's year, month and day, or a card number's or PIN's digit groups.
 
 export type { DetailOwner } from "@pateat/contracts";
@@ -32,6 +31,7 @@ export type { DetailOwner } from "@pateat/contracts";
 export const builtinSources: Readonly<Record<LoginDetail, readonly string[]>> = {
   "birth-date": [],
   "phone-last-4": ["identity.phone"],
+  "phone-number": ["identity.phone"],
   "card-last-4": ["card.number"],
   "card-code": ["card.code"],
   "card-number": ["card.number"],
@@ -85,9 +85,14 @@ const notMemberWords = [
 export const ownItemDetails: readonly LoginDetail[] = ["secret-answer", "member-id"];
 /**
  * The person's own details, read only from an identity, the login item or a secure note,
- * never another site's login or a card (ADR 0061, owner 2026-11-21 10:12 UTC).
+ * never another site's login or a card (ADR 0061, owner 2026-11-21 10:12 UTC). A whole phone
+ * number is read from no secure note (amendment of 2026-12-30).
  */
-export const personalDetails = ["phone-last-4", "birth-date"] as const satisfies LoginDetail[];
+export const personalDetails = [
+  "phone-last-4",
+  "phone-number",
+  "birth-date",
+] as const satisfies LoginDetail[];
 export type PersonalDetail = (typeof personalDetails)[number];
 /** Whether `detail` is one of the person's own details (`personalDetails`). */
 export const isPersonalDetail = (detail: LoginDetail): detail is PersonalDetail =>
@@ -112,7 +117,8 @@ const isNote = (item: Pick<VaultItemMetadata, "fields">) =>
  * from the login item or a card item, never an identity or another login item; a birth
  * date or phone number, the person's own, only from an identity, the login item or a
  * secure note, never another site's login item, whose field may hold that site's own
- * number; a card's details from a card item's fields.
+ * number, and a whole phone number from no secure note; a card's details from a card item's
+ * fields.
  */
 export function readsFrom(
   detail: LoginDetail,
@@ -121,7 +127,10 @@ export function readsFrom(
 ): boolean {
   if (ownItemDetails.includes(detail)) return item.id === loginItemId;
   if (detail === "pin") return item.id === loginItemId || isCard(item);
-  if (isPersonalDetail(detail)) return item.id === loginItemId || isIdentity(item) || isNote(item);
+  if (isPersonalDetail(detail))
+    return (
+      item.id === loginItemId || isIdentity(item) || (detail !== "phone-number" && isNote(item))
+    );
   return true;
 }
 
@@ -233,7 +242,8 @@ function readExpiry(month: string, year: string): { month: string; year: string 
  * for a card's expiry date, `cardYear`, its card's year): the date in `format`, the last four
  * digits, a card code of 3 or 4 digits as it is, a card number's 12 to 19 digits or a
  * PIN's 4 to 12, written as digits alone with optional spaces or hyphens, a bank account's
- * last four digits of at least five written so, or an answer
+ * last four digits of at least five written so, a whole phone number in its international form
+ * (`onlyPhoneNumber`), which the page writes as its input takes it, or an answer
  * (up to 128 characters) or member ID (up to 64) trimmed.
  * Undefined when the value is no date, has too few or too many digits, or is empty or too
  * long.
@@ -291,6 +301,10 @@ export function detailValue(
     const number = digitsOf(text);
     return number.length >= 5 ? number.slice(-4) : undefined;
   }
+  if (detail === "phone-number") {
+    const number = onlyPhoneNumber(value);
+    return typeof number === "object" ? number.gives : undefined;
+  }
   const digits = digitsOf(value);
   if (detail === "card-code") return /^\d{3,4}$/u.test(digits) ? digits : undefined;
   return digits.length >= 4 ? digits.slice(-4) : undefined;
@@ -298,13 +312,18 @@ export function detailValue(
 
 /**
  * Which inputs a detail's value may fill (`acceptsSecret`): a card's security code, its
- * whole number and a PIN each by their own rule; a question's answer is filled as
+ * whole number, a whole phone number and a PIN each by their own rule; a question's answer is filled as
  * `answer` with its question, and every other detail as `detail`.
  */
 export function detailSecret(
   detail: Exclude<LoginDetail, "secret-answer">,
-): Extract<LoginSecretKind, "card-code" | "card-number" | "pin" | "detail"> {
-  return detail === "card-code" || detail === "card-number" || detail === "pin" ? detail : "detail";
+): Extract<LoginSecretKind, "card-code" | "card-number" | "phone-number" | "pin" | "detail"> {
+  return detail === "card-code" ||
+    detail === "card-number" ||
+    detail === "phone-number" ||
+    detail === "pin"
+    ? detail
+    : "detail";
 }
 
 /** One value a `detail` fill types or chooses, and which inputs it may go into. */
@@ -590,34 +609,57 @@ function isPhoneNumber(number: string): boolean {
 }
 
 /**
+ * The one complete phone number that a text holds beside dates and times, in its international
+ * form (`+819000001234`); `none` when the text holds nothing like a number, or `unclear`.
+ */
+function onlyPhoneNumber(value: string): { gives: string; written: string } | "none" | "unclear" {
+  let text = value.normalize("NFKC").replace(DASHES, "-");
+  // No phone number holds this character, so it also ends one beside the date.
+  for (const date of DATES) text = text.replace(date, "|");
+  if (!NUMBER_LIKE.test(text)) return "none";
+  const written = NUMBER.exec(text)?.[0];
+  if (
+    written === undefined ||
+    !isPhoneNumber(written) ||
+    NUMBER_LIKE.test(text.replace(written, "|"))
+  )
+    return "unclear";
+  const digits = written.replace(/[^+0-9]/gu, "");
+  return {
+    gives: JAPANESE.test(digits) ? digits.replace(/^(?:0|\+810?)/u, "+81") : digits,
+    written,
+  };
+}
+
+/**
  * What a field's value says of a birth date or phone number when no person linked the field
  * (ADR 0061): the detail, as `shownDetail` writes it; `none` when the text holds nothing like
  * it, as a memo with only a date in a phone field; or `unclear`, when it may hold one that
  * cannot be told for sure. A phone number must be the only number beside dates and times, and
  * the last one: the link the login then keeps reads the text's last four digits. Four digits
- * alone are the phone number's only where `fieldLabel`, the field's own label, says so.
+ * alone are the phone number's only where `fieldLabel`, the field's own label, says so; such a
+ * field holds no whole number.
  */
 export function unlinkedDetail(
   detail: PersonalDetail,
   value: string,
   fieldLabel: string,
 ): { gives: string } | "none" | "unclear" {
+  const lastFour = /^\s*\d{4}\s*$/u.test(value.normalize("NFKC")) && holdsLastFour(fieldLabel);
+  if (detail === "phone-number") {
+    const number = lastFour ? "none" : onlyPhoneNumber(value);
+    return typeof number === "string" ? number : { gives: number.gives };
+  }
   const shown = shownDetail(detail, value);
-  let text = value.normalize("NFKC").replace(DASHES, "-");
   if (detail === "birth-date") {
+    const text = value.normalize("NFKC").replace(DASHES, "-");
     if (shown !== undefined) return { gives: shown };
     return NUMBER_LIKE.test(text) || ERA.test(text) ? "unclear" : "none";
   }
-  if (/^\s*\d{4}\s*$/u.test(text) && shown !== undefined && holdsLastFour(fieldLabel))
-    return { gives: shown };
-  // No phone number holds this character, so it also ends one beside the date.
-  for (const date of DATES) text = text.replace(date, "|");
-  if (!NUMBER_LIKE.test(text)) return "none";
-  const number = NUMBER.exec(text)?.[0];
-  return number !== undefined &&
-    shown === digitsOf(number).slice(-4) &&
-    isPhoneNumber(number) &&
-    !NUMBER_LIKE.test(text.replace(number, "|"))
+  if (lastFour && shown !== undefined) return { gives: shown };
+  const number = onlyPhoneNumber(value);
+  if (number === "none") return number;
+  return typeof number === "object" && shown === digitsOf(number.written).slice(-4)
     ? { gives: shown }
     : "unclear";
 }
@@ -628,17 +670,28 @@ export function unlinkedDetail(
  * while all of them give the same one and none is unclear. `read` answers a candidate's value,
  * or undefined when it cannot be read. Such a candidate may give another value, so then none
  * of several may be filled; an only candidate still may, as its fill reads it again or asks for
- * the master password first. None for any other detail.
+ * the master password first. None for any other detail. A whole phone number that the login
+ * item `loginItemId` gives is the one the site knows, so no other item is read then (amendment
+ * of 2026-12-30).
  */
 export async function givingFields(
   detail: LoginDetail,
   candidates: readonly DetailCandidate[],
   read: (candidate: DetailCandidate) => Promise<string | undefined>,
+  loginItemId?: string,
 ): Promise<DetailCandidate[]> {
   if (!isPersonalDetail(detail)) return [];
   const giving: DetailCandidate[] = [];
   let given: string | undefined;
   for (const candidate of candidates) {
+    // The login item's own fields come first (`detailCandidates`).
+    if (
+      detail === "phone-number" &&
+      loginItemId !== undefined &&
+      giving[0]?.itemId === loginItemId &&
+      candidate.itemId !== loginItemId
+    )
+      break;
     // Serial reads through the shared vault host, as for a fill.
     // eslint-disable-next-line no-await-in-loop
     const value = await read(candidate);
@@ -654,12 +707,15 @@ export async function givingFields(
 
 /**
  * How the popup shows a birth date or phone number beside its field (ADR 0061, owner
- * 2026-11-21 10:12 UTC): the phone number's last four digits, as the fill types them, or
- * the date as year-month-day. Undefined for any other detail, and for a value no fill can
- * use.
+ * 2026-11-21 10:12 UTC): the phone number's last four digits, as the fill types them, the
+ * whole number, or the date as year-month-day. Undefined for any other detail, and for a value
+ * no fill can use.
  */
 export function shownDetail(detail: LoginDetail, value: string): string | undefined {
   if (detail === "phone-last-4") return detailValue(detail, undefined, value);
+  // As a person in Japan writes one of Japan, else with its country's code.
+  if (detail === "phone-number")
+    return detailValue(detail, undefined, value)?.replace(/^\+81/u, "0");
   if (detail !== "birth-date") return undefined;
   const date = readBirthDate(value);
   return date

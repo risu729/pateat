@@ -19,6 +19,7 @@ import {
 } from "./judge-builders";
 import { codeDestinationCases } from "./judge-code-destination";
 import { letterCodeCases } from "./judge-letter-code";
+import { detailCases } from "./judge-details";
 
 export type { JudgeCase, JudgeExpected } from "./judge-builders";
 
@@ -397,6 +398,7 @@ const cases: JudgeCase[] = [
   },
   ...codeDestinationCases,
   ...letterCodeCases,
+  ...detailCases,
   {
     id: "en-incorrect-password",
     summary: "Login form shown again with an error",

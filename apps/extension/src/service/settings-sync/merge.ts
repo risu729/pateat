@@ -6,7 +6,9 @@ import {
   linkSenderKey,
   newestCodeSenders,
   newestLinkSenders,
+  newestRefusedDetails,
   pagePermissionDocument,
+  refusedDetailKey,
   ssoMappingKey,
   type CardSiteDefault,
   type PagePermissionKind,
@@ -220,6 +222,14 @@ export function mergeSyncedSettings(
     linkSenders: newestLinkSenders(
       mergeEntries(part("linkSenders"), local.linkSenders, service.linkSenders, linkSenderKey),
     ),
+    refusedDetailValues: newestRefusedDetails(
+      mergeEntries(
+        part("refusedDetailValues"),
+        local.refusedDetailValues,
+        service.refusedDetailValues,
+        refusedDetailKey,
+      ),
+    ),
     popupPageSection: mergeValue(
       part("popupPageSection"),
       local.popupPageSection,
@@ -261,6 +271,10 @@ export function equalSynced(left: SyncedSettings, right: SyncedSettings): boolea
     same(sorted(left.ssoMappings, ssoMappingKey), sorted(right.ssoMappings, ssoMappingKey)) &&
     same(sorted(left.codeSenders, codeSenderKey), sorted(right.codeSenders, codeSenderKey)) &&
     same(sorted(left.linkSenders, linkSenderKey), sorted(right.linkSenders, linkSenderKey)) &&
+    same(
+      sorted(left.refusedDetailValues, refusedDetailKey),
+      sorted(right.refusedDetailValues, refusedDetailKey),
+    ) &&
     left.popupPageSection === right.popupPageSection
   );
 }

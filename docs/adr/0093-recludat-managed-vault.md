@@ -536,6 +536,12 @@ details:
   fill it from the vault. A field may still hold it, as when two fields give
   different numbers or no link to it is confirmed. The `challenge` that ends the
   same page's handling does not replace it.
+- Since
+  [ADR 0061's amendment](0061-personal-details-during-a-login.md#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)
+  of the same day, the agent is told the same when Pateat did send a value and
+  the page asks again, or when no input takes the value. A secret question's
+  answer and a whole phone number are sent once, so they often end so
+  (`detail-unlinked:secret-answer`, `detail-unlinked:phone-number`).
 - It is withdrawn once the login goes on, fails or signs in, or the tab shows
   another page. It outlives a restart of the service worker, as the watched
   login does not look for the detail again.

@@ -19,6 +19,7 @@ import { pagePermissionDefaultsSchema, sitePagePermissionsSchema } from "./page-
 import { ssoMappingsSchema } from "./sso-mappings";
 import { codeSendersSchema } from "./code-senders";
 import { linkSendersSchema } from "./link-senders";
+import { refusedDetailValuesSchema } from "./refused-details";
 import { cardItemReferenceSchema, cardSiteDefaultsSchema } from "./card-defaults";
 
 export const localSettingsSchema = v.pipe(
@@ -171,6 +172,11 @@ export const localSettingsSchema = v.pipe(
         }, "Duplicate detail questions"),
       ),
     ),
+    /**
+     * Synced: the vault fields whose value a site refused after a login sent it unasked (ADR
+     * 0061 amendment of 2026-12-30). No settings page shows them.
+     */
+    refusedDetailValues: v.optional(refusedDetailValuesSchema),
     /**
      * Synced mappings from a site account's SSO method to its identity provider's vault
      * item and sign-in origin (ADR 0085).

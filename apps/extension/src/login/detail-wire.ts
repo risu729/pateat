@@ -55,12 +55,12 @@ const sourceSchema = v.strictObject({
   itemLabel: label,
   fieldLabel: label,
   /**
-   * For a birth date or phone number: the value the fill types, as year-month-day or the
-   * last four digits, read on this device for the popup only (ADR 0061, owner 2026-11-21
+   * For a birth date or phone number: the value the fill types, as year-month-day, the
+   * whole number or its last four digits, read on this device for the popup only (ADR 0061, owner 2026-11-21
    * 10:12 UTC). Absent for an item with Bitwarden's re-prompt, and while the vault is
    * locked.
    */
-  shown: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(10))),
+  shown: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(16))),
 });
 export const detailResponseSchema = v.variant("ok", [
   v.strictObject({
@@ -195,6 +195,7 @@ export function detailName(detail: LoginDetail, t: TFunction, format?: string): 
         : t("your birth date");
   return {
     "phone-last-4": () => t("the last 4 digits of your phone number"),
+    "phone-number": () => t("your phone number"),
     "card-last-4": () => t("the last 4 digits of your card number"),
     "card-code": () => t("your card's security code"),
     "card-number": () => t("your card number"),

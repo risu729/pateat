@@ -488,6 +488,14 @@ describe("personal-detail inputs (ADR 0061)", () => {
     expect(refusal(phone, { autocomplete: "tel" })).toBeUndefined();
   });
 
+  it("takes a whole phone number in a text or tel input only", () => {
+    const whole = { detail: "phone-number" } as const;
+    for (const role of ["text", "tel"]) expect(refusal(whole, { role })).toBeUndefined();
+    // A number input takes no country's code, and drops a leading zero.
+    for (const role of ["number", "password", "email", "select"])
+      expect(refusal(whole, { role })).toBe("not-input");
+  });
+
   it("takes an answer in a text or password input and a member ID in a text, tel or number one", () => {
     const answer = { detail: "secret-answer" } as const;
     const member = { detail: "member-id" } as const;

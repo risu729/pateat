@@ -329,6 +329,7 @@ export function SettingsApp({
     form.setFieldValue("ssoMappings", value.ssoMappings);
     form.setFieldValue("codeSenders", value.codeSenders);
     form.setFieldValue("linkSenders", value.linkSenders);
+    form.setFieldValue("refusedDetailValues", value.refusedDetailValues);
     form.setFieldValue("loginInPrivateWindows", value.loginInPrivateWindows);
     form.setFieldValue("serviceReports", value.serviceReports);
     form.setFieldValue("passkeyPolicy", value.passkeyPolicy);
@@ -426,6 +427,7 @@ export function SettingsApp({
     form.setFieldValue("ssoMappings", next.ssoMappings);
     form.setFieldValue("codeSenders", next.codeSenders);
     form.setFieldValue("linkSenders", next.linkSenders);
+    form.setFieldValue("refusedDetailValues", next.refusedDetailValues);
     form.setFieldValue("loginInPrivateWindows", next.loginInPrivateWindows);
     form.setFieldValue("serviceReports", next.serviceReports);
     form.setFieldValue("passkeyPolicy", next.passkeyPolicy);

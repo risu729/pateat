@@ -12,6 +12,10 @@ import {
   resolveDetailSourceField,
   customFieldReference,
   detailLinkSchema,
+  addRefusedDetails,
+  isOnceDetail,
+  refusedDetailKey,
+  type RefusedDetailValue,
   type DetailLink,
   type LoginFieldTarget,
   type SignInDetail,
@@ -51,12 +55,21 @@ import {
   type Authorized,
   type LiveDocument,
 } from "./types";
-import { type LoginReport } from "./report";
+import { type LoginReport, unfilledDetails } from "./report";
 import { report, current, send, saveSession, loginElsewhere } from "./attempt";
 import { allowed } from "./plan-2";
 import { detailSite } from "./master-password";
 import { observe } from "./reconcile";
 import { readField } from "./field-read";
+import {
+  answerFields,
+  answerFor,
+  keepProposed,
+  refusedOnce,
+  refuseLinked,
+  refuseValue,
+  withoutChosen,
+} from "./detail-once";
 import { quietly } from "./session-store";
 import type { Runtime } from "./state";
 
@@ -93,6 +106,8 @@ export function proposedLink(
       }
     : undefined;
 }
+
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
 
 /** A refused proposal of the login item's `detail` from one field (`refusedProposals`). */
 export const proposalKey = (_rt: Runtime, link: DetailLink) =>
@@ -151,23 +166,31 @@ async function readGivingFields(
       reprompt && !verified && id !== owner.itemId ? [id] : [],
     ),
   );
-  if (candidates.some(({ itemId }) => reprompted.has(itemId)))
+  // The login item's own whole phone number is used whatever another item holds.
+  const own = detail === "phone-number" && candidates[0]!.itemId === owner.itemId;
+  if (!own && candidates.some(({ itemId }) => reprompted.has(itemId)))
     return candidates.length === 1 ? candidates : undefined;
   let unread = false;
-  const giving = await givingFields(detail, candidates, async ({ itemId, fieldId }) => {
-    const read = current(rt, run)
-      ? await readDetail(
-          (request) => readField(rt, run, request, itemId !== owner.itemId),
-          run.metadata.account,
-          connection,
-          detail,
-          itemId,
-          fieldId,
-        ).catch(() => undefined)
-      : undefined;
-    unread ||= read === undefined;
-    return read?.[0];
-  });
+  const giving = await givingFields(
+    detail,
+    candidates,
+    async ({ itemId, fieldId }) => {
+      const read =
+        current(rt, run) && !reprompted.has(itemId)
+          ? await readDetail(
+              (request) => readField(rt, run, request, itemId !== owner.itemId),
+              run.metadata.account,
+              connection,
+              detail,
+              itemId,
+              fieldId,
+            ).catch(() => undefined)
+          : undefined;
+      unread ||= read === undefined;
+      return read?.[0];
+    },
+    owner.itemId,
+  );
   if (unread) return giving.length ? giving : undefined;
   (run.givingFields ??= new Map()).set(key, giving);
   return giving;
@@ -203,7 +226,11 @@ export async function detailSource(
     return proposed ? [{ itemId, fieldId, proposed }] : [];
   });
   // Fields that give the same value are refused together.
-  return giving.some(({ proposed }) => rt.refusedProposals.has(proposalKey(rt, proposed)))
+  return giving.some(
+    ({ proposed }) =>
+      rt.refusedProposals.has(proposalKey(rt, proposed)) ||
+      refusedOnce(rt, authorized.settings, connection, proposed),
+  )
     ? undefined
     : giving[0];
 }
@@ -234,7 +261,10 @@ export function reportDetail(
   document: LoginDocument,
   recipe: LoginRecipe,
   handler: number,
-  outcome: Extract<Extract<LoginReport, { type: "handler" }>["outcome"], `detail-${string}`>,
+  outcome: Extract<
+    Extract<LoginReport, { type: "handler" }>["outcome"],
+    `detail-${string}` | "shown-again"
+  >,
 ): void {
   const entry = recipe.handlers?.[handler];
   report(rt, document, {
@@ -247,6 +277,7 @@ export function reportDetail(
     kind: "detail",
     outcome,
     steps: entry ? handlerSteps(entry).length : 0,
+    ...(entry ? unfilledDetails(entry, outcome) : {}),
   });
 }
 
@@ -266,11 +297,14 @@ export async function detailInput(
   if (!authorized) return undefined;
   const found = detailOwner(rt, run.metadata.account, authorized.catalog);
   if (!found) return undefined;
-  const answers = answerSources(rt, authorized, found);
+  const answers = answerFields(rt, authorized, found);
   const site = detailSite(rt, run.metadata.id, found.connection.id, run.live.url);
   const asked = handler.fields.flatMap((field, index) => {
     const { detail } = field;
-    if (manualDetails.includes(detail) || (detail === "secret-answer" && !answers.length))
+    if (
+      manualDetails.includes(detail) ||
+      (detail === "secret-answer" && !answers.linked.length && !answers.named.length)
+    )
       return [];
     // A value split over several inputs needs every one of them (ADR 0061).
     return [{ index, detail, targets: detailFieldInputs(field).map((input) => input.target) }];
@@ -298,7 +332,7 @@ export async function detailInput(
     if (states.some((state) => state !== "unique")) continue;
     if (detail === "secret-answer") {
       // An answer input needs one of the item's question fields to be the page's question.
-      if (await askedSource(rt, run.live, handler.path, inputs[0]!, answers)) return index;
+      if (await answerFor(rt, run.live, handler.path, inputs[0]!, answers)) return index;
       if (!current(rt, run)) return undefined;
       continue;
     }
@@ -429,21 +463,20 @@ export async function asksAnotherQuestion(
     "secret-answer",
     { host: new URL(run.metadata.account.origin).hostname, loginItemId: item.id },
     Infinity,
-  ).flatMap((candidate) => {
-    const name = item.fields.find((entry) => entry.id === candidate.fieldId)?.name;
-    const question = confirmedQuestion(
-      rt,
-      authorized.settings,
-      found.owner,
-      item,
-      candidate.fieldId,
-    );
-    return name ? [{ fieldId: candidate.fieldId, ask: askOf(rt, name, question) }] : [];
+  ).flatMap(({ fieldId }) => {
+    const name = item.fields.find((entry) => entry.id === fieldId)?.name;
+    const question = confirmedQuestion(rt, authorized.settings, found.owner, item, fieldId);
+    return name ? [{ fieldId, name, ask: askOf(rt, name, question) }] : [];
   });
+  const wholes = questions.flatMap(({ fieldId, name, ask }) =>
+    "name" in ask ? [{ fieldId, ask: { whole: name } }] : [],
+  );
   for (const field of handler.fields) {
     if (field.detail !== "secret-answer" || "parts" in field) continue;
-    // eslint-disable-next-line no-await-in-loop
-    const asked = await askedSource(rt, run.live, handler.path, field.target, questions);
+    const ask = (fields: { fieldId: string; ask: AskedQuestion }[]) =>
+      askedSource(rt, run.live, handler.path, field.target, fields);
+    // eslint-disable-next-line no-await-in-loop -- one input at a time, as in `detailInput`
+    const asked = (await ask(questions)) ?? (await ask(wholes));
     if (asked) return asked.fieldId !== answeredId;
   }
   return false;
@@ -533,6 +566,9 @@ export async function writeDetailLinks(
   run: Execution | undefined,
   mutate: (links: DetailLink[]) => DetailLink[],
   cause: "detail-link" | "detail-refused" = "detail-link",
+  /** What becomes of the refused values that no login sends again (`refusedDetailValues`). */
+  values: (kept: RefusedDetailValue[], catalog: VaultCatalog) => RefusedDetailValue[] = (kept) =>
+    kept,
 ): Promise<"saved" | "unchanged" | "busy" | "failed"> {
   if (!rt.settings.update) return "failed";
   if (cause === "detail-link" && loginElsewhere(rt, run)) return "busy";
@@ -546,20 +582,29 @@ export async function writeDetailLinks(
       .handle({ version: 1, type: "settings.get" })
       .catch(() => undefined);
     if (!latest?.ok) return "failed";
-    const before = latest.snapshot.settings.detailLinks ?? [];
-    if (JSON.stringify(mutate(before)) === JSON.stringify(before)) return "unchanged";
+    const { catalog } = latest;
+    const change = (settings: LocalSettings): LocalSettings => {
+      const { refusedDetailValues = [], ...rest } = settings;
+      const refused = values(refusedDetailValues, catalog);
+      return {
+        ...rest,
+        detailLinks: mutate(settings.detailLinks ?? []),
+        ...(refused.length ? { refusedDetailValues: refused } : {}),
+      };
+    };
+    const { settings: before } = latest.snapshot;
+    const after = change(before);
+    if (
+      same(after.detailLinks, before.detailLinks ?? []) &&
+      same(after.refusedDetailValues, before.refusedDetailValues)
+    )
+      return "unchanged";
     writing = true;
     return await rt.settings
       .update(
         cause === "detail-link" ? latest.snapshot.revision : undefined,
         cause,
-        (snapshot) => ({
-          ...snapshot,
-          settings: {
-            ...snapshot.settings,
-            detailLinks: mutate(snapshot.settings.detailLinks ?? []),
-          },
-        }),
+        (snapshot) => ({ ...snapshot, settings: change(snapshot.settings) }),
       )
       .then(
         () => "saved" as const,
@@ -617,11 +662,6 @@ export async function forgetDetail(
     .catch(() => undefined);
   const found = snapshot?.ok ? detailOwner(rt, run.metadata.account, snapshot.catalog) : undefined;
   const { document } = run.live;
-  if (!found) {
-    for (const entry of filled)
-      reportDetail(rt, document, run.recipe, entry.handler, "detail-kept");
-    return;
-  }
   // A value filled without a link had no saved one: its field is not filled unasked again in
   // this browser session, and the popup offers it.
   const proposals = (rt.pendingDetails.get(document.tabId) ?? []).filter(
@@ -631,25 +671,34 @@ export async function forgetDetail(
     proposals.find((proposal) => proposal.handler === entry.handler);
   for (const entry of filled) {
     const proposal = proposed(entry);
-    if (proposal) declineProposal(rt, proposal.link);
+    if (proposal?.once) refuseValue(rt, proposal.once);
+    else if (proposal) declineProposal(rt, proposal.link);
   }
-  const links = filled.filter((entry) => !proposed(entry));
-  // Nor is the field of a refused link, once the link is gone.
-  for (const { detail } of links) {
-    const link =
-      snapshot?.ok && isPersonalDetail(detail)
-        ? savedDetailLink(snapshot.snapshot.settings, found.owner, detail)
-        : undefined;
-    if (link) declineProposal(rt, link);
-  }
+  const once = (entry: (typeof filled)[number]) => proposed(entry)?.once !== undefined;
   if (proposals.length) {
     const rest = rt.pendingDetails
       .get(document.tabId)!
       .filter((entry) => !proposals.includes(entry));
     if (rest.length) rt.pendingDetails.set(document.tabId, rest);
     else rt.pendingDetails.delete(document.tabId);
-    await quietly(rt, () => saveSession(rt));
   }
+  if (!found) {
+    await quietly(rt, () => saveSession(rt));
+    for (const entry of filled)
+      reportDetail(rt, document, run.recipe, entry.handler, "detail-kept");
+    return;
+  }
+  const links = filled.filter((entry) => !proposed(entry));
+  // Nor is the field of a refused link, once the link is gone.
+  for (const { detail, field } of links) {
+    const saved = snapshot?.ok
+      ? savedDetailLinks(snapshot.snapshot.settings, found.owner, detail)
+      : [];
+    const link = saved.find((entry) => sameLink(rt, entry, found.owner, detail, field));
+    if (link && isOnceDetail(detail)) refuseLinked(rt, found.connection, link);
+    else if (link && isPersonalDetail(detail)) declineProposal(rt, link);
+  }
+  await quietly(rt, () => saveSession(rt));
   // No login uses a refused link from here, even one the settings still hold while the
   // removal is written, or after a write that failed.
   for (const entry of links)
@@ -658,26 +707,29 @@ export async function forgetDetail(
       detail: entry.detail,
       ...(entry.field === undefined ? {} : { field: entry.field }),
     });
-  const written = links.length ? await removeRefused(rt, run) : "unchanged";
+  const written =
+    links.length || filled.some(once) ? await removeRefused(rt, run) : ("unchanged" as const);
   for (const entry of filled)
     reportDetail(
       rt,
       document,
       run.recipe,
       entry.handler,
-      written === "saved" || written === "unchanged" || proposed(entry)
+      written === "saved" || written === "unchanged" || (proposed(entry) && !once(entry))
         ? "detail-forgotten"
         : "detail-kept",
     );
 }
 
 /**
- * Removes the refused links from the owner's settings at once (ADR 0061). Ones whose write
- * failed stay refused in memory and are written again when a login ends.
+ * Removes the refused links from the owner's settings at once, and adds the refused values
+ * that a login sends once (ADR 0061). Ones whose write failed stay refused in memory and are
+ * written again when a login ends.
  */
 export async function removeRefused(rt: Runtime, run?: Execution) {
   const refused = [...rt.refusedDetails.values()];
-  if (!refused.length) return "unchanged" as const;
+  const values = [...rt.refusedValues.values()];
+  if (!refused.length && !values.length) return "unchanged" as const;
   const written = await writeDetailLinks(
     rt,
     run,
@@ -686,10 +738,17 @@ export async function removeRefused(rt: Runtime, run?: Execution) {
         (link) => !refused.some((entry) => sameLink(rt, link, entry, entry.detail, entry.field)),
       ),
     "detail-refused",
+    (kept) => addRefusedDetails(kept, values),
   );
-  if (written === "saved" || written === "unchanged")
+  if (written === "saved" || written === "unchanged") {
     for (const entry of refused)
       rt.refusedDetails.delete(refusalKey(rt, entry, entry.detail, entry.field));
+    for (const entry of values) {
+      const key = refusedDetailKey(entry);
+      // One refused again meanwhile is written by its own removal.
+      if (rt.refusedValues.get(key) === entry) rt.refusedValues.delete(key);
+    }
+  }
   return written;
 }
 
@@ -722,25 +781,39 @@ export async function settleDetails(
   else rt.pendingDetails.delete(tabId);
   await quietly(rt, () => saveSession(rt));
   if (!confirmed) return;
+  // The field of a value sent once is no link: no person chose it.
+  const chosen = kept.filter((entry) => !entry.once);
+  if (!chosen.length) return;
   // A confirmed question replaces the link that held it, so one page's question never
   // matches two fields.
-  const written = await writeDetailLinks(rt, run, (links) => [
-    ...links.filter(
-      (link) =>
-        !kept.some(
-          (entry) =>
-            sameLink(rt, link, entry.link, entry.link.detail, entry.link.source.field) ||
-            sameQuestion(rt, link, entry.link),
-        ),
-    ),
-    ...kept.map((entry) => entry.link),
-  ]);
+  const written = await writeDetailLinks(
+    rt,
+    run,
+    (links) => [
+      ...links.filter(
+        (link) =>
+          !chosen.some(
+            (entry) =>
+              sameLink(rt, link, entry.link, entry.link.detail, entry.link.source.field) ||
+              sameQuestion(rt, link, entry.link),
+          ),
+      ),
+      ...chosen.map((entry) => entry.link),
+    ],
+    "detail-link",
+    (values, { connections }) =>
+      withoutChosen(
+        values,
+        connections,
+        chosen.map((entry) => entry.link),
+      ),
+  );
   // A link the owner chose again replaces one refused before, once it is written: until
   // then the settings may still hold the refused one.
   if (written === "saved" || written === "unchanged")
-    for (const { link } of kept)
+    for (const { link } of chosen)
       rt.refusedDetails.delete(refusalKey(rt, link, link.detail, link.source.field));
-  for (const entry of kept)
+  for (const entry of chosen)
     reportDetail(
       rt,
       run.live.document,
@@ -810,19 +883,18 @@ export async function detailFill(
   const found = detailOwner(rt, run.metadata.account, authorized.catalog);
   if (!field || !found || index === undefined || handler?.kind !== "detail") return "unavailable";
   let source: Awaited<ReturnType<typeof detailSource>>;
-  let question: { field: DetailSourceField; ask: AskedQuestion } | undefined;
+  let question: Awaited<ReturnType<typeof answerFor>>;
   if (field.detail === "secret-answer") {
     if ("parts" in field) return "unavailable";
-    const asked = await askedSource(
+    question = await answerFor(
       rt,
       run.live,
       handler.path,
       field.target,
-      answerSources(rt, authorized, found),
+      answerFields(rt, authorized, found),
     );
     if (!current(rt, run)) return "unavailable";
-    source = asked?.source;
-    question = asked && { field: asked.link.source.field, ask: asked.ask };
+    source = question?.source;
   } else source = await detailSource(rt, run, authorized, found, field.detail);
   if (!source || !current(rt, run)) return "unavailable";
   // An only field that could not be read to choose it is read by now, and gives nothing.
@@ -854,8 +926,10 @@ export async function detailFill(
     const value = detailValue(field.detail, field.format, read[0]);
     read.fill("");
     if (value === undefined) return "unreadable";
+    if (question.proposed && !(await keepProposed(rt, run, index, found.connection, question.link)))
+      return "unavailable";
     // Refused, the answer's link is removed by its question field.
-    (run.answers ??= new Map()).set(index, question.field);
+    (run.answers ??= new Map()).set(index, question.link.source.field);
     return [{ value, secret: "answer", question: question.ask }];
   }
   // An answer always goes with its question. A split value is made into all its parts
@@ -879,38 +953,15 @@ export async function detailFill(
   }
   const values = detailFieldValues(field, read[0], read[1]);
   read.fill("");
-  if (Array.isArray(values) && source.proposed) {
-    // A value filled without a link is kept as this tab's link, saved once the
-    // login is confirmed as a Fill's is; refused, it is not filled unasked again.
-    const { tabId } = run.live.document;
-    await rt.vars.sessionLoaded;
-    // A login that ended meanwhile was settled already: it keeps nothing.
-    if (!current(rt, run)) {
-      for (const entry of values) entry.value = "";
-      return "unavailable";
-    }
-    const mine = (entry: { attemptId: string; handler: number }) =>
-      entry.attemptId === run.metadata.id && entry.handler === index;
-    rt.pendingDetails.set(tabId, [
-      ...(rt.pendingDetails.get(tabId) ?? []).filter((entry) => !mine(entry)),
-      {
-        tabId,
-        attemptId: run.metadata.id,
-        handler: index,
-        connectionId: found.connection.id,
-        link: source.proposed,
-        proposed: true,
-      },
-    ]);
-    await quietly(rt, () => saveSession(rt));
-    if (!current(rt, run)) {
-      const rest = (rt.pendingDetails.get(tabId) ?? []).filter((entry) => !mine(entry));
-      if (rest.length) rt.pendingDetails.set(tabId, rest);
-      else rt.pendingDetails.delete(tabId);
-      await quietly(rt, () => saveSession(rt));
-      for (const entry of values) entry.value = "";
-      return "unavailable";
-    }
+  // A value filled without a link is kept as this tab's link, saved once the login is
+  // confirmed as a Fill's is; refused, it is not filled unasked again.
+  if (
+    Array.isArray(values) &&
+    source.proposed &&
+    !(await keepProposed(rt, run, index, found.connection, source.proposed))
+  ) {
+    for (const entry of values) entry.value = "";
+    return "unavailable";
   }
   return values ?? "unreadable";
 }

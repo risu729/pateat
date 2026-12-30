@@ -26,6 +26,7 @@ import {
   enter,
 } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
+import type { PhoneChoice } from "./content-phone";
 import type { FillForm, FillShape, FillStep, FillValue } from "./content-fill-form";
 
 /** One field of a fill to type. The caller ran its checks just before, in the same task. */
@@ -42,6 +43,8 @@ export interface FieldTyping {
   taken: (input: Control, stopped: string) => boolean;
   /** A code field's watch, whether the page submitted the code. */
   code: { submitted: () => boolean } | undefined;
+  /** Chooses the country beside a whole phone number's input (ADR 0061). */
+  phone?: PhoneChoice | undefined;
 }
 
 /** The software keyboard the page draws for a password input a person may also type in. */
@@ -238,6 +241,13 @@ export async function typeField(
         : undefined;
     },
   };
+  // The country goes first: its choice may change what the input takes, so the checks run again.
+  if (fieldTyping.phone) {
+    if (!(await fieldTyping.phone((choice) => context.chosen.push(choice))))
+      return fail("cancelled", "field-changed");
+    const stop = typing.between();
+    if (stop) return fail("cancelled", stop);
+  }
   const masked = value.secret === "password" || value.secret === "hidden";
   let keysCancelled = false;
   const stopped = await (own

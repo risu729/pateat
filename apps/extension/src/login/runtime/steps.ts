@@ -747,7 +747,9 @@ export function stepReadiness(
  * password form before or after the advance. Undefined when no element could confirm it: a
  * next step that needs none, one that shares an element with the advance, or a handler's
  * step, which keeps its own rules (ADR 0027). A `password` handler's click is the exception:
- * the route's next step on its path confirms it as it confirms an advance (ADR 0048).
+ * the route's next step on its path confirms it as it confirms an advance (ADR 0048). So is a
+ * `detail` handler's click that comes before a step of the route, as a page that asks for the
+ * account's phone number between its identifier and its password (ADR 0061).
  */
 export function inPlaceNext(
   recipe: LoginRecipe,
@@ -757,12 +759,14 @@ export function inPlaceNext(
   const plan = attemptPlan(recipe, metadata);
   const done = plan?.[index];
   const next = plan?.[index + 1];
+  const kind = done?.handler === undefined ? undefined : recipe.handlers?.[done.handler]?.kind;
   if (
     !done ||
     !next ||
-    (done.handler !== undefined && recipe.handlers?.[done.handler]?.kind !== "password") ||
+    (done.handler !== undefined && kind !== "password" && kind !== "detail") ||
     next.handler !== undefined ||
-    loginStepEffect(done.step) !== "advance" ||
+    (loginStepEffect(done.step) !== "advance" &&
+      (kind !== "detail" || done.step.kind !== "click")) ||
     done.step.path !== next.step.path
   )
     return undefined;

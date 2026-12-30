@@ -171,6 +171,16 @@ describe("a detail that Pateat cannot fill from the vault", () => {
     expect(nextProgress(running, handler({}))).toEqual(needs());
   });
 
+  it.each(["shown-again", "detail-unfit"] as const)(
+    "is named again once its value was sent in vain (%s)",
+    (outcome) => {
+      const report = handler({ outcome, details: ["phone-number"] });
+      expect(nextProgress(running, report)).toEqual(needs("phone-number"));
+      // Another handler's page shown again names no detail.
+      expect(nextProgress(running, handler({ outcome }))).toBeUndefined();
+    },
+  );
+
   it("fits the host's code for any three details", () => {
     const longest = signInDetailSchema.options
       .toSorted((left, right) => right.length - left.length)

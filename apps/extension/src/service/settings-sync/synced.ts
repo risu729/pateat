@@ -7,6 +7,7 @@ import {
   type LinkSender,
   type LocalSettings,
   type PagePermissionDefaults,
+  type RefusedDetailValue,
   type SitePagePermission,
   type SsoMapping,
 } from "@pateat/contracts";
@@ -26,9 +27,10 @@ type DetailLink = NonNullable<LocalSettings["detailLinks"]>[number];
  * custom-field reviews (ADR 0023), the links to the vault fields that hold a login's
  * personal details (ADR 0061), the identity provider account and origin each SSO method
  * uses (ADR 0085), the senders learned for a site's codes and the domains whose sign-in
- * links open without asking (ADR 0092) and the default cards (ADR 0035 amendment of
- * 2026-12-11). Bindings, detail links, SSO mappings, code senders and link senders belong
- * to the owner; the rest to a profile (ADR 0076). Vault connections stay on this device,
+ * links open without asking (ADR 0092), the fields whose value a site refused (ADR 0061
+ * amendment of 2026-12-30) and the default cards (ADR 0035 amendment of
+ * 2026-12-11). Bindings, detail links, SSO mappings, code senders, link senders and refused
+ * values belong to the owner; the rest to a profile (ADR 0076). Vault connections stay on this device,
  * and so does the policy of the unsynced demo provider.
  */
 export type SyncedSettings = {
@@ -72,6 +74,8 @@ export type SyncedSettings = {
   codeSenders: LearnedCodeEntry[];
   /** Owner's sites and domains whose sign-in links open without asking (ADR 0092). */
   linkSenders: LinkSender[];
+  /** Owner's vault fields whose value a site refused (ADR 0061 amendment of 2026-12-30). */
+  refusedDetailValues: RefusedDetailValue[];
   popupPageSection: boolean;
 };
 
@@ -109,6 +113,7 @@ export function syncedSettings(settings: LocalSettings): SyncedSettings {
     ssoMappings: settings.ssoMappings ?? [],
     codeSenders: settings.codeSenders ?? [],
     linkSenders: settings.linkSenders ?? [],
+    refusedDetailValues: settings.refusedDetailValues ?? [],
     popupPageSection: popupPageSectionShown(settings),
   };
 }
@@ -129,6 +134,7 @@ export const emptySynced: SyncedSettings = {
   ssoMappings: [],
   codeSenders: [],
   linkSenders: [],
+  refusedDetailValues: [],
   popupPageSection: true,
 };
 
@@ -138,13 +144,21 @@ export const emptySynced: SyncedSettings = {
  * a setting turned off is the absent field, so the local copy's field goes as well.
  */
 export function applySynced(settings: LocalSettings, merged: SyncedSettings): LocalSettings {
-  const { popupPageSection, ssoMappings, codeSenders, linkSenders, cardSiteDefaults, ...lists } =
-    merged;
+  const {
+    popupPageSection,
+    ssoMappings,
+    codeSenders,
+    linkSenders,
+    refusedDetailValues,
+    cardSiteDefaults,
+    ...lists
+  } = merged;
   const {
     popupPageSection: _replaced,
     ssoMappings: _mappings,
     codeSenders: _senders,
     linkSenders: _linkSenders,
+    refusedDetailValues: _refused,
     cardSiteDefaults: _cardSites,
     cardDefault: _card,
     pagePermissionDefaults: _pageDefaults,
@@ -167,6 +181,7 @@ export function applySynced(settings: LocalSettings, merged: SyncedSettings): Lo
     ...(ssoMappings.length ? { ssoMappings } : {}),
     ...(codeSenders.length ? { codeSenders } : {}),
     ...(linkSenders.length ? { linkSenders } : {}),
+    ...(refusedDetailValues.length ? { refusedDetailValues } : {}),
     ...(cardSiteDefaults.length ? { cardSiteDefaults } : {}),
     ...(popupPageSection ? {} : { popupPageSection: false }),
   };
@@ -178,6 +193,7 @@ export const serviceDocument = ({
   ssoMappings,
   codeSenders,
   linkSenders,
+  refusedDetailValues,
   cardSiteDefaults,
   ...lists
 }: SyncedSettings): LocalSettings => ({
@@ -187,6 +203,7 @@ export const serviceDocument = ({
   ...(ssoMappings.length ? { ssoMappings } : {}),
   ...(codeSenders.length ? { codeSenders } : {}),
   ...(linkSenders.length ? { linkSenders } : {}),
+  ...(refusedDetailValues.length ? { refusedDetailValues } : {}),
   ...(cardSiteDefaults.length ? { cardSiteDefaults } : {}),
   ...(popupPageSection ? {} : { popupPageSection: false }),
 });

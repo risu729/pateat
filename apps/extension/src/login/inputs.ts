@@ -133,6 +133,7 @@ const detailKinds: readonly (LoginSecretKind | undefined)[] = [
   "answer",
   "card-code",
   "card-number",
+  "phone-number",
   "pin",
 ];
 
@@ -158,8 +159,8 @@ export function maskedSecret(secret: LoginSecretKind | undefined): boolean {
  * a tel input that declares none or more (`judgedTelInput`), a number input, or one box of a code
  * split into one input per character ({@link boxInput}), and a Hidden custom field may use a password input or a short numeric field
  * (for example a PIN), never a plain text input. A personal detail (ADR 0061) goes into
- * a text, tel or number input, a split date's part also into a single-choice select, a
- * secret question's answer into a text or password input, a card's security code into a
+ * a text, tel or number input, a split date's part also into a single-choice select, a whole
+ * phone number into a text or tel input, a secret question's answer into a text or password input, a card's security code into a
  * password input or a text or tel input of 3 or 4 characters, and a whole card number or
  * a PIN, or one of their digit groups, into a password, text, tel or number input; never
  * into one whose `autocomplete` marks a sign-in or code field, as the service's check of
@@ -180,6 +181,8 @@ export function acceptsSecret(input: SecretInput, secret: LoginSecretKind | unde
   if (select) return input.type === "select-one";
   if (secret === "detail" || secret === "date-part")
     return ["text", "tel", "number"].includes(input.type);
+  // A number input drops a phone number's leading zero, and refuses its country's code.
+  if (secret === "phone-number") return input.type === "text" || input.type === "tel";
   if (secret === "answer") return input.type === "text" || input.type === "password";
   if (secret === "card-number" || secret === "pin")
     return ["password", "text", "tel", "number"].includes(input.type);
