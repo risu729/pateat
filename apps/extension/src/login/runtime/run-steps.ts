@@ -43,7 +43,7 @@ import { DocumentGone } from "./document-gone";
 import { captchaUnsolved, watchPage, reconcileBounded } from "./sign-in";
 import { switchToPasskey, answerRequest } from "./passkey";
 import { passkeyStepDone, stepWaitOrAnswer, takePasskeyAnswer } from "./passkey-answered-step";
-import { askedAfterAll } from "./passkey-unasked";
+import { askedAfterAll, wentOnWithoutButton } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { orPasskeyFirst, passkeyDeclined, pressPasskeyFirst } from "./passkey-first";
 import { allowed, mayRead } from "./plan-2";
@@ -347,6 +347,10 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         // So does one that only became disabled while its wait ran (same amendment).
         if (miss === "not-clickable" && !onList && (await typeIdentifierFirst(rt, run, miss)))
           continue;
+        if (!current(rt, run) || run.metadata.state !== "ready") return;
+        // A page that shows no passkey button gets the item's next way (ADR 0034 amendment of
+        // 2026-12-30).
+        if (await wentOnWithoutButton(rt, run, miss)) continue;
         if (!current(rt, run) || run.metadata.state !== "ready") return;
         // Another layout's step may show where the layouts part (ADR 0060).
         if (await switchLayout(rt, run)) continue;

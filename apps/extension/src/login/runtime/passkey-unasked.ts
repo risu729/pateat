@@ -5,8 +5,8 @@ import {
   passkeyAnswersRequest,
   routeSteps,
 } from "@pateat/contracts";
-import { firstReadiness, responsesReplySchema, type LoginReadiness } from "../wire";
-import { change, current, send } from "./attempt";
+import { firstReadiness, responsesReplySchema, type AwaitMiss, type LoginReadiness } from "../wire";
+import { change, current, send, unsubmitted } from "./attempt";
 import { terminal } from "./attempt-state";
 import { REQUEST_WAIT_MS } from "./constants";
 import { missNow } from "./markers";
@@ -14,6 +14,7 @@ import { openedSinceStep } from "./opened-tab";
 import { bridgeAnswer, fallBack, passkeyAsked } from "./passkey";
 import { repairAsking } from "./repair-run";
 import { readSignInState } from "./sign-in";
+import { passkeyOnPage } from "./sso/on-page";
 import { chooserPickedPasskey } from "./sso/passkey-refused";
 import { expire } from "./step-values";
 import type { Runtime } from "./state";
@@ -21,7 +22,8 @@ import type { Execution } from "./types";
 
 // A press of the page's own passkey button that led to no passkey request (ADR 0034
 // amendment of 2026-12-25): the site never asked, so no passkey failed, and the login goes
-// on to the item's password from the same form (owner, 2026-12-25 05:50 UTC).
+// on to the item's password from the same form (owner, 2026-12-25 05:50 UTC). So does a login
+// whose page shows no passkey button at all (amendment of 2026-12-30).
 
 /**
  * Whether plan step `index` presses the page's passkey button on a login that has a way on
@@ -82,7 +84,7 @@ const asksOf = (rt: Runtime, run: Execution) =>
 export function openedElsewhere(rt: Runtime, tabId: number): void {
   openedSinceStep(rt, tabId);
   const run = rt.attempts.get(tabId);
-  if (run) passkeyAsked(rt, tabId, run.live.document.origin, false);
+  if (run) passkeyAsked(rt, tabId, run.live.document.origin, false, run.live.document.documentId);
 }
 
 /**
@@ -190,8 +192,51 @@ export async function wentOnUnasked(
     return true;
   }
   if (miss !== undefined || run.metadata.route !== "passkey") return false;
-  run.unaskedSince = pressedAt;
+  run.unasked = { since: pressedAt, documentId: run.live.document.documentId };
   await fallBack(rt, run, "request-missing");
+  return true;
+}
+
+/**
+ * Why a wait for the button ended on a page that shows none. One that shows disabled, or
+ * several that match, are there.
+ */
+const NOT_SHOWN: readonly (AwaitMiss | undefined)[] = ["missing", "not-rendered", "hidden-attr"];
+
+/**
+ * Goes on without the passkey once the wait for the page's passkey button ran out (`miss`) and
+ * the page shows none, neither the recipe's nor any other (`passkeyOnPage`), as a site that
+ * asks the browser first whether it can use a passkey does (ADR 0034 amendment of 2026-12-30):
+ * to the recorded password variant while the page shows its first step, or to the chooser of
+ * the item's SSO methods. Only for a login that did nothing yet, in the document it began in,
+ * which never asked for a passkey. Returns whether the login went on or ended.
+ */
+export async function wentOnWithoutButton(
+  rt: Runtime,
+  run: Execution,
+  miss: AwaitMiss | undefined,
+): Promise<boolean> {
+  const { metadata, live } = run;
+  const { documentId } = live.document;
+  const since = Date.now();
+  const still = () =>
+    current(rt, run) &&
+    run.metadata === metadata &&
+    unsubmitted(rt, metadata) &&
+    asksOf(rt, run)?.documentId !== documentId;
+  if (
+    !NOT_SHOWN.includes(miss) ||
+    metadata.route !== "passkey" ||
+    metadata.stepIndex !== 0 ||
+    !mayGoUnasked(rt, run, 0) ||
+    !still()
+  )
+    return false;
+  const { path } = attemptPlan(run.recipe, metadata)![0]!.step;
+  if ((await nextStepMiss(rt, run, path)) !== undefined || !still()) return false;
+  if ((await passkeyOnPage(rt, live)) || !still()) return false;
+  run.unasked = { since, documentId };
+  await fallBack(rt, run, "button-missing");
   return true;
 }
 
@@ -201,12 +246,11 @@ export async function wentOnUnasked(
  * which each sign-in form may make for its autofill, shows no prompt and does not.
  */
 function askedLate(rt: Runtime, run: Execution): boolean {
-  const { document } = run.live;
   return (
-    run.unaskedSince !== undefined &&
+    run.unasked !== undefined &&
     run.metadata.route === "password" &&
-    rt.effects.get(document.tabId)?.document.documentId === document.documentId &&
-    (asksOf(rt, run)?.promptAt ?? -1) >= run.unaskedSince
+    run.unasked.documentId === run.live.document.documentId &&
+    (asksOf(rt, run)?.promptAt ?? -1) >= run.unasked.since
   );
 }
 

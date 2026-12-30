@@ -215,9 +215,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   /**
    * By tab and origin: the last passkey request of the top document in whatever way (`at`),
    * and the last that may show a prompt, so not a conditional one but also one the bridge
-   * left to the browser unread (`promptAt`); ADR 0034 amendment of 2026-12-25.
+   * left to the browser unread (`promptAt`); ADR 0034 amendment of 2026-12-25. `documentId` is
+   * the document of the last one.
    */
-  const passkeyAsks = new Map<string, { at: number; promptAt?: number }>();
+  const passkeyAsks = new Map<
+    string,
+    { at: number; promptAt?: number; documentId?: string | undefined }
+  >();
 
   /**
    * By tab and origin: the last assertion the passkey bridge returned, its RP ID, the

@@ -130,10 +130,16 @@ export function passkeyAsked(
   tabId: number,
   siteOrigin: string,
   prompts: boolean,
+  documentId?: string,
 ): void {
   const key = `${tabId} ${siteOrigin}`;
   const at = Date.now();
-  rt.passkeyAsks.set(key, { ...rt.passkeyAsks.get(key), at, ...(prompts ? { promptAt: at } : {}) });
+  rt.passkeyAsks.set(key, {
+    ...rt.passkeyAsks.get(key),
+    at,
+    documentId,
+    ...(prompts ? { promptAt: at } : {}),
+  });
 }
 
 /**
@@ -902,16 +908,16 @@ export function bridgeAnswer(rt: Runtime, run: Execution): number | undefined {
 
 /**
  * The `passkey` route that answers its page's own request, or whose button led to none
- * (`wentOnUnasked`), goes back to the password variant the login recorded (ADR 0034), or
- * ends `challenge` without one or with a stop before the item's missing password (ADR
- * 0036). It never answers again. A passkey the SSO method chooser picked goes back to that
- * chooser instead (ADR 0085). Only for a request nothing was sent back to; after an
- * answer, `refusedAnswer` ends the login.
+ * (`wentOnUnasked`) or is not on the page (`wentOnWithoutButton`), goes back to the
+ * password variant the login recorded (ADR 0034), or ends `challenge` without one or with a
+ * stop before the item's missing password (ADR 0036). It never answers again. A passkey the
+ * SSO method chooser picked goes back to that chooser instead (ADR 0085). Only for a
+ * request nothing was sent back to; after an answer, `refusedAnswer` ends the login.
  */
 export async function fallBack(
   rt: Runtime,
   run: Execution,
-  cause: "request-missing" | "answer-failed",
+  cause: "request-missing" | "answer-failed" | "button-missing",
 ): Promise<void> {
   if (!current(rt, run) || terminal(run.metadata)) return;
   run.passkeyFailed = true;

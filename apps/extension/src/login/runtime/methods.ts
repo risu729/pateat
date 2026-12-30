@@ -117,7 +117,9 @@ const keptMethodsSchema = v.pipe(
         passkeyRefused: v.exactOptional(v.literal(true)),
         passkeyPressed: v.exactOptional(v.literal(true)),
         later: v.exactOptional(v.literal(true)),
-        routeChange: v.exactOptional(v.picklist(["request-missing", "answer-failed"])),
+        routeChange: v.exactOptional(
+          v.picklist(["request-missing", "answer-failed", "button-missing"]),
+        ),
       }),
       besideSso: v.exactOptional(v.strictObject({ revisionDate: v.optional(v.string()) })),
       passwordAfter: v.exactOptional(v.pipe(v.number(), v.integer(), v.minValue(0))),
@@ -297,6 +299,8 @@ function whyOf(
   if (marks.signInFill) return "sign-in-fill";
   if (marks.picked) return "picked";
   if (missed === "sso") return metadata.route === "password" ? "sso-not-automatic" : "unknown";
+  // The page showed no passkey button, as on a recipe without one.
+  if (marks.routeChange === "button-missing") return "no-passkey-route";
   if (marks.routeChange) return marks.routeChange;
   // The login took the passkey's own route, or went on after its passkey button to the
   // step asking for the account (ADR 0060 amendment of 2026-11-18), and ended before an

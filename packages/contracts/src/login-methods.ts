@@ -17,7 +17,8 @@ export type LoginMethod = (typeof LOGIN_METHODS)[number];
  * `true` when it may be a bug to fix, `false` when it is the person's choice or a setting.
  *
  * - `no-passkey-route`: the recipe has no passkey button and the page asked for no passkey
- *   by itself, or the page offered none and the login took an SSO method.
+ *   by itself, or the page offered none and the login took an SSO method or went on to the
+ *   password.
  * - `request-missing`, `answer-failed`: the login went back from the passkey to the
  *   password (ADR 0034): the page's request went away before the answer or its passkey
  *   button led to none, or the item could not answer it.
