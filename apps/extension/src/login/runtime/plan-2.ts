@@ -82,11 +82,28 @@ export const documentSettings = (rt: Runtime, live: LiveDocument): Promise<Setti
 /**
  * Whether a login may read its page or wait there: as `allowed`, but in a managed browser with
  * the vault metadata of the last read, up to 30 seconds old (ADR 0093, amendment of
- * 2026-12-25). It authorizes no step: each one is checked with `allowed` after its intent,
- * before any value is read. A value read with this metadata fails once the vault has changed.
+ * 2026-12-25). It lets no step touch the page: a value read with this metadata fails once the
+ * vault has changed, and `allowed` checks each step again before it goes to the page.
  */
 export async function mayRead(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
   return allowed(rt, run, () => heldSettings(rt));
+}
+
+/** How long after a step went to its page the read made just before still answers the page. */
+export const DELIVERY_CHECK_MS = 1_000;
+
+/**
+ * Whether the page may run the step it was just sent. Its first question comes at once, so the
+ * vault read made just before the step was sent answers it, with the settings as they are now.
+ * A later question, or one of a page that was slow to ask, reads the vault anew (ADR 0093
+ * amendment of 2026-12-30).
+ */
+export function mayRun(rt: Runtime, run: Execution): Promise<Authorized | undefined> {
+  const check = run.deliveryCheck;
+  delete run.deliveryCheck;
+  return check && check.operationId === run.operation?.operationId && Date.now() <= check.until
+    ? allowed(rt, run, () => heldSettings(rt, check.since))
+    : allowed(rt, run);
 }
 
 /** Resolve against a fresh live catalog; returns the authorizing metadata and binding. */

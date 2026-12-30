@@ -104,7 +104,7 @@ import { frameKey, choiceKey, mayPressKeys } from "./steps";
 import { noteCredentialSent, notePersonSubmitted } from "./credential-sent";
 import { ready } from "./generation";
 import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
-import { allowed } from "./plan-2";
+import { allowed, mayRun } from "./plan-2";
 import { reviewRequests, secondFactorAfterCompletion } from "./passkey";
 import { armSiteWait, dropKept, quietly, scopes } from "./session-store";
 import { leaveConfirm } from "./markers";
@@ -590,7 +590,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
   if (!authorization.success) return undefined;
   const confirmed = await authorizeConfirmation(rt, authorization.output, sender);
   if (confirmed !== undefined) return confirmed;
-  const found = await operationRun(rt, authorization.output, sender);
+  const found = await operationRun(rt, authorization.output, sender, mayRun);
   if (!found) return false;
   return validateLoginOperation(
     found.operation,
@@ -609,6 +609,7 @@ export async function operationRun(
   rt: Runtime,
   request: { token: string; attemptId: string; operationId: string },
   sender: Sender,
+  check: typeof mayRun = (_, run) => allowed(rt, run),
 ): Promise<
   | { run: Execution; operation: NonNullable<Execution["operation"]>; document: LoginDocument }
   | undefined
@@ -629,7 +630,7 @@ export async function operationRun(
       (!sender.tab?.url || new URL(sender.tab.url).origin !== new URL(run.live.topUrl).origin))
   )
     return undefined;
-  if (!(await allowed(rt, run))) return undefined;
+  if (!(await check(rt, run))) return undefined;
   return { run, operation, document };
 }
 

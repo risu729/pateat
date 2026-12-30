@@ -542,6 +542,8 @@ export type Execution = {
    * later, with the item's username (ADR 0092 amendment of 2026-12-30).
    */
   comparesDestination?: boolean;
+  /** The vault read made just before a step was sent, for its page's first question (`mayRun`). */
+  deliveryCheck?: { operationId: string; since: number; until: number };
   /**
    * The document whose code input was waited for after the login pressed the button that has
    * its page send the code (`codeFieldAgain`, ADR 0092 amendment of 2026-12-25), so once each.

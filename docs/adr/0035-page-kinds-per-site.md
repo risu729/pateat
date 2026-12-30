@@ -4145,8 +4145,9 @@ pages are judged once more.
 Implemented. Tested in Chromium on synthetic pages, in the managed build too. On
 the real site of the issue, version 0.11.0 refused the request in Lustret on
 2026-12-30, because a heading of the home page names a savings plan. Headings
-that only name an offer do not count since then (below). No real site has been
-answered yet, in Lustret or in the owner's Chrome.
+that only name an offer do not count since then (below). Version 0.11.1 answered
+that site in Lustret on the same day. No site has been answered yet in the
+owner's Chrome.
 
 A site asked for the passkey again when a signed-in person opened their own
 details ([issue 2561](https://github.com/risu729/pateat/issues/2561)). Pateat

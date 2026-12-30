@@ -46,7 +46,7 @@ import { passkeyStepDone, stepWaitOrAnswer, takePasskeyAnswer } from "./passkey-
 import { askedAfterAll, wentOnWithoutButton } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { orPasskeyFirst, passkeyDeclined, pressPasskeyFirst } from "./passkey-first";
-import { allowed, mayRead } from "./plan-2";
+import { allowed, DELIVERY_CHECK_MS, mayRead } from "./plan-2";
 import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons, showsNow } from "./markers";
 import { waitFor } from "./reconcile";
@@ -496,7 +496,18 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       await change(rt, run, { type: "SUBMIT_INTENT", operationId: operation.operationId });
     else if (operation.step.kind === "fill")
       await change(rt, run, { type: "MUTATION_INTENT", operationId: operation.operationId });
-    const authorized = await timed(rt, run, "checkMs", () => allowed(rt, run));
+    // A chooser login's click on its list takes the usernames of its accounts (ADR 0028).
+    const onList =
+      operation.step.kind === "click" && operation.stepIndex === 0 ? listOf(rt, run) : undefined;
+    const fills = operation.step.kind === "fill";
+    const compares = Boolean(onList) || pressCompared(run, operation);
+    // The values of a fill are read with this check's snapshot, which refuses them once the
+    // vault has changed, and the check before delivery reads the vault for every step (ADR 0093
+    // amendment of 2026-12-30). A compared press gets no new try after such a refusal, and a
+    // fill that already had one takes no other for the vault.
+    const authorized = await timed(rt, run, "checkMs", () =>
+      compares || (fills && run.metadata.retries > 0) ? allowed(rt, run) : mayRead(rt, run),
+    );
     if (!authorized) return;
     // A managed vault answers one read at a time, so the check waits for those of other tabs,
     // and the operation's time starts again after it (ADR 0093 amendment of 2026-12-26). A typed
@@ -549,8 +560,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
-      const onList = operation.stepIndex === 0 ? listOf(rt, run) : undefined;
-      if (operation.step.kind === "click" && onList) {
+      if (onList) {
         const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
         if (!current(rt, run)) return;
         if (!snapshot.ok) {
@@ -573,6 +583,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // Before the last checks, which nothing may follow (`deliverStep`).
       await allowWindows(rt, run, operation);
       if (!current(rt, run)) return;
+      const checkedSince = Date.now();
       const latest = await timed(rt, run, "checkMs", () => allowed(rt, run));
       if (!latest) return;
       // Values belong to the snapshot that authorized them; a replacement withdraws them. A
@@ -581,11 +592,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // 2026-12-29). A sent code comes once, so its fill gets no new try.
       const basis = secrets.checked ?? authorized;
       if (latest.connection.snapshotId !== basis.connection.snapshotId) {
-        if (operation.step.kind === "fill" && !secrets.checked) {
+        if (fills && !secrets.checked) {
           await expire(rt, run, operation, "vault-replaced");
           return;
         }
-        if (operation.step.kind === "fill" || secrets.list || pressCompared(run, operation)) {
+        if (fills || compares) {
           await change(rt, run, { type: "POLICY_CHANGED" }, { cause: "vault-replaced" });
           return;
         }
@@ -609,6 +620,11 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       }
       // The page is given the code that came, and says itself when it refused it.
       if (secrets.checked) delete rt.sentCodes.get(run.metadata.id)?.unread;
+      run.deliveryCheck = {
+        operationId: operation.operationId,
+        since: checkedSince,
+        until: Date.now() + DELIVERY_CHECK_MS,
+      };
       response = await deliverStep(rt, run, operation, secrets, measured);
     } finally {
       if (!run.delivered)
