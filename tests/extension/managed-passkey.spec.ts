@@ -433,7 +433,10 @@ test("a managed browser answers a passkey asked again after the login, but not a
         <button id="login">Sign in</button>
       </form>`,
       "/home": '<p id="authenticated">ようこそ</p>',
-      "/menu": `${side}<h2>登録情報・変更</h2>`,
+      // As there, a heading names a service, and nothing is shown to send or press but links.
+      "/menu": `${side}<h2>登録情報・変更</h2><h2>らくらくFX積立</h2><p>少額からはじめられます</p>
+        <a href="/service">詳しく見る</a> <a href="javascript:void(0);">お知らせ</a>
+        <div style="display:none"><input type="button" value="閉じる"></div>`,
       "/details": `${side}<h2>お客様情報</h2><p>パスキー認証</p>${asks}`,
       // Goes on by itself once the test says so, as a page that forwards does.
       "/working": `<p>処理中です</p><script>
@@ -498,10 +501,18 @@ test("a managed browser answers a passkey asked again after the login, but not a
     await known("/details");
     await tab.locator("#verify").click();
     await expect(answer).toHaveText("NotAllowedError");
-    await open("/menu");
-    await tab.locator("#side a", { hasText: "お客様情報" }).click();
-    await known("/details");
-    await tab.locator("#verify").click();
+    const viaMenu = async () => {
+      await open("/menu");
+      await tab.locator("#side a", { hasText: "お客様情報" }).click();
+      await tab.waitForURL(`${site}/details`);
+      await known("/details");
+      await tab.locator("#verify").click();
+    };
+    // Nor where the menu page, which may be a step of the transfer, stands in between.
+    await open("/transfer");
+    await viaMenu();
+    await expect(answer).toHaveText("NotAllowedError");
+    await viaMenu();
     await expect(answer).toContainText(credentialId, { timeout: 15_000 });
   });
 });

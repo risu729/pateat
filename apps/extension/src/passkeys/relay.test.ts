@@ -131,7 +131,7 @@ describe("isolated passkey relay", () => {
     const { scope } = fakeWindow();
     vi.stubGlobal("location", { origin, pathname: "/details" });
     const send = vi.fn(async (_message: unknown) => ({ kind: "delegate", reason: "x" }));
-    const none: MoneySigns = { amount: "none", titles: [], words: [] };
+    const none: MoneySigns = { amount: "none", titles: [], words: [], offers: [], controls: false };
     const order: MoneySigns = { ...none, words: ["a1"] };
     const readMoney = vi.fn(() => none);
     installPasskeyRelay(send, () => true, undefined, readMoney);

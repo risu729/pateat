@@ -6,10 +6,12 @@ import {
   buttonText,
   collapseText,
   isButton,
+  isRoleButton,
   isScriptButton,
   isScriptLink,
   readBehindModal,
   renderedText,
+  scriptControls,
   shown,
 } from "./text";
 
@@ -102,6 +104,21 @@ function siteNames(document: Document): Set<string> {
 const titleParts = (title: string): string[] =>
   title.normalize("NFKC").split(/[|:;>»›–—―【】]|\s-|-\s/u);
 
+const editable =
+  "[contenteditable]:not([contenteditable='false' i]), [role='textbox' i], [role='spinbutton' i]";
+/**
+ * Whether the page has something to send or press: a form, or a shown field, button
+ * (`isRoleButton` included) or frame, whose content is not read. A script's link does not
+ * count, as a home page has such ones too, nor what stands in the page's chrome.
+ */
+const hasControls = (document: Document): boolean =>
+  queryAll(document, `form, button, input, select, textarea, iframe, ${editable}`).some(
+    (element) => (element.localName === "form" || shown(element)) && !inChrome(element),
+  ) ||
+  queryAll(document, scriptControls).some(
+    (element) => isRoleButton(element) && shown(element) && !inChrome(element),
+  );
+
 /**
  * What the page says of money (ADR 0035 amendment of 2026-12-30), read also behind an open
  * dialog, as a dialog may ask over the form it is for: whether it shows an amount or asks for
@@ -109,7 +126,8 @@ const titleParts = (title: string): string[] =>
  * transfer, a payment, an order, a withdrawal, a sale or the like (`namesMoneyMove`), as
  * digests. What a site shows on every page is left out: links, the header, the footer and the
  * navigation (`inChrome`), a logo (`isLogo`), what opens a menu (`opensMenu`) and the site's
- * own name (`siteNames`). No text or amount leaves the function.
+ * own name (`siteNames`). The headings of a page with nothing to send or press and no amount
+ * stand apart (`offers`). No text or amount leaves the function.
  */
 export const moneySigns = (document: Document): MoneySigns =>
   readingPage(() =>
@@ -126,15 +144,21 @@ export const moneySigns = (document: Document): MoneySigns =>
           ([button, text]) => namesMoneyMove(text) && !inChrome(button) && !opensMenu(button),
         );
       const titles = titleParts(document.title).filter(namesMoneyMove);
-      const words = [...headings, ...buttons].map(([, text]) => text);
-      const site = titles.length > 0 || words.length > 0 ? siteNames(document) : new Set<string>();
+      const named = headings.map(([, text]) => text);
+      const pressed = buttons.map(([, text]) => text);
+      const amount = pageAmount(document);
+      const site =
+        titles.length + named.length + pressed.length > 0 ? siteNames(document) : new Set<string>();
       const digests = (texts: readonly string[]) =>
         texts.filter((text) => !site.has(sameWords(text))).map(wordDigest);
-      // Merged with nothing, so that each digest stands once and their number is bounded.
+      // Merged with nothing, so that each digest stands once, their number is bounded, and the
+      // headings count as `words` beside an amount or a control.
       return mergeSigns(noMoneySigns, {
-        amount: pageAmount(document),
+        amount,
         titles: digests(titles),
-        words: digests(words),
+        words: digests(pressed),
+        offers: digests(named),
+        controls: hasControls(document),
       });
     }),
   );

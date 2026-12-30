@@ -19,27 +19,49 @@ export const moneySignsSchema = v.strictObject({
   titles: digests,
   /** The same of the headings and buttons. */
   words: digests,
+  /**
+   * The same of the headings, in place of `words`, of a page that shows no amount, form, field
+   * or button: they may only name what the site offers, as on a home page.
+   */
+  offers: digests,
+  /** Whether it has something to send or press: a form, or a shown field or button. */
+  controls: v.boolean(),
 });
 export type MoneySigns = v.InferOutput<typeof moneySignsSchema>;
 
-export const noMoneySigns: MoneySigns = { amount: "none", titles: [], words: [] };
+export const noMoneySigns: MoneySigns = {
+  amount: "none",
+  titles: [],
+  words: [],
+  offers: [],
+  controls: false,
+};
 
 const amounts = ["none", "shown", "asked"] as const;
 const joined = (left: readonly string[], right: readonly string[]) => [
   ...new Set([...left, ...right]),
 ];
 
-/** Both pages' signs, or one page's at two times: what it showed once still counts. */
+/**
+ * Both pages' signs, or one page's at two times: what it showed once still counts, so the
+ * headings of a page that ever had an amount or something to press are no mere offers.
+ */
 export function mergeSigns(left: MoneySigns, right: MoneySigns): MoneySigns {
+  const controls = left.controls || right.controls;
+  const amount = amounts[Math.max(amounts.indexOf(left.amount), amounts.indexOf(right.amount))]!;
+  const offering = amount === "none" && !controls;
   const titles = joined(left.titles, right.titles);
-  const words = joined(left.words, right.words);
-  const over = titles.length > MAX_MONEY_WORDS || words.length > MAX_MONEY_WORDS;
+  const headings = joined(left.offers, right.offers);
+  const said = joined(left.words, right.words);
+  const words = offering ? said : joined(said, headings);
+  const offers = offering ? headings.filter((word) => !words.includes(word)) : [];
+  const over = [titles, words, offers].some((list) => list.length > MAX_MONEY_WORDS);
   return {
-    amount: over
-      ? "asked"
-      : amounts[Math.max(amounts.indexOf(left.amount), amounts.indexOf(right.amount))]!,
+    amount: over ? "asked" : amount,
     titles: titles.slice(0, MAX_MONEY_WORDS),
     words: words.slice(0, MAX_MONEY_WORDS),
+    offers: offers.slice(0, MAX_MONEY_WORDS),
+    controls,
   };
 }
 

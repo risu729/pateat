@@ -76,29 +76,51 @@ const isSignIn = (signIn: SignIn | undefined, page: PageId): boolean =>
  * page itself, as one that signs in in place, counts for what it did not say before.
  */
 function moves(page: PageId, signs: MoneySigns, signIn: SignIn | undefined): boolean {
-  const site = signIn?.signs.titles ?? [];
   const own = signIn && isSignIn(signIn, page) ? signIn.signs : noMoneySigns;
   return (
     (signs.amount === "asked" && own.amount !== "asked") ||
-    [...signs.titles, ...signs.words].some(
-      (word) => !site.includes(word) && !own.words.includes(word),
-    )
+    namesMove(page, [...signs.titles, ...signs.words], signIn)
   );
+}
+
+/** Whether one of a page's `words` names more than the site, as {@link moves} reads it. */
+function namesMove(page: PageId, words: readonly string[], signIn: SignIn | undefined): boolean {
+  const site = signIn?.signs.titles ?? [];
+  const own = signIn && isSignIn(signIn, page) ? signIn.signs : noMoneySigns;
+  return words.some((word) => ![...site, ...own.words, ...own.offers].includes(word));
 }
 
 /**
  * What the pages up to `index` leave to the next one. A page left without a press, as one that
- * says it works on a transfer and goes on by itself, leaves what came before it.
+ * says it works on a transfer and goes on by itself, leaves what came before it. So does one
+ * whose headings name a transfer or the like while it has nothing to send or press (`offers`):
+ * it may be a home page that names what the site offers, or a step of a transfer that began
+ * on the page before.
  */
 function leaves({ pages, signIn }: Tab, index: number): Before {
+  let offered = false;
+  let unread = false;
+  // A page not known before a pressed one says nothing of what that one is.
+  const unknown = () => (offered ? "none" : "unknown");
   for (let at = index; at >= 0; at--) {
     const page = pages[at]!;
-    if (!page.signs) return "unknown";
-    if (moves(page, page.signs, signIn)) return "before";
-    // The login began a new visit.
-    if (page.pressed || isSignIn(signIn, page)) return "none";
-    // Every page since the tab's login is reported, so none came before the first.
-    if (at === 0) return page.after ?? "none";
+    if (page.signs) {
+      if (moves(page, page.signs, signIn)) return "before";
+      const offers = namesMove(page, page.signs.offers, signIn);
+      // The login began a new visit.
+      if (isSignIn(signIn, page) && !offers) return unread ? unknown() : "none";
+      if (page.pressed) {
+        if (!offers) return unread ? unknown() : "none";
+        // What was not read after it stays not known.
+        offered ||= !unread;
+      }
+    } else unread = true;
+    if (at === 0) {
+      // Every page since the tab's login is reported, so none came before the first.
+      const after = page.after ?? "none";
+      if (after === "before") return after;
+      return unread || after === "unknown" ? unknown() : "none";
+    }
   }
   return "unknown";
 }
@@ -222,7 +244,12 @@ export function createPageMoney(session: SessionValue) {
         const last = tab.pages.at(-1);
         const here = last && same(last, shown) ? last : undefined;
         const signs = mergeSigns(said, here?.signs ?? noMoneySigns);
-        if (signs.amount !== "none" || moves(shown, signs, tab.signIn)) return "here";
+        if (
+          signs.amount !== "none" ||
+          moves(shown, signs, tab.signIn) ||
+          namesMove(shown, signs.offers, tab.signIn)
+        )
+          return "here";
         const before = tab.pages.length - (here ? 2 : 1);
         return before < 0 ? (here?.after ?? "unknown") : leaves(tab, before);
       }),
@@ -243,10 +270,10 @@ export function createPageMoney(session: SessionValue) {
         const here = last && same(last, shown) ? last : undefined;
         if (!pressedSince(tab, pages.length - (here ? 1 : 0))) return false;
         const signs = mergeSigns(said, here?.signs ?? noMoneySigns);
-        const site = [...signIn.signs.titles, ...signIn.signs.words];
+        const site = [...signIn.signs.titles, ...signIn.signs.words, ...signIn.signs.offers];
         return (
           (signs.amount === "asked" && signIn.signs.amount !== "asked") ||
-          signs.words.some((word) => !site.includes(word))
+          [...signs.words, ...signs.offers].some((word) => !site.includes(word))
         );
       }),
     /** The tab closed, or no login of it is known any more. */
