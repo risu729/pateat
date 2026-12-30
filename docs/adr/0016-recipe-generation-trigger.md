@@ -35,6 +35,11 @@ Amended on 2026-11-08 by
 password form" below also means the page after a submitted `one-time-code` form
 or a passkey Pateat answered.
 
+Amended on 2026-12-30 (an agent's choice, not confirmed by the owner;
+implemented): the radio buttons of
+[a choice the page has already made](#amendment-2026-12-30-a-choice-the-page-has-already-made)
+no longer make a login page's description incomplete.
+
 Amended on 2026-10-18 by [ADR 0049](0049-start-at-a-later-step.md) (owner, 01:40
 UTC, implemented): a page that shows a later step a login may start at is not
 sent; the existing recipe logs in there.
@@ -729,3 +734,41 @@ headings ask for a one-time code (`pageAsksForCode`) never counts. The words the
 sign-up forms stay out, and conditions 1, 2 and 4 still apply. Not covered: a
 number named otherwise, such as a bank's `口座番号` as its login ID, `会員No.`,
 or an ID (`ログインID`) in such an input.
+
+## Amendment 2026-12-30: a choice the page has already made
+
+Status: chosen by an agent for
+[issue 2595](https://github.com/risu729/pateat/issues/2595), not confirmed by
+the owner; implemented.
+
+Yodobashi's login form asks whether the visitor is a member, with the member's
+answer already chosen:
+
+```html
+<input type="radio" name="loginType" checked> ヨドバシ・ドット・コム会員
+<input name="memberId" autocomplete="username">
+<input name="password" type="password">
+<input type="radio" name="loginType"> 新規会員登録
+```
+
+Each radio button made the description incomplete (`unsupported-control`), so
+the page was never sent, neither for a new recipe nor for a repair. A recipe
+learned in a browser that remembered the member ID, whose page asks for the
+password alone, could then never learn the page that asks for both.
+
+Decision: in a login form, a radio button of a group in which one is already
+chosen is left out of the description and no longer makes it incomplete. The
+group is the browser's own: the same `name`, form and tree. Pateat neither
+presses it nor tells the service of it. The page stays incomplete, as before,
+when:
+
+1. no button of the group is chosen, or the radio button has no name;
+2. the chosen answer's label registers an account (`registerWording`, as
+   新規会員登録 or "New customer"), as the fields are then for a new account;
+3. a field of the form goes with an answer that is not chosen (`choosingRadio`,
+   [ADR 0061](0061-personal-details-during-a-login.md#choice-radios)).
+
+Not covered: a choice of what one shared field takes, such as "email" or "phone
+number" above one input. The site's own answer stands, and a login that types
+the other kind fails at the site as a wrong value does. Such a page got no
+recipe at all before.

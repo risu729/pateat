@@ -367,6 +367,44 @@ export function registerLoginVisibility({
       expect(gap(html, inShadow), html).toEqual([false, expected]);
   });
 
+  it("leaves out a choice the page has already made (ADR 0016 amendment of 2026-12-30)", () => {
+    const read = (html: string) => {
+      page(html);
+      const result = extractLoginObservation();
+      if (!result.ok) throw new Error(`no observation: ${result.reason}`);
+      return [
+        result.gap,
+        ...result.observation.candidates.map(({ role, target }) => [role, target.value]),
+      ];
+    };
+    const fields = `<input id="u"><input id="p" type="password"><button id="go">Log in</button>`;
+    const radio = (label: string, rest = "") =>
+      `<label><input type="radio" name="loginType" ${rest}>${label}</label>`;
+    const sent = [undefined, ["text", "u"], ["password", "p"], ["button", "go"]];
+    // As Yodobashi's login page (#2595): the member's answer is chosen already.
+    const member = radio("会員", "checked");
+    expect(read(`<form>${member}${fields}${radio("新規会員登録")}</form>`)).toEqual(sent);
+    // Outside every form too, beside the fields.
+    expect(read(`<div>${member}${fields}${radio("新規会員登録")}</div>`)).toEqual(sent);
+    // Nothing chosen: the person, or the site's script, must still choose.
+    for (const open of [
+      `${radio("会員")}${fields}${radio("新規会員登録")}`,
+      // The answer that registers is chosen, so the fields are for a new account.
+      `${radio("会員")}${fields}${radio("新規会員登録", "checked")}`,
+      `${radio("Member")}${fields}${radio("New customer", "checked")}`,
+      // A radio without a name is in no group, and one of another name is in another.
+      `<input type="radio" checked>${fields}`,
+      `${member}${fields}<input type="radio" name="other">`,
+      // The password goes with the answer that is not chosen.
+      `${radio("Code", "checked")}<input id="u">${radio("Password")}<input id="p" type="password"><button id="go">Log in</button>`,
+    ])
+      expect(read(`<form>${open}</form>`)[0], open).toBe("unsupported-control");
+    // The same name in another form is another group.
+    expect(read(`<form>${member}</form><form>${radio("新規会員登録")}${fields}</form>`)[0]).toBe(
+      "unsupported-control",
+    );
+  });
+
   it("names a login form's button by its accessible name when nothing else does (ADR 0048 amendment of 2026-10-23)", () => {
     // A submit input without a value, laid over the text that labels it (Amazon.co.jp,
     // 2026-10-23).

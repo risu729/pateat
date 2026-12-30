@@ -17,6 +17,8 @@ import {
   readingPage,
 } from "../page/shadow";
 import { inPageChrome } from "../page/account-list";
+import { chosenInGroup, choosingRadio } from "../page/choice-radio";
+import { registerWording } from "../page/registration-page";
 import { codeMarked } from "../page/target-state";
 import { clickLayers } from "../page/overlaid-control";
 import { passwordFormFieldTarget } from "../page/password-form-field";
@@ -40,7 +42,14 @@ import { signOnTexts } from "./extract-sign-on-text";
 import { withSplitParts } from "./extract-split";
 import { characterSelects, withCharacterMembers } from "./extract-characters";
 import { fieldLabel } from "./extract-labels";
-import { maxCandidates, landmarks, fillTypes, presence, enabled } from "./extract-controls";
+import {
+  maxCandidates,
+  landmarks,
+  fillTypes,
+  presence,
+  enabled,
+  typedFields,
+} from "./extract-controls";
 import { locators, locatorIndex, locate, type LocatorIndex } from "./extract-locators";
 import {
   autocomplete,
@@ -198,7 +207,8 @@ function loginFormsOf(
  * button away from the fields outside every form when another button outside every form
  * is located, or a checkbox the page does not require, which is left out) or a control
  * the executor cannot act on marks the observation incomplete when it is in a login form
- * (`loginFormsOf`); any other form with one is left out entirely. More than 48
+ * (`loginFormsOf`), but for the radio buttons of a choice the page has already made, which
+ * are left out; any other form with one is left out entirely. More than 48
  * candidates mark it incomplete too, and inference rejects an incomplete observation. An
  * incomplete result names its first cause in `loginGaps` order as `gap`, for the log
  * only. A page without a field is refused, and so is one where nothing can be located.
@@ -455,6 +465,28 @@ function readLogin(
     passkeyButton(entry) &&
     !closestAcross(entry.draft.element, landmarks) &&
     neighbourModals.has(modalOf(entry.draft.element, open));
+  // Whether an entry is a radio button of a choice the page has already made and the
+  // sign-in need not touch (ADR 0016 amendment of 2026-12-30), as Yodobashi's 会員 beside
+  // 新規会員登録. The choice stays the page's: one that registers someone, and one whose other
+  // answer a field of the form goes with (`choosingRadio`), still flaw the form.
+  const settledRadio = ({ form, element }: { form: HTMLFormElement | null; element: Element }) => {
+    if (!(element instanceof HTMLInputElement && element.type === "radio") || !loginForms.has(form))
+      return false;
+    const chosen = chosenInGroup(element);
+    return (
+      chosen !== undefined &&
+      !registerWording.test((fieldLabel(chosen) ?? "").normalize("NFKC")) &&
+      !found.some((entry) => {
+        const input = entry.kind === "candidate" ? entry.draft.element : entry.field;
+        return (
+          entry.form === form &&
+          input instanceof HTMLInputElement &&
+          input.matches(typedFields) &&
+          choosingRadio(input)?.checked === false
+        );
+      })
+    );
+  };
   for (const entry of found) {
     const around =
       entry.kind === "candidate" &&
@@ -487,6 +519,7 @@ function readLogin(
         !containsAcross(formlessArea, entry.element)
       )
         continue;
+      if (settledRadio(entry)) continue;
       flaw(entry.form, entry.field ? "unfillable-field" : "unsupported-control");
     } else if (entry.draft.role === "link") {
       if (entry.form) links.push(entry);

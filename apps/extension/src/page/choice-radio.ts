@@ -63,3 +63,21 @@ export function chooseFor(input: HTMLInputElement | HTMLSelectElement): boolean 
   radio.click();
   return radio.checked;
 }
+
+/**
+ * The button a radio's group already has chosen, by the browser's own grouping: radios of
+ * one `name` with the same form owner in the same tree. Undefined with none chosen, and for
+ * a radio without a name, which is in no group.
+ */
+export function chosenInGroup(radio: HTMLInputElement): HTMLInputElement | undefined {
+  if (!radio.name) return undefined;
+  const form = formOf(radio);
+  const root = radio.getRootNode();
+  return queryAll<HTMLInputElement>(radio.ownerDocument, "input[type='radio' i]").find(
+    (other) =>
+      other.checked &&
+      other.name === radio.name &&
+      formOf(other) === form &&
+      other.getRootNode() === root,
+  );
+}

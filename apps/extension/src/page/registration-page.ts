@@ -52,7 +52,7 @@ const ownPasswordInput = /\b(?:vault|archive|zip)\b/iu;
 const passwordWording = /パスワード|\bpass ?(?:word|code|phrase)s?\b/iu;
 const pinWording = /暗証番号|\bpin\b/iu;
 /** Words of a page that registers someone. 「パスワード登録」 only sets a password. */
-const registerWording = new RegExp(
+export const registerWording = new RegExp(
   `${creationText.source}|(?<!パスワード[のを]?\\s*)登録(?!済|情報|内容)|入会|応募|エントリー|申し?込|開設|サイン ?アップ|\\b(?:regist(?:er|ration|ering)?|signup|apply|entry|join|enroll?(?:ment)?|get started|new (?:account|customer|member))\\b`,
   "iu",
 );
