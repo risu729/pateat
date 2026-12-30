@@ -17,6 +17,7 @@ import { send } from "./attempt";
 import { pressedSentRoute } from "./destination-option";
 import { destinationChosen } from "./sent-code";
 import { asksForPasskey, codeStep, mayPressKeys, selfSubmitStep } from "./steps";
+import { mayTypeAfterPress } from "./identifier-first";
 import { mayGoUnasked } from "./passkey-unasked";
 import type { StepSecrets } from "./step-values";
 import type { Runtime } from "./state";
@@ -167,9 +168,10 @@ export function deliverStep(
       ? run.recipe.handlers?.[ownHandler]?.kind
       : undefined;
   const codeStart = startKind === "sent-code" || startKind === "totp" ? startKind : undefined;
-  const responses = mayGoUnasked(rt, run, operation.stepIndex)
-    ? registrableSite(run.live.document.origin)
-    : undefined;
+  const responses =
+    mayGoUnasked(rt, run, operation.stepIndex) || mayTypeAfterPress(run, operation.stepIndex)
+      ? registrableSite(run.live.document.origin)
+      : undefined;
   const execute = () =>
     send(rt, run.live, {
       type: "login.execute",

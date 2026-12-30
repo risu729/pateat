@@ -125,7 +125,7 @@ export function createBrowserFake() {
     /** The hosts the document's terms and privacy links lead to; unanswered when unset. */
     termsHosts: undefined as { hosts: string[]; doubted: string[] } | undefined,
     /** What the document says of its scripts' requests since a press; no error when unset. */
-    responses: undefined as undefined | { quietMs?: number; changed?: true },
+    responses: undefined as undefined | { quietMs?: number; changed?: true; replaced?: true },
     /** Whether the document says it has finished loading, with its signs. */
     loaded: true,
     /** The person's own presses in the page, which end its wait for a CAPTCHA as a change does. */

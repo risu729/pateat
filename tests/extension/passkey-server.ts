@@ -99,7 +99,9 @@ if (location.search === '?unattended') window.pending = window.request({ challen
  * "Sign in with a password" only counts its presses. With `?refused` the button first asks
  * for its options, which the site refuses, and then nothing follows (ADR 0034 amendment of
  * 2026-12-25); with `?refused&asks` the page then asks for a passkey all the same, with
- * options Pateat leaves to the browser.
+ * options Pateat leaves to the browser. With `?opens` the page first shows a view with a
+ * password whose passkey button can be pressed at once and only opens the view above (ADR
+ * 0027 amendment of 2026-12-30).
  */
 export const identifierPasskeyPageHtml = (
   allow: string,
@@ -110,9 +112,22 @@ export const identifierPasskeyPageHtml = (
 const b64u = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
   .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 const fromB64u = (value) => Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+window.evidence = { passkeyClicks: 0, passwordClicks: 0, account: null };
+const app = document.getElementById('app');
+if (new URLSearchParams(location.search).has('opens')) {
+  const asking = app.innerHTML;
+  app.innerHTML = '<h1>Sign in</h1><label>User ID<input name="id" autocomplete="username"></label>' +
+    '<label>Password<input type="password" name="password"></label>' +
+    '<button type="button" disabled>Sign in</button><button id="opener" type="button">Sign in with a passkey</button>';
+  document.getElementById('opener').addEventListener('click', () => {
+    window.evidence.opened = (window.evidence.opened ?? 0) + 1;
+    app.innerHTML = asking;
+    listen();
+  });
+} else listen();
+function listen() {
 const account = document.getElementById('account');
 const passkey = document.getElementById('passkey');
-window.evidence = { passkeyClicks: 0, passwordClicks: 0, account: null };
 account.addEventListener('input', () => { passkey.disabled = account.value === ''; });
 document.getElementById('password-login').addEventListener('click', () => { window.evidence.passwordClicks++; });
 passkey.addEventListener('click', () => {
@@ -140,6 +155,7 @@ passkey.addEventListener('click', () => {
     };
   }, (error) => ({ error: error.name }));
 });
+}
 </script></body></html>`;
 
 /**

@@ -23,6 +23,7 @@ import {
   mayPressPasskey,
   stopJudgedAs,
   mayRefill,
+  mayTypeIdentifier,
   mayEndInOpenedTab,
 } from "./policy";
 import {
@@ -385,23 +386,24 @@ function createLoginAttemptMachine() {
       // sends it only while the button shows but cannot be pressed.
       canTypeIdentifierFirst: ({ context, event }) =>
         event.type === "IDENTIFIER_FIRST" &&
-        context.route === "passkey" &&
-        context.identifierFirst === undefined &&
-        context.stepIndex === 0 &&
-        context.stepCount === 1 &&
+        event.pressed !== true &&
         context.operationId === undefined &&
         context.retryRequired !== true &&
         context.submissions === 0 &&
-        context.handlers.length === 0 &&
-        context.chooser === undefined &&
-        context.stopAt === undefined &&
-        context.startStep === undefined &&
-        context.fillOnly !== true &&
-        context.signInFill !== true &&
-        context.settled !== true &&
-        context.document.frameId === 0 &&
-        context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
-        sameScope(context.document, event.document),
+        mayTypeIdentifier(context, event),
+      // After that click, still in flight, which only opened the view that asks for the
+      // identifier, in the same document (ADR 0027 amendment of 2026-12-30): once, as the
+      // login then types its identifier first.
+      canTypeIdentifierPressed: ({ context, event }) =>
+        event.type === "IDENTIFIER_FIRST" &&
+        event.pressed === true &&
+        context.operationKind === "click" &&
+        context.mutationIntent === true &&
+        context.submissions === 1 &&
+        context.failureShown !== true &&
+        context.maxSubmissions < MAX_ATTEMPT_SUBMISSIONS &&
+        context.document.documentId === event.document.documentId &&
+        mayTypeIdentifier(context, event),
       // After the `passkey` route's click on its button, which is still in flight, before
       // anything else ran or the result settled, in the tab's page (ADR 0060 amendment of
       // 2026-11-18); after the identifier's fills too, for a login that typed them before
@@ -711,6 +713,11 @@ function createLoginAttemptMachine() {
           HANDLER: { guard: "canEnterHandler", target: "ready", actions: "record" },
           STOP_JUDGING: { guard: "canJudgeSecondFactor", actions: "record" },
           LAYOUT: { guard: "canSwitchLayout", target: "ready", actions: "record" },
+          IDENTIFIER_FIRST: {
+            guard: "canTypeIdentifierPressed",
+            target: "ready",
+            actions: "record",
+          },
           IDENTIFIER_LAYOUT: {
             guard: "canTakeIdentifierLayout",
             target: "ready",

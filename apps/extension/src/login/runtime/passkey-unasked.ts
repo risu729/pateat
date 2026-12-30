@@ -129,16 +129,16 @@ async function asksInstead(rt: Runtime, run: Execution): Promise<void> {
  * request, and no step of the person's own. A restarted worker knows neither, so it leaves
  * the page to the person as before.
  */
-function unaskedPress(rt: Runtime, run: Execution): number | undefined {
+export function pressWithoutRequest(rt: Runtime, run: Execution): number | undefined {
   const { document } = run.live;
   const effect = rt.effects.get(document.tabId);
   if (
     run.heldClick !== run.metadata.stepIndex ||
     run.heldForCaptcha === true ||
-    !mayGoUnasked(rt, run, run.metadata.stepIndex) ||
     effect?.attemptId !== run.metadata.id ||
     effect.document.documentId !== document.documentId ||
-    (asksOf(rt, run)?.at ?? -1) >= effect.at ||
+    // Since the first press, for a login that pressed again after its identifier.
+    (asksOf(rt, run)?.at ?? -1) >= Math.min(effect.at, run.unasked?.since ?? effect.at) ||
     // The page's own request came before the step it stands for (ADR 0034 amendment of
     // 2026-12-26).
     bridgeAnswer(rt, run) !== undefined
@@ -147,6 +147,10 @@ function unaskedPress(rt: Runtime, run: Execution): number | undefined {
   const step = rt.personSteps.get(`${document.tabId} ${document.origin}`);
   return step && step.at >= effect.at ? undefined : effect.at;
 }
+
+/** Such a press of a login that may go on without the passkey (`mayGoUnasked`). */
+const unaskedPress = (rt: Runtime, run: Execution): number | undefined =>
+  mayGoUnasked(rt, run, run.metadata.stepIndex) ? pressWithoutRequest(rt, run) : undefined;
 
 /**
  * Goes on without the passkey while the pressed button is held, once the site shows that it
@@ -242,21 +246,22 @@ export async function wentOnWithoutButton(
 
 /**
  * Whether the page asked for a passkey after all, in the same document, once the login went
- * on to its password: one left to the browser unread counts. A conditional request alone,
+ * on to its password, or to its identifier until the button is pressed again: one left to the browser unread counts. A conditional request alone,
  * which each sign-in form may make for its autofill, shows no prompt and does not.
  */
 function askedLate(rt: Runtime, run: Execution): boolean {
+  const { route, identifierFirst, stepIndex } = run.metadata;
   return (
     run.unasked !== undefined &&
-    run.metadata.route === "password" &&
+    (route === "password" || (identifierFirst !== undefined && stepIndex <= identifierFirst)) &&
     run.unasked.documentId === run.live.document.documentId &&
     (asksOf(rt, run)?.promptAt ?? -1) >= run.unasked.since
   );
 }
 
 /**
- * Stops a login that went on to its password when the page asks for a passkey after all,
- * before its next step goes to the page: once the site asked, the password never follows.
+ * Stops a login that went on when the page asks for a passkey after all, before its next step
+ * goes to the page: once the site asked, neither the password nor a second press follows.
  * An `undelivered` operation, whose intent is recorded already, is ended first: a fill as one
  * that changed nothing, a click as one that may have submitted, as `expire` records them.
  * Returns whether it stopped.

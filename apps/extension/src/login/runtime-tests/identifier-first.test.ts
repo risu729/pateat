@@ -276,4 +276,121 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
     expect(named(reports)).toEqual([]);
     expect(secretRead(h)).toBe(false);
   });
+
+  // As JRE ID's page on 2026-12-30 (#2583): the password view's small passkey button can be
+  // pressed at once, and only opens the view whose button waits for the identifier.
+  describe("whose press only opens the view that asks for the identifier", () => {
+    const passkeyClick = `click:${button.value}`;
+    /** The first press swaps the view; the second one asks for the passkey (`answered`). */
+    const opensView = (h: () => ReturnType<typeof start>["h"], opened?: () => void) => {
+      shows(false);
+      fake.state.responses = undefined;
+      let presses = 0;
+      const { onExecute } = fake.state;
+      fake.state.onExecute = async (message, tabId) => {
+        await onExecute?.(message, tabId);
+        const step = (message["operation"] as { step: LoginStep }).step;
+        if (step.kind !== "click" || step.target.value !== button.value) return;
+        presses++;
+        if (presses === 1) {
+          fake.state.disabled = new Set([button.value]);
+          fake.state.responses = { replaced: true };
+          opened?.();
+        } else h().login.passkeyAsked(1, origin, true);
+      };
+    };
+    const submissions = () => status()?.[0]?.["submissions"];
+
+    it("types the identifier there and presses its button once", async () => {
+      vi.useFakeTimers();
+      let h: ReturnType<typeof start>["h"];
+      opensView(() => h);
+      const started = start();
+      h = started.h;
+      await h.hello();
+      await until(() => executed().length >= 3);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(executed()).toEqual([passkeyClick, "fill:account", passkeyClick]);
+      expect(status()?.[0]).toMatchObject({ route: "passkey", identifierFirst: 1 });
+      expect(submissions()).toBe(2);
+      expect(
+        started.reports.flatMap((entry) =>
+          entry.type === "attempt" && entry.routeChange ? [entry.routeChange] : [],
+        ),
+      ).toEqual(["identifier-first"]);
+    });
+
+    it.each([
+      ["the page asked for a passkey", (h) => h.login.passkeyAsked(1, origin, false)],
+      ["the pressed button stays", () => (fake.state.responses = {})],
+      [
+        "the page changed otherwise",
+        () => (fake.state.responses = { replaced: true, changed: true }),
+      ],
+      ["its button can be pressed", () => (fake.state.disabled = new Set())],
+    ] as [string, (h: ReturnType<typeof start>["h"]) => unknown][])(
+      "types nothing when %s",
+      async (_name, happens) => {
+        vi.useFakeTimers();
+        let h: ReturnType<typeof start>["h"];
+        opensView(
+          () => h,
+          () => happens(h),
+        );
+        h = start().h;
+        await h.hello();
+        await until(() => executed().length === 1);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(executed()).toEqual([passkeyClick]);
+      },
+    );
+
+    // The site drew its button anew while it fetched the options, and asks after all.
+    it.each([["while the identifier is typed"], ["while the button is waited for"]])(
+      "neither presses again nor types a password when the page asks %s",
+      async (when) => {
+        vi.useFakeTimers();
+        let h: ReturnType<typeof start>["h"];
+        opensView(() => h);
+        const ask = () => h.login.passkeyAsked(1, origin, true);
+        const { onExecute } = fake.state;
+        fake.state.onExecute = async (message, tabId) => {
+          await onExecute?.(message, tabId);
+          const step = (message["operation"] as { step: LoginStep }).step;
+          if (step.kind !== "fill") return;
+          if (when === "while the identifier is typed") ask();
+          else fake.state.onAwait = ask;
+        };
+        h = start().h;
+        await h.hello();
+        await until(() => executed().length >= 2);
+        await vi.advanceTimersByTimeAsync(130_000);
+        expect(executed()).toEqual([passkeyClick, "fill:account"]);
+        expect(status()?.[0]).toMatchObject({ route: "passkey" });
+      },
+    );
+
+    it("types no password after the second press asked for a passkey", async () => {
+      vi.useFakeTimers();
+      let h: ReturnType<typeof start>["h"];
+      opensView(() => h);
+      const started = start();
+      h = started.h;
+      await h.hello();
+      await until(() => executed().length >= 3);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(executed()).toEqual([passkeyClick, "fill:account", passkeyClick]);
+    });
+
+    it("types no secret", async () => {
+      vi.useFakeTimers();
+      let h: ReturnType<typeof start>["h"];
+      opensView(() => h);
+      h = start("password").h;
+      await h.hello();
+      await until(() => executed().length === 1);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(executed()).toEqual([passkeyClick]);
+    });
+  });
 });

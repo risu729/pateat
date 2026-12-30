@@ -33,7 +33,7 @@ import { codePageDigest } from "../page/code-page";
 import { loginFormInputs } from "../page/picture-check";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
-import { changedSincePress, quietSinceError } from "./content-responses";
+import { changedSincePress, quietSinceError, replacedPressed } from "./content-responses";
 import { detailFill } from "./content-detail-fill";
 import { matchingUsername, sharedSiteValue, siteUntouched, siteValue } from "../page/site-values";
 import { commandSchema, LOGIN_STEP_WAIT_MS, reconnectSchema } from "./wire";
@@ -238,6 +238,7 @@ export function createContentListener(context: ContentSession) {
               ok: true,
               ...(quietMs === undefined ? {} : { quietMs }),
               ...(changedSincePress(context, document) ? { changed: true } : {}),
+              ...(replacedPressed(context) ? { replaced: true } : {}),
             },
       );
       return false;

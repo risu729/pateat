@@ -326,7 +326,11 @@ function recipeEvents(
   // A `passkey` login whose button waits for the identifier types it first (ADR 0027
   // amendment of 2026-12-11), with the steps the runtime counts on the state's recipe.
   const identifier = metadata.route === "passkey" ? identifierFirstSteps(recipe) : 0;
-  if (identifier > 0) events.push({ type: "IDENTIFIER_FIRST", steps: identifier, document });
+  if (identifier > 0) {
+    events.push({ type: "IDENTIFIER_FIRST", steps: identifier, document });
+    // Its press opened the view that asks for the identifier (amendment of 2026-12-30).
+    events.push({ type: "IDENTIFIER_FIRST", steps: identifier, document, pressed: true });
+  }
   // A new document that shows the first step's empty fields again (ADR 0022 amendment of
   // 2026-12-25).
   if (metadata.operationKind === "fill") events.push({ type: "REFILL", document });
@@ -538,6 +542,19 @@ function broken(
     // After a passkey button, the layout it led to starts at its own first step (ADR 0060
     // amendment of 2026-11-18): the button's click is none of its steps.
     !(type === "IDENTIFIER_LAYOUT" && to.layout !== from.layout) &&
+    // After a passkey button that only opened the view asking for the identifier, once (ADR
+    // 0027 amendment of 2026-12-30), with one more press allowed.
+    !(
+      type === "IDENTIFIER_FIRST" &&
+      event["pressed"] === true &&
+      from.route === "passkey" &&
+      from.operationKind === "click" &&
+      from.submissions === 1 &&
+      from.identifierFirst === undefined &&
+      to.identifierFirst !== undefined &&
+      to.maxSubmissions === from.maxSubmissions + 1 &&
+      to.document.documentId === from.document.documentId
+    ) &&
     // A click left to the person under a CAPTCHA that passed by itself is pressed once by
     // Pateat (ADR 0029, S4, owner 2026-12-19).
     !(
@@ -562,13 +579,14 @@ function broken(
   if (from.route === "passkey" && to.route === "password" && to.passkeyLeft !== true)
     names.push("left the passkey route without recording it");
   // A `passkey` login types its identifier before its button only before anything was
-  // submitted or is in flight, in the tab's page (ADR 0027 amendment of 2026-12-11).
+  // submitted or is in flight, in the tab's page (ADR 0027 amendment of 2026-12-11), or
+  // after its button's one press, still in flight (amendment of 2026-12-30).
   if (
     to.identifierFirst !== undefined &&
     from.identifierFirst === undefined &&
-    (from.submissions > 0 ||
-      from.operationId !== undefined ||
-      from.state !== "ready" ||
+    ((event["pressed"] === true
+      ? from.submissions !== 1 || from.operationKind !== "click" || from.state !== "awaiting-result"
+      : from.submissions > 0 || from.operationId !== undefined || from.state !== "ready") ||
       from.stepIndex !== 0 ||
       from.stepCount !== 1 ||
       from.handlers.length !== 0 ||

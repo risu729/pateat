@@ -2589,6 +2589,10 @@ login as a policy refusal (`POLICY_CHANGED`, cause `plan`, reason
 frame, on a chooser, for a fill-only or sign-in fill login, or once anything ran
 or was submitted
 ([ADR 0027 amendment of 2026-12-11](adr/0027-per-account-login-routes.md#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier)).
+Since 2026-12-30 a click that only opened, in the same document, the view with
+such a button counts too: the page made no passkey request and took the clicked
+button out, so the login types the identifier and clicks the new button, once
+([ADR 0027 amendment of 2026-12-30](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-passkey-button-that-only-opens-the-view-asking-for-the-identifier)).
 After that click the switch to a layout that asks for the account applies as
 above. Otherwise the click needs no binding, and a login on the route that
 reaches no signed-in page is watched as a `password` login is, settling as

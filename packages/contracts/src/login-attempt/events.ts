@@ -224,11 +224,17 @@ export const loginAttemptEventSchema = v.variant("type", [
    * click. It stays on the `passkey` route, whose page's request is answered as before.
    * The runtime checks the steps and the account's plan on them before sending it.
    * `IDENTIFIER_LAYOUT` may follow the click, as on any `passkey` login.
+   *
+   * `pressed`: after that click instead, which only opened the view of the page that asks for
+   * the identifier and disables the button until then (ADR 0027 amendment of 2026-12-30). The
+   * login then types it and presses once more; the first press stays spent. The runtime
+   * checks that the page made no passkey request and replaced the button it pressed.
    */
   v.strictObject({
     type: v.literal("IDENTIFIER_FIRST"),
     steps: v.pipe(integer(MAX_ATTEMPT_STEPS - 1), v.minValue(1)),
     document: loginDocumentSchema,
+    pressed: v.optional(v.literal(true)),
   }),
   /**
    * After the `passkey` route's click on its button, the page on the button's path shows

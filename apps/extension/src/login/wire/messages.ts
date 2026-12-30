@@ -256,12 +256,14 @@ export const titleReplySchema = v.strictObject({
 });
 /**
  * What a document answers to `login.responses`: no `quietMs` without an error, and whether
- * the page changed since the press or may ask for a passkey unseen (`changedSincePress`).
+ * the page changed since the press or may ask for a passkey unseen (`changedSincePress`), or
+ * took the pressed button out (`replacedPressed`).
  */
 export const responsesReplySchema = v.strictObject({
   ok: v.literal(true),
   quietMs: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0))),
   changed: v.optional(v.literal(true)),
+  replaced: v.optional(v.literal(true)),
 });
 /** What a document answers to `login.code.watch`: its code field's digest now. */
 export const codeWatchReplySchema = v.strictObject({
