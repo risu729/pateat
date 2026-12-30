@@ -873,6 +873,10 @@ these parts:
   that cannot be read, or a changed setting, also signs nothing. One that the
   settings exclude is not compared, as in the ordinary extension. The request
   waits for the first settings sync before its 30 seconds start.
+- The [platform authenticator](#existing-passkeys) that sites are told of. It
+  needs synced settings and a connection that is not revoked instead of a vault
+  on the device, and there is none on a paused site, as there is no chooser
+  ([ADR 0093](adr/0093-recludat-managed-vault.md#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30)).
 - Sign-ins through an identity provider. The ordinary flow asks Recludat for the
   text of the item's `SSO` fields and for the
   [usernames it compares](../apps/extension/src/vault/recludat-sso.ts). There is
@@ -902,7 +906,8 @@ between and during logins:
 - A stopped service worker starts again with the next page and signs in.
 
 [Another test](../tests/extension/managed-passkey.spec.ts) answers an autofill
-request and one of a related origin.
+request and one of a related origin, and reads whether the browser has a
+platform authenticator.
 [Another test](../tests/extension/managed-sso.spec.ts) signs in through a
 synthetic identity provider, once from a URL and once from a label with a saved
 provider account.
@@ -6234,6 +6239,18 @@ crypto Worker signs with the stored vault passkey, keeping the private key
 inside the Worker and signing only zero-counter assertion data for that
 credential's RP ID. The probe build adds `http://localhost/*` scripts and a
 synthetic test-vector key for that origin.
+
+Some sites offer a passkey only where the browser has a platform authenticator.
+Where Chrome says that it has none, the
+[page script](../apps/extension/src/passkeys/platform.ts) of every build asks
+the background, and says that there is one if Pateat
+[takes](../apps/extension/src/passkeys/platform-answer.ts) the site's passkey
+requests: a vault is connected, open or locked, and the site is not left to the
+browser. It covers `isUserVerifyingPlatformAuthenticatorAvailable()` and the two
+matching client capabilities. The answer never depends on what the vault holds.
+A page that asks neither, or a browser with a platform authenticator, causes no
+message
+([ADR 0007](adr/0007-existing-passkey-assertions.md#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30)).
 
 When several signable passkeys match and none is the site default, the
 background opens the chooser window `passkey-picker.html`

@@ -192,6 +192,8 @@ export async function startHost(service: SyncService) {
   const seen: Seen[] = [];
   const state: {
     down: boolean;
+    /** The service no longer accepts the browser's host. */
+    revoked?: boolean;
     settings?: Promise<void>;
     vault: Vault;
     /** The key generation the host recorded when it launched the browser. */
@@ -235,6 +237,10 @@ export async function startHost(service: SyncService) {
     }
     if (state.down) {
       response.writeHead(503).end();
+      return;
+    }
+    if (state.revoked) {
+      response.writeHead(401).end(JSON.stringify({ error: "device_revoked" }));
       return;
     }
     if (url === "/v1/settings") await state.settings;
@@ -333,7 +339,14 @@ export async function publish(service: SyncService, chosen = recipe) {
 }
 
 /** Stores the settings that let Pateat use the synthetic account. */
-export async function publishSettings(service: SyncService, bindings: unknown[] = []) {
+export async function publishSettings(
+  service: SyncService,
+  bindings: unknown[] = [],
+  sites: {
+    excludedSites?: { hostname: string; includeSubdomains: boolean }[];
+    passkeyBrowserSites?: { hostname: string }[];
+  } = {},
+) {
   const stored = await service.request("/v1/settings", {
     method: "PUT",
     body: {
@@ -350,6 +363,7 @@ export async function publishSettings(service: SyncService, bindings: unknown[] 
         passkeyBrowserSites: [],
         siteDefaults: [],
         bindings,
+        ...sites,
       },
     },
   });

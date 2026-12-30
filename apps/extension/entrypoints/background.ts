@@ -34,6 +34,7 @@ import { createPasskeyBrowserSites, watchSettingsWrites } from "../src/passkeys/
 import { createLoginReprompt, createVaultPasswordCheck } from "../src/login/reprompt";
 import { createBrowserPasskeyChooser } from "../src/passkeys/browser-chooser";
 import { createPasskeyCreateHandler } from "../src/passkeys/create";
+import { answersPasskeys } from "../src/passkeys/platform-answer";
 import { createProbePasskeySource } from "../src/passkeys/probe";
 import { readPasskeyPolicy } from "../src/passkeys/policy";
 import { createRelatedOrigins } from "../src/passkeys/related-origins";
@@ -149,6 +150,9 @@ export default defineBackground(() => {
     import.meta.env.MODE === "probe" ? createConnectionProbeTransport() : undefined;
   const vaultSyncRecords = createVaultSyncRecords(createBrowserVaultSyncStorage());
   const ssoNotices = ssoVaultNotices();
+  // Whether a managed browser may use its vault: its settings are synced and not revoked.
+  const managedReady = async () =>
+    !(await service.settingsSyncPending()) && !(await service.connection())?.rejected;
   // ADR 0093: in Lustret's managed browser the vault and the service are reached through the
   // browser's own host. Everything else is the ordinary runtime.
   const managed =
@@ -157,8 +161,7 @@ export default defineBackground(() => {
           fetch: createManagedFetch(),
           agent: createAgentAccounts(),
           vault: createManagedVault({
-            ready: async () =>
-              !(await service.settingsSyncPending()) && !(await service.connection())?.rejected,
+            ready: managedReady,
             // Outside the settings store's queue, where a save waits for this vault's catalog.
             settings: async () => (await settings.readStored()).settings,
           }),
@@ -955,6 +958,18 @@ export default defineBackground(() => {
         .handle(request, sender)
         .catch(() => ({ kind: "delegate", reason: "runtime-unavailable" })),
     passkeys: (request, sender) => {
+      if (requestType(request) === "passkey.platform")
+        return answersPasskeys(sender, {
+          extensionId: browser.runtime.id,
+          ready: async () =>
+            managed ? firstSync().then(managedReady) : !(await service.settingsSyncPending()),
+          // Outside the settings store's queue, which can wait for the vault.
+          settings: async () => (await settings.readStored()).settings,
+          leaving: browserSites.pending,
+          vaultInUse: managed ? async () => true : connections.vaultInUse,
+          chooser: !managed,
+          defaultUnset: login.defaultUnset,
+        }).catch(() => false);
       // The runtime holds the open vault while it reads it for a request, but not while a
       // conditional request waits for a login (ADR 0034); a cancel never waits.
       if (requestType(request) === "passkey.get") vaultSync.refreshIfStale();
