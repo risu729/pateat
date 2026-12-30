@@ -55,6 +55,7 @@ import {
 import { noticeSentCode, showSentCode, unusedNotice } from "./sent-code-shown";
 import { frameKey } from "./steps";
 import type { Runtime } from "./state";
+import { documentSettings } from "./plan-2";
 import type { LiveDocument, Sender } from "./types";
 
 // A code sent to the person that a page asks for after the login (ADR 0035 amendment of
@@ -125,7 +126,7 @@ export async function confirmCodesHere(
   if (!rt.codeWaits || sender.frameId !== 0 || sender.tab?.id === undefined) return {};
   const live = rt.documents.get(frameKey({ tabId: sender.tab.id, frameId: 0 }));
   if (live?.token !== token || live.document.documentId !== sender.documentId) return {};
-  const page = await confirmCodePage(rt, live);
+  const page = await confirmCodePage(rt, live, () => documentSettings(rt, live));
   if (!page || !(await mayHaveCodeAccount(rt, page))) return {};
   return { codes: await leading(rt, { origin: live.document.origin, path: page.live.path }) };
 }

@@ -28,6 +28,7 @@ import {
 import { dropLinkOffer, givenNotice, noticeSentCode, showSentCode } from "./sent-code-shown";
 import { followsSentLink } from "./sent-route";
 import type { Runtime } from "./state";
+import { heldSettings } from "./plan-2";
 import type { Execution, LiveDocument } from "./types";
 
 // When a login's wait for a code sent to the person is registered, and for what (ADR 0092):
@@ -197,9 +198,8 @@ export type WaitAsk = {
 export async function registerWait(rt: Runtime, ask: WaitAsk): Promise<SentCodeWait | undefined> {
   if (!rt.codeWaits) return undefined;
   const { kind, channel, first } = ask;
-  const settings = await rt.settings
-    .handle({ version: 1, type: "settings.get" })
-    .catch(() => undefined);
+  // Only the settings are read here, so any vault metadata will do.
+  const settings = await heldSettings(rt).catch(() => undefined);
   const site = registrableSite(ask.origin);
   const registration = await rt.codeWaits.registerCodeWait({
     origin: ask.origin,

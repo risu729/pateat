@@ -31,7 +31,9 @@ names a detail that Pateat cannot fill from the vault. The
 says when a managed browser tells sites that it has one, as every build does
 since [ADR 0007](0007-existing-passkey-assertions.md) was amended that day. The
 [refusal amendment](#amendment-a-passkey-request-that-is-not-answered-2026-12-30)
-tells a page at once that its passkey request is not answered. This amends
+tells a page at once that its passkey request is not answered. The
+[start amendment](#amendment-fewer-reads-before-a-login-starts-2026-12-30)
+leaves out repeated reads while a page is admitted. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -592,6 +594,41 @@ For the others an agent chose:
   field and holds nothing up, and some sites show an error when it fails.
 - The log keeps the reason beside the outcome `not-allowed`. The page never
   learns it.
+
+### Amendment: Fewer reads before a login starts (2026-12-30)
+
+A MyJCB login in Lustret's browser typed its first value after 29 seconds
+([issue 2563](https://github.com/risu729/pateat/issues/2563)). Recludat had read
+the whole vault ten times by then, one after another. A page announces itself
+when it opens and again when its form is ready, and most of the reads only
+looked something up for one of these announcements. An agent chose these
+details, which follow the
+[reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25):
+
+- These look-ups use the metadata of a read that began after the document
+  announced itself, at most 30 seconds old: whether the account signs in without
+  an identity provider, and whether the page may ask for a code. A page opened
+  after a change of the vault is thus looked up in the changed vault.
+- Whether the item holds a passkey for the site is looked up in the metadata of
+  the last read, right after the admission's own. Signing still reads the vault
+  before and after.
+- Registering a wait for a code needs only the settings, so it reads no vault
+  while metadata is held.
+- The login's start still reads the vault, and so do the two checks of each step
+  after its intent. So does everything that is shown or pressed: an item with an
+  SSO method, a list of accounts and a refusal are decided again from a new
+  read. A page that is sent for a recipe is matched with a new read too.
+
+In a test with two sign-in items and about two seconds for each read, the reads
+before the first value fell from nine to four, and the whole login took 25
+seconds instead of 38.
+
+A change of the vault while the page is open can be missed for up to 30 seconds
+when the page announces itself again. An SSO method that the item gets is then
+not offered, and the login goes on with the password. A second matching account
+is then not listed on a page that starts no login. The login's start finds the
+accounts in a new read, as before, so it never takes one of two that match.
+Loading the page again shows the change.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

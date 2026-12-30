@@ -9,7 +9,7 @@ import { createOffscreenRegexRunner } from "../crypto/regex-offscreen";
 import type { RegexRunner } from "../crypto/regex";
 import { RemoteReadError, type LoginFieldSource, type PageUsernameSource } from "../login/vault";
 import type { SsoVaults } from "../login/sso-vault";
-import type { PasskeyVault } from "../passkeys/vault";
+import { createPasskeySource, type PasskeyVault } from "../passkeys/vault";
 import type { MetadataProvider } from "../settings";
 import { createRecludatLogin } from "./recludat-login";
 import type { RecludatHost } from "./recludat-session";
@@ -36,18 +36,22 @@ export function heldSettings<
     read(): Promise<SettingsSnapshot>;
     handle(value: unknown): Promise<SettingsResponse>;
   },
->(settings: Store, vault: Pick<ReturnType<typeof createManagedVault>, "heldCatalog">) {
-  const get = async (): Promise<SettingsResponse | undefined> => {
+>(settings: Store, vault: Pick<ReturnType<typeof createManagedVault>, "heldCatalog" | "passkeys">) {
+  /** `since`: a read that began before it does not count. */
+  const get = async (since?: number): Promise<SettingsResponse | undefined> => {
     const snapshot = await settings.read();
-    const catalog = await vault.heldCatalog(snapshot);
+    const catalog = await vault.heldCatalog(snapshot, since);
     return catalog && { version: 1, ok: true, snapshot, catalog };
   };
+  const handle = async (value: unknown): Promise<SettingsResponse> =>
+    ((value as { type?: unknown }).type === "settings.get" &&
+      (await get().catch(() => undefined))) ||
+    settings.handle(value);
   return {
     get,
-    handle: async (value: unknown): Promise<SettingsResponse> =>
-      ((value as { type?: unknown }).type === "settings.get" &&
-        (await get().catch(() => undefined))) ||
-      settings.handle(value),
+    handle,
+    /** For what a login looks up of its item's passkeys. One that signs reads the vault. */
+    passkeys: createPasskeySource({ read: () => settings.read(), handle }, vault.passkeys),
   };
 }
 
@@ -103,8 +107,10 @@ export function createManagedVault({
       () => ({ connections: [] }),
     );
   /** The last answer again, without a new read of the vault, or `undefined` without one. */
-  const heldCatalog = async (snapshot: SettingsSnapshot): Promise<VaultCatalog | undefined> =>
-    live?.heldCatalog(snapshot);
+  const heldCatalog = async (
+    snapshot: SettingsSnapshot,
+    since?: number,
+  ): Promise<VaultCatalog | undefined> => live?.heldCatalog(snapshot, since);
   const uris: LiveUriMatcher = (...args) =>
     open().then(
       (login) => login.uris(...args),
