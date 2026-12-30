@@ -82,8 +82,8 @@ export async function markFailure(rt: Runtime, run: Execution): Promise<void> {
   await quietly(rt, () => saveSession(rt));
   // The tab asks by now, so the next page of it never waits for this.
   noteRefused(rt, run);
-  // The refused values first, while the tab still keeps what this login filled from
-  // an only candidate, so that candidate is not filled unasked again.
+  // The refused values first, while the tab still keeps what this login filled without a
+  // link, so that field is not filled unasked again.
   await forgetDetail(rt, run);
   await settleDetails(rt, run, false);
 }

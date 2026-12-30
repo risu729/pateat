@@ -37,6 +37,7 @@ import {
   rankCards,
   savedDetailLinks,
   type CardFacts,
+  unlinkedDetail,
   waitsForMasterPassword,
 } from "../details";
 import { leftOutCards } from "../card-left-out";
@@ -577,9 +578,10 @@ export async function popupDetailFill(
   request: v.InferOutput<typeof detailFillRequestSchema>,
   /**
    * `asked` once the window asked for the master password; `targets` for the fill after
-   * a login's own ask, which names the field it stopped at among those of the detail.
+   * a login's own ask, which names the field it stopped at among those of the detail;
+   * `proposed` when no person chose that field, so an unclear value is not filled.
    */
-  within: { asked?: boolean; targets?: LoginFieldTarget[] } = {},
+  within: { asked?: boolean; targets?: LoginFieldTarget[]; proposed?: boolean } = {},
 ): Promise<DetailFillResponse> {
   await rt.vars.sessionLoaded;
   const offer = rt.detailOffers.get(request.tabId);
@@ -708,6 +710,14 @@ export async function popupDetailFill(
     request.fieldId,
   );
   if (read === undefined) return { ok: false, reason: "unavailable" };
+  if (
+    within.proposed &&
+    isPersonalDetail(field.detail) &&
+    typeof unlinkedDetail(field.detail, read[0], chosen.fieldLabel) === "string"
+  ) {
+    read.fill("");
+    return { ok: false, reason: "unreadable" };
+  }
   // An answer goes only with its question; every other value, a split one's parts
   // included, is made here right after the read.
   const values =
@@ -809,8 +819,8 @@ export async function popupDetailRemove(
   if (!found || !snapshot?.ok) return { ok: false, reason: "no-link" };
   const kept = rt.pendingDetails.get(tabId) ?? [];
   const rest = kept.filter((entry) => !sameLink(rt, entry.link, found.owner, detail));
-  // A removed link to a birth date's or phone number's field is not filled unasked as
-  // the only candidate again in this browser session (ADR 0061).
+  // A removed link to a birth date's or phone number's field is not filled unasked
+  // again in this browser session (ADR 0061).
   const decline = (links: DetailLink[]) => {
     for (const link of links) if (isPersonalDetail(link.detail)) declineProposal(rt, link);
   };

@@ -53,8 +53,8 @@ export const REJECTED_ASKS_KEY = "session:pateat.login-rejected-asks.v1";
 export const ASK_FILLS_KEY = "session:pateat.login-ask-fills.v1";
 
 /**
- * Why the login of each tab failed or never started, for the agent of a managed browser
- * (ADR 0093), whose page does not say it again after a worker restart.
+ * Why the login of each tab failed or never started, or which detail it needs, for the agent
+ * of a managed browser (ADR 0093), whose page does not say it again after a worker restart.
  */
 export const AGENT_PROGRESS_KEY = "session:pateat.login-agent-progress.v1";
 
@@ -100,8 +100,8 @@ export const DETAIL_OFFERS_KEY = "session:pateat.login-detail-offers.v1";
 export const PENDING_DETAILS_KEY = "session:pateat.login-pending-details.v1";
 
 /**
- * The only candidates a site refused when a login filled a birth date or phone number
- * from one without a link (ADR 0061), so no later login fills it again unasked.
+ * The fields of a birth date or phone number that a site refused when a login filled one, or
+ * whose link the person removed (ADR 0061), so no later login fills one again unasked.
  */
 export const REFUSED_PROPOSALS_KEY = "session:pateat.login-refused-proposals.v1";
 
@@ -158,10 +158,13 @@ export const OPENED_JUDGED_KEY = "session:pateat.login-opened-judged.v1";
 
 export const tabIdSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
 
-/** An entry of `AGENT_PROGRESS_KEY`: a login that runs reports again by itself. */
+/**
+ * An entry of `AGENT_PROGRESS_KEY`: a login that runs reports again by itself, but not which
+ * detail it needs.
+ */
 export const agentProgressSchema = v.strictObject({
   tabId: tabIdSchema,
-  state: v.picklist(["failed", "not_started"]),
+  state: v.picklist(["running", "failed", "not_started"]),
   reason: v.string(),
   site: v.string(),
   /** The top document that was shown then. */
@@ -387,8 +390,8 @@ export const pendingDetailSchema = v.strictObject({
   connectionId: v.string(),
   link: detailLinkSchema,
   /**
-   * Filled by the login from the only candidate, without a link (ADR 0061, owner
-   * 2026-11-21 10:12 UTC), rather than by the popup's Fill.
+   * Filled by the login from a field that gives the detail, without a link (ADR 0061,
+   * owner 2026-11-21 10:12 UTC), rather than by the popup's Fill.
    */
   proposed: v.optional(v.literal(true)),
 });

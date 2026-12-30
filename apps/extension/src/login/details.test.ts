@@ -13,6 +13,8 @@ import {
   linkedField,
   readBirthDate,
   savedDetailLink,
+  shownDetail,
+  unlinkedDetail,
 } from "./details";
 import { connectionPolicy } from "../connections/__fixtures__/policy";
 
@@ -233,6 +235,14 @@ describe("the value a page's input asks for (ADR 0061)", () => {
     expect(detailValue("card-last-4", undefined, "")).toBeUndefined();
   });
 
+  it.each(["下4桁 5678", "090・1111・5678", "03-1111-2222 / 090-1111-5678"])(
+    "takes the last four digits of %j, whose field a person linked, as they are",
+    (value) => {
+      expect(detailValue("phone-last-4", undefined, value)).toBe("5678");
+      expect(shownDetail("phone-last-4", value)).toBe("5678");
+    },
+  );
+
   it("keeps a card code of 3 or 4 digits as it is", () => {
     expect(detailValue("card-code", undefined, "012")).toBe("012");
     expect(detailValue("card-code", undefined, "0123")).toBe("0123");
@@ -241,6 +251,163 @@ describe("the value a page's input asks for (ADR 0061)", () => {
 
   it.each(["", "12", "01234", "abc"])("makes no card code from %j", (value) => {
     expect(detailValue("card-code", undefined, value)).toBeUndefined();
+  });
+});
+
+describe("what a value says of a detail whose field nobody linked (ADR 0061)", () => {
+  it.each([
+    "09012345678",
+    "(09012345678)",
+    "090-1234-5678",
+    "090 1234 5678",
+    " 03-1234-5678 ",
+    "03-12345678",
+    "(03)12345678",
+    "+81 9012345678",
+    "0312345678",
+    "(03) 1234.5678",
+    "03(1234)5678",
+    "0466-12-5678",
+    "0120-125-678",
+    "0800-123-5678",
+    "０３－１２３４－５６７８",
+    "090‐1234−5678",
+    "090ー1234ー5678",
+    "+81 3-1234-5678",
+    "+81 (0)90-1234-5678",
+    "+819012345678",
+    "+1 (202) 555-5678",
+    "+46 8 123 456 78",
+    "+852 2012-5678",
+    // The only number in a text, and the last beside a date.
+    "電話 090-1234-5678",
+    "TEL:０９０１２３４５６７８（自宅）",
+    "090-1234-5678 日中のみ",
+    "2024-05-10 registered, 090-1234-5678",
+    "令和6年5月10日 更新 03-1234-5678",
+  ])("reads the phone number in %j", (value) => {
+    expect(unlinkedDetail("phone-last-4", value, "Phone")).toEqual({ gives: "5678" });
+    // The link that the login keeps gives the same digits.
+    expect(detailValue("phone-last-4", undefined, value)).toBe("5678");
+  });
+
+  it.each([
+    "",
+    "none yet",
+    "2024-05-10",
+    "2024/5/10",
+    "2024.05.10",
+    "2024 05 10",
+    "2024-05",
+    "２０２４－０５－１０",
+    "10-05-2024",
+    "24-05-10",
+    "20240510",
+    "20240510123456",
+    "20121231",
+    "2024-05-10 12:34",
+    "2024年5月10日",
+    "2024年5月10日に変更",
+    "令和6年5月10日 更新",
+    "5月10日 9時から",
+  ])("reads no phone number in %j", (value) => {
+    expect(unlinkedDetail("phone-last-4", value, "Phone")).toBe("none");
+  });
+
+  it.each([
+    // Something follows a complete number.
+    "090-1234-5678 (2)",
+    "03-1234-5678 (2)",
+    "03-1234-5678 (12)",
+    "03-1234-5678-12",
+    "0312345678-12",
+    "090-1234-5678-9",
+    "0120-123-456 (12)",
+    "+81 3-1234-5678 1234",
+    "+1 202-555-0123 4567",
+    "+852 1234 5678 123",
+    "090-1234-5678 内線12",
+    "03-1111-5678 9-17",
+    // The kept link would give the date's digits.
+    "090-1234-5678 2024年5月10日に変更",
+    "090-1234-5678 20240510",
+    // More than one number.
+    "旧 090-1111-2222 新 080-3333-4444",
+    "03-1111-2222 / 090-1111-5678",
+    "090-1234-5678 03-1234-5678",
+    // A part of a number, or one of another kind.
+    "1234-5678",
+    "下4桁 5678",
+    "下四桁 五六七八",
+    "090・1111・5678",
+    "090-1234-567",
+    "03 20120510",
+    "202-555-0123",
+    "202-555-0123 4567",
+    "2024年5月10日 更新、控え 1234",
+    "Changed on 2024-05-10, reference 4321",
+    "2024年5月10日変更 受付番号1234567890",
+    "口座番号 123456789012",
+    "会員番号 0000123456789",
+    "+1234567890123456",
+    // Four digits alone, in a field not named for them.
+    "5678",
+    " ５６７８ ",
+    // A range of dates with as many digits as a phone number.
+    "01.04-30.06.24",
+    "01.10-31.12.23",
+    "04.01-05.10.24",
+    "0512-260512",
+    "01.4-30.6.2024",
+    "05.1-6.30.2024",
+  ])("cannot tell the phone number in %j", (value) => {
+    expect(unlinkedDetail("phone-last-4", value, "Phone")).toBe("unclear");
+  });
+
+  it.each([
+    "電話番号 下4桁",
+    "電話（下４桁）",
+    "電話番号下四桁",
+    "Phone last 4",
+    "Phone (LAST FOUR digits)",
+    "Tel last-4",
+    "Ｐｈｏｎｅ ｌａｓｔ ４",
+  ])("reads four digits alone as the phone number's in a field named %j", (label) => {
+    for (const value of ["5678", " ５６７８ "])
+      expect(unlinkedDetail("phone-last-4", value, label)).toEqual({ gives: "5678" });
+    // Only four digits alone: the name makes no other text clearer.
+    expect(unlinkedDetail("phone-last-4", "下4桁 5678", label)).toBe("unclear");
+    expect(unlinkedDetail("phone-last-4", "567", label)).toBe("unclear");
+  });
+
+  it.each([
+    "Phone",
+    "電話番号",
+    "Phone last 40 calls",
+    "電話 暗証番号 下4桁",
+    "電話 パスワード 下4桁",
+    "電話 認証コード 下4桁",
+    "Phone password last 4",
+    "Phone passcode, last four",
+    "Phone code last-4",
+    "Phone PIN last 4",
+    "ＰＩＮ phone last 4",
+  ])("cannot tell what four digits alone are in a field named %j", (label) => {
+    expect(unlinkedDetail("phone-last-4", "5678", label)).toBe("unclear");
+    expect(unlinkedDetail("phone-last-4", "090-1234-5678", label)).toEqual({ gives: "5678" });
+  });
+
+  it.each([
+    ["1990-04-01", { gives: "1990-04-01" }],
+    ["1990年4月1日", { gives: "1990-04-01" }],
+    ["", "none"],
+    ["see the family register", "none"],
+    ["昭和55年4月1日", "unclear"],
+    ["昭和五十五年四月一日", "unclear"],
+    ["spring of 1990", "unclear"],
+    ["1990-02-30", "unclear"],
+  ])("reads the birth date in %j as %j", (value, expected) => {
+    expect(unlinkedDetail("birth-date", value, "Birth date")).toEqual(expected);
   });
 });
 

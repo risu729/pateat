@@ -6,7 +6,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, itemId, snapshotId, target, recipe, userId, harness } =
+const { origin, connectionId, itemId, snapshotId, target, recipe, userId, harness } =
   createRuntimeTestHarness(fake);
 
 // A birth date or phone number is read only from an identity, the login item or a secure
@@ -388,6 +388,269 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
     );
     expect(reads(h)).toEqual([[itemId, "login.password"]]);
   }, 10_000);
+
+  describe("several fields named as a phone number", () => {
+    const ownField = `custom.${snapshotId}.0`;
+    const memo = "2024年5月10日に変更";
+    const phoneOnly = { ...identity, custom: [] };
+    const phoneLink = {
+      ...birthLink,
+      detail: "phone-last-4" as const,
+      source: { itemId: identityId, field: "identity.phone" as const },
+    };
+    const own = (value: string) => ({ [ownField]: value });
+    const number = { "identity.phone": "090-0000-1234" };
+    /** The login item's field 電話 beside an identity's phone number. */
+    function several(
+      read: Record<string, string | (() => Promise<never>)>,
+      {
+        links = [],
+        items = [phoneOnly],
+      }: { links?: DetailLink[]; items?: Parameters<typeof start>[0] } = {},
+    ) {
+      onClick({ login: toConfirm, confirm: toHome });
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness(
+        { detailLinks: links },
+        {
+          passkeys: noPasskey,
+          report,
+          extraItems: items,
+          custom: [{ name: "電話", kind: "text" as const }],
+        },
+      );
+      h.fields.mockImplementation(async ({ fieldId }) => {
+        const held = read[fieldId] ?? "synthetic-secret";
+        return typeof held === "string" ? held : held();
+      });
+      h.recipes.recipe.mockResolvedValue(phoneRecipe);
+      return { h, report };
+    }
+    const signedIn = () =>
+      vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 6_000,
+      });
+    const left = () =>
+      vi.waitFor(() =>
+        expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]),
+      );
+    const filled = () => detailFills().flatMap(({ values }) => values!.map(({ value }) => value));
+    const detailReads = (h: ReturnType<typeof harness>) =>
+      reads(h).filter(([, fieldId]) => !fieldId!.startsWith("login."));
+
+    it("fills the only one that holds a number, and keeps its link", async () => {
+      const { h, report } = several({ ...own(memo), ...number });
+      expect(await h.hello()).toEqual({ ok: true });
+      await signedIn();
+      expect(filled()).toEqual(["1234"]);
+      // Each is read once to choose, and then only the chosen one for the fill.
+      expect(detailReads(h)).toEqual([
+        [itemId, ownField],
+        [identityId, "identity.phone"],
+        [identityId, "identity.phone"],
+      ]);
+      expect(h.fields.mock.calls.map(([{ fieldId }, scope]) => [fieldId, scope?.detail])).toEqual(
+        expect.arrayContaining([
+          [ownField, false],
+          ["identity.phone", true],
+        ]),
+      );
+      await vi.waitFor(() => expect(h.settings.settings.detailLinks).toEqual([phoneLink]));
+      // No value goes anywhere but into the input.
+      const kept = [fake.state.messages, fake.state.storage, fake.state.session];
+      const said = JSON.stringify([...kept, report.mock.calls]);
+      expect(said).not.toContain("0000-1234");
+      expect(said).not.toContain("5月10日");
+    }, 10_000);
+
+    it("fills one of those that give the same digits, the login item's first", async () => {
+      const { h } = several({ ...own("+81 90 0000 1234"), ...number });
+      expect(await h.hello()).toEqual({ ok: true });
+      await signedIn();
+      expect(filled()).toEqual(["1234"]);
+      expect(detailReads(h).at(-1)).toEqual([itemId, ownField]);
+    }, 10_000);
+
+    it.each<[string, Record<string, string | (() => Promise<never>)>]>([
+      ["give different digits", { ...own("090-0000-5678"), ...number }],
+      ["include an unclear one", { ...own("下4桁 5678"), ...number }],
+      ["give no number", { ...own(memo), "identity.phone": "none yet" }],
+      [
+        "include one that cannot be read",
+        { ...own(memo), "identity.phone": () => Promise.reject(new Error("synthetic outage")) },
+      ],
+    ])("fills nothing and names the detail when they %s", async (_label, read) => {
+      const { h, report } = several(read);
+      expect(await h.hello()).toEqual({ ok: true });
+      await left();
+      expect(filled()).toEqual([]);
+      expect(report).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "detail-unlinked", details: ["phone-last-4"] }),
+      );
+    });
+
+    it("reads none while one has Bitwarden's re-prompt", async () => {
+      const { h } = several(
+        { ...own(memo), ...number },
+        { items: [{ ...phoneOnly, reprompt: true as const }] },
+      );
+      expect(await h.hello()).toEqual({ ok: true });
+      await left();
+      expect(filled()).toEqual([]);
+      expect(detailReads(h)).toEqual([]);
+    });
+
+    it("fills a saved link's field without reading the others", async () => {
+      const { h } = several({ ...own("090-0000-5678"), ...number }, { links: [phoneLink] });
+      expect(await h.hello()).toEqual({ ok: true });
+      await signedIn();
+      expect(filled()).toEqual(["1234"]);
+      expect(detailReads(h)).toEqual([[identityId, "identity.phone"]]);
+    }, 10_000);
+
+    it.each(["下4桁 5678", "090・1111・5678", "03-1111-2222 / 090-1111-5678"])(
+      "fills the last four digits of %j from a saved link as before",
+      async (value) => {
+        const { h } = several({ ...own(memo), "identity.phone": value }, { links: [phoneLink] });
+        expect(await h.hello()).toEqual({ ok: true });
+        await signedIn();
+        expect(filled()).toEqual(["5678"]);
+      },
+      10_000,
+    );
+
+    it.each<[string, DetailLink[]]>([
+      ["filled without a link", []],
+      ["filled from a saved link", [phoneLink]],
+    ])("fills a refused value %s from no other field either", async (_label, links) => {
+      vi.useFakeTimers();
+      const { h, report } = several({ ...own("090 0000 1234"), ...number }, { links });
+      onClick({ login: toConfirm, confirm: toConfirm });
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("confirm") === 1);
+      await h.hello({ documentId: "again" }, false);
+      await until(settled("watching", "challenge"), 5_000);
+      expect(h.settings.settings.detailLinks).toEqual([]);
+      for (const listener of fake.state.removed.splice(0)) listener(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      fake.state.present = new Set(["password", "login"]);
+      expect(await h.hello({ documentId: "later" })).toEqual({ ok: true });
+      await until(() => handlerReports(report).length === 4, 10_000);
+      expect(handlerReports(report).at(-1)).toEqual([0, "detail", "detail-unlinked"]);
+      expect(filled()).toEqual(["1234"]);
+    });
+  });
+
+  it("does not submit the date of a memo that is the only candidate", async () => {
+    onClick({ login: toConfirm, confirm: toHome });
+    const { h, report } = start([identity], phoneRecipe, {
+      "identity.phone": "Changed on 2024-05-10",
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(status()).toMatchObject([{ state: "watching", outcome: "challenge" }]),
+    );
+    expect(detailFills()).toEqual([]);
+    expect(handlerReports(report)).toEqual([[0, "detail", "detail-unlinked"]]);
+  });
+
+  it.each([
+    ["to choose it", 1],
+    ["to choose it, nor again for the fill's own choice", 2],
+  ])("does not fill an unclear only field that could not be read %s", async (_label, times) => {
+    onClick({ login: toConfirm, confirm: toHome });
+    const { h, report } = start([identity], phoneRecipe);
+    let outages = times;
+    h.fields.mockImplementation(async ({ fieldId }) => {
+      if (fieldId !== "identity.phone") return "synthetic-secret";
+      if (outages-- > 0) throw new Error("synthetic outage");
+      return "下4桁 5678";
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(status()).toMatchObject([{ state: "blocked", outcome: "policy-changed" }]),
+    );
+    expect(detailFills()).toEqual([]);
+    expect(handlerReports(report).at(-1)).toEqual([0, "detail", "detail-unreadable"]);
+  });
+
+  describe("an only identity that waits for the master password", () => {
+    const listed = { repromptSites: [{ hostname: "login.example", includeSubdomains: false }] };
+    const phoneLink = {
+      ...birthLink,
+      detail: "phone-last-4" as const,
+      source: { itemId: identityId, field: "identity.phone" as const },
+    };
+    const memo = "2024年5月10日に変更";
+    const popupFills = () =>
+      fake.state.messages.filter((entry) => entry.type === "login.detail.fill");
+    const phoneReads = (h: ReturnType<typeof harness>) =>
+      reads(h).filter(([, fieldId]) => fieldId === "identity.phone");
+    /** A login that stopped at the detail, asked for the master password and was given it. */
+    async function verified(value: string, detailLinks: DetailLink[] = []) {
+      onClick({ login: toConfirm, confirm: toHome });
+      const report = vi.fn<(report: LoginReport) => void>();
+      const askMasterPassword = vi.fn(async (_input: unknown) => "verified" as const);
+      const h = harness(
+        { ...listed, detailLinks },
+        {
+          passkeys: noPasskey,
+          report,
+          extraItems: [{ ...identity, reprompt: true as const }],
+          askMasterPassword,
+        },
+      );
+      h.fields.mockImplementation(async ({ fieldId }) =>
+        fieldId === "identity.phone" ? value : "synthetic-secret",
+      );
+      h.recipes.recipe.mockResolvedValue(phoneRecipe);
+      expect(await h.hello()).toEqual({ ok: true });
+      await vi.waitFor(() => expect(phoneReads(h)).toHaveLength(1));
+      expect(askMasterPassword).toHaveBeenCalledOnce();
+      expect(handlerReports(report)).toEqual([[0, "detail", "detail-reprompt"]]);
+      return h;
+    }
+
+    it.each([memo, "下4桁 5678", "5678"])(
+      "is not filled without a link when its field holds %j",
+      async (value) => {
+        const h = await verified(value);
+        // Time for a fill that would follow the read.
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+        expect(popupFills()).toEqual([]);
+        expect(fake.state.session["pateat.login-pending-details.v1"] ?? []).toEqual([]);
+        // The person's own Fill takes the field's last four digits as they are.
+        const documentId = "synthetic-document";
+        expect(
+          await h.login.handle(
+            {
+              version: 1,
+              type: "login.detail.fill",
+              tabId: 1,
+              documentId,
+              detail: "phone-last-4",
+              connectionId,
+              itemId: identityId,
+              fieldId: "identity.phone",
+            },
+            popup,
+          ),
+        ).toEqual({ ok: true });
+        expect(popupFills()).toHaveLength(1);
+      },
+    );
+
+    it.each<[string, string, DetailLink[]]>([
+      ["a clear number without a link", "090-0000-5678", []],
+      ["an unclear value from a saved link", "下4桁 5678", [phoneLink]],
+    ])("is filled with %s", async (_label, value, links) => {
+      await verified(value, links);
+      await vi.waitFor(() => expect(popupFills()).toHaveLength(1));
+      expect(popupFills()[0]).toMatchObject({ fields: [{ value: "5678" }] });
+    });
+  });
 
   it("never reads an item with Bitwarden's re-prompt for the popup", async () => {
     onClick({ login: toConfirm, confirm: toHome });

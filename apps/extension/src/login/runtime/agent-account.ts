@@ -12,7 +12,7 @@ import {
   type AgentChoice,
   type AgentNotice,
 } from "../../vault/managed-accounts";
-import { nextProgress, pageProgress, type TabProgress } from "../agent-progress";
+import { nextProgress, pageProgress, waitsForDetail, type TabProgress } from "../agent-progress";
 import type { PageUsernameRead } from "../vault";
 import { saveSession } from "./attempt";
 import { siteCandidates } from "./choice-save";
@@ -198,11 +198,21 @@ export async function tellAgent(rt: Runtime, tabId: number): Promise<void> {
   }
 }
 
-/** What a restarted worker could not learn again: why a login failed or never started. */
+/**
+ * Whether a restarted worker could not learn it again: why a login failed or never started,
+ * or which detail its page needs.
+ */
+const lost = (progress: TabProgress | undefined): boolean =>
+  progress !== undefined && (progress.state !== "running" || waitsForDetail(progress));
+
+/** What `lost` says of each tab. */
 export const agentProgressKept = (rt: Runtime) =>
-  [...rt.agentProgress].flatMap(([tabId, { state, reason, site, page }]) =>
-    state === "running" ? [] : [{ tabId, state, reason, site, ...(page ? { page } : {}) }],
-  );
+  [...rt.agentProgress].flatMap(([tabId, progress]) => {
+    const { state, reason, site, page } = progress;
+    return lost(progress) && reason !== undefined
+      ? [{ tabId, state, reason, site, ...(page ? { page } : {}) }]
+      : [];
+  });
 
 /** Changes what is known of the tab's sign-in, and keeps what a restart would lose. */
 function keepProgress(
@@ -213,7 +223,7 @@ function keepProgress(
   const before = rt.agentProgress.get(tabId);
   if (next) rt.agentProgress.set(tabId, next);
   else rt.agentProgress.delete(tabId);
-  if ((before && before.state !== "running") || (next && next.state !== "running"))
+  if (lost(before) || lost(next))
     void rt.vars.sessionLoaded.then(() => quietly(rt, () => saveSession(rt)));
 }
 
@@ -326,11 +336,18 @@ export function agentPageHeld(
     setProgress(rt, tabId, origin, { state: "not_started", reason: `generation-${hold}` });
 }
 
-/** Drops what a page said of the tab's sign-in, once left. A login goes on over its pages. */
+/**
+ * Drops what a page said of the tab's sign-in, once left. A login goes on over its pages, but
+ * the detail that one of them asked for goes with it.
+ */
 export function dropAgentPage(rt: Runtime, tabId: number): void {
   const progress = rt.agentProgress.get(tabId);
-  if (progress && (progress.state !== "running" || progress.asking))
-    keepProgress(rt, tabId, undefined);
+  if (!progress) return;
+  if (progress.state !== "running" || progress.asking) keepProgress(rt, tabId, undefined);
+  else if (waitsForDetail(progress)) {
+    const { site, page } = progress;
+    keepProgress(rt, tabId, { state: "running", site, page });
+  }
 }
 
 /** A new top document of the tab says itself how its sign-in goes, also on the same path. */

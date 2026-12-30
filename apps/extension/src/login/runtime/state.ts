@@ -523,9 +523,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const refusedDetails = new Map<string, RefusedDetail>();
 
   /**
-   * The only candidates a site refused when a login filled a birth date or phone number
-   * from one without a link (`proposalKey`, ADR 0061), so no later login in this browser
-   * session fills it again unasked; the popup still offers it.
+   * The fields of a birth date or phone number that a site refused when a login filled one,
+   * or whose link the person removed (`proposalKey`, ADR 0061), so no later login in this
+   * browser session fills one again unasked; the popup still offers it.
    */
   const refusedProposals = new Set<string>();
 

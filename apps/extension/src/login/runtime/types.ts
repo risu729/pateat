@@ -28,6 +28,7 @@ import {
   type TargetState,
 } from "../wire";
 import { type AskReason } from "../choice-wire";
+import { type DetailCandidate } from "../details";
 import { type CustomFieldOffer } from "../generation-slots";
 import { type EntryMiss, type OtherMiss } from "../../page/account-list";
 import { type SignInDecision } from "../sign-in-state";
@@ -274,13 +275,18 @@ type ListOffer = {
   missed?: EntryMiss | undefined;
 };
 
-export /** A saved link's field that a login reads only after the master password (ADR 0061). */
+export /**
+ * A saved link's field, or the only candidate without one, that a login reads only after the
+ * master password (ADR 0061).
+ */
 type DetailWait = {
   detail: SignInDetail;
   itemId: string;
   fieldId: string;
   /** The waiting field's inputs, so its fill goes to that field and no other. */
   targets: LoginFieldTarget[];
+  /** No saved link names the field: only a value that gives the detail for sure is filled. */
+  proposed?: true;
 };
 
 export type DetailSourceField = DetailLink["source"]["field"];
@@ -294,6 +300,11 @@ export type Execution = {
    * into read from, by handler (ADR 0061). Kept in memory only.
    */
   answers?: Map<number, DetailSourceField>;
+  /**
+   * The fields that give a birth date or phone number without a link, by the candidates and
+   * the vault they were read from (ADR 0061). Never a value.
+   */
+  givingFields?: Map<string, DetailCandidate[]>;
   /**
    * The secret questions the judge paired with the login item's custom fields on the page
    * at `path` (ADR 0061), for the popup to propose once the login stops at their handler.

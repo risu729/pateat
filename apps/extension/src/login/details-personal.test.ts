@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type {
   LocalSettings,
+  LoginDetail,
   VaultCatalog,
   VaultConnectionMetadata,
   VaultItemMetadata,
 } from "@pateat/contracts";
 import { connectionPolicy } from "../connections/__fixtures__/policy";
-import { detailCandidates, linkedField, proposedField, readsFrom, shownDetail } from "./details";
+import { detailCandidates, givingFields, linkedField, readsFrom, shownDetail } from "./details";
 
 // A birth date or phone number is read only from an identity, the login item or a secure
 // note, the login item's first (ADR 0061, owner 2026-11-21 10:12 and 10:23 UTC).
@@ -61,11 +62,23 @@ const candidates = (items: VaultItemMetadata[], detail: "phone-last-4" | "birth-
     entry.fieldLabel,
   ]);
 };
-const proposed = (items: VaultItemMetadata[], detail: "phone-last-4" | "birth-date") => {
-  const connection = vault(items);
+/** The items whose field a login may fill without a link, by the value each item's field holds. */
+const giving = async (
+  held: [VaultItemMetadata, string | undefined][],
+  detail: LoginDetail = "phone-last-4",
+) => {
+  const connection = vault(held.map(([entry]) => entry));
   const catalog: VaultCatalog = { connections: [connection] };
-  return proposedField(policy(connection), catalog, connection, detail, page)?.fieldId;
+  const found = detailCandidates(policy(connection), catalog, connection, detail, page);
+  const read: string[] = [];
+  const fields = await givingFields(detail, found, async ({ itemId }) => {
+    read.push(itemId);
+    return held.find(([entry]) => entry.id === itemId)![1];
+  });
+  return { fills: fields.map(({ itemId }) => itemId), read };
 };
+const phone = "090-0000-1234";
+const memo = "2024年5月10日に変更";
 
 describe("a birth date or phone number (ADR 0061)", () => {
   it("is read only from the login item, an identity or a secure note", () => {
@@ -105,16 +118,123 @@ describe("a birth date or phone number (ADR 0061)", () => {
     ).toBe(undefined);
   });
 
-  it("is filled without a link only from the one field that gives it", () => {
-    expect(proposed([identity, otherSite, card], "phone-last-4")).toBe("identity.phone");
-    expect(proposed([identity, login], "phone-last-4")).toBe(undefined);
-    expect(proposed([identity, note], "birth-date")).toBe(undefined);
-    expect(proposed([otherSite], "phone-last-4")).toBe(undefined);
-    // Never another detail, even from its only field.
-    const connection = vault([login]);
+  it.each<[string, [VaultItemMetadata, string | undefined][], string[]]>([
+    ["the only field", [[identity, phone]], ["identity"]],
+    [
+      "the only candidate beside another site's item and a card",
+      [
+        [identity, phone],
+        [otherSite, "090-0000-5678"],
+        [card, "090-0000-5678"],
+      ],
+      ["identity"],
+    ],
+    [
+      "the only field with a number beside a memo",
+      [
+        [login, memo],
+        [identity, phone],
+      ],
+      ["identity"],
+    ],
+    [
+      "every field while all give the same digits",
+      [
+        [login, "+81 90 0000 1234"],
+        [identity, phone],
+        [note, memo],
+      ],
+      ["login", "identity"],
+    ],
+    [
+      "none of fields that give different digits",
+      [
+        [login, "090-0000-5678"],
+        [identity, phone],
+      ],
+      [],
+    ],
+    ["none that gives a number", [[login, memo]], []],
+    ["none for an only field whose number is unclear", [[identity, "下4桁 5678"]], []],
+    ["none where another site's item alone has a number", [[otherSite, phone]], []],
+    [
+      "none beside a field that cannot be read, which may give another number",
+      [
+        [identity, phone],
+        [note, undefined],
+      ],
+      [],
+    ],
+    [
+      "none for a memo beside a field that cannot be read",
+      [
+        [login, memo],
+        [identity, undefined],
+      ],
+      [],
+    ],
+    ["the only field, even one that cannot be read yet", [[identity, undefined]], ["identity"]],
+  ])("is filled without a link from %s", async (_label, held, expected) => {
+    expect((await giving(held)).fills).toEqual(expected);
+  });
+
+  it("compares birth dates however they are written", async () => {
+    const held = (value: string): [VaultItemMetadata, string][] => [
+      [identity, "1990-04-01"],
+      [note, value],
+    ];
+    expect((await giving(held("1990年4月1日"), "birth-date")).fills).toEqual(["identity", "note"]);
+    expect((await giving(held("1990-04-02"), "birth-date")).fills).toEqual([]);
+    expect((await giving(held("昭和55年4月1日"), "birth-date")).fills).toEqual([]);
+    expect((await giving(held("see the passport"), "birth-date")).fills).toEqual(["identity"]);
+  });
+
+  it.each(["2024年5月10日に変更", "令和6年5月10日 更新", "Changed on 2024-05-10"])(
+    "is filled beside the memo %j, which has only a date",
+    async (value) => {
+      const held: [VaultItemMetadata, string][] = [
+        [login, value],
+        [identity, phone],
+      ];
+      expect((await giving(held)).fills).toEqual(["identity"]);
+    },
+  );
+
+  it.each([
+    "下4桁 5678",
+    "旧 090-1111-2222 新 080-3333-4444",
+    "090・1111・5678",
+    "03-1111-5678 9-17",
+    "Changed on 2024-05-10, reference 4321",
+  ])("is not filled beside %j, which may hold another number", async (value) => {
     expect(
-      proposedField(policy(connection), { connections: [connection] }, connection, "pin", page),
-    ).toBe(undefined);
+      (
+        await giving([
+          [login, value],
+          [identity, phone],
+        ])
+      ).fills,
+    ).toEqual([]);
+    expect(
+      (
+        await giving([
+          [identity, phone],
+          [note, value],
+        ])
+      ).fills,
+    ).toEqual([]);
+  });
+
+  it("never reads a field of another detail to choose it, an answer's or a member ID's included", async () => {
+    const own = item("login", [
+      password,
+      custom(0, "Member number"),
+      custom(1, "PIN"),
+      custom(2, "First pet"),
+    ]);
+    for (const detail of ["secret-answer", "member-id", "pin"] as const)
+      // eslint-disable-next-line no-await-in-loop
+      expect(await giving([[own, "1234"]], detail)).toEqual({ fills: [], read: [] });
   });
 
   it("is shown as the fill types it: a phone number's last four digits, a date as year-month-day", () => {

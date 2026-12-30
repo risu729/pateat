@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { nextProgress, pageProgress, type TabProgress } from "./agent-progress";
+import { signInDetailSchema } from "@pateat/contracts";
+import { nextProgress, pageProgress, waitsForDetail, type TabProgress } from "./agent-progress";
 import type { LoginReport } from "./runtime/report";
 
 const page = { tabId: 1, origin: "https://login.example" };
@@ -30,6 +31,17 @@ const generation = (
   outcome,
   ...(reason ? { reason } : {}),
   ...more,
+});
+const handler = (changes: Partial<Extract<LoginReport, { type: "handler" }>>): LoginReport => ({
+  type: "handler",
+  ...page,
+  recipeId: recipe.recipeId,
+  recipeRevision: recipe.recipeRevision,
+  handler: 0,
+  kind: "detail",
+  outcome: "detail-unlinked",
+  steps: 2,
+  ...changes,
 });
 const start: LoginReport = { type: "start", ...page, ...recipe };
 const running: TabProgress = { state: "running" };
@@ -129,6 +141,83 @@ describe("what the agent is told of a login", () => {
     expect(pageProgress(failed("sign-in-shown"), other)).toBeNull();
     expect(pageProgress(undefined, other)).toBeUndefined();
     expect(pageProgress(failed("failure-shown"), form)).toBeUndefined();
+  });
+});
+
+describe("a detail that Pateat cannot fill from the vault", () => {
+  const needs = (...details: string[]): TabProgress => ({
+    state: "running",
+    reason: ["detail-unlinked", details.join(".")].filter(Boolean).join(":"),
+  });
+  const phone = needs("phone-last-4");
+  const challenge = attempt({ state: "watching", outcome: "challenge" });
+
+  it("is named at once, whatever the login waited for before", () => {
+    const report = handler({ details: ["phone-last-4"] });
+    expect(nextProgress(running, report)).toEqual({
+      state: "running",
+      reason: "detail-unlinked:phone-last-4",
+    });
+    expect(nextProgress({ state: "running", reason: "challenge" }, report)).toEqual(phone);
+    expect(waitsForDetail(phone)).toBe(true);
+    expect(waitsForDetail({ state: "running", reason: "challenge" })).toBe(false);
+  });
+
+  it("names each detail of a page that takes one of several, once", () => {
+    const details = ["birth-date", "phone-last-4", "birth-date"] as const;
+    expect(nextProgress(running, handler({ details: [...details] }))).toEqual(
+      needs("birth-date", "phone-last-4"),
+    );
+    expect(nextProgress(running, handler({}))).toEqual(needs());
+  });
+
+  it("fits the host's code for any three details", () => {
+    const longest = signInDetailSchema.options
+      .toSorted((left, right) => right.length - left.length)
+      .slice(0, 3);
+    expect(nextProgress(running, handler({ details: longest }))).toEqual(needs(...longest));
+    for (const detail of signInDetailSchema.options)
+      expect(nextProgress(running, handler({ details: [detail] }))).toEqual(needs(detail));
+  });
+
+  it("is kept over the challenge that the same page ends the login with", () => {
+    expect(nextProgress(phone, challenge)).toBeUndefined();
+    expect(
+      nextProgress(phone, attempt({ ssoChild: true, state: "watching", outcome: "challenge" })),
+    ).toBeUndefined();
+  });
+
+  it.each<[string, LoginReport, TabProgress | null]>([
+    ["goes on", attempt({}), running],
+    ["starts again", start, running],
+    ["signed in", attempt({ state: "authenticated" }), null],
+    [
+      "waits at a CAPTCHA",
+      attempt({ state: "awaiting-result", cause: "captcha-shown" }),
+      { state: "running", reason: "captcha-shown" },
+    ],
+    [
+      "shows a failure",
+      attempt({ state: "awaiting-result", outcome: "unknown-submit", cause: "failure-shown" }),
+      failed("failure-shown"),
+    ],
+    [
+      "ended",
+      attempt({ state: "blocked", outcome: "watch-abandoned" as never }),
+      failed("watch-abandoned"),
+    ],
+  ])("is forgotten once the login %s", (_label, report, next) => {
+    expect(nextProgress(phone, report)).toEqual(next);
+  });
+
+  it.each<[string, TabProgress | undefined, LoginReport]>([
+    ["where no login runs for the agent", undefined, handler({ details: ["pin"] })],
+    ["while only the model is asked", asking, handler({ details: ["pin"] })],
+    ["after a failure", failed("failure-shown"), handler({ details: ["pin"] })],
+    ["for a handler that was entered", running, handler({ outcome: "entered" })],
+    ["for a detail shown again", running, handler({ outcome: "shown-again" })],
+  ])("is not named %s", (_label, before, report) => {
+    expect(nextProgress(before, report)).toBeUndefined();
   });
 });
 

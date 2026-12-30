@@ -766,6 +766,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         kind: "detail",
         outcome: "detail-unlinked",
         steps: 2,
+        details: ["birth-date", "phone-last-4"],
       });
       expect(handlerReports(report)).toEqual([[0, "detail", "detail-unlinked", 2]]);
       // Its inputs and button are observed apart from the recipe's own result targets.
