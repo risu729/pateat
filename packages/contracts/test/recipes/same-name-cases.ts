@@ -220,20 +220,17 @@ export function registerSameNameTemplates({
     expect(plain.ok && plain.binding.slots).toEqual([{ slot, field: { custom: field } }]);
   });
 
-  it("gives way to every template before it that resolves on the item", () => {
+  it("gives way to a template that names the slot, also one that does not resolve", () => {
     const slot = `${name} :`;
     const fields = item(name, "PIN");
-    const guess = sameName([slot], fields);
-    const known = [{ slot, field: { custom: "PIN" } }];
-    const missing = [{ slot, field: { custom: "Gone" } }];
-    const built = (...templates: (typeof known)[]) => {
-      const answer = templateLoginBinding([slot], bank, account, [...templates, guess], fields);
+    const built = (field?: string) => {
+      const known = field ? [{ slot, field: { custom: field } }] : [];
+      const templates = [known, sameName([slot], fields, known)];
+      const answer = templateLoginBinding([slot], bank, account, templates, fields);
       return answer.ok ? resolve(answer.binding, fields) : answer;
     };
-    expect(guess).toEqual([{ slot, field: { custom: name } }]);
-    expect(built(known)).toEqual({ ok: true, slots: [{ slot, fieldId: custom(1) }] });
-    expect(built(missing, known)).toEqual({ ok: true, slots: [{ slot, fieldId: custom(1) }] });
-    expect(built(missing)).toEqual({ ok: true, slots: [{ slot, fieldId: custom(0) }] });
+    expect(built("PIN")).toEqual({ ok: true, slots: [{ slot, fieldId: custom(1) }] });
+    expect(built("Gone")).toEqual({ ok: false, slot, reason: "field-missing" });
     expect(built()).toEqual({ ok: true, slots: [{ slot, fieldId: custom(0) }] });
   });
 

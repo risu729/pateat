@@ -3815,6 +3815,8 @@ field of the same name (`sameNameTemplate` in
   the slot `Password 2` is not the vault field `Password 2`.
 - A slot that a binding or the map names keeps that answer. When its field is
   gone or its count changed, the plan refuses as before and does not guess.
+  One source still has to name every such slot of the page, so a page with one
+  slot from the map and one to guess is refused too.
 - A field already given to one slot of the page goes into no other.
 - A sign-in recipe is left as it was. A login submits what it fills and saves
   the binding, and an earlier variant would win by its names alone over one that

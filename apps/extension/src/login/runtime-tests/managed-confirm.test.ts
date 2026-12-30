@@ -447,6 +447,16 @@ describe("a custom slot named as a field of the item, on a device that was told 
       expect(filled).toEqual([]);
       expect(reads()).toEqual([]);
     });
+
+    it("keeps the answer of this device's slot map, also when its field is gone", async () => {
+      const { h, filled, ended, reads, service } = await untold(0);
+      const [slot] = trading().slots;
+      service.slotFields.mockResolvedValue([{ slot: slot!, field: { custom: "Gone" } }]);
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-fill-stopped", "login", "plan"]]);
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
   });
 
   describe("in a tab without a login of the origin", () => {
