@@ -47,6 +47,7 @@ import { sentCodeLeft } from "./sent-code";
 import { readField } from "./field-read";
 import { onSentPage } from "./sent-route";
 import { renewHeldWait } from "./sent-code-register";
+import { typeIdentifierAfterPress } from "./identifier-first";
 import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
 import { noteRobotCheck } from "./moves";
@@ -778,6 +779,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
       const expired =
         !seen.now &&
         Date.now() >= Math.max(holdUntil, seen.unsolved ? seen.since + CAPTCHA_WAIT_MS : 0);
+      // It only opened the view that asks for the identifier first (ADR 0027).
+      if (await typeIdentifierAfterPress(rt, run)) return;
+      if (!current(rt, run) || !observing()) return;
       // The page's passkey button led to no request: on to the password (ADR 0034).
       if (await wentOnUnasked(rt, run, expired)) return;
       if (!current(rt, run) || !observing()) return;

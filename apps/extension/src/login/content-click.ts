@@ -240,7 +240,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // click (ADR 0029, S4).
   if (!command.list && (leftForCaptcha || unsolved(clicked, fills))) return fail("captcha");
   effects.mutated = true;
-  if (command.responses) watchResponses(context, command.responses);
+  if (command.responses) watchResponses(context, command.responses, clicked);
   // The page may change between the press's events, as the fill's checks allow for:
   // a press the page stopped after `pointerdown` may have acted as the click, so it is
   // answered as made; one the moving events already stopped clicked nothing. One whose page

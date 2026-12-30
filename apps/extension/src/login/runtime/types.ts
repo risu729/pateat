@@ -398,7 +398,8 @@ export type Execution = {
   /**
    * When the page's passkey button was pressed that led to no passkey request, or was found
    * missing, and in which document, once the login went on to its password from there (ADR
-   * 0034 amendments of 2026-12-25 and 2026-12-30). Kept in memory: a request that still comes
+   * 0034 amendments of 2026-12-25 and 2026-12-30), or to the identifier that the view it opened
+   * asks for (ADR 0027 amendment of 2026-12-30). Kept in memory: a request that still comes
    * in that document stops the login.
    */
   unasked?: { since: number; documentId: string };

@@ -1,9 +1,33 @@
+import { MAX_ATTEMPT_STEPS } from "./schema-primitives";
 import { sameLoginDocument, type LoginDocument } from "../login/account";
 import type { LoginAttemptMetadata } from "./metadata";
 import type { LoginAttemptEvent } from "./events";
 
 export const sameScope = (left: LoginDocument, right: LoginDocument) =>
   left.origin === right.origin && left.tabId === right.tabId && left.frameId === right.frameId;
+/**
+ * Whether a `passkey` login may type its account identifier before its button's click, its
+ * plan's only step (`IDENTIFIER_FIRST`, ADR 0027 amendment of 2026-12-11): in the tab's page,
+ * once, on a login of that button alone.
+ */
+export const mayTypeIdentifier = (
+  context: LoginAttemptMetadata,
+  event: Extract<LoginAttemptEvent, { type: "IDENTIFIER_FIRST" }>,
+): boolean =>
+  context.route === "passkey" &&
+  context.identifierFirst === undefined &&
+  context.stepIndex === 0 &&
+  context.stepCount === 1 &&
+  context.handlers.length === 0 &&
+  context.chooser === undefined &&
+  context.stopAt === undefined &&
+  context.startStep === undefined &&
+  context.fillOnly !== true &&
+  context.signInFill !== true &&
+  context.settled !== true &&
+  context.document.frameId === 0 &&
+  context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
+  sameScope(context.document, event.document);
 /** A top-level page of the same tab on another origin replaced the attempt's page. */
 export const leftOrigin = (left: LoginDocument, right: LoginDocument) =>
   left.frameId === 0 &&

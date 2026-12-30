@@ -275,7 +275,8 @@ export const commandSchema = v.variant("type", [
     siblings: v.optional(v.pipe(v.array(inPlaceNextSchema), v.maxLength(2))),
     /**
      * With the press of a page's passkey button that the login may go on from without a
-     * passkey (ADR 0034 amendment of 2026-12-25): the page's registrable site, whose
+     * passkey (ADR 0034 amendment of 2026-12-25), or after typing the identifier it then
+     * asks for (ADR 0027 amendment of 2026-12-30): the page's registrable site, whose
      * answers to the page's scripts are followed from the press on (`login.responses`).
      */
     responses: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(253))),

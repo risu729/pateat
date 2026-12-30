@@ -228,6 +228,11 @@ pressed gets the account identifier first, typed with the recipe's leading
 `password` route fills, and is then pressed once it can be
 ([A passkey button that waits for the identifier](#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier)).
 
+Amended on 2026-12-30 (an agent's choice, not confirmed by the owner;
+implemented): that login does so too after a press that only opened the view
+with such a button
+([A passkey button that only opens the view asking for the identifier](#amendment-2026-12-30-a-passkey-button-that-only-opens-the-view-asking-for-the-identifier)).
+
 Amended on 2026-12-19 by
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)
 (owner, 16:00 UTC, decision card "A: start from the passkey branch";
@@ -2779,7 +2784,9 @@ below the first point are the agent's choice):
   that route's own steps.
 - **After the press.** Unchanged: a button that still shows, disabled or not, is
   held as the `passkey` route's click is (rule 3), never pressed twice, and the
-  route never falls back to typing the password.
+  route never falls back to typing the password. Since 2026-12-30 another button
+  in its place is pressed after the identifier
+  ([amendment](#amendment-2026-12-30-a-passkey-button-that-only-opens-the-view-asking-for-the-identifier)).
 - **With the button's layout.** The two combine: when the press leads to another
   layout that asks for the account first, the
   [amendment of 2026-11-18](#amendment-2026-11-18-a-passkey-button-before-the-account)
@@ -3836,3 +3843,63 @@ stays open as a next step.
 `transPwd` of a page without a label, still needs the map or a choice in the
 popup. And two devices can differ: one whose map names another field than the
 one with the label's name keeps its own.
+
+## Amendment 2026-12-30: a passkey button that only opens the view asking for the identifier
+
+Status: chosen by an agent for
+[#2583](https://github.com/risu729/pateat/issues/2583), not confirmed by the
+owner; implemented.
+
+**Problem.** On 2026-12-30 at 04:53 and 05:04 UTC, in Lustret on builds 0.9.3
+and 0.9.4, a `passkey` login at JRE ID pressed the page's passkey button, and
+nothing followed for two minutes, until it ended `challenge`. Read on the public
+page in a new browser profile, without an account, the site shows its password
+view first there, not the passkey view that the owner's Chrome gets:
+
+```html
+<!-- /idcs/contents/login, password view -->
+<input name="id"> <input name="password" type="password">
+<button disabled>ログインする</button>
+<button>パスキーでログインする</button>
+<!-- after a press of パスキーでログインする: the same document and path -->
+<input name="id" autocomplete="username">
+<button disabled>パスキーでログインする</button>
+<button>パスワードでログインする</button>
+```
+
+The press makes no passkey request. It swaps the view in place, and the button
+of the same text there waits for the identifier, as in the
+[amendment of 2026-12-11](#amendment-2026-12-11-a-passkey-button-that-waits-for-the-identifier).
+Pateat took it for the button it had pressed, still shown, which it never
+presses twice.
+
+**Decision.** Such a login types the identifier with the steps of that
+amendment, then presses the button there, once more in all
+(`typeIdentifierAfterPress`). All of this must hold while the pressed button is
+held:
+
+- the page, still the same document, made no passkey request since the press,
+  and the person did nothing there;
+- the page took the pressed button's element out (`replacedPressed`), so what
+  shows now is another button. A button that a site only disables while it asks
+  its server for the options is the same element;
+- the recipe's button shows at its path and reads `not-clickable`;
+- no modal dialog opened, and no frame that may ask for a passkey shows;
+- the checks of the 2026-12-11 amendment on the recipe's steps, the account's
+  plan and secrets hold.
+
+The attempt event is `IDENTIFIER_FIRST` with `pressed`. The first press stays
+spent, and the login's submission budget grows by the second. As the login then
+types its identifier first, this happens once. No password is typed. A passkey
+request that still comes, before the button is pressed again, stops the login
+(`challenge`, watched), so nothing more is pressed or typed while the site
+handles the answer; nor does the password follow it later, as in
+[ADR 0034's amendment of 2026-12-25](0034-answer-page-passkey-requests.md). One
+that Pateat answers while it waits for the button counts as the button's press
+instead, and the login goes on. A worker that restarted after the press knows
+neither the press nor the page's requests, and leaves the page to the person, as
+before.
+
+**Limits.** A site that draws its button anew, disabled, while it waits for its
+server, gets the identifier typed, and its button pressed again if it can be
+pressed. A view whose button can be pressed at once is held, as before.

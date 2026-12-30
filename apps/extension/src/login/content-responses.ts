@@ -10,6 +10,8 @@ export type PressResponses = {
   endedAt: number;
   /** The person typed or clicked in the page. */
   personActed: boolean;
+  /** The button pressed. */
+  pressed: Element;
   /** The modal dialogs already open at the press. */
   modals: ReadonlySet<Element>;
   stop: () => void;
@@ -30,7 +32,7 @@ function ownRequest(entry: PerformanceResourceTiming, site: string): boolean {
  * counts as no error. Only the two facts are kept, never a URL, with whether the person
  * typed or clicked in the page since.
  */
-export function watchResponses(context: ContentSession, site: string): void {
+export function watchResponses(context: ContentSession, site: string, pressed: Element): void {
   const since = performance.now();
   const take = (entries: PerformanceEntryList) => {
     for (const entry of entries as PerformanceResourceTiming[]) {
@@ -45,6 +47,7 @@ export function watchResponses(context: ContentSession, site: string): void {
     failed: false,
     endedAt: since,
     personActed: false,
+    pressed,
     modals: new Set(openModals(document)),
     stop: () => {
       observer.disconnect();
@@ -75,6 +78,13 @@ export function quietSinceError(context: ContentSession): number | undefined {
     ? Math.max(0, Math.trunc(performance.now() - responses.endedAt))
     : undefined;
 }
+
+/**
+ * Whether the page took the pressed button out, as one that swaps its view in place does,
+ * even when another button of the same text stands there now.
+ */
+export const replacedPressed = ({ responses }: ContentSession): boolean =>
+  responses !== undefined && !responses.pressed.isConnected;
 
 /**
  * Whether the page is no longer the one the button was pressed on, or may ask for a passkey

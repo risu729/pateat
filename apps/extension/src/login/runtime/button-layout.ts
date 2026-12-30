@@ -137,6 +137,8 @@ export async function switchAfterButton(rt: Runtime, run: Execution): Promise<bo
     if (plan.choice && !run.bindingRepair) run.choice = plan.choice;
     else delete run.choice;
     delete run.heldClick;
+    // This layout may press for a passkey itself, so the press before it stops nothing here.
+    delete run.unasked;
     delete run.heldForCaptcha;
     delete run.inPlace;
     delete run.siblingsInPlace;

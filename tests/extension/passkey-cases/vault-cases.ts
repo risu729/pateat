@@ -307,6 +307,21 @@ export function registerPasskeyVaultCases({
     });
   });
 
+  test("a passkey login whose first press only opens the view asking for the identifier types it there and presses that view's button (ADR 0027 amendment of 2026-12-30)", async () => {
+    await withVaultProfile(async (open) => {
+      const { options, page } = await openIdentifierPage(open, "?opens");
+      await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
+      expect(
+        await page.evaluate(() => (window as unknown as { evidence: unknown }).evidence),
+      ).toEqual({ opened: 1, passkeyClicks: 1, passwordClicks: 0, account: "test_username" });
+      await expect
+        .poll(() => send(options, { version: 1, type: "login.probe.status" }))
+        .toMatchObject({
+          attempts: [{ route: "passkey", state: "authenticated", submissions: 2 }],
+        });
+    });
+  });
+
   for (const [name, query, passwordClicks] of [
     ["goes on to the password when the site never asks", "?refused", 1],
     ["never does once the site asked, even with options the browser refuses", "?refused&asks", 0],

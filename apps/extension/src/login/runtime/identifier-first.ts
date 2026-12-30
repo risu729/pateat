@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import {
   attemptPlan,
   identifierFirstSteps,
@@ -11,11 +12,12 @@ import {
   type LoginStep,
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
-import { type AwaitMiss } from "../wire";
+import { responsesReplySchema, type AwaitMiss } from "../wire";
 import { loginSecretKind } from "../vault";
 import { type Execution } from "./types";
-import { change, current } from "./attempt";
+import { change, current, send } from "./attempt";
 import { observe } from "./reconcile";
+import { pressWithoutRequest } from "./passkey-unasked";
 import { planFor } from "./plan";
 import { readsSecret } from "./button-layout";
 import { timed } from "./spans";
@@ -83,6 +85,80 @@ export async function identifierSecret(
 }
 
 /**
+ * How many identifier fills the login may type before its passkey button's click, its plan's
+ * only step (`identifierFirstSteps`), or none: in the tab's page, outside a chooser and a
+ * fill-only or sign-in fill login, on a recipe without alternatives, once.
+ */
+function identifierSteps({ metadata, recipe, chooser, live }: Execution): number {
+  return metadata.route !== "passkey" ||
+    metadata.identifierFirst !== undefined ||
+    metadata.stepIndex !== 0 ||
+    metadata.stepCount !== 1 ||
+    metadata.handlers.length > 0 ||
+    metadata.chooser !== undefined ||
+    chooser !== undefined ||
+    metadata.stopAt !== undefined ||
+    metadata.startStep !== undefined ||
+    metadata.fillOnly === true ||
+    metadata.signInFill === true ||
+    metadata.settled === true ||
+    live.document.frameId !== 0
+    ? 0
+    : identifierFirstSteps(recipe);
+}
+
+/**
+ * Goes on with the login's first `steps` identifier fills before its button's click, while
+ * the account's plan on that variant holds for the login's own account and its binding reads
+ * no secret into those fills. Returns whether the login now types its identifier first.
+ */
+async function identifierBeforeButton(
+  rt: Runtime,
+  run: Execution,
+  steps: number,
+  pressed?: () => boolean,
+): Promise<boolean> {
+  const { metadata, recipe } = run;
+  const still = () =>
+    current(rt, run) && run.metadata === metadata && (pressed === undefined || pressed());
+  const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
+  if (!still()) return false;
+  // Newer settings count as long as they still plan the account (ADR 0027, amended
+  // 2026-12-26).
+  if (!snapshot.ok || snapshot.snapshot.revision < metadata.policyRevision) return false;
+  const plan = await planFor(rt, snapshot, run.live, recipe, {
+    route: { route: "password", variant: 0 },
+  });
+  if (!still()) return false;
+  // Only the slots these fills type count: the variant's later steps never run here.
+  const filled = filledSlots(routeSteps(recipe, { route: "password", variant: 0 }).slice(0, steps));
+  if (
+    !plan.ok ||
+    plan.account.connectionId !== metadata.account.connectionId ||
+    plan.account.itemId !== metadata.account.itemId ||
+    readsSecret(plan.connection, {
+      itemId: plan.binding.itemId,
+      slots: plan.binding.slots.filter((entry) => filled.has(entry.slot)),
+    }) ||
+    [...filled].some((slot) => !plan.binding.slots.some((entry) => entry.slot === slot))
+  )
+    return false;
+  const event: LoginAttemptEvent = {
+    type: "IDENTIFIER_FIRST",
+    steps,
+    document: run.live.document,
+    ...(pressed ? { pressed: true } : {}),
+  };
+  if (transitionLoginAttempt(metadata, event).identifierFirst !== steps) return false;
+  if (pressed) {
+    delete run.heldClick;
+    delete run.heldForCaptcha;
+  }
+  await change(rt, run, event, undefined, undefined, "identifier-first");
+  return current(rt, run) && run.metadata.identifierFirst === steps;
+}
+
+/**
  * A `passkey` login whose button shows on the page but cannot be pressed, as one a site
  * keeps disabled until the account identifier is typed, types that identifier first with
  * its recipe's leading `password` route fills (`identifierFirstSteps`), then waits for the
@@ -104,26 +180,13 @@ export async function typeIdentifierFirst(
 ): Promise<boolean> {
   const { metadata, recipe } = run;
   const button = recipe.passkey;
-  const steps = identifierFirstSteps(recipe);
+  const steps = identifierSteps(run);
   if (
     !button ||
     steps === 0 ||
     metadata.state !== "ready" ||
-    metadata.route !== "passkey" ||
-    metadata.identifierFirst !== undefined ||
-    metadata.stepIndex !== 0 ||
-    metadata.stepCount !== 1 ||
     metadata.operationId !== undefined ||
     metadata.submissions > 0 ||
-    metadata.handlers.length > 0 ||
-    metadata.chooser !== undefined ||
-    run.chooser !== undefined ||
-    metadata.stopAt !== undefined ||
-    metadata.startStep !== undefined ||
-    metadata.fillOnly === true ||
-    metadata.signInFill === true ||
-    metadata.settled === true ||
-    run.live.document.frameId !== 0 ||
     (miss !== undefined && miss !== "not-clickable")
   )
     return false;
@@ -135,34 +198,41 @@ export async function typeIdentifierFirst(
   );
   if (!observed || !current(rt, run) || run.metadata !== metadata) return false;
   if (observed.path !== button.path || observed.checks?.[0] !== "not-clickable") return false;
-  const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
-  if (!current(rt, run) || run.metadata !== metadata) return false;
-  // Newer settings count as long as they still plan the account (ADR 0027, amended
-  // 2026-12-26).
-  if (!snapshot.ok || snapshot.snapshot.revision < metadata.policyRevision) return false;
-  const plan = await planFor(rt, snapshot, run.live, recipe, {
-    route: { route: "password", variant: 0 },
-  });
-  if (!current(rt, run) || run.metadata !== metadata) return false;
-  // Only the slots these fills type count: the variant's later steps never run here.
-  const filled = filledSlots(routeSteps(recipe, { route: "password", variant: 0 }).slice(0, steps));
-  if (
-    !plan.ok ||
-    plan.account.connectionId !== metadata.account.connectionId ||
-    plan.account.itemId !== metadata.account.itemId ||
-    readsSecret(plan.connection, {
-      itemId: plan.binding.itemId,
-      slots: plan.binding.slots.filter((entry) => filled.has(entry.slot)),
-    }) ||
-    [...filled].some((slot) => !plan.binding.slots.some((entry) => entry.slot === slot))
-  )
+  return identifierBeforeButton(rt, run, steps);
+}
+
+/** Whether the login may type its identifier after plan step `index` pressed its button. */
+export const mayTypeAfterPress = (run: Execution, index: number): boolean =>
+  index === 0 && run.recipe.passkey !== undefined && identifierSteps(run) > 0;
+
+/**
+ * A `passkey` login whose press only opened the view of the page that asks for the account
+ * identifier, in the same document: the page made no passkey request, took the pressed button
+ * out (`replacedPressed`), and shows the recipe's button now as one that cannot be pressed.
+ * The login types the identifier as `typeIdentifierFirst` does and presses that button once
+ * (ADR 0027 amendment of 2026-12-30). Not once the person acted there or a dialog opened, nor
+ * with the button pressable, which would be pressed twice for nothing it shows. Returns
+ * whether the login went on.
+ */
+export async function typeIdentifierAfterPress(rt: Runtime, run: Execution): Promise<boolean> {
+  const { metadata, recipe } = run;
+  const button = recipe.passkey;
+  const pressedAt = pressWithoutRequest(rt, run);
+  if (!button || pressedAt === undefined || !mayTypeAfterPress(run, metadata.stepIndex))
     return false;
-  const event: LoginAttemptEvent = {
-    type: "IDENTIFIER_FIRST",
-    steps,
-    document: run.live.document,
-  };
-  if (transitionLoginAttempt(metadata, event).identifierFirst !== steps) return false;
-  await change(rt, run, event, undefined, undefined, "identifier-first");
-  return current(rt, run) && run.metadata.identifierFirst === steps;
+  const still = () =>
+    current(rt, run) && run.metadata === metadata && pressWithoutRequest(rt, run) === pressedAt;
+  const replied = v.safeParse(
+    responsesReplySchema,
+    await send(rt, run.live, { type: "login.responses" }).catch(() => undefined),
+  );
+  if (!replied.success || !replied.output.replaced || replied.output.changed || !still())
+    return false;
+  const observed = await observe(rt, run, [button.target], ["clickable"], { explain: true });
+  if (!still() || observed?.path !== button.path || observed.checks?.[0] !== "not-clickable")
+    return false;
+  if (!(await identifierBeforeButton(rt, run, identifierSteps(run), still))) return false;
+  // A request that still comes stops the login before its next step (`askedAfterAll`).
+  run.unasked = { since: pressedAt, documentId: run.live.document.documentId };
+  return true;
 }

@@ -258,12 +258,19 @@ export function record(
         outcome: undefined,
       };
     case "IDENTIFIER_FIRST":
-      // The identifier's fills come first; the button's click follows them. Nothing ran yet.
+      // The identifier's fills come first; the button's click follows them. Nothing ran yet,
+      // or only a press that asked for nothing, whose submission stays spent.
       return {
         identifierFirst: event.steps,
         stepIndex: 0,
         stepCount: context.stepCount + event.steps,
+        ...(event.pressed ? { maxSubmissions: context.maxSubmissions + 1 } : {}),
         document: event.document,
+        operationId: undefined,
+        operationKind: undefined,
+        operationEffect: undefined,
+        operationPresses: undefined,
+        mutationIntent: undefined,
         outcome: undefined,
         retryRequired: undefined,
       };

@@ -1,7 +1,12 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import type { ContentSession } from "./content-session";
-import { changedSincePress, quietSinceError, watchResponses } from "./content-responses";
+import {
+  changedSincePress,
+  quietSinceError,
+  replacedPressed,
+  watchResponses,
+} from "./content-responses";
 
 // What a page's own requests answered after a press (ADR 0034 amendment of 2026-12-25).
 // The test server answers an unknown path under `/@fs/` with an HTTP error, and this module.
@@ -27,7 +32,7 @@ async function ask(url: string) {
 
 test("counts the quiet time from the last answer once one is an error", async () => {
   context = session();
-  watchResponses(context, location.hostname);
+  watchResponses(context, location.hostname, document.body);
   expect(await ask(present())).toBeLessThan(400);
   expect(quietSinceError(context)).toBeUndefined();
   expect(await ask(missing())).toBeGreaterThanOrEqual(400);
@@ -42,10 +47,10 @@ test("counts the quiet time from the last answer once one is an error", async ()
 test("ignores another site's answers, those before the press and those after it was let go", async () => {
   expect(await ask(missing())).toBeGreaterThanOrEqual(400);
   context = session();
-  watchResponses(context, "elsewhere.example");
+  watchResponses(context, "elsewhere.example", document.body);
   await ask(missing());
   expect(quietSinceError(context)).toBeUndefined();
-  watchResponses(context, location.hostname);
+  watchResponses(context, location.hostname, document.body);
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(quietSinceError(context)).toBeUndefined();
   context.responses!.stop();
@@ -56,7 +61,7 @@ test("ignores another site's answers, those before the press and those after it 
 const pressed = (html: string) => {
   document.body.innerHTML = html;
   context = session();
-  watchResponses(context, location.hostname);
+  watchResponses(context, location.hostname, document.body);
   return context;
 };
 
@@ -89,4 +94,17 @@ test("takes the page as changed by the person's typing or click, not by a script
   expect(changedSincePress(clicked, document)).toBe(false);
   await userEvent.click(document.querySelector("button")!);
   expect(changedSincePress(clicked, document)).toBe(true);
+});
+
+test("tells that the page took the pressed button out, though one of its text is back", () => {
+  expect(replacedPressed(session())).toBe(false);
+  const button = "<button type='button'>Sign in with a passkey</button>";
+  document.body.innerHTML = `<main>${button}</main>`;
+  context = session();
+  const own = document.querySelector("button")!;
+  watchResponses(context, location.hostname, own);
+  own.disabled = true;
+  expect(replacedPressed(context)).toBe(false);
+  document.querySelector("main")!.innerHTML = button;
+  expect(replacedPressed(context)).toBe(true);
 });
