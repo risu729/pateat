@@ -699,8 +699,9 @@ these details:
 - A login that answers its page's own request checks once with a new read
   before the answer, after its intent. The check before the intent uses the
   metadata of the last read, as for any other step.
-- Whether the site asks for an account every time depends on the settings alone,
-  so this check reads no vault while metadata is held.
+- Whether the site asks for an account every time depends on the settings and on
+  the accounts picked in this browser session, not on the vault, so this check
+  reads no vault while metadata is held.
 
 When the vault changes between the look-up and Recludat's read, Recludat refuses
 the signature. As with the refused check before, that request gets no signature
