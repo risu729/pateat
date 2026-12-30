@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.5](https://github.com/risu729/pateat/compare/v0.11.4...v0.11.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.27.5 ([#2618](https://github.com/risu729/pateat/issues/2618)) ([d53c1a2](https://github.com/risu729/pateat/commit/d53c1a2dbad1128b2b6e347da7aa25a99e9c56cb))
+
 ## [0.11.4](https://github.com/risu729/pateat/compare/v0.11.3...v0.11.4) (2026-12-30)
 
 
