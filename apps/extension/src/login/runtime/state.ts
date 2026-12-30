@@ -199,6 +199,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     }
   >();
 
+  /**
+   * By tab: when the site last answered the attempt with its sign-in form again in a new
+   * document (`noteFormAgain`), after which a quiet page of another site is no result of the
+   * steps before (ADR 0022 amendment of 2026-12-30).
+   */
+  const formsAgain = new Map<number, { attemptId: string; at: number }>();
+
   /** By tab: the URL of the document the attempt's first fill ran in, for E3. */
   const signInUrls = new Map<number, { attemptId: string; url: string }>();
 
@@ -685,6 +692,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     begunIn,
     effects,
     passwordFills,
+    formsAgain,
     signInUrls,
     stayPresses,
     passkeyRequests,

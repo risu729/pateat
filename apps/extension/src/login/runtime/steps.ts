@@ -74,6 +74,14 @@ export const formAgain = (signs: SignInSigns) =>
 export const onlyForm = (signs: SignInSigns) =>
   signs.s1 && !signs.f1 && !signs.f2 && noOtherSign(signs);
 
+/**
+ * A sign-in input shown, with a failure, a CAPTCHA or neither, and no sign of another step
+ * or of a sign-in: in a document after the login's step, the site's form again (ADR 0022
+ * amendment of 2026-12-30).
+ */
+export const formInAnswer = (signs: SignInSigns) =>
+  signs.s1 && noOtherSign({ ...signs, s4: false });
+
 /** No sign of a step after the sign-in form, nor of a sign-in. */
 function noOtherSign({ s3, s4, s5, e1, e2, e3 }: SignInSigns): boolean {
   return !(s3 || s4 || s5 || e1 || e2 || e3);

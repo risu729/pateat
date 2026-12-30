@@ -13,7 +13,7 @@ import {
 import { stateResultSchema } from "../wire";
 import { loginUsernameFieldId } from "../vault";
 import { loginMoveFits } from "@pateat/contracts/site";
-import { type LiveDocument } from "./types";
+import { type Execution, type LiveDocument } from "./types";
 import { send, reportAttempt } from "./attempt";
 import { frameKey } from "./steps";
 import { pageUsernames } from "./field-read";
@@ -173,10 +173,21 @@ export function lastCredential(
 }
 
 /**
+ * The site answered the login with its sign-in form again in a new document, so what it was
+ * sent before signed nobody in (ADR 0022 amendment of 2026-12-30).
+ */
+export function noteFormAgain(rt: Runtime, { metadata, live }: Execution): void {
+  rt.formsAgain.set(live.document.tabId, { attemptId: metadata.id, at: Date.now() });
+}
+
+/**
  * The credential step that lets a top-level attempt's tab moving to `siteOrigin` complete
  * on a quiet page (`lastCredential`, ADR 0022), if any: `siteOrigin` is an HTTPS origin of
  * any site, or an HTTP one for a login on an `http:` origin (ADR 0050), such as
- * `https://www.logicool.co.jp` after a passkey of `id.logi.com`.
+ * `https://www.logicool.co.jp` after a passkey of `id.logi.com`. Once the site answered
+ * that step with its sign-in form again (`noteFormAgain`), only an origin of its own
+ * registrable domain is left: a page of another site, as the next address an agent opens,
+ * is not the step's result.
  */
 export function credentialMoveFits(
   rt: Runtime,
@@ -187,7 +198,13 @@ export function credentialMoveFits(
   if (record.document.frameId !== 0 || !loginMoveFits(record.document.origin, siteOrigin, true))
     return undefined;
   const at = lastCredential(rt, record, tabId);
-  return at === undefined ? undefined : { at };
+  if (at === undefined) return undefined;
+  const again = rt.formsAgain.get(tabId);
+  return again?.attemptId === record.id &&
+    again.at >= at &&
+    !loginMoveFits(record.document.origin, siteOrigin, false)
+    ? undefined
+    : { at };
 }
 
 /**

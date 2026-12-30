@@ -29,7 +29,7 @@ import type { AlertMiss } from "../../page/sign-in-state";
 import { loginUsernameFieldId } from "../vault";
 import { type Execution, type SignInReading } from "./types";
 import { type AdvanceMiss } from "./report";
-import { formAgain, onlyForm, sameMarkers, markerProof, stepTargets } from "./steps";
+import { formAgain, formInAnswer, onlyForm, sameMarkers, markerProof, stepTargets } from "./steps";
 import {
   ADVANCE_LOG_TARGETS,
   SIGN_IN_LOAD_WAIT_MS,
@@ -50,6 +50,7 @@ import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
 import { leftCaptcha, noteCaptcha, readEntry, type StartShown } from "./captcha-left";
 import { markersSay } from "./seen-markers";
+import { noteFormAgain } from "./moves";
 import type { Runtime } from "./state";
 
 /**
@@ -77,6 +78,7 @@ export async function signInState(
       reading = await readSignInState(rt, run);
   }
   if (!reading || !current(rt, run) || terminal(run.metadata)) return undefined;
+  noteReading(rt, run, reading);
   reportReading(rt, run, reading, advance);
   return {
     decision: reading.decision,
@@ -112,6 +114,17 @@ type Reading = NonNullable<Awaited<ReturnType<typeof readSignInState>>>;
 
 /** Whether a reading would change the login: any decision but `unknown`, or the form again. */
 const acts = (reading: Reading) => reading.decision !== "unknown" || formAgain(reading.signs);
+
+/**
+ * Notes that the site answered the login's last step with its sign-in form again (ADR 0022
+ * amendment of 2026-12-30): a loaded document other than the one the step ran in shows it
+ * once the wait for a result ran out. In the step's own document the form may only stay
+ * until the site moves on.
+ */
+function noteReading(rt: Runtime, run: Execution, reading: Reading): void {
+  if (reading.loaded && formInAnswer(reading.signs) && !inOwnStepDocument(rt, run))
+    noteFormAgain(rt, run);
+}
 
 /** Logs one reading of the sign-in state as `login.state` (ADR 0019). */
 function reportReading(rt: Runtime, run: Execution, reading: Reading, advance?: AdvanceMiss) {
@@ -591,6 +604,7 @@ async function formWait(
 ): Promise<"unsolved" | "after" | "address" | "decides" | "unread" | undefined> {
   const reading = await readSignInState(rt, run);
   if (!reading) return "unread";
+  noteReading(rt, run, reading);
   // A failure that rejects nothing leaves the form waiting.
   const decides =
     reading.decision === "signed-in" ||
