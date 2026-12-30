@@ -150,6 +150,12 @@ Amended on 2026-12-30 by
 (owner, 06:10 UTC): the fill of a verification page also puts the saved password
 into both password inputs of a page that registers an account, pressing nothing.
 
+Amended on 2026-12-30 by the owner (06:04 UTC,
+[below](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)): a passkey
+that a site asks for again after the login is answered right after a press on
+the page, with the item that logged in, but not on a transfer or order page nor
+on the page after one. Implemented; tested on synthetic pages only.
+
 Date: 2026-10-12
 
 ## Context
@@ -239,6 +245,11 @@ document and path), and a re-verification on the login page's own URL keeps its
 `sign-in` recipe.
 
 ### Passkey re-verification
+
+Since the
+[amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login),
+such a request is answered right after a press on its page. The rules below say
+which requests these are, and still hold for one without a press.
 
 A passkey request that names its credentials, from a tab whose Pateat login of
 the origin finished with no logout detected since, is `confirm` (owner, 21:29
@@ -4119,3 +4130,93 @@ The answer's schema is strict on both sides, so an extension without this change
 refuses an answer that names a half or a script, and fills nothing on that page
 until it is updated. The kept judgements move to `pateat.card-forms.v4`, so
 pages are judged once more.
+
+## Amendment 2026-12-30: a passkey asked again after the login
+
+Implemented. Tested in Chromium on synthetic pages, in the managed build too;
+not yet checked on a real site, in the owner's Chrome or in Lustret.
+
+A site asked for the passkey again when a signed-in person opened their own
+details ([issue 2561](https://github.com/risu729/pateat/issues/2561)). Pateat
+handed the request to the browser. In Lustret's browser nobody answers there, so
+the page waited for good.
+
+The owner decided on 2026-12-30 (06:04 UTC): "Answer after a press: only right
+after you or the AI pressed a button, Pateat answers with the passkey of the
+item that logged in. It does not answer on a transfer or order page, nor on the
+page after one." It holds in ordinary Chrome and in the managed build. The
+details below were chosen by an agent.
+
+**Which request.** One that is a
+[re-verification](#passkey-re-verification): it names its credentials, is not
+`conditional`, and comes from a tab whose Pateat login of the origin is
+confirmed. The login's own second factor within 30 seconds is answered as
+before. A request that names no credentials also stays as it was: it looks the
+same as a sign-in after a logout that Pateat did not notice. So does a request
+on another origin of the login's site.
+
+**The press.** The page's isolated world reads the browser's own
+`navigator.userActivation` when the request arrives. The page cannot set it, and
+a click made by an agent's browser tool counts as one by the person. Chrome
+keeps it for a few seconds, so a page that first asks its server for the options
+is still answered. Without a press the request is handed on as `confirm-fill`.
+
+**Whose passkey.** Only that of the item that signed in to this tab, and only
+when exactly one of its passkeys is named by the request. It opens no chooser
+and never uses another item. A master password re-prompt, a nonzero signature
+counter or a vault that was not read in full hands the request on. So does a tab
+in which another login, an account switch or an identity provider's sign-in is
+under way, as the account may be about to change (`confirm-account`).
+
+**Where money may move.** A page counts when it shows an amount anywhere
+(`pageShowsAmount`), or when its title, a shown heading or a shown button has a
+word for a transfer, payment, order, withdrawal, sale or the like
+(`namesMoneyMove`, the words that hold back a
+[sent code](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)).
+It is read behind an open dialog too (`apps/extension/src/page/money.ts`).
+
+- Links, headings inside the navigation, and buttons of the header or navigation
+  are not read. A bank's menu names transfers on every page, so reading them
+  would refuse every request there.
+- A page that showed money once counts until its path changes, since a
+  confirmation step may hide the amount.
+- The page before counts in the same way (`confirm-money-before`). A page that
+  changes its path without loading a new document counts as a new page.
+- **A page before that Pateat does not know is treated as one that moves money**
+  (`confirm-page-unknown`). To know it in the ordinary case, the login content
+  script reports each page of a tab in which Pateat signed in, starting with the
+  page the login ended on. So a menu page followed by the details page is
+  answered, also after the service worker restarted.
+- Only the document's ID, its path as observed
+  ([ADR 0039](0039-redacted-token-path-segments.md)) and the flag are kept, for
+  the last three pages of at most 64 tabs, in session storage. No text, amount
+  or value leaves the page.
+
+**Checks that stay.** The site's `confirm` setting, browser-only sites, user
+verification, the checks that the page did not move, and the signing limits
+apply as before. On a paused site the request is handed on (`paused`). After the
+signature, the tab's path, the login and the pages are read once more. If any
+changed, the signature is dropped (`page-moved`).
+
+**When it is not answered.** Ordinary Chrome shows its own dialog, as before.
+The managed build refuses the request at once
+([ADR 0093](0093-recludat-managed-vault.md#amendment-a-passkey-request-that-is-not-answered-2026-12-30)).
+
+**The log.** `passkey.request` carries `reverification` for these requests, so
+an `assertion` with it is an answer after the login and one without it is not.
+
+Known limits:
+
+- These rules start once the login's result is confirmed. Until it is confirmed
+  or settles as unknown, the login still runs. It then answers any request of
+  its tab with its own item, as before this amendment, also without a press and
+  on a page that may move money. A tab that leaves the signed-in page at once
+  can be in this state. Once a result has settled as unknown, a request is
+  answered as in a tab without a login, also as before.
+- An amount alone counts, also on the page before. Where a home page shows a
+  balance or points as an amount, the details page opened from it is not
+  answered. Opening it through a page without an amount is.
+- Text inside frames is not read, so an amount shown only in a frame is missed.
+  A page that names money only in plain text without an amount is missed too.
+- A page on which Pateat has no content script, such as a browser error page, is
+  not seen. The page known before it then counts as the one before.

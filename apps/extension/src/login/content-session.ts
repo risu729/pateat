@@ -26,7 +26,7 @@ import { laterReport, startMiss } from "./start-report";
 import type { LoginContentOptions } from "./content";
 import type { PressResponses } from "./content-responses";
 import { createConfirmPage } from "./content-confirm-page";
-import { createConfirmCode } from "./content-confirm-code";
+import { createPageWatches } from "./content-page-watches";
 import { createRegistration, unsettledAnswers } from "./content-registration";
 import { createOpensWatch } from "./content-opens";
 import { createValueWatch } from "./content-value-watch";
@@ -214,8 +214,8 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     shown,
     announce: () => announce(false),
   });
-  // A code sent to the person on a page after the login (ADR 0035, 2026-12-25).
-  const confirmCode = createConfirmCode(
+  // What a page after the login is watched for (ADR 0035, 2026-12-25 and 2026-12-30).
+  const pageWatches = createPageWatches(
     {
       token,
       get cancelled() {
@@ -702,7 +702,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     if (parsed.success) registration.answered(parsed.output, announcedPath);
     // One that names no final answer is asked again, and a press meanwhile still counts.
     if (parsed.success && !unsettledAnswers.has(parsed.output.reason ?? ""))
-      confirmCode.answered(parsed.output.codes, announcedPath);
+      pageWatches.answered(parsed.output, announcedPath);
     if (parsed.success && parsed.output.ok && parsed.output.starts) {
       // A page of a watched login: its recipe's first step showing releases the login
       // (ADR 0027).
@@ -982,7 +982,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       retries = value;
     },
     followConfirmPath: confirmPage.followConfirmPath,
-    confirmCode,
+    pageWatches,
     registration,
     announce,
     startsSettled,

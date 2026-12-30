@@ -126,6 +126,53 @@ describe("isolated passkey relay", () => {
     ]);
   });
 
+  it("reads whether the page moves money for a click's request that names its credentials (ADR 0035)", async () => {
+    const { scope } = fakeWindow();
+    vi.stubGlobal("location", { origin, pathname: "/details" });
+    const send = vi.fn(async (_message: unknown) => ({ kind: "delegate", reason: "x" }));
+    const movesMoney = vi.fn(() => false);
+    installPasskeyRelay(send, () => true, undefined, movesMoney);
+    const named = { challenge: "AA", allowCredentials: [{ type: "public-key", id: "AAAA" }] };
+    let count = 0;
+    const ask = (request: Record<string, unknown>, click = true, more = {}) => {
+      vi.stubGlobal("navigator", { userActivation: { isActive: click } });
+      scope.postMessage({
+        channel: PAGE_CHANNEL,
+        type: "get",
+        id: `00000000-0000-4000-8000-00000000000${count++}`,
+        request,
+        ...more,
+      });
+    };
+    ask(named, false);
+    ask({ ...named, mediation: "conditional" });
+    ask({ challenge: "AA", allowCredentials: [] });
+    ask({ challenge: "AA" });
+    expect(movesMoney).not.toHaveBeenCalled();
+    // The path is the one this world sees, whatever the page says.
+    ask(named, true, { path: "/other" });
+    movesMoney.mockReturnValueOnce(true);
+    ask(named);
+    movesMoney.mockImplementationOnce(() => {
+      throw new Error("synthetic");
+    });
+    ask(named);
+    // A page's own word is no field of its message, so nothing of it is relayed.
+    ask(named, true, { page: { path: "/details", money: false } });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(7));
+    const sent = send.mock.calls.map(([message]) => message as Record<string, unknown>);
+    expect(sent.map((message) => message["page"])).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { path: "/details", money: false },
+      { path: "/details", money: true },
+      undefined,
+    ]);
+    expect(sent.map((message) => message["userActivation"]).slice(0, 2)).toEqual([false, true]);
+  });
+
   it("passes on a failure after the chooser window's wait ran out", async () => {
     const { scope, posted } = fakeWindow();
     installPasskeyRelay(vi.fn(async () => ({ kind: "not-allowed" })));

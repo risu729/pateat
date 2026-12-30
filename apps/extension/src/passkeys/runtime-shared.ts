@@ -99,6 +99,26 @@ export type After<TCandidate> = {
   browserSite?: true;
 };
 
+/** A passkey request that names its credentials after the login of its tab (ADR 0035). */
+export type ReverificationPage = {
+  readonly tabId: number;
+  readonly origin: string;
+  readonly documentId: string;
+  readonly incognito: boolean;
+  /** The person or their agent pressed something on the page just before. */
+  readonly userActivation: boolean;
+  /** What the isolated world read as the request came; absent when it could not. */
+  readonly page?: { readonly path: string; readonly money: boolean } | undefined;
+};
+/**
+ * What the login runtime decides for it (ADR 0035 amendment of 2026-12-30): the item of the
+ * tab's login answers, if one passkey of it fits and `still` says so again once it signed; or
+ * the request is handed on, with why.
+ */
+export type ReverificationDecision =
+  | { readonly item: PasskeyItem; readonly still: () => Promise<boolean> }
+  | { readonly reason: string };
+
 /** Opens Pateat's chooser window for one request (ADR 0021) and settles when it is answered. */
 export interface PasskeyChooser {
   choose(input: {
@@ -194,6 +214,11 @@ export interface PasskeyRequestReport {
    * why (ADR 0034 amendment of 2026-11-17). Never a credential ID or a username.
    */
   readonly namedCredential?: boolean;
+  /**
+   * The request asked for a passkey again after the tab's login (ADR 0035): an `assertion` is
+   * no login's answer, but one given after a press on that page (amendment of 2026-12-30).
+   */
+  readonly reverification?: boolean;
   /**
    * Automatic login of the page's site was paused (ADR 0062), so the request was answered only
    * through the chooser window, or handed on when it could not open.
@@ -315,6 +340,12 @@ export function abortable<T>(pending: Promise<T>, signal: AbortSignal): Promise<
 
 export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
   extensionId: string;
+  /**
+   * Refuses a request that waits for no autofill choice and is not answered, instead of
+   * handing it to the browser: a managed browser shows no dialog, so its page would wait for
+   * good (ADR 0093 amendment of 2026-12-30).
+   */
+  refuseUnanswered?: boolean;
   /** Current page permissions, checked before lookup and immediately before signing. */
   pagePermission?: (input: {
     tabId: number;
@@ -323,6 +354,8 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
     conditional: boolean;
     userActivation: boolean;
     allowCredentials: boolean;
+    /** `decideReverification` decides this request, which `reverification` named one. */
+    reverification?: true;
   }) => Promise<string | undefined>;
   timeoutMs?: () => number;
   /**
@@ -435,7 +468,7 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
   /**
    * Whether the tab's Pateat login of the origin signed in and no logout was detected
    * since. A request there that names its credentials is a re-verification while signed
-   * in, a `confirm` page, on which Pateat never presses; it is handed on (ADR 0035). Not
+   * in, a `confirm` page (ADR 0035): `decideReverification` says what becomes of it. Not
    * one of the document the login just completed in, which asks for its second factor
    * (ADR 0029, amended 2026-11-17). `named` asks for a conditional request answered by its
    * named credentials (ADR 0034 amendment of 2026-11-17): a passkey answer outside a login
@@ -447,6 +480,11 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
     documentId: string,
     named?: boolean,
   ) => Promise<boolean>;
+  /**
+   * Whose passkey answers such a request outside conditional mediation, or why none does (ADR
+   * 0035 amendment of 2026-12-30). Without it each is handed on as `confirm-fill`.
+   */
+  decideReverification?: (page: ReverificationPage) => Promise<ReverificationDecision>;
   /**
    * Decides a `conditional` request of a top document through the login of its page
    * (ADR 0034). Without it, conditional requests are handed on (ADR 0007).

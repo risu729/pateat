@@ -36,7 +36,7 @@ export const PAGE_CREATE_MAX_WAIT_MS = PAGE_TIMEOUT_MS;
  * names is about 110,000 characters; a larger one is handed on.
  */
 export const MAX_REQUEST_CHARACTERS = 131_072;
-/** Upper bound on a conditional request's path; a longer one is not relayed. */
+/** Upper bound on a request's path; a longer one is not relayed. */
 export const MAX_PATH_CHARACTERS = 2_048;
 /** Upper bound on the address a page shows (an email address is at most 320). */
 export const MAX_ACCOUNT_CHARACTERS = 320;
@@ -141,6 +141,17 @@ export const runtimeMessageSchema = v.variant("type", [
      * field; the login runtime checks it is a path (ADR 0034 amendment of 2026-11-17).
      */
     path: v.optional(v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS))),
+    /**
+     * What the isolated world read of the top page as a click's request that names its
+     * credentials came: its path, and whether the page may move money (`pageMovesMoney`). A
+     * passkey asked again after the login is answered by it (ADR 0035 amendment of 2026-12-30).
+     */
+    page: v.optional(
+      v.strictObject({
+        path: v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS)),
+        money: v.boolean(),
+      }),
+    ),
     /**
      * The one unmasked email address the top page's form and headings showed as the
      * person clicked, the document's first one found, sent again with its later clicks;

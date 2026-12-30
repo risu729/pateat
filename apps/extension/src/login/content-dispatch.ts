@@ -376,7 +376,7 @@ export function createContentListener(context: ContentSession) {
       return false;
     }
     if (command.type === "login.title") {
-      const page = { title: document.title.slice(0, 300), ...context.confirmCode.age() };
+      const page = { title: document.title.slice(0, 300), ...context.pageWatches.age() };
       respond(context.cancelled ? { ok: false } : { ok: true, ...page });
       return false;
     }

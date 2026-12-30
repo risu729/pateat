@@ -329,6 +329,23 @@ export const readySchema = v.strictObject({
       sends: v.optional(v.pipe(v.array(loginTargetSchema), v.minLength(1), v.maxLength(20))),
     }),
   ),
+  /**
+   * A login ran in this tab, so the document says whether each page it shows may move money
+   * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30).
+   */
+  pageMoney: v.optional(v.literal(true)),
+});
+/**
+ * Whether the page a top document shows on `path` may move money: it shows an amount, or its
+ * title, a heading or a button names a transfer, an order or the like (ADR 0035 amendment of
+ * 2026-12-30). `back` when the browser shows the document again. No text or amount is sent.
+ */
+export const pageMoneySchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.page-money"),
+  path,
+  money: v.boolean(),
+  back: v.optional(v.literal(true)),
 });
 export const reconnectSchema = v.strictObject({
   version: v.literal(1),

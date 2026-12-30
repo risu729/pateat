@@ -29,7 +29,7 @@ import {
 import { agentAnswered, agentAsks, agentPageHeld } from "./agent-account";
 import { report, send, spinning, spendBefore, saveSession } from "./attempt";
 import { terminal } from "./attempt-state";
-import { confirmCodeAnnounced } from "./confirm-code";
+import { watchAnnounced } from "./page-watches";
 import { type GenerationOutcome, type UsernameTooLong } from "./report";
 import {
   frameKey,
@@ -692,7 +692,7 @@ export async function ready(
   const helloKey = `${sender.tab?.id}:${sender.frameId}`;
   const sequence = (rt.hellos.get(helloKey) ?? 0) + 1;
   rt.hellos.set(helloKey, sequence);
-  confirmCodeAnnounced(rt, sender, token);
+  watchAnnounced(rt, sender, token);
   // Entered after the sequence is taken, so a hello waiting on the vault check is stale
   // once a later one from the same frame arrives (ADR 0025).
   const admission = (async () => {

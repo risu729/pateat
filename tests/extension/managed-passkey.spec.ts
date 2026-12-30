@@ -358,3 +358,88 @@ test("a login goes on where its page asked for the passkey before the button was
     await rm(profile, { recursive: true, force: true });
   }
 });
+
+// A page after the login that asks for the passkey again (#2561, ADR 0035 amendment of
+// 2026-12-30): opened from a menu page, with one button.
+test("a managed browser answers a passkey asked again after the login, but not after a transfer page", async () => {
+  await managed(async (context) => {
+    const asks = `<button id="verify">認証</button><output id="answer"></output><script>
+      const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
+      const ask = async () => {
+        const publicKey = {
+          challenge: new Uint8Array(32).fill(7),
+          rpId: location.hostname,
+          userVerification: "required",
+          allowCredentials: [{ type: "public-key", id }],
+        };
+        document.querySelector("#answer").textContent = await navigator.credentials
+          .get({ publicKey })
+          .then((found) => JSON.stringify(found.toJSON()), (error) => error.name);
+      };
+      document.querySelector("#verify").onclick = ask;
+      if (location.search === "?load") void ask();
+    </script>`;
+    const pages: Record<string, string> = {
+      "/login": `<form method="post" action="/home">
+        <input id="account" name="account" autocomplete="username">
+        <input id="password" name="password" type="password">
+        <button id="login">Sign in</button>
+      </form>`,
+      "/home": '<p id="authenticated">ようこそ</p>',
+      "/menu": '<h1>登録情報・変更</h1><a href="/details">お客様情報</a>',
+      "/details": `<h1>お客様情報</h1><p>パスキー認証を行ってください。</p>${asks}`,
+      "/transfer": `<h1>振込内容の確認</h1><p>1,000円</p>${asks}`,
+    };
+    await context.route(`${site}/**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="ja"><meta charset="utf-8"><title>Synthetic</title>${pages[new URL(route.request().url()).pathname] ?? ""}</html>`,
+      }),
+    );
+    const tab = await context.newPage();
+    await tab.goto(`${site}/login`);
+    await expect(tab.locator("#authenticated")).toBeVisible();
+    const worker = context.serviceWorkers()[0]!;
+    /** What the worker keeps in session storage under `key`. */
+    const kept = (key: string) =>
+      worker.evaluate(async (name) => {
+        const { chrome } = globalThis as unknown as {
+          chrome: { storage: { session: { get(key: string): Promise<Record<string, any>> } } };
+        };
+        return (await chrome.storage.session.get(name))[name];
+      }, key);
+    // Until its result is confirmed, the login itself answers the tab's requests.
+    await expect
+      .poll(async () => (await kept("pateat.confirm-fills.v1"))?.proofs.length, { timeout: 15_000 })
+      .toBe(1);
+    /** Opens a page and waits until the worker knows whether it may move money. */
+    const open = async (path: string) => {
+      await tab.goto(`${site}${path}`);
+      await expect
+        .poll(async () => {
+          const last = (await kept("pateat.page-money.v1"))?.[0]?.pages.at(-1);
+          return last?.money === undefined ? undefined : last.path;
+        })
+        .toBe(path.split("?")[0]);
+    };
+    const answer = tab.locator("#answer");
+    await open("/menu");
+    await open("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toContainText(credentialId, { timeout: 15_000 });
+    checkSigned(await answer.textContent(), site);
+    // Without a press the page is told at once, as no dialog of this browser would be answered.
+    await open("/details?load");
+    await expect(answer).toHaveText("NotAllowedError");
+    await open("/transfer");
+    await tab.locator("#verify").click();
+    await expect(answer).toHaveText("NotAllowedError");
+    await open("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toHaveText("NotAllowedError");
+    await open("/menu");
+    await open("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toContainText(credentialId, { timeout: 15_000 });
+  });
+});

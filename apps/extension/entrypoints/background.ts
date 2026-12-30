@@ -12,6 +12,7 @@ import {
 import { bindingProfileScope } from "../src/login/runtime/binding-review-state";
 import { reportLeavesLog } from "../src/login/runtime/report";
 import { createRecipeRepairs } from "../src/login/repair";
+import { createPageMoney, PAGE_MONEY_KEY } from "../src/login/page-money";
 import { createLoginSites } from "../src/login/sites";
 import {
   combineFieldSources,
@@ -560,6 +561,7 @@ export default defineBackground(() => {
     sso: ssoSource,
     // ADR 0092: a `sent-code` handler waits for the code on the paired service.
     codeWaits,
+    pageMoney: createPageMoney(sessionValue(PAGE_MONEY_KEY)),
     bindingScope: async (snapshot) =>
       bindingProfileScope(await settingsBaseStorage.read(), snapshot, await service.connection()),
     bindingSnapshotCurrent: managed?.vault.snapshotCurrent ?? connections.snapshotCurrent,
@@ -754,8 +756,12 @@ export default defineBackground(() => {
     answered: passkeyAnswered,
     // ADR 0009: the pop-ups allowed for the press wait while its passkey is worked on.
     finished: login.windowsDue,
-    // ADR 0035: a re-verification after Pateat's login in the tab is handed on.
+    // ADR 0035: a re-verification after Pateat's login in the tab is answered with that
+    // login's item right after a press, never where money may move, else handed on.
     reverification: login.passkeyReverification,
+    decideReverification: login.decideReverification,
+    // ADR 0093: no dialog answers in a managed browser, so its page is told at once.
+    ...(managed ? { refuseUnanswered: true } : {}),
     // ADR 0063: a site that asks every time opens the chooser with no default; so does a
     // paused site's own request, and one the relogin guard holds (ADR 0062).
     defaultUnset: passkeyDefaultUnset,

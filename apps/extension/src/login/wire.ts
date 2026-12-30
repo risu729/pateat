@@ -50,6 +50,7 @@ export {
   codeChangedSchema,
   codeFieldSchema,
   codePressSchema,
+  pageMoneySchema,
   codeAskedSchema,
   codeTypedSchema,
   type CodeFieldMessage,

@@ -263,6 +263,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       sso?: Parameters<typeof createLoginRuntime>[1]["sso"];
       /** The paired service's code waits (ADR 0092); without them no code is waited for. */
       codeWaits?: Parameters<typeof createLoginRuntime>[1]["codeWaits"];
+      /** Whether the tab's pages may move money (ADR 0035 amendment of 2026-12-30). */
+      pageMoney?: Parameters<typeof createLoginRuntime>[1]["pageMoney"];
     } = {},
   ) {
     const customFields = (fields: CustomField[]) =>
@@ -537,6 +539,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.keepAlive ? { keepAlive: live.keepAlive } : {}),
       ...(live.sso ? { sso: live.sso } : {}),
       ...(live.codeWaits ? { codeWaits: live.codeWaits } : {}),
+      ...(live.pageMoney ? { pageMoney: live.pageMoney } : {}),
       ...(live.badge
         ? { badge: live.badge }
         : live.spin
