@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.1](https://github.com/risu729/pateat/compare/v0.11.0...v0.11.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **login:** keep a login that begins while a frame waits for the vault ([#2601](https://github.com/risu729/pateat/issues/2601)) ([232fc79](https://github.com/risu729/pateat/commit/232fc7929169059f51b8c28e5da5cca4e0ba871c))
+* **passkeys:** do not take a home page's offers for a transfer page ([#2599](https://github.com/risu729/pateat/issues/2599)) ([93b5ab3](https://github.com/risu729/pateat/commit/93b5ab3d0a87b660a837b78fbb0ee2faa3705cb3))
+
+
+### Performance Improvements
+
+* **vault:** read a managed vault fewer times before a login starts ([#2602](https://github.com/risu729/pateat/issues/2602)) ([4ee1267](https://github.com/risu729/pateat/commit/4ee1267f0ab24a2c69fd20f48c58185c8c239779))
+
 ## [0.11.0](https://github.com/risu729/pateat/compare/v0.10.0...v0.11.0) (2026-12-30)
 
 
