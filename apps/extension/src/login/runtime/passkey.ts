@@ -33,6 +33,7 @@ import {
   requestMoveFits,
   frameMoveFits,
 } from "./moves";
+import { judgedMove, quietAfterCredential } from "./move-doubt";
 import { judgeMove } from "./move-judge";
 import { pauseOf } from "./pause";
 import { asksEveryTime } from "./entry-press";
@@ -275,12 +276,11 @@ export async function signedInByMove(
   }
   const { tabId, origin } = live.document;
   const credential = credentialMoveFits(rt, record, tabId, origin);
-  if (credential) return quietMove(rt, live, credential.at);
+  if (credential) return signedInAfterCredential(rt, record, live, credential.at);
   const stillLive = () => rt.documents.get(frameKey(live.document)) === live;
   // The same document announcing again while its page is judged waits for that verdict.
-  const judging = rt.moveJudgements.get(record.id);
-  if (judging?.documentId === live.document.documentId)
-    return (await judging.verdict) && stillLive();
+  const judging = judgedMove(rt, record, live);
+  if (judging) return (await judging) && stillLive();
   const effect = stepMoveFits(rt, record, tabId, origin);
   if (!effect) {
     // A login moved to a page of any site soon after its last step is read as any moved
@@ -322,7 +322,7 @@ export async function signedInAfterFrame(
   const stillLive = () => rt.documents.get(frameKey(live.document)) === live;
   // A verdict for this document already asked for is reused only once its URL matched
   // too, as when the page changed its path in place after the judge was asked.
-  const judging = rt.moveJudgements.get(record.id);
+  const judging = judgedMove(rt, record, live);
   const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
   if (!stillLive()) return false;
   const matched =
@@ -336,11 +336,14 @@ export async function signedInAfterFrame(
   }
   // As for a top-level move, an HTTPS page of any site (`credentialMoveFits`).
   if (fits.credential && loginMoveFits(record.document.origin, live.document.origin, true))
-    return quietMove(rt, live, fits.at);
-  if (judging?.documentId === live.document.documentId)
-    return (await judging.verdict) && stillLive();
+    return signedInAfterCredential(rt, record, live, fits.at);
+  if (judging) return (await judging) && stillLive();
   return signedInOnMovedPage(rt, record, live, fits.at);
 }
+
+/** Whether the page a tab moved to right after a credential step signed it in (ADR 0022). */
+const signedInAfterCredential = (...args: Parameters<typeof signedInOnMovedPage>) =>
+  quietAfterCredential(...args, () => signedInOnMovedPage(...args));
 
 /**
  * Reads `live`, the page a login's tab moved to after the step at `since`, for
@@ -369,12 +372,9 @@ async function signedInOnMovedPage(
       : (await quietMove(rt, live, since)) && ("unproven" as const);
   if (reading !== "unproven" || !stillLive()) return reading === "signed-in";
   const verdict = judgeMove(rt, record, live, username, since);
-  rt.moveJudgements.set(record.id, { documentId: live.document.documentId, verdict });
-  try {
-    return (await verdict) && stillLive();
-  } finally {
-    if (rt.moveJudgements.get(record.id)?.verdict === verdict) rt.moveJudgements.delete(record.id);
-  }
+  // Kept until the attempt ends (`storeEnd`), so no page is judged twice for it.
+  rt.moveJudgements.set(record.id, { live, verdict });
+  return (await verdict) && stillLive();
 }
 
 /**

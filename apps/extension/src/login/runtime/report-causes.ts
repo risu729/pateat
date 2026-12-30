@@ -6,8 +6,9 @@ import type { ExecutionDetail } from "../wire";
 /**
  * Why a login's move to another origin did not complete it (ADR 0022): no step or second
  * factor fits the move, the account has no username to look for, the page went away or
- * could not be read, it shows a sign-in step or asked for a passkey, or it never read
- * quiet twice.
+ * could not be read, it shows a sign-in step or asked for a passkey, it never read
+ * quiet twice, it is an error page, or its path names a sign-in
+ * and nothing proved one (`unproven`), or the judge read a refusal there.
  */
 export type MoveMiss =
   | "no-factor"
@@ -18,7 +19,10 @@ export type MoveMiss =
   | "unreadable"
   | "sign-in-shown"
   | "passkey-request"
-  | "not-quiet";
+  | "not-quiet"
+  | "error-page"
+  | "unproven"
+  | "judged-rejected";
 
 /**
  * Why a page is not sent now: no paired service, its request is in flight, or a request

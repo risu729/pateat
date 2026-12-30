@@ -277,6 +277,7 @@ export async function judgeMove(
   const answer = await askMoveJudge(rt, record, live, recipe, username);
   if (!answer) return false;
   const { verdict, reason, disabledLeftOut, inputLeftOut } = answer;
+  if (verdict === "rejected") live.moveMiss = "judged-rejected";
   // `optional` (ADR 0065) completes it only on a full description with no radio button,
   // select or text area left out, once the attempt's credential went back: the item's
   // password or a TOTP code it submitted, or Pateat's answer to its step's passkey request,

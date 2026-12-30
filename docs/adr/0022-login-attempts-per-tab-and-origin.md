@@ -74,6 +74,12 @@ count toward this ADR's 30 and 60 seconds on that page's origin, and keeps a
 page's hold on the login, within the login's wait for the site; see
 [its amendment](0029-local-sign-in-state.md#amendment-a-robot-check-in-place-of-the-page-2026-12-30).
 
+Amended on 2026-12-30 (an agent's choice, not confirmed by the owner, for
+[#2592](https://github.com/risu729/pateat/issues/2592); implemented): a quiet
+page answered with an HTTP error, or whose path names a sign-in, completes a
+login only with a proof; see
+[the last section](#amendment-2026-12-30-a-page-that-speaks-against-the-sign-in).
+
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; implemented): the tab's new page after a `password` login in
 a frame, or its page's URL changed in place once the frame went away, is read as
@@ -686,6 +692,9 @@ that rejects the credential and sends the tab to a quiet page of any site within
 30 seconds is recorded as signed in (_since 2026-12-30 not when it first showed
 its sign-in form again,
 [below](#amendment-2026-12-30-a-move-after-the-sign-in-form-showed-again)_).
+Since 2026-12-30 a page that itself speaks
+against the sign-in needs a proof
+([below](#amendment-2026-12-30-a-page-that-speaks-against-the-sign-in)).
 That saves an automatic account choice and
 releases the origin early; it never submits anything again. A move to a page
 that asks for a code, a password or a CAPTCHA still ends `left-origin`. _Since
@@ -1219,3 +1228,65 @@ once a login runs in a frame.
 **Alternative not taken.** One record for each frame instead of each tab and
 origin would let two frames log in at once with the same session, which this ADR
 rules out.
+
+## Amendment 2026-12-30: a page that speaks against the sign-in
+
+Status: chosen by an agent for
+[#2592](https://github.com/risu729/pateat/issues/2592), not confirmed by the
+owner; implemented. It narrows the owner's rule of 2026-11-08 that a quiet page
+is a success.
+
+**Problem.** On 2026-12-30, in Lustret, Optus blocked a login. The password was
+sent on `identity.optus.com.au`, and the tab moved to
+`auth.optus.com.au/…/optus-login.fcc`, which said only that further log in
+attempts are blocked. The page has no password field, code input or CAPTCHA, so
+it read quiet, and the login was recorded as `authenticated`. The agent of the
+managed browser was told of no failure.
+
+**Decision.** After a credential step the page a tab moved to still has to read
+quiet, on the same terms. Two kinds of quiet page now also need a proof
+(`quietAfterCredential` in `move-doubt.ts`):
+
+- **An error page.** The page's own load was answered with a status of 400 to
+  599, other than 404 and 410, as
+  [ADR 0029](0029-local-sign-in-state.md#amendment-the-status-of-an-http-error-page-2026-12-25)
+  reads it. It completes the login only when its header or navigation shows the
+  account's username. The judge is not asked. 404 and 410 stay as they were:
+  some sites answer so for every page of a single-page app.
+- **A page of the login's own site whose path names a sign-in**: its last
+  segment has `login`, `signin`, `logon` or `signon` as a word, as
+  `optus-login.fcc` and `login.do`, and nothing that names what follows one, as
+  `login-success` or `login_callback`. It is read as a page after any other step
+  is: the account's username, a marker learned on that origin, or one judgement.
+  The path is the one the page shows once it read quiet, so a single-page site
+  that has gone on in place by then is not judged.
+
+An error page without the username, and a page the judge read as a refusal, end
+the login `left-origin`, logged as `error-page` or `judged-rejected`. The agent
+of a managed browser is then told `failed`, with `error-page:403` for the status
+or `failure-shown` for the refusal.
+
+An undecided page (`unproven`) may also be a step between the sign-in and the
+site, as a callback at `/signin-oidc`. It does not end the login: the tab's next
+page is checked instead, within the same 30 seconds of the credential step, as
+after a page that is only a robot check. A passkey request that comes during the
+judgement holds the login as before.
+
+The login of an identity provider in an SSO flow keeps the old rule. The flow
+reads the page it returns to by itself
+([ADR 0085](0085-one-item-for-native-and-sso-login.md)).
+
+**What is sent.** The judge now also gets a page of the login's own site whose
+path names a sign-in, in the form and with the usernames hidden as for any moved
+page. No page of another site is sent, as before.
+
+**Limits.** A refusal on another path, answered with 200, still completes the
+login. So does one on another site whose path names a sign-in. A signed-in home
+page answered with an error, and without the username, now ends the login
+without a confirmed result, and a later page does not change that. A login whose
+item has no username is not completed by a page whose path names a sign-in.
+After an undecided page without a next one, the page is read again 30 seconds
+after the credential step. That ends the login `left-origin`, also when the page
+has gone on in place by then, and only from then on can the page start a login
+of its own. The status that Optus sent is not known. Tested on synthetic pages
+only.

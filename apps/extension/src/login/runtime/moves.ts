@@ -166,6 +166,7 @@ export async function quietMove(
       return false;
     }
     const { signs } = parsed.output;
+    live.errorStatus = parsed.output.errorStatus;
     const requested = rt.passkeyRequests.get(`${tabId} ${pageOrigin}`);
     if (signs.robotCheck) {
       noteRobotCheck(live);

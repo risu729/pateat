@@ -296,11 +296,11 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const movedFrames = new Map<number, { attemptId: string; frames: LoginDocument[] }>();
 
   /**
-   * By attempt: the judgement of the page its tab moved to after a password submission
-   * (ADR 0022), while it runs, so the same document announcing again waits for it rather
-   * than sending the page twice.
+   * By attempt: the judgement of the page `live` its tab moved to (ADR 0022), until the
+   * attempt ends, so the same document announcing again waits for it, or takes what it said,
+   * rather than sending the page twice.
    */
-  const moveJudgements = new Map<string, { documentId: string; verdict: Promise<boolean> }>();
+  const moveJudgements = new Map<string, { live: LiveDocument; verdict: Promise<boolean> }>();
 
   /**
    * By tab: the `password` login in a frame whose frame went away with its page, by a new

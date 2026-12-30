@@ -13,6 +13,7 @@ import {
   holdForPasskey,
   requestMoveFits,
 } from "./moves";
+import { moveToAgent } from "./move-doubt";
 import { announceMovedFrames, endMove } from "./move-end";
 import { heldForCode, holdForCode, movedCodeFits } from "./moved-code";
 import { signedInAfterFrame, signedInByMove } from "./passkey";
@@ -28,9 +29,11 @@ const moveOf = ({ document, incognito }: AdmitContext) => ({
 
 /**
  * Whether the page was not where the move ended, as one that went away before it could be read
- * or that is only a robot check: the tab's next page is checked instead.
+ * or that is only a robot check, or may not be, as one whose path names a sign-in: the tab's
+ * next page is checked instead.
  */
-const passing = (miss: MoveMiss) => miss === "page-gone" || miss === "robot-check";
+const passing = (miss: MoveMiss) =>
+  miss === "page-gone" || miss === "robot-check" || miss === "unproven";
 
 /** Logs why a move of `record` did not complete it, or that it was kept (ADR 0022). */
 const reportMove = (
@@ -193,6 +196,7 @@ export async function endLeftLogin(
       { ...ctx.document, frameId: 0, origin: ctx.siteOrigin },
       signedIn,
     );
+    if (!signedIn) moveToAgent(rt, holder, ctx.live);
     if (ctx.document.frameId === 0) announceMovedFrames(rt, ctx.document.tabId, holder.id);
     if (!stored) return ctx.refuse("storage-unavailable");
   }
@@ -255,8 +259,9 @@ export async function endMovedLogin(
       if (!signedIn && ctx.live.moveMiss) reportMove(rt, ctx, holder, ctx.live.moveMiss);
       if (rt.leftFrames.get(ctx.document.tabId) === holder.id)
         rt.leftFrames.delete(ctx.document.tabId);
-      if (!(await endMove(rt, moveOf(ctx), run, latest, ctx.document, signedIn)))
-        return ctx.refuse("storage-unavailable");
+      const stored = await endMove(rt, moveOf(ctx), run, latest, ctx.document, signedIn);
+      if (!signedIn) moveToAgent(rt, holder, ctx.live);
+      if (!stored) return ctx.refuse("storage-unavailable");
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   } else if (
@@ -303,8 +308,17 @@ export async function endMovedLogin(
       const answered = answeredOutside(rt, ctx.document.tabId, latest);
       rt.passkeyPages.delete(ctx.document.tabId);
       if (!signedIn && ctx.live.moveMiss) reportMove(rt, ctx, holder, ctx.live.moveMiss);
-      if (!(await endMove(rt, moveOf(ctx), run, latest, asking.document, signedIn, answered)))
-        return ctx.refuse("storage-unavailable");
+      const stored = await endMove(
+        rt,
+        moveOf(ctx),
+        run,
+        latest,
+        asking.document,
+        signedIn,
+        answered,
+      );
+      if (!signedIn) moveToAgent(rt, holder, ctx.live);
+      if (!stored) return ctx.refuse("storage-unavailable");
     }
     if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   }
