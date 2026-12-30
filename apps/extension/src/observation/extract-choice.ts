@@ -12,9 +12,9 @@ const elementOf = (entry: Found) =>
 const isRadio = (element: Element): element is HTMLInputElement =>
   element instanceof HTMLInputElement && element.type === "radio";
 
-/** What says that the person has no account, wants one or stays without. */
+/** What says that the person has no account, makes or wants one, or stays without. */
 const denied =
-  /[非未初新無]|はじめて|ない|なし|まだ|せず|たず|以外|ゲスト|なりたい|になる|になって/u;
+  /[非未初新無]|はじめて|ない|なし|まだ|せず|たず|以外|ゲスト|なりたい|になる|になって|登録|作成|入会|希望|招待|今すぐ|メルマガ/u;
 /** Whom an answer speaks of, and what leads there, at its end. */
 const who = "(?:の?(?:方|かた|人|お客様|お客さま|場合))?(?:は|こちら|はこちら)?";
 /** 「(site) 会員」, 「会員登録がお済みの方」, 「アカウントをお持ちの方」, 「ログインする」. */
@@ -30,7 +30,10 @@ const existingEn =
  * who may sign in by another identifier.
  */
 const noneJa = [
-  /^(?!.*(?:ログイン|サインイン))(?:新規|初めて|はじめて|初回|非会員|未会員|未登録|ゲスト).{0,20}$/u,
+  new RegExp(
+    `^(?:新規(?:の?(?:会員|ユーザー|アカウント))?(?:ご?(?:登録|入会)|作成)?(?:する)?|(?:初めて|はじめて|初回)(?:ご?(?:利用|購入|注文|登録)(?:する|される|になる)?)?|非会員|未会員|未登録|(?:非会員|ゲスト)(?:で|として)?(?:ご?(?:購入|注文|利用)(?:する|される)?)?)${who}$`,
+    "u",
+  ),
   new RegExp(
     `^(?:まだ)?(?:会員(?:では?ない|以外)|(?:(?:会員)?ご?登録|アカウント)[がをは]?(?:お済みで(?:は)?ない|お持ちで(?:は)?ない|(?:持って|されて|して)?いない|ない))${who}$`,
     "u",

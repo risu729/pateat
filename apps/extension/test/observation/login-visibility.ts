@@ -419,7 +419,7 @@ export function registerLoginVisibility({
         ["アカウントをお持ちの方", "アカウントをお持ちでない方"],
         ["会員ログイン", "会員登録がお済みでない方はこちら"],
         ["会員の方", "会員以外の方"],
-        ["登録済みの方", "非会員の方（ゲスト購入）"],
+        ["登録済みの方", "ゲストとして購入する方"],
         ["ログインする", "会員登録する"],
         ["会員 の方", "はじめてご利用の方"],
       ].map(
@@ -462,6 +462,11 @@ export function registerLoginVisibility({
         "会員では無い方",
         "会員になって購入",
         "会員希望",
+        "会員登録してログイン",
+        "アカウントを作成してログイン",
+        "入会希望会員",
+        "招待IDをお持ちの方",
+        "メルマガ登録済みの方",
         "Apply for an account",
       ].map((answer) => `${radio("新規登録")}${radio(answer, "checked")}${fields}`),
       // Another answer has an account too: which one, or which identifier the field takes.
@@ -476,6 +481,11 @@ export function registerLoginVisibility({
         ["本会員", "非常勤会員"],
         ["Account", "Non-business account"],
         ["ログイン", "ログイン状態を保持しない"],
+        ["会員", "初めての方（会員番号をお持ちの方）"],
+        ["会員", "初回パスワードをお持ちの方"],
+        ["会員", "ゲストIDをお持ちの方"],
+        ["会員", "新規・既存のお客様"],
+        ["会員", "初めてではない方"],
       ].map(([chosen, other]) => `${radio(chosen!, "checked")}${radio(other!)}${fields}`),
       `${member}${radio("新規")}${radio("法人会員")}${fields}`,
       // The only answer there is.
