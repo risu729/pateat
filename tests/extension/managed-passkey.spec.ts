@@ -9,13 +9,15 @@ import {
   passkey,
   publish,
   publishSettings,
+  serveSite,
   signedOver,
   site,
   startHost,
   userHandle,
 } from "./managed-fixture";
 import { newLayoutKey, toLoginLayout } from "../../packages/contracts/src/index";
-import { startSyncService } from "./sync-service";
+import { answered, native, readPlatform } from "./platform-authenticator";
+import { startSyncService, type SyncService } from "./sync-service";
 
 // Passkey requests of a managed browser beyond the one a click makes (ADR 0093, amendment of
 // 2026-12-26). The browser's host, Recludat and the sites are synthetic.
@@ -44,16 +46,23 @@ const page = (mediation: string) => `<!doctype html><title>Synthetic</title>
     else document.querySelector("#passkey").onclick = ask;
   </script>`;
 
-async function managed(run: (context: BrowserContext) => Promise<void>) {
+type Host = Awaited<ReturnType<typeof startHost>>;
+
+async function managed(
+  run: (context: BrowserContext, host: Host) => Promise<void>,
+  store: (service: SyncService, host: Host) => Promise<void> = (service) => publish(service),
+) {
   const service = await startSyncService();
   const host = await startHost(service);
   const profile = await mkdtemp(join(tmpdir(), "pateat-managed-test-"));
-  const context = await launch(profile, host.port);
+  let context: BrowserContext | undefined;
   try {
-    await publish(service);
-    await run(context);
+    // Before the browser starts, whose first sync may otherwise find no settings.
+    await store(service, host);
+    context = await launch(profile, host.port);
+    await run(context, host);
   } finally {
-    await context.close();
+    await context?.close();
     await host.close();
     await service.close();
     await rm(profile, { recursive: true, force: true });
@@ -105,6 +114,60 @@ test("a managed browser signs for a site that the passkey's own site lists", asy
     checkSigned(await answer.textContent(), related);
     expect(lists).toHaveLength(1);
   });
+});
+
+for (const [holding, items] of [
+  ["a passkey", undefined],
+  ["no item", []],
+] as const)
+  test(`a managed browser whose vault holds ${holding} has a platform authenticator, except on a site it leaves alone`, async () => {
+    await managed(
+      async (context) => {
+        await context.route(
+          /^https:\/\/(synthetic\.example\.test|(left|excluded)\.example\.org)\//,
+          (route) =>
+            route.fulfill({
+              contentType: "text/html",
+              body: "<!doctype html><title>Synthetic</title>",
+            }),
+        );
+        expect(await readPlatform(context, site)).toEqual(answered);
+        expect(await readPlatform(context, "https://left.example.org")).toEqual(native);
+        expect(await readPlatform(context, "https://excluded.example.org")).toEqual(native);
+      },
+      async (service, { state }) => {
+        if (items) state.vault = { ...state.vault, items: [...items] };
+        await publishSettings(service, [], {
+          passkeyBrowserSites: [{ hostname: "left.example.org" }],
+          excludedSites: [{ hostname: "excluded.example.org", includeSubdomains: false }],
+        });
+      },
+    );
+  });
+
+test("a managed browser has no platform authenticator before the first settings sync or once revoked", async () => {
+  await managed(
+    async (context, { state }) => {
+      await serveSite(context);
+      const read = () => readPlatform(context, `${site}/passkey`);
+      expect(await read()).toEqual(native);
+
+      // Each page tries the sync again. Chrome holds requests back for a moment after errors.
+      state.down = false;
+      await expect.poll(read).toEqual(answered);
+
+      // The login becomes the site's default, whose upload the service then refuses.
+      state.revoked = true;
+      const tab = await context.newPage();
+      await tab.goto(`${site}/login`);
+      await expect(tab.locator("#authenticated")).toBeVisible();
+      await expect.poll(read).toEqual(native);
+    },
+    async (service, { state }) => {
+      state.down = true;
+      await publish(service);
+    },
+  );
 });
 
 /** Judges the page that asks for the authenticator app's code, and the signed-in one after it. */

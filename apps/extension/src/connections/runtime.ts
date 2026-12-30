@@ -8,7 +8,9 @@ import {
   type LocalFieldReference,
 } from "@risu729/recludat-provider";
 import {
+  accountPolicy,
   getItemEligibility,
+  type LocalSettings,
   type SettingsResponse,
   type SettingsSnapshot,
   type VaultAccount,
@@ -511,6 +513,28 @@ export function createConnectionRuntime(
     return [...(await vaultStatesById()).values()];
   }
   /**
+   * Whether a vault of this device, open or locked, is of an account the settings use, as
+   * without one a page's passkey request finds nothing to search. Opens no vault and reads
+   * nothing of its items.
+   */
+  async function vaultInUse(chosen: LocalSettings): Promise<boolean> {
+    if (!chosen.accountPolicies.some((entry) => entry.enabled)) return false;
+    const used = await Promise.all(
+      (await registry.list()).map(async ({ profile }) => {
+        const record = await vaultFor(profile).store.read();
+        // One never synced here or logged out has nothing to unlock (ADR 0023).
+        if (!record.ok || !record.data || record.data.state === "disabled") return false;
+        const resolved = accountPolicy(chosen, {
+          provider: "bitwarden",
+          server: profileServer(profile),
+          userId: record.data.accepted.userId,
+        });
+        return resolved.ok && resolved.policy?.enabled === true;
+      }),
+    );
+    return used.includes(true);
+  }
+  /**
    * The vault timeout's action on every vault of this device, or on `only` (ADR 0075):
    * `lock` keeps the sync sign-in, `log-out` also forgets it, as the settings page's Log
    * out does. Every vault is tried; answers how many open vaults it closed and which it
@@ -592,6 +616,7 @@ export function createConnectionRuntime(
     signedOut,
     vaultStates,
     vaultStatesById,
+    vaultInUse,
     current,
     account,
     attach,

@@ -2,6 +2,7 @@ import { browser } from "wxt/browser";
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { sendMessage } from "../src/messaging/protocol";
 import { shownPasskeyAccount } from "../src/page/accounts";
+import { installPlatformRelay } from "../src/passkeys/platform";
 import { installPasskeyRelay } from "../src/passkeys/relay";
 
 /** Relays bounded passkey requests from the MAIN-world bridge to the background. */
@@ -21,5 +22,8 @@ export default defineContentScript({
         () => shownPasskeyAccount(document),
       ),
     );
+    // Kept after an extension update too: it then says at once that Pateat answers nothing,
+    // where a page without it would wait for its answer.
+    installPlatformRelay((message) => sendMessage("passkey", message));
   },
 });

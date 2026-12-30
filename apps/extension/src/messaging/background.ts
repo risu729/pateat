@@ -40,7 +40,7 @@ export interface BackgroundAreas {
    */
   card(request: unknown, sender: Sender): unknown;
   passkeyCreate(request: unknown, sender: Sender): Promise<unknown>;
-  /** `passkey.get` and `passkey.cancel`. */
+  /** The other `passkey.*` requests: `get`, `cancel`, `asked` and `platform`. */
   passkeys(request: unknown, sender: Sender): Promise<unknown>;
   /** Probe build only. */
   setupProbe?: ((request: unknown) => Promise<unknown>) | undefined;

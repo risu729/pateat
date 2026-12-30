@@ -1,10 +1,11 @@
-import { chromium, type BrowserContext } from "@playwright/test";
+import { chromium, type BrowserContext, type Page } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, createPrivateKey, createPublicKey, verify } from "node:crypto";
-import { fidoPrivateKey } from "../../../apps/extension/test/bitwarden/crypto";
+import { lockedEntry } from "../../../apps/extension/src/vault/__fixtures__/vault";
+import { fidoPrivateKey, v1Email } from "../../../apps/extension/test/bitwarden/crypto";
 import { parseLoginRecipe, toLoginLayout } from "../../../packages/contracts/src/index";
 import { sendToBackground as send } from "../background-message";
 import { logs } from "../login-fixture";
@@ -17,8 +18,53 @@ import {
   useOnly,
 } from "../connection-fixture";
 import { identifierPasskeyPageHtml, passkeyPageHtml } from "../passkey-server";
+import { answered, native, readPlatform } from "../platform-authenticator";
 import { withVaultProfile } from "../vault-fixture";
 import type { PasskeyCaseContext } from "./context";
+
+/** Stores a connection whose vault is locked, as its setup and a browser restart leave it. */
+async function connectLocked(options: Page) {
+  const entry = lockedEntry();
+  await options.evaluate(
+    async ({ record, email }) => {
+      const { chrome } = globalThis as unknown as {
+        chrome: { storage: { local: { set(value: unknown): Promise<void> } } };
+      };
+      const db = await new Promise<IDBDatabase>((done, failed) => {
+        const opening = indexedDB.open("pateat.local-vault.v1", 2);
+        opening.onupgradeneeded = () => {
+          opening.result.createObjectStore("records");
+          opening.result.createObjectStore("providerSessions");
+        };
+        opening.onsuccess = () => done(opening.result);
+        opening.onerror = () => failed(opening.error);
+      });
+      await new Promise<void>((done, failed) => {
+        const writing = db.transaction("records", "readwrite");
+        writing.objectStore("records").put(record, record.profile.connectionId);
+        writing.oncomplete = () => done();
+        writing.onabort = () => failed(writing.error);
+      });
+      db.close();
+      await chrome.storage.local.set({
+        "pateat.bitwarden-connections.v1": [
+          {
+            profile: record.profile,
+            label: "Synthetic",
+            email,
+            deviceIdentifier: crypto.randomUUID(),
+          },
+        ],
+      });
+    },
+    { record: entry, email: v1Email },
+  );
+  return {
+    provider: "bitwarden" as const,
+    server: "cloud-us",
+    userId: entry.accepted.userId,
+  };
+}
 
 export function registerPasskeyVaultCases({
   test,
@@ -285,7 +331,8 @@ export function registerPasskeyVaultCases({
       });
     });
 
-  test("the production build installs the bridge on HTTPS pages and leaves unclaimed requests to the browser", async () => {
+  /** Runs the production build in a new profile. */
+  const withProduction = async (run: (context: BrowserContext) => Promise<void>) => {
     const directory = fileURLToPath(
       new URL("../../../apps/extension/.output/chrome-mv3", import.meta.url),
     );
@@ -298,6 +345,15 @@ export function registerPasskeyVaultCases({
         args: [`--disable-extensions-except=${directory}`, `--load-extension=${directory}`],
       });
       if (context.serviceWorkers().length === 0) await context.waitForEvent("serviceworker");
+      await run(context);
+    } finally {
+      await context?.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  };
+
+  test("the production build installs the bridge on HTTPS pages and leaves unclaimed requests to the browser", async () => {
+    await withProduction(async (context) => {
       await context.route(`${vaultOrigin}/**`, (route) =>
         route.fulfill({ contentType: "text/html; charset=utf-8", body: passkeyPageHtml }),
       );
@@ -322,9 +378,61 @@ export function registerPasskeyVaultCases({
       expect(messages).toContainEqual(
         expect.objectContaining({ type: "result", result: { kind: "delegate" } }),
       );
-    } finally {
-      await context?.close();
-      await rm(profile, { recursive: true, force: true });
-    }
+    });
+  });
+
+  test("the production build has a platform authenticator once a vault is connected, also locked, except on a site left to the browser (ADR 0007 amendment of 2026-12-30)", async () => {
+    await withProduction(async (context) => {
+      await context.route(
+        /^https:\/\/(synthetic\.example\.test|(left|paused)\.example\.org)\//,
+        (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+      );
+      expect(await readPlatform(context, vaultOrigin)).toEqual(native);
+
+      const options = await context.newPage();
+      const { hostname } = new URL(context.serviceWorkers()[0]!.url());
+      await options.goto(`chrome-extension://${hostname}/options.html`);
+      const account = await connectLocked(options);
+      // Connected, but nothing says that this device uses the account.
+      expect(await readPlatform(context, vaultOrigin)).toEqual(native);
+
+      const { snapshot } = await settingsRequest(options);
+      await settingsRequest(options, {
+        version: 1,
+        type: "settings.save",
+        expectedRevision: snapshot.revision,
+        settings: {
+          ...snapshot.settings,
+          accountPolicies: [
+            { ...account, accountName: "Synthetic", enabled: true, selection: { mode: "all" } },
+          ],
+          passkeyBrowserSites: [{ hostname: "left.example.org" }],
+          excludedSites: [{ hostname: "paused.example.org", includeSubdomains: false }],
+        },
+      });
+      const pages = context.pages().length;
+      expect(await readPlatform(context, vaultOrigin)).toEqual(answered);
+      expect(await readPlatform(context, "https://left.example.org")).toEqual(native);
+      // The person's own request there opens the chooser.
+      expect(await readPlatform(context, "https://paused.example.org")).toEqual(answered);
+      // Neither a chooser nor an unlock window opened for it.
+      expect(context.pages()).toHaveLength(pages);
+
+      // A page that writes itself anew removes the relay's listener, and nothing answers.
+      const tab = await context.newPage();
+      await tab.goto(vaultOrigin);
+      const rewritten = await tab.evaluate(async () => {
+        document.open();
+        document.write("<!doctype html>");
+        document.close();
+        const types: unknown[] = [];
+        addEventListener("message", ({ data }) => types.push(data.type));
+        return [
+          await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
+          ...types,
+        ];
+      });
+      expect(rewritten).toEqual([false, "platform"]);
+    });
   });
 }

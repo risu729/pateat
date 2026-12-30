@@ -19,7 +19,7 @@ type Send = (message: unknown) => Promise<unknown>;
  * Native admission checks the isolated world can observe without trusting page globals: a
  * top-level secure document that allows `feature`, the permissions policy of `get` or `create`.
  */
-function documentAdmits(
+export function documentAdmits(
   feature: "publickey-credentials-get" | "publickey-credentials-create",
 ): boolean {
   if (window.top !== window || !window.isSecureContext) return false;

@@ -1,5 +1,6 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { installPasskeyPage } from "../src/passkeys/page";
+import { installPlatformPage } from "../src/passkeys/platform";
 
 /**
  * ADR 0007 bridge: wraps `navigator.credentials.get` and `create` in the page's MAIN world of
@@ -13,5 +14,7 @@ export default defineContentScript({
   world: "MAIN",
   main() {
     installPasskeyPage();
+    // Some sites offer a passkey only where the browser says it can verify the person itself.
+    installPlatformPage();
   },
 });

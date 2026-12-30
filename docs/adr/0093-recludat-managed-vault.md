@@ -26,8 +26,11 @@ several tabs sign in at the same time. The
 [verification pages amendment](#amendment-pages-after-the-login-2026-12-30)
 fills the pages that a site shows after the login. The
 [detail amendment](#amendment-the-agent-learns-which-detail-is-missing-2026-12-30)
-names a detail that Pateat cannot fill from the vault. This amends
-[ADR 0001](0001-local-login-boundary.md),
+names a detail that Pateat cannot fill from the vault. The
+[platform authenticator amendment](#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30)
+says when a managed browser tells sites that it has one, as every build does
+since [ADR 0007](0007-existing-passkey-assertions.md) was amended that day. This
+amends [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
 only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
@@ -535,6 +538,27 @@ details:
   another page. It outlives a restart of the service worker, as the watched
   login does not look for the detail again.
 - It names kinds of detail only, never a value, an item or a field.
+
+### Amendment: A platform authenticator for sites that ask for one (2026-12-30)
+
+Chrome in Lustret's container has no platform authenticator, so
+`accounts.qantas.com` hid its passkey button
+([issue 2555](https://github.com/risu729/pateat/issues/2555)). Every build now
+tells the sites whose passkey requests it takes that there is one. The owner's
+choice, the rules and the risks are in
+[ADR 0007](0007-existing-passkey-assertions.md#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30).
+An agent chose what differs in the managed build, not confirmed by the owner:
+
+- Instead of a vault on the device, the answer needs synced settings that can be
+  read and a connection the service has not revoked. The first page after a
+  browser start waits for the settings sync, and gets the browser's answer after
+  15 seconds.
+- A managed browser has no chooser to ask with, so the browser's answer stays on
+  every paused or excluded site. After repeated logins (the relogin guard) and
+  on a site that asks for the account every time, the answer is true, although a
+  press outside a login then goes to the browser.
+- When a site offers to create a passkey, the browser has no authenticator for
+  it, so an agent has to decline the offer. A site that insists stops there.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

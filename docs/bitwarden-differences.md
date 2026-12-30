@@ -254,6 +254,16 @@ Pateat's rule is `besideForm` in `packages/inference/src/plan/page.ts`
   `get` and to a login's item but not to `create`, which Pateat only refuses
   ([ADR 0084](adr/0084-passkeys-of-related-origins.md); chosen by an agent under
   the owner's rule to match the official extension, 2026-11-04).
+- Platform authenticator: where the browser has none, the official extension
+  makes `isUserVerifyingPlatformAuthenticatorAvailable()` answer true on every
+  site while signed in, also locked, and while its passkey setting is on
+  ([fido2-page-script.ts](https://github.com/bitwarden/clients/blob/8246ae9c9a484a0a69f8b27203034555fb872523/apps/browser/src/autofill/fido2/content/fido2-page-script.ts)).
+  Pateat does so only where it takes the site's passkey requests, so not on
+  sites it leaves to the browser or while no vault is connected, and changes the
+  matching client capabilities too. The official extension can also create the
+  passkey that such a site offers; Pateat leaves that to the browser
+  ([ADR 0007](adr/0007-existing-passkey-assertions.md#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30);
+  owner's decision, 2026-12-30 at 06:09 UTC, details by an agent).
 
 ## Master password re-prompt
 

@@ -815,8 +815,9 @@ owner):
    Pateat can change.
 
 What Pateat answers to
-`isUserVerifyingPlatformAuthenticatorAvailable` is a separate decision and stays
-as it was.
+`isUserVerifyingPlatformAuthenticatorAvailable` is a separate decision, made the
+same day in
+[ADR 0007](0007-existing-passkey-assertions.md#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30).
 
 Not chosen: reading the page before the route is chosen, which would need a
 second wait for a button drawn late on every login with a passkey; and going on

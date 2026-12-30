@@ -120,7 +120,11 @@ implemented, unit tests only). Amended on 2026-12-25 by the owner's choice at
 it is confirmed signed in (see the dated amendment below; implemented, local
 tests only).
 Amended for the managed backend on 2026-12-20 by
-[ADR 0093](0093-recludat-managed-vault.md).
+[ADR 0093](0093-recludat-managed-vault.md). Amended on 2026-12-30 by the owner's
+choice at 06:09 UTC: where the browser has no platform authenticator, Pateat
+tells the sites whose passkey requests it takes that there is one (see the
+[dated amendment](#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30)
+below; implemented, local tests only).
 
 Date: 2026-10-10
 
@@ -632,3 +636,114 @@ registration that Pateat refused (`declined`, `listed`), and both reached signed
 in. These rest on the returned assertion, as before this amendment; a refusal
 after a password alone (`unconfirmed`) has been seen in local tests only, since
 Pateat now signs in to Wise with the passkey.
+
+## Amendment: A platform authenticator for sites that ask for one (2026-12-30)
+
+Some sites offer a passkey only where the browser says that it can verify the
+person itself. The script of `accounts.qantas.com` shows its passkey button only
+when `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()`
+answers true. Chrome in Lustret's container runs on Linux and has no such
+authenticator. Measured there, the function answers false, and so do
+`userVerifyingPlatformAuthenticator` and `passkeyPlatformAuthenticator` of
+`getClientCapabilities()`. Pateat, which could answer the request, was never
+asked ([issue 2555](https://github.com/risu729/pateat/issues/2555)). Chrome on a
+PC without Windows Hello is expected to answer the same (not measured).
+
+Where Pateat answers, it is the browser's platform authenticator: its assertions
+name the attachment `platform` and set the verification flag
+([above](#presence-and-verification)). The official Bitwarden extension makes
+the function answer true in every browser and on every site while the person is
+signed in, also with a locked vault, and its passkey setting is on
+([fido2-page-script.ts](https://github.com/bitwarden/clients/blob/8246ae9c9a484a0a69f8b27203034555fb872523/apps/browser/src/autofill/fido2/content/fido2-page-script.ts),
+[fido2.background.ts](https://github.com/bitwarden/clients/blob/8246ae9c9a484a0a69f8b27203034555fb872523/apps/browser/src/autofill/fido2/background/fido2.background.ts)).
+
+The owner was asked on 2026-12-30 with three options: only in Lustret, in any
+Chrome, or no change. At 06:09 UTC the owner chose "True in any Chrome", which
+the card described as the same behaviour as Bitwarden, where a site may also
+offer a passkey registration that fails on a PC without Windows Hello. So every
+build answers true where the browser says false and Pateat takes the site's
+passkey requests.
+
+An agent chose these details, not confirmed by the owner:
+
+- Both capabilities change with the function. WebAuthn Level 3 defines
+  `passkeyPlatformAuthenticator` as a passkey platform authenticator used
+  locally or over hybrid transport, so it cannot be false beside a local one.
+  The conditional capabilities and every other one stay the browser's.
+- The answer is narrower than the official extension's. The browser's answer
+  stays where a request would go to the browser:
+  - on a site whose passkey requests go to the browser, on a host that is no
+    valid domain, such as an IP address, and in a document whose permissions
+    policy refuses passkeys;
+  - while this device holds no vault of an account the settings use: none
+    connected, never synced here, logged out, or turned off;
+  - while the first settings sync is pending or the settings cannot be read;
+  - on a paused or left-out site in an incognito window, where the chooser that
+    such a site's requests need never opens. In an ordinary window it opens, so
+    the answer there is true.
+- A locked vault keeps the answer true, although Pateat hands a request on until
+  the person unlocks it. Many sites read the answer once as the page loads, so a
+  passkey button would stay hidden after the unlock, and the answer would tell
+  every site whether the vault is locked.
+- The answer also stays true after repeated logins (the relogin guard) and on a
+  site that asks for the account every time, which need a choice too: a running
+  login's request is answered there, also in incognito.
+- The answer comes from the settings and from which vaults the device holds. It
+  opens no vault and no window and does not look for a passkey of the site, so
+  neither the answer nor its timing tells the site whether there is one.
+- The managed build keeps a rule of its own for when it is ready
+  ([ADR 0093](0093-recludat-managed-vault.md#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30)).
+- Only top documents are covered, as with the rest of the bridge.
+
+Cost: a page sends one message to the background each time it calls either
+function while the browser says false. Pages that call neither, and every page
+on a device with a platform authenticator, such as Windows Hello or Touch ID,
+send none. The background reads the settings and each connected vault's record
+for the answer, and the page waits for it. The relay in the page acknowledges
+the question at once. Without that, as in a page that called `document.open()`
+on itself and so removed the relay's listener, the page gets the browser's
+answer after one second. With it, the wait ends after 5 seconds, or after 15 in
+the managed build, whose background may first wait for the settings sync (both
+limits are an agent's choice, not confirmed by the owner).
+
+The official Bitwarden extension, installed beside Pateat, calls the function
+itself on every page its script runs in. Where Pateat's script ran first and the
+browser says false, each such top page sends one message, also when the site
+calls neither function. Where Pateat then answers true, Bitwarden takes it for
+the browser's own authenticator: for a registration that accepts only a platform
+authenticator, its `fallbackSupported` becomes true, so it can hand that request
+to a browser that has none (read in the code at the commit above, not run).
+
+What can go wrong:
+
+- A site can offer to create a passkey, during or after a login. Pateat creates
+  none: `navigator.credentials.create` goes to the browser, or to another
+  extension such as the official Bitwarden one, which can save it. The only
+  registration Pateat ends itself is an automatic one for a passkey the vault
+  already holds ([above](#registration-after-a-sign-in)). On a PC without a
+  platform authenticator Chrome then has none to create the passkey with. A
+  registration that accepts only a platform authenticator fails, and one that
+  accepts others needs what the person has, such as a security key or a phone.
+  Before, the site knew this and might not have offered it. Chrome's prompts
+  there were not tested.
+- A site can start with a passkey, or hide its password form behind one, for an
+  account without a passkey in the vault. The request then goes to the browser,
+  which may have no passkey either. Before, such a site offered the password.
+- The passkey setting that does not tell sites the person was verified leaves
+  requests that require verification to the browser, and the one that requires a
+  click leaves those without one. The answer stays true, as Pateat still answers
+  the others.
+- A site can compare the answer with the operating system that the browser
+  names. Chrome on Linux usually has no platform authenticator. It can also tell
+  that Pateat runs with a vault connected before it asks for any passkey; it
+  could already see that Pateat wraps `navigator.credentials`.
+
+Not chosen by the owner: true only in Lustret, and no change. Not chosen by an
+agent: true on every site, as the official extension answers while signed in,
+also locked, which would also hold on sites left to the browser; and a rule for
+this one site ([ADR 0033](0033-no-site-specific-features.md)).
+
+Local tests only: the unit tests, and the production and managed builds in
+Chromium on Linux, which itself answers false. The production build was tested
+with a locked vault. Not tested on Windows or in an incognito window, and not
+yet seen on `accounts.qantas.com`.
