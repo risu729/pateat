@@ -87,16 +87,19 @@ export const answeredAtStop = (metadata: LoginAttemptMetadata) =>
 /**
  * The stop of a login that may still end without the item's credential, or nothing. A login
  * whose item holds a password stops only since it pressed the page's passkey button instead
- * (`instead`, ADR 0036 amendment of 2026-12-25): once Pateat answered that passkey's
- * request, on the page's origin or the recipe's, its pages are read as any login's after its
- * credential went back. A stop before a missing password, or a hand-off's, always counts.
+ * (`instead`, ADR 0036 amendment of 2026-12-25), and one of an item without a password may
+ * have pressed it so before its own stop (amendment of 2026-12-30): once Pateat answered that
+ * passkey's request, on the page's origin or the recipe's, its pages are read as any login's
+ * after its credential went back. A stop before a missing password, or a hand-off's, always
+ * counts.
  */
 export function openStop(
   rt: Runtime,
   metadata: LoginAttemptMetadata,
   origins: readonly string[] = [metadata.document.origin],
 ): number | undefined {
-  if (!metadata.facts.password || metadata.ssoHandoff) return metadata.stopAt;
+  if ((!metadata.facts.password && !metadata.pressedInstead) || metadata.ssoHandoff)
+    return metadata.stopAt;
   const { tabId } = metadata.document;
   const effect = rt.effects.get(tabId);
   const since = effect?.attemptId === metadata.id ? effect.requestAt : undefined;

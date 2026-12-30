@@ -343,7 +343,9 @@ export async function reconcile(
         undefined,
         undefined,
         undefined,
-        run.metadata.facts.password ? "passkey-button" : "password-empty",
+        run.metadata.facts.password || run.metadata.pressedInstead
+          ? "passkey-button"
+          : "password-empty",
       );
       return undefined;
     }

@@ -128,6 +128,60 @@ export function registerPasswordStopPasskeys({
       });
     });
 
+    // ADR 0036 amendment of 2026-12-30: pressed before the identifier is typed.
+    describe("of a login before its stop", () => {
+      const instead = { ...button, instead: true } as const;
+      const first = () => ({ ...atStop(), stepIndex: 0, submissions: 0 });
+
+      it("moves the stop just after the handler, so its identifier is never typed", () => {
+        const entered = transitionLoginAttempt(first(), instead);
+        expect(entered).toMatchObject({
+          stepIndex: 0,
+          stepCount: 5,
+          stopAt: 1,
+          pressedInstead: true,
+          handlers: [{ index: 0, start: 0 }],
+        });
+        expect(parseAttemptMetadata(entered)).toEqual(entered);
+        expect(
+          nextLoginOperation({ ...entered, stepIndex: 1 }, emailFirst, top, "fill-one", 1000),
+        ).toBeUndefined();
+        // Nothing else is pressed or judged after it.
+        expect(transitionLoginAttempt(entered, { ...instead, handler: 1 })).toEqual(entered);
+        expect(transitionLoginAttempt(entered, judging)).toEqual(entered);
+      });
+
+      it("judges a page before the stop once, and the stop's page once more", () => {
+        const judged = transitionLoginAttempt(first(), judging);
+        expect(judged).toMatchObject({ judgedBeforeStop: true });
+        expect(judged).not.toHaveProperty("stopJudged");
+        expect(parseAttemptMetadata(judged)).toEqual(judged);
+        expect(transitionLoginAttempt({ ...judged, stepIndex: 1 }, judging)).toEqual({
+          ...judged,
+          stepIndex: 1,
+        });
+        const again = transitionLoginAttempt({ ...judged, stepIndex: 2, submissions: 1 }, judging);
+        expect(again).toMatchObject({ judgedBeforeStop: true, stopJudged: true });
+        expect(transitionLoginAttempt(again, judging)).toEqual(again);
+      });
+
+      it("does neither after its recipe's passkey button or for a hand-off", () => {
+        for (const refused of [
+          {
+            ...first(),
+            stepCount: 4,
+            stopAt: 4,
+            passkeyButton: true as const,
+            passkeyLeft: true as const,
+          },
+          { ...first(), ssoHandoff: true as const, identifierStop: true as const },
+        ]) {
+          expect(transitionLoginAttempt(refused, instead)).toEqual(refused);
+          expect(transitionLoginAttempt(refused, judging)).toEqual(refused);
+        }
+      });
+    });
+
     it("refuses a handler at the stop without a submission, while retrying or filling only", () => {
       const stopped = atStop();
       for (const refused of [
@@ -160,9 +214,14 @@ export function registerPasswordStopPasskeys({
         stopAt: 3,
         stopJudged: true,
       });
-      // Not before the stop, nor at a stop just past the plan's last step.
+      // One before the stop is recorded apart from it (amendment of 2026-12-30).
+      expect(transitionLoginAttempt({ ...stopped, stepIndex: 1 }, judging)).toEqual({
+        ...stopped,
+        stepIndex: 1,
+        judgedBeforeStop: true,
+      });
+      // Not at a stop just past the plan's last step.
       for (const refused of [
-        { ...stopped, stepIndex: 1 },
         { ...stopped, submissions: 0 },
         { ...stopped, fillOnly: true as const },
         { ...stopped, stopAt: 4, stepIndex: 4 },

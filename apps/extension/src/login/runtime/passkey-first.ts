@@ -20,10 +20,11 @@ import { judgeStop } from "./stop";
 import type { Runtime } from "./state";
 
 /**
- * A passkey before the password and before a code (ADR 0036 amendment of 2026-12-25): a
- * login whose item holds a passkey for the page uses the next method only while its page
- * shows no passkey button. A button the recipe knows is pressed; one it does not know is
- * learned first, as at a login's stop.
+ * A passkey before the password and before a code (ADR 0036 amendment of 2026-12-25), and
+ * before the account identifier of an item without a password (of 2026-12-30): a login whose
+ * item holds a passkey for the page uses the next method only while its page shows no
+ * passkey button. A button the recipe knows is pressed; one it does not know is learned
+ * first, as at a login's stop.
  */
 
 /** Whether the login's item holds a passkey the person or the site has not passed over. */
@@ -80,9 +81,9 @@ export const passkeyUnnamed = (run: Execution): boolean =>
 /**
  * The step of the `password` route the login is at, where it presses the page's passkey button
  * instead (`pressPasskeyFirst`): one that types on or presses the page, while the login has
- * not typed its password, or before a step that types a code. A passkey that is not
- * discoverable is used only once the account's identifier was sent, as the page cannot name
- * its credential before.
+ * not typed its password nor reached its stop, or before a step that types a code. A passkey
+ * that is not discoverable is used only once the account's identifier was sent, as the page
+ * cannot name its credential before.
  */
 function passkeyStep(rt: Runtime, run: Execution): LoginStep | undefined {
   const { metadata } = run;

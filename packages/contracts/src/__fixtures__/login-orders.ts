@@ -108,6 +108,13 @@ export type WalkStart = {
   /** Sends `ROUTE` too, as a page whose own passkey request comes and goes (ADR 0034). */
   routes?: boolean;
   /**
+   * Leaves out what a login with a stop may do before it since the ADR 0036 amendment of
+   * 2026-12-30, a passkey pressed instead of its steps and a page judged for one: walked on
+   * a shorter recipe (login-attempt.orders-before-stop.test.ts), as a long one reaches more
+   * states with them than a walk may.
+   */
+  onlyAtStop?: boolean;
+  /**
    * Leaves out the events whose orders the walks of the plain recipes already cover and
    * that only multiply the states of a longer one: a same-scope move to another document,
    * a judged page given back, newer settings for a watched login, a final retry, an
@@ -480,6 +487,12 @@ function planEvents(
   return events;
 }
 
+/** Whether `event` presses a passkey instead, or judges the page, before the login's stop. */
+const actsBeforeStop = (from: LoginAttemptMetadata, event: AttemptEvent) =>
+  from.stopAt !== undefined &&
+  from.stepIndex < from.stopAt &&
+  (event["instead"] === true || event["type"] === "STOP_JUDGING");
+
 /** Events after which the attempt's count of submissions may go down. */
 const takesBack = (event: AttemptEvent) =>
   (event["type"] === "FAILED" && event["mutation"] === "none") ||
@@ -622,6 +635,10 @@ function broken(
     to.stopAt === undefined
   )
     names.push("pressed the passkey instead without a stop");
+  // Such a press happens once, and its record stays (amendment of 2026-12-30).
+  if (event["instead"] === true && from.pressedInstead && to.handlers.length > from.handlers.length)
+    names.push("pressed a second passkey instead");
+  if (from.pressedInstead && !to.pressedInstead) names.push("lost that it pressed the passkey");
   if (from.stopAt !== undefined && from.route === "passkey" && to.route === "password")
     names.push("fell back to a missing password");
   // A fill-only login never clicks or submits (ADR 0021 D).
@@ -807,6 +824,7 @@ export function exploreLogin(
     // An ended attempt takes no more events: transitionLoginAttempt returns it as it is.
     if (from.state === "authenticated" || from.state === "blocked") continue;
     for (const event of eventsFor(from, recipes, document, start)) {
+      if (start.onlyAtStop && actsBeforeStop(from, event)) continue;
       let to: LoginAttemptMetadata;
       try {
         to = transitionLoginAttempt(from, event, 0);

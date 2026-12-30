@@ -274,7 +274,9 @@ Amended on 2026-12-25 by
 (owner, 03:43 UTC; implemented): a `password` login whose item holds a passkey
 presses the page's passkey button, a `passkey` handler known or learned there,
 before it types the password or a code, and a page that shows that button again
-after its press gets no other method.
+after its press gets no other method. Since 2026-12-30 so does one of an item
+without a password, before it types the identifier
+([ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-passkey-before-the-identifier-2026-12-30)).
 
 Amended on 2026-12-25 (chosen by an agent, see
 [below](#amendment-2026-12-25-a-sentence-far-from-the-codes-field)): a sentence

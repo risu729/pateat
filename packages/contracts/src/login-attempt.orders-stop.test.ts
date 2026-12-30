@@ -24,7 +24,7 @@ it(
         maxSubmissions: 2,
         handlers: [{ kind: "passkey", path: "/login", target: { by: "id", value: "key" } }],
       },
-      { facts: noPassword, stopAt: 2, routes: true, focused: true },
+      { facts: noPassword, stopAt: 2, routes: true, focused: true, onlyAtStop: true },
     );
     expect(failures).toEqual([]);
     expect(states).toBeGreaterThan(15000);

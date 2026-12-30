@@ -128,6 +128,7 @@ export {
   identifierOnly,
   mayEndInOpenedTab,
   mayPressPasskey,
+  stopJudgedAs,
   mayRunStep,
   watchedAtStop,
 } from "./login-attempt/policy";

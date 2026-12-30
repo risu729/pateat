@@ -99,16 +99,19 @@ export const atStop = (context: LoginAttemptMetadata) =>
   context.fillOnly !== true &&
   context.submissions > 0;
 /**
- * Whether a login that means to type its password may press a passkey button its page shows
- * instead (ADR 0036 amendment of 2026-12-25): on the `password` route in the tab's page,
- * without a stop, for an item that holds a passkey for the page. A login that only fills,
- * hands off to an identity provider, or came back from the `passkey` route does not.
+ * Whether a login may press a passkey button its page shows instead of its next step (ADR
+ * 0036 amendment of 2026-12-25): on the `password` route in the tab's page, for an item that
+ * holds a passkey for the page. One of an item without a password may before its stop
+ * (amendment of 2026-12-30), unless it pressed such a button already. A login that only
+ * fills, hands off to an identity provider, or came back from the `passkey` route does not.
  */
 export const mayPressPasskey = (
   context: Pick<
     LoginAttemptMetadata,
     | "route"
     | "stopAt"
+    | "stepIndex"
+    | "pressedInstead"
     | "facts"
     | "document"
     | "fillOnly"
@@ -120,7 +123,8 @@ export const mayPressPasskey = (
   >,
 ): boolean =>
   context.route === "password" &&
-  context.stopAt === undefined &&
+  (context.stopAt === undefined || context.stepIndex < context.stopAt) &&
+  context.pressedInstead !== true &&
   context.facts.passkey &&
   context.document.frameId === 0 &&
   context.fillOnly !== true &&
@@ -129,6 +133,18 @@ export const mayPressPasskey = (
   context.passkeyLeft !== true &&
   context.settled !== true &&
   context.watch === undefined;
+/**
+ * Where a login records that it sent its page to be judged for a passkey button
+ * (`STOP_JUDGING`), once each: a login with a stop still ahead apart from its stop, so a page
+ * before it that taught no button leaves the stop's page its own judgement (ADR 0036
+ * amendment of 2026-12-30).
+ */
+export const stopJudgedAs = (
+  context: Pick<LoginAttemptMetadata, "stopAt" | "stepIndex">,
+): "stopJudged" | "judgedBeforeStop" =>
+  context.stopAt !== undefined && context.stepIndex < context.stopAt
+    ? "judgedBeforeStop"
+    : "stopJudged";
 /**
  * Whether all the login may have sent its page is its account identifier (ADR 0036, #1847):
  * a `password` login of an item without a password that has not gone past its stop and
