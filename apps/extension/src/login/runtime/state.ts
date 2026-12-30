@@ -38,6 +38,7 @@ import {
   type EntryPress,
   type EntryBlock,
   type OpenedTab,
+  type SeenMarkers,
   type DetailOffer,
   type PendingDetail,
   type RefusedDetail,
@@ -311,6 +312,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
 
   /** The logins that sent a page of a tab they opened to the judge, until they end. */
   const openedJudged = new Set<string>();
+
+  /** By page and cookies: the markers it showed to nobody known (`SEEN_MARKERS_KEY`). */
+  const seenMarkers = new Map<string, SeenMarkers>();
 
   /**
    * By tab, document and path: the reading of an opened tab's page for its opener's login
@@ -697,6 +701,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     leftFrames,
     openedTabs,
     openedJudged,
+    seenMarkers,
     openedReadings,
     movedFrames,
     parkedRequests,

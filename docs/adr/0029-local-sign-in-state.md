@@ -217,6 +217,12 @@ says that Chrome may have blocked a window when the sign-in form still shows
 where Pateat's passkey went; see
 [the amendment below](#amendment-a-window-chrome-may-have-blocked-2026-12-26).
 
+Amended on 2026-12-30 (agent change, not confirmed by the owner;
+[#2564](https://github.com/risu729/pateat/issues/2564), implemented): a watched
+login is not completed by a signed-in marker that the same page showed before
+the login began; see
+[the amendment below](#amendment-a-marker-the-page-showed-before-the-login-2026-12-30).
+
 Amended on 2026-12-30 (an agent's fix, details not confirmed by the owner;
 [#2556](https://github.com/risu729/pateat/issues/2556), implemented): a picture
 whose characters the login's own form asks for is a CAPTCHA (S4) too, and its
@@ -2694,6 +2700,92 @@ Turnstile the page's "Go back" led to the email step in the same document. The
 login ended, and the address and the password were filled again within 40
 seconds. After a second "Go back" the tab filled nothing for a minute, and a new
 tab of the site could start its own login.
+
+## Amendment: a marker the page showed before the login (2026-12-30)
+
+[#2564](https://github.com/risu729/pateat/issues/2564): a site can show its
+sign-out link, which a recipe learned as its signed-in marker, to people who are
+not signed in, as in a fixed menu. In the reported login a page showed such a
+link before the login. The sign-in form still showed after the submission, so
+the result was unknown and the login was watched. When the same page was opened
+again, the marker completed the login, and an agent was told that nothing was
+left to do although nobody was signed in.
+
+A marker is still the best evidence on most sites, so it is not dropped. What
+tells the two cases apart is what the page showed before the login.
+
+Decision (an agent's; not confirmed by the owner):
+
+- **What is remembered.** A page that shows a marker of its origin's recipes
+  while nobody is known to be signed in to the site is remembered with that
+  marker. Nobody is known to be when no login of the site is signed in or still
+  undecided, no SSO flow for it runs, and the page is not the one right after a
+  submitted sign-in form or an answered passkey. A page is its origin and path
+  without the query. It counts for all tabs with the same cookies, so normal and
+  incognito tabs are kept apart. The page is read once each time it announces
+  itself and starts no login. Nothing waits for it.
+- **What it changes.** On a remembered page, the same marker proves nothing for
+  a watched login. That holds for a login whose result settled as unknown and
+  for one stopped at a `challenge`, and also for the markers of the recipe's
+  other layouts, and when the page opens in a tab that the login's tab opened
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md)), as by a link to a new
+  tab. Without other evidence the page reads `unknown` (`e1Seen` in
+  `login.state`). The judge is not asked, since the page looks signed in to it
+  too. The watch goes on, and the popup still says what the login's last other
+  page showed. The agent of a managed browser is told it again, as the new page
+  withdrew it: `sign-in-shown` or an error page's status once the page was read
+  for about 3 seconds, `failure-shown` at once, as on any later page of such a
+  login, or nothing ([ADR 0093](0093-recludat-managed-vault.md)).
+- **After a CAPTCHA.** A watched login that met one and is
+  [back at the start](#amendment-back-at-the-start-after-a-robot-check-2026-12-28)
+  on a remembered page, with the sign-in entry beside the marker, ends there
+  (`captcha-left`), but the tab does not start again, because the press of the
+  entry is refused as `signed-in`.
+- **What still completes the login.** The marker on another page, another marker
+  on the same page, the username in the page's header (E2), and the return
+  target (E3).
+- **How long.** Thirty minutes after the page was last remembered
+  (`SEEN_MARKER_MS`), compared when the page is read, without a timer. A watched
+  login that reads the page does not extend it. A
+  confirmed sign-in to the site forgets its pages, since a marker on them may be
+  true from then on. So does a sign-out by the popup's account switch, as
+  someone was signed in until then. The end of the incognito session forgets its
+  pages. At most 64 pages are kept, in session storage
+  (`pateat.login-seen-markers.v1`), because the service worker stops between the
+  first visit and the login.
+- A login that is not watched reads its markers as before, and so does a login
+  in a frame.
+
+Not chosen:
+
+- Refusing every marker while a login is watched: most watched logins that the
+  person finishes end on one.
+- Counting only pages opened after a sign-in form showed: the reported login had
+  one in between as well.
+- Removing the marker from the recipe: it may be right on the site's other
+  pages, and one visit does not show that it is wrong.
+- Asking the judge about such a page: it would read the same sign-out link.
+- Letting the marker count on a remembered page that the site itself leads the
+  tab to from the login's page, as after a sign-in that went through. It needs a
+  report of each page left (the Navigation API's `navigate` event) and the
+  memory of where it led, which is much code for a rare case. It is also not
+  reliable: a navigation that never arrives, or an agent's `location.assign`,
+  counts as the site's.
+
+Known limits:
+
+- A watched login that truly succeeds and is led to a remembered page, as for a
+  person who was signed in there without Pateat's knowledge before, stays
+  unconfirmed for at most the watch time (`WATCH_MS`, 10 minutes), unless other
+  evidence completes it. The popup then still says that the sign-in form showed
+  and to check the username and password.
+- A page can also be remembered although Pateat itself signed the person in,
+  once the tab of that login closed and its record is gone. The limit above then
+  holds for the next watched login.
+- A page that was not opened in the 30 minutes before the login still completes
+  it with a marker that it shows to everyone. So does a page whose marker
+  rendered only after it was read, and one that is opened in the few seconds
+  before the result settles as unknown.
 
 ## Amendment: the characters of a picture (2026-12-30)
 

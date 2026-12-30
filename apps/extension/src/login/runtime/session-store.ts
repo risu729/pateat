@@ -10,6 +10,7 @@ import { SITE_MOVE_MS, SITE_WAIT_MS, WATCH_MS } from "./constants";
 import { reviewWindows } from "./login-windows";
 import { sentCodeOver } from "./sent-code";
 import { OPENED_JUDGED_KEY } from "./session-schemas";
+import { forgetSeenMarkers } from "./seen-markers";
 import type { Runtime } from "./state";
 
 // Toolbar and session storage failures only lose the badge or a pick; never a login.
@@ -102,6 +103,10 @@ export async function keepRecord(
       metadata.account.origin,
       metadata.document.origin,
     ]);
+  // The site signed someone in, so a marker its pages showed before may have been true.
+  if (metadata.state === "authenticated" && !metadata.unconfirmed)
+    for (const { origin } of [metadata.account, metadata.document])
+      forgetSeenMarkers(rt, origin, metadata.document.tabId);
   await write(rt);
   if (
     !ssoChild(rt.sso, metadata) &&
