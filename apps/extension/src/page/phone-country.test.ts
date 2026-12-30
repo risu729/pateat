@@ -332,6 +332,59 @@ describe("a list of countries without names or a plus", () => {
       }
   });
 
+  const line = `<option disabled>-----</option>`;
+  const others = options(["その他", "99"]);
+  it.each([
+    ["a line", line],
+    ["a line with a value", `<option value="-1">──────</option>`],
+    ["a line whose value is a number", `<option value="7">＝＝＝</option>`],
+    ["an option for the others", others],
+    ["an English one, whose value is a calling code", options(["-- Other --", "7"])],
+    ["an option for the others without a value", options(["その他の国", ""])],
+    ["both", line + others],
+  ])("reads the countries of a list with %s", (_name, more) => {
+    for (const [name, list] of lists)
+      for (const place of ["first", "between", "last"]) {
+        const [head, ...rest] = list.split(/(?=<option)/u);
+        const all = {
+          first: more + list,
+          between: head + more + rest.join(""),
+          last: list + more,
+        }[place]!;
+        const input = page(`<form><select>${all}</select><input id="phone"></form>`, "ja");
+        const select = document.querySelector("select")!;
+        const show = (option: HTMLOptionElement) => {
+          select.selectedIndex = option.index;
+        };
+        const foreign = [...select.options].find((option) => head!.includes(`>${option.text}<`))!;
+        show(foreign);
+        const entry = phoneEntry(input, JAPANESE);
+        expect([entry?.text, entry?.choose?.option], `${name}, ${place}`).toEqual([
+          "09000001234",
+          japan(select),
+        ]);
+        show(japan(select));
+        expect(choice(input), `${name}, ${place}`).toEqual(["09000001234", undefined]);
+        select.disabled = true;
+        show(foreign);
+        expect(choice(input), `${name}, ${place}`).toEqual([JAPANESE, undefined]);
+      }
+  });
+
+  it("takes the option for the others as another country's", () => {
+    // Its value is no calling code, so a number of that code is not its either.
+    for (const other of [others, options(["Other", "7"]), options(["日本以外", ""])]) {
+      const list = options(["US", "1"], ["JP", "81"]) + other;
+      const input = page(`<form><select>${list}</select><input id="phone"></form>`, "ja");
+      const select = document.querySelector("select")!;
+      select.selectedIndex = 2;
+      expect(choice(input), other).toEqual(["09000001234", "81"]);
+      expect(choice(input, "+79000001234"), other).toEqual(["+79000001234", undefined]);
+      select.disabled = true;
+      expect(choice(input), other).toEqual([JAPANESE, undefined]);
+    }
+  });
+
   it.each([
     ["a label", (list: string) => `<label>国番号 <select>${list}</select></label>`],
     ["a label beside it", (list: string) => `<span>Country code</span><select>${list}</select>`],
@@ -367,6 +420,14 @@ describe("a list of countries without names or a plus", () => {
     ["titles", "", options(["Mr", "mr"], ["Ms", "ms"])],
     ["languages", "", options(["日本語", "ja"], ["English", "en"], ["Français", "fr"])],
     ["American states", "", options(["CA"], ["GA"], ["NY"])],
+    ["kinds of number with others", "", options(["自宅", "1"], ["携帯", "2"], ["その他", "3"])],
+    ["amounts with others", "", `${options(["1"], ["2"], ["3"])}${line}${options(["その他"])}`],
+    [
+      "prefectures with a line",
+      "",
+      `${options(["東京都", "13"])}${line}${options(["大阪府", "27"])}`,
+    ],
+    ["two options that are none", "", options(["CA"], ["その他"], ["Other"])],
     ["months", "", options(["JAN"], ["MAR"], ["DEC"])],
     ["a kind of number without its code", "番号（国番号なし）", options(["自宅"], ["携帯"])],
   ])("reads no country in %s", (_name, label, list) => {
@@ -430,6 +491,41 @@ describe("a country beside the form", () => {
   ])("reads it in %s", (_name, html) => {
     expect(choice(page(html("1"), "ja"))).toEqual([JAPANESE, undefined]);
     expect(choice(page(html("81"), "en"))).toEqual(["09000001234", undefined]);
+  });
+
+  it("reads the page's own box however deep the form stands", () => {
+    const deep = (html: string, boxes: number) =>
+      page(html.replace(FORM, "<div>".repeat(boxes) + FORM + "</div>".repeat(boxes)), "ja");
+    for (const boxes of [0, 1, 2, 3, 4, 6])
+      for (const html of [
+        `<span>+1</span>${FORM}`,
+        `<h1>確認</h1>+1${FORM}`,
+        `${FORM}<span>+1</span>`,
+        `<span>アメリカ合衆国</span>${FORM}`,
+      ]) {
+        expect(choice(deep(html, boxes)), `${html} ${boxes}`).toEqual([JAPANESE, undefined]);
+        const japan = html.replace("+1", "+81").replace("アメリカ合衆国", "日本");
+        expect(choice(deep(japan, boxes)), `${japan} ${boxes}`).toEqual(["09000001234", undefined]);
+      }
+    // Also past a box that holds another form.
+    const two = `<span>+1</span><div><form><input></form>${FORM}</div>`;
+    expect(choice(page(two, "ja"))).toEqual([JAPANESE, undefined]);
+  });
+
+  it.each([
+    ["a text further from the form", `<span>+1</span><h1>確認</h1>`],
+    ["a long text", `<p>+1 ${"あ".repeat(40)}</p>`],
+    ["the site's navigation", `<nav>+1</nav>`],
+  ])("reads no %s in the page's own box around a deep form", (_name, before) => {
+    const html = `${before}<div><div><div><div>${FORM}</div></div></div></div>`;
+    expect(choice(page(html, "ja"))).toEqual(["09000001234", undefined]);
+  });
+
+  it("reads no country's name in the page's own box when a nearer one shows a text", () => {
+    // The heading stands in a fourth box, which is not read itself.
+    const html = `<span>アメリカ合衆国</span>
+      <div><h2>電話番号</h2><div><div><div>${FORM}</div></div></div></div>`;
+    expect(choice(page(html, "ja"))).toEqual(["09000001234", undefined]);
   });
 
   it("reads a country's name, flag or list in the nearest box alone", () => {

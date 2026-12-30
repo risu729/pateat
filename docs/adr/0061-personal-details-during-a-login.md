@@ -1224,9 +1224,13 @@ sees what stands beside the input:
   and kinds of phone are none. A list named as a country code's, by its label,
   its `name` or `id`, or the text or a `+` right before it, needs only most
   options to be codes; when it can't be read, it counts as another country's
-  sign. A list of names in a row of its own, or labelled
-  as the person's nationality or residence, may be another answer about the
-  person, so Pateat chooses nothing in it and only reads the country it shows.
+  sign. An option that is only a line (`-----`) is left out of the count in
+  every list, and says nothing when shown. So is a single option for the others
+  (「その他」, "Other"), but when shown it counts as a country Pateat can't
+  tell, whatever number is its value. A list of names in a row of its own, or
+  labelled as the person's nationality or residence, may be another answer about
+  the person, so Pateat chooses nothing in it and only reads the country it
+  shows.
 - Otherwise every sign of a country counts: a calling code or a country's name
   or flag in the input's label and description, in the text of its row and of
   the boxes around it, before or after the input; a code in another input of the
@@ -1251,14 +1255,19 @@ Signs are read in the number's own form and in a bounded block around it:
   country's name, flag or letters at most, counts anywhere there. A code or
   country within other text counts in the form's own text, in the boxes around
   the input, and in elements within three boxes of it.
-- Beside the form: the up to three boxes around it, below `<body>`. The reading
-  stops before a box that holds another shown form, and leaves out `<nav>`,
-  `<footer>` and elements with their roles when they stand directly in one of
-  the boxes. In the nearest box that shows anything but the form, all the signs
-  above count. In the boxes further out only a code by itself, a code in an
-  input and a select of calling codes do, as a site's header may name countries.
-  Of `<body>` itself, only what stands right before and right after the form's
-  part of the page counts, when it holds at most 40 characters.
+- Beside the form: the up to three boxes around it that are below `<body>`. The
+  reading of these stops before a box that holds another shown form. In the
+  nearest box that shows anything but the form, all the signs above count. In
+  the boxes further out only a code by itself, a code in an input and a select
+  of calling codes do, as a site's header may name countries.
+- In `<body>` itself, which is none of the three: always, however many boxes lie
+  between it and the form and whatever forms these hold, but only the one text
+  or element right before and the one right after the part of the page that
+  holds the form, each only when it shows at most 40 characters and holds no
+  form. They count as in a box further out, or as in the nearest box when no box
+  between shows anything, whether or not that box is read.
+- `<nav>`, `<footer>` and elements with their roles are left out when they stand
+  directly in one of the boxes or in `<body>`.
 - A whole phone number beside the form is the site's own and says nothing. A
   select beside the form is only read, never changed, as the form may not send
   it.

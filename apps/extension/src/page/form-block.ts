@@ -43,40 +43,49 @@ const holdsForm = (node: Node) =>
   [node, ...queryAll(node, "form")].some((entry) => matches(entry, "form") && shown(entry));
 
 /**
- * What the page puts beside `form`: all that the up to three boxes around it hold, but for the
- * site's navigation and footer, up to one that holds another form. The page's own box
- * (`<body>`) holds everything, so there only what stands right before and right after counts,
- * and only one with little text.
+ * What the page puts beside `form`: all that the up to three boxes around it, below the page's
+ * own one, hold, up to one that holds another form. The page's own box (`<body>`) holds
+ * everything, so there only what stands right before and right after the form's part counts, and
+ * only one with little text, but it does however deep the form stands. The site's navigation and
+ * footer never count.
  */
 export function besideForm(form: Element): BesideForm {
   let before: Node[] = [];
   let after: Node[] = [];
-  let close: Node[] = [];
+  let close: Node[] | undefined;
   let child = form;
-  for (let level = 0; level < BOXES; level++) {
+  let level = 0;
+  for (;;) {
     const box = composedParent(child);
     const parent = nodeProperty(child, "parentNode");
     if (!box || !parent || matches(box, "html")) break;
-    const nodes = [...nodeProperty(parent, "childNodes")];
-    const at = nodes.indexOf(child);
-    let ahead = nodes.slice(0, at).filter(tells);
-    let behind = nodes.slice(at + 1).filter(tells);
     const page = matches(box, "body");
-    if (page) {
-      const small = (node: Node) =>
-        !holdsForm(node) &&
-        (isText(node) ? node.data : (renderedText(node as Element, SIGN_LIMIT) ?? "")).trim()
-          .length <= SIGN_LIMIT;
-      ahead = ahead.slice(-1).filter(small);
-      behind = behind.slice(0, 1).filter(small);
-    } else if ([...ahead, ...behind].some(holdsForm)) break;
-    const site = (node: Node) => isElement(node) && matches(node, SITE);
-    ahead = ahead.filter((node) => !site(node));
-    behind = behind.filter((node) => !site(node));
-    if (!close.length) close = [...ahead, ...behind];
-    before = [...ahead, ...before];
-    after = [...after, ...behind];
+    // A box that is not read still counts as nearer than the page's own, if it shows anything.
+    if (page || level < BOXES || !close) {
+      const nodes = [...nodeProperty(parent, "childNodes")];
+      const at = nodes.indexOf(child);
+      let ahead = nodes.slice(0, at).filter(tells);
+      let behind = nodes.slice(at + 1).filter(tells);
+      if (page) {
+        const small = (node: Node) =>
+          !holdsForm(node) &&
+          (isText(node) ? node.data : (renderedText(node as Element, SIGN_LIMIT) ?? "")).trim()
+            .length <= SIGN_LIMIT;
+        ahead = ahead.slice(-1).filter(small);
+        behind = behind.slice(0, 1).filter(small);
+      } else if ([...ahead, ...behind].some(holdsForm)) level = BOXES;
+      const site = (node: Node) => isElement(node) && matches(node, SITE);
+      ahead = ahead.filter((node) => !site(node));
+      behind = behind.filter((node) => !site(node));
+      const read = page || level < BOXES;
+      if (ahead.length || behind.length) close ??= read ? [...ahead, ...behind] : [];
+      if (read) {
+        before = [...ahead, ...before];
+        after = [...after, ...behind];
+      }
+    }
     if (page) break;
+    level++;
     child = box;
   }
   return { before, after, close: new Set(close) };

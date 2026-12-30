@@ -24,9 +24,11 @@ const LABEL_LIMIT = 20;
 const CALLING =
   /^(?:1(?:[2-9]\d\d)?|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|(?:2[1-69]|3[578]|42|5[09]|6[7-9]|8[0578]|9[679])\d)$/u;
 /** One number in a text, as a code without its `+`: `81`, `0081`, `1-242`, `JP 81`, `1 (US)`. */
-const BARE = /^(\D*?)(?:00)?([1-9]\d{0,3}|1[\s-]\d{3})(\D*)$/u;
+const BARE = /^(?!-)(\D*?)(?:00)?([1-9]\d{0,3}|1[\s-]\d{3})(\D*)$/u;
 /** What a list of numbers that are no codes is labelled with. */
 const AMOUNT = /数量|個数|人数|枚数|回数|年齢|quantity|\bqty\b|amount|\bage\b/iu;
+/** What an option says that stands for each country the list does not name. */
+const OTHER = /^\P{L}*(?:その他|そのほか|\p{L}{0,4}以外|others?(?!\p{L}))/iu;
 const JAPAN_VALUE = /^(?:jp|jpn)$/iu;
 
 export const folded = (text: string | null | undefined) => collapseText(widthFolded(text ?? ""));
@@ -84,25 +86,35 @@ type Read = {
   /** The country by its name or flag, and by its ISO code, which only a whole list of them is. */
   named: string | undefined;
   coded: string | undefined;
+  /** Whether its text is a line between options, and whether it is one for any other country. */
+  line: boolean;
+  other: boolean;
 };
 
 function read(option: HTMLOptionElement): Read {
   const document = option.ownerDocument;
   const text = folded(option.text);
   const value = folded(option.value);
+  const signed = codeIn(text) ?? codeIn(value);
+  const named = JAPAN_VALUE.test(value)
+    ? "JP"
+    : (countryNamed(text, document) ?? countriesIn(text, document)[0]);
+  // A short word says what it is itself, as "Mr" with the value `mr`.
+  const coded =
+    isoIn(text, document) ??
+    (/^\p{sc=Latin}{1,4}\.?$/u.test(text) ? undefined : isoIn(value.toUpperCase(), document));
+  const unsaid = [signed, named, coded].every((entry) => entry === undefined);
   return {
     option,
-    signed: codeIn(text) ?? codeIn(value),
+    signed,
     text: bareCode(text, document),
     // A value beside another number, as `1` of 「1日」, is no code.
     value: /\d/u.test(text) ? undefined : bareCode(value, document),
-    named: JAPAN_VALUE.test(value)
-      ? "JP"
-      : (countryNamed(text, document) ?? countriesIn(text, document)[0]),
-    // A short word says what it is itself, as "Mr" with the value `mr`.
-    coded:
-      isoIn(text, document) ??
-      (/^\p{sc=Latin}{1,4}\.?$/u.test(text) ? undefined : isoIn(value.toUpperCase(), document)),
+    named,
+    coded,
+    // A picture, as a flag without a country's letters, may still be a country's.
+    line: unsaid && /^[^\p{L}\p{N}\p{RI}\p{ExtPict}]+$/u.test(text),
+    other: unsaid && OTHER.test(text),
   };
 }
 
@@ -126,7 +138,8 @@ export type CountryList = {
  * `select` as a list of countries: by calling codes or names that most options say, or by codes
  * without a `+` or ISO codes in the texts or values, where every option is one, or most are in a
  * list that is labelled as a country code's. `before` is the text right before it. `unread` for
- * one labelled so that says none of them, undefined for any other list.
+ * one labelled so that says none of them, undefined for any other list. A line between options and
+ * a single option for any other country do not count.
  */
 export function countryList(
   select: HTMLSelectElement,
@@ -140,11 +153,14 @@ export function countryList(
     [signed, text, value, named, coded].some((entry) => entry !== undefined);
   // The first option may ask to choose one, with no value of its own.
   const blank = (entry: Read) => {
+    if (entry.line || entry.other) return entry.line;
     const { value, text } = entry.option;
     const first = entry === all[0] && (/^(?:0+|-\d*|none)$/iu.test(value) || value === text);
     return !says(entry) && (value === "" || (first && !/\d/u.test(text)));
   };
-  const entries = all.filter((entry) => entry.option.value !== "" && !blank(entry));
+  const filled = all.filter((entry) => entry.option.value !== "" && !blank(entry));
+  const others = filled.filter((entry) => entry.other);
+  const entries = others.length === 1 ? filled.filter((entry) => !entry.other) : filled;
   const count = (test: (entry: Read) => unknown) =>
     entries.filter((entry) => test(entry) !== undefined).length;
   const most = (test: (entry: Read) => unknown) =>
@@ -164,7 +180,9 @@ export function countryList(
     const known = new Map(all.map((entry) => [entry.option, entry]));
     const code = (option: HTMLOptionElement) => {
       const entry = known.get(option);
-      return entry && (codeOf?.(entry) ?? (country(entry) === "JP" ? "81" : undefined));
+      // The number that such an option may have as its value is no country's code.
+      if (!entry || entry.other) return undefined;
+      return codeOf?.(entry) ?? (country(entry) === "JP" ? "81" : undefined);
     };
     return {
       codes: codeOf !== undefined,
