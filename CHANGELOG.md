@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.4](https://github.com/risu729/pateat/compare/v0.9.3...v0.9.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* **login:** fill a slot from the vault field of its name on another device ([#2581](https://github.com/risu729/pateat/issues/2581)) ([3c63d6d](https://github.com/risu729/pateat/commit/3c63d6d67bcee17bf744e24f07fc7d8b2653f887))
+
 ## [0.9.3](https://github.com/risu729/pateat/compare/v0.9.2...v0.9.3) (2026-12-30)
 
 
