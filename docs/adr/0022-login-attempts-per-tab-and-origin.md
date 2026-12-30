@@ -66,6 +66,14 @@ Amended on 2026-12-26 (an agent's choice, not confirmed by the owner, for
 a tab that the login's tab opened may complete the login; see
 [the last section](#amendment-2026-12-26-a-login-that-ends-in-a-tab-it-opened).
 
+Amended on 2026-12-30 by [ADR 0029](0029-local-sign-in-state.md) (an agent's
+choice, not confirmed by the owner, for
+[#2559](https://github.com/risu729/pateat/issues/2559); implemented): the time
+of a robot check that stands in for the page a login's tab moved to does not
+count toward this ADR's 30 and 60 seconds on that page's origin, and keeps a
+page's hold on the login, within the login's wait for the site; see
+[its amendment](0029-local-sign-in-state.md#amendment-a-robot-check-in-place-of-the-page-2026-12-30).
+
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; implemented): the tab's new page after a `password` login in
 a frame, or its page's URL changed in place once the frame went away, is read as

@@ -500,3 +500,20 @@ test("holds a sign-in without a form for its own picture check", async () => {
   await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
   expect(wait.answered()).not.toHaveProperty("signs.captchaUnsolved");
 });
+
+// A page that is only a robot check in place of the site's (ADR 0029 amendment of 2026-12-30)
+// stays that after its check passed, until the tab loads the site's page.
+test("keeps waiting on a page that is only a robot check, also once it passed", async () => {
+  await install(`<h1>login.example</h1><input type="hidden" name="cf-turnstile-response">
+    <script type="text/plain">window._cf_chl_opt = {};</script>`);
+  const wait = await stateOnceSettled(1_500);
+  (document.querySelector('[name="cf-turnstile-response"]') as HTMLInputElement).value =
+    "synthetic-token";
+  document.querySelector("h1")!.textContent = "Verification successful";
+  await new Promise((resolve) => setTimeout(resolve, 1_100));
+  expect(wait.answered()).toBeUndefined();
+  await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(wait.answered()).toMatchObject({
+    signs: { captcha: true, captchaUnsolved: true, robotCheck: true },
+  });
+});

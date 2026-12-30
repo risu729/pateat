@@ -156,6 +156,39 @@ describe("a login in a frame whose page is replaced (ADR 0086)", () => {
     expect(reads()).toEqual([]);
   });
 
+  // A robot check that answers in place of the new page (ADR 0029 amendment of 2026-12-30).
+  describe("on a robot check in place of the new page", () => {
+    const checking = { ...quiet, captcha: true, captchaUnsolved: true, robotCheck: true };
+    const checked = async (after: object, documentId = "page-three") => {
+      holdClicks();
+      const reports: LoginReport[] = [];
+      const h = await framed(reports);
+      fake.state.signs = checking as never;
+      await replaced(h);
+      expect(record()).toMatchObject({ state: "submit-intent" });
+      expect(reports).toContainEqual(
+        expect.objectContaining({ type: "move", reason: "robot-check", kept: true }),
+      );
+      // The check takes longer than the 30 seconds after the step.
+      const now = Date.now.bind(Date);
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 60_000);
+      onTestFinished(() => clock.mockRestore());
+      fake.state.signs = after as never;
+      await h.hello({ documentId, url: home }, false);
+      expect(executes()).toHaveLength(2);
+    };
+
+    it("completes on the page after it", async () => {
+      await checked(quiet);
+      expect(record()).toMatchObject({ state: "authenticated", outcome: "authenticated" });
+    });
+
+    it("still ends when the page after it shows a password field", async () => {
+      await checked({ ...quiet, password: true });
+      expect(record()).toMatchObject({ state: "blocked", outcome: "cancelled" });
+    });
+  });
+
   it("completes during the watch of a page left to the person, as a code page", async () => {
     // The site asks for a code the person enters: the login settles and is watched.
     answerUnproven();

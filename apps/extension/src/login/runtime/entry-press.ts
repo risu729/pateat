@@ -18,6 +18,7 @@ import {
   extractResultSchema,
   ENTRY_SIGN_IN_WAIT_MS,
   LOGIN_STEP_WAIT_MS,
+  stateResultSchema,
 } from "../wire";
 import { findLiveSiteCandidates } from "../../vault/site-candidates";
 import { observedPath } from "../../observation/path";
@@ -362,6 +363,22 @@ async function watchPressed(rt: Runtime, press: EntryPress): Promise<void> {
 }
 
 /**
+ * Whether the document is only a robot check in place of the site's page; undefined for one
+ * that went away before it said, as a check that just passed does.
+ */
+async function robotChecked(rt: Runtime, live: LiveDocument): Promise<boolean | undefined> {
+  const state = v.safeParse(
+    stateResultSchema,
+    await send(rt, live, { type: "login.state" }).catch(() => undefined),
+  );
+  if (!state.success) return undefined;
+  if (state.output.ok) return state.output.signs.robotCheck === true;
+  // A document another one replaced answers no more either.
+  const { documentId } = rt.documents.get(frameKey(live.document))?.document ?? {};
+  return documentId === live.document.documentId ? false : undefined;
+}
+
+/**
  * When `live` is the page after the tab's unchecked entry press (a new top document, or
  * the pressed document at another URL), checks it (ADR 0031): it must belong to the
  * press ({@link entrySite}, else `left-site`) and, within `ENTRY_SIGN_IN_WAIT_MS`, show a
@@ -412,7 +429,15 @@ export async function checkAfterPress(rt: Runtime, live: LiveDocument): Promise<
     if (signUp) return settleEntry(rt, press, "sign-up", live.document);
     // Remembered accounts beside a control for another one ask who signs in.
     const shows = signIn || start || list?.other === true;
-    if (!shows) return settleEntry(rt, press, "no-sign-in", live.document);
+    // A page that is only a robot check says nothing of the entry (ADR 0029 amendment of
+    // 2026-12-30): the page it stands in for goes on under its own checks.
+    if (!shows) {
+      const robotCheck = await robotChecked(rt, live);
+      if (robotCheck === undefined) return;
+      return robotCheck
+        ? settleEntry(rt, press, "passed")
+        : settleEntry(rt, press, "no-sign-in", live.document);
+    }
     // The pressed document moved to another URL of its own.
     const latest = rt.entryPresses.get(tabId);
     const opened = documentId === press.documentId && latest?.pressedAt === press.pressedAt;

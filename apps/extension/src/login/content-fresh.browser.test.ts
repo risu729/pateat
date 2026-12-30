@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installLoginContent } from "./content";
 import { LOGIN_STEP_WAIT_MS } from "./wire";
+import { extractEntryObservation } from "../observation/extract-entry";
 
 type Listener = (
   message: unknown,
@@ -242,5 +243,30 @@ describe("the look after a same-document URL change once the window closed", () 
     root.innerHTML = form;
     await vi.advanceTimersByTimeAsync(200);
     expect(offers()).toEqual([expect.objectContaining({ signIn: { path: "/pateat-moved" } })]);
+  });
+});
+
+// Cloudflare's challenge page as the tab's first page (ADR 0029 amendment of 2026-12-30): the
+// site's page, which comes after it as a new document, announces itself.
+it("offers no sign-in, list or link to press on a page that is only a robot check", async () => {
+  next.push({ ok: false, reason: "recipe-not-found", starts: [], generate: true, entry: true });
+  document.body.innerHTML = `<div class="main-wrapper" role="main"><div class="main-content">
+    <h1>login.example</h1><h2>Performing security verification</h2>
+    <p>This website uses a security service to protect against malicious bots.</p>
+    <div><input type="hidden" name="cf-turnstile-response"></div></div></div>
+    <script type="text/plain">window._cf_chl_opt = {cType: "managed"};</script>
+    <div role="contentinfo"><div>Ray ID: <code>0000000000000000</code></div>
+    <div>Performance and Security by <a rel="noopener noreferrer" target="_blank"
+      href="https://www.cloudflare.com?utm_source=challenge">Cloudflare</a>
+    <a target="_blank" href="https://www.cloudflare.com/privacypolicy/">Privacy</a></div></div>`;
+  uninstall = installLoginContent();
+  await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 500);
+  expect(sent.length).toBeGreaterThan(0);
+  for (const sign of ["start", "signIn", "list"])
+    expect(sent.filter((message) => message[sign])).toEqual([]);
+  // Looked at for a sign-in entry, it has none to send.
+  expect(extractEntryObservation(document, ({ origin }) => origin === location.origin)).toEqual({
+    ok: false,
+    reason: "no-candidates",
   });
 });

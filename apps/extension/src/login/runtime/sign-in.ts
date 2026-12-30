@@ -48,6 +48,7 @@ import { onSentPage } from "./sent-route";
 import { renewHeldWait } from "./sent-code-register";
 import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
+import { noteRobotCheck } from "./moves";
 import { leftCaptcha, noteCaptcha, readEntry, type StartShown } from "./captcha-left";
 import { markersSay } from "./seen-markers";
 import { noteFormAgain } from "./moves";
@@ -90,6 +91,7 @@ export async function signInState(
     ...(reading.errorPage === undefined ? {} : { errorPage: reading.errorPage }),
     ...(reading.signs.s2 && !reading.signs.s4 ? { asksPassword: true as const } : {}),
     ...(reading.signs.s3 && !reading.signs.s4 ? { asksCode: true as const } : {}),
+    ...(reading.robotCheck ? { robotCheck: true as const } : {}),
   };
 }
 
@@ -288,6 +290,8 @@ export async function readSignInState(
       misses: { reshownMiss?: ReshownMiss; alertMiss?: AlertMiss };
       /** S4 shows and is not solved yet (ADR 0029 amendment of 2026-11-07). */
       captchaUnsolved: boolean;
+      /** The page is only a robot check in place of the site's (amendment of 2026-12-30). */
+      robotCheck: boolean;
     }
   | undefined
 > {
@@ -407,6 +411,7 @@ export async function readSignInState(
   const parsed = v.safeParse(stateResultSchema, response);
   if (!parsed.success || !parsed.output.ok) return undefined;
   const page = parsed.output.signs;
+  if (page.robotCheck) noteRobotCheck(run.live);
   const requested = rt.passkeyRequests.get(`${tabId} ${pageOrigin}`);
   const answered = rt.passkeyAnswers.get(`${tabId} ${pageOrigin}`)?.at;
   const signInUrl = rt.signInUrls.get(tabId);
@@ -459,6 +464,7 @@ export async function readSignInState(
     path: observed.path,
     misses,
     captchaUnsolved: page.captchaUnsolved === true,
+    robotCheck: page.robotCheck === true,
   };
 }
 
@@ -597,16 +603,19 @@ export function personPressed(
  * form or a sign-in in the loaded document (`decides`) and any other reading (`undefined`)
  * are read as without a wait; a page that could not be read, or one still loading that
  * would decide, is `unread`. On the passkey route a failure next to the form waits as
- * `unknown` does, but in a new document after Pateat's answer (`failureRejects`). Only
- * reads.
+ * `unknown` does, but in a new document after Pateat's answer (`failureRejects`). A page that
+ * is only a robot check in place of the site's (`robot-check`) waits as one with a CAPTCHA
+ * unsolved does, whatever else: the tab's next document is the step's page (amendment of
+ * 2026-12-30). Only reads.
  */
 async function formWait(
   rt: Runtime,
   run: Execution,
   shown: boolean,
-): Promise<"unsolved" | "after" | "address" | "decides" | "unread" | undefined> {
+): Promise<"unsolved" | "robot-check" | "after" | "address" | "decides" | "unread" | undefined> {
   const reading = await readSignInState(rt, run);
   if (!reading) return "unread";
+  if (reading.robotCheck) return "robot-check";
   noteReading(rt, run, reading);
   // A failure that rejects nothing leaves the form waiting.
   const decides =
@@ -639,7 +648,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
   // The wait for the person of this result, if any: that one began, what the page waits
   // for now, and until when it may (ADR 0029, S4, amendment of 2026-11-07). A later
   // document of the login reads its own result in its own call.
-  let waiting: { wait?: "unsolved" | "after" | "address"; until: number } | undefined;
+  let waiting:
+    | { wait?: "unsolved" | "robot-check" | "after" | "address"; until: number }
+    | undefined;
   run.addressWaiting = false;
   // Whether a click held under a CAPTCHA read it unsolved, in this round too, when it last
   // did, and whether the person pressed since.
@@ -673,9 +684,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
     // that shows meanwhile goes on as usual.
     if (settle) {
       const read = await formWait(rt, run, waiting !== undefined);
-      unsolvedRead = read === "unsolved";
-      if (unsolvedRead) {
-        lastUnsolved = Date.now();
+      unsolvedRead = read === "unsolved" || read === "robot-check";
+      if (unsolvedRead) lastUnsolved = Date.now();
+      if (read === "unsolved") {
         // Its page is not read again until the CAPTCHA goes, so the entry is read now.
         noteCaptcha(run);
         await readEntry(rt, run);
@@ -700,7 +711,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
         // the bound after the last that read it, so a document that went without a new one
         // ends.
         const bound =
-          read === "unread" && wait === "unsolved"
+          read === "unread" && (wait === "unsolved" || wait === "robot-check")
             ? Math.max(waiting.until, lastUnsolved + CAPTCHA_WAIT_MS)
             : waiting.until;
         if (!unsolvedRead && Date.now() >= bound) {
@@ -842,7 +853,9 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
   }
   if (!watching()) return;
   const state = await signInState(rt, run);
-  if (!watching()) return;
+  // One that is only a robot check is neither read for a code nor judged: the page it stands
+  // in for comes as the tab's next one (ADR 0029 amendment of 2026-12-30).
+  if (!watching() || state?.robotCheck) return;
   if (state?.decision === "signed-in" && state.confirmed) {
     await change(rt, run, {
       type: "OBSERVED",

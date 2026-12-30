@@ -456,6 +456,8 @@ export const stateResultSchema = v.variant("ok", [
       captchaUnsolved: v.optional(v.literal(true)),
       /** It is, or is also, a picture's characters (ADR 0029 amendment of 2026-12-30). */
       captchaPicture: v.optional(v.literal(true)),
+      /** The page is only a robot check in place of the site's (ADR 0029 amendment of 2026-12-30). */
+      robotCheck: v.optional(v.literal(true)),
       invalid: v.boolean(),
       alert: v.boolean(),
       /** Why `alert` does not hold on a sign-in form shown again, for the log only. */
