@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.3](https://github.com/risu729/pateat/compare/v0.11.2...v0.11.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.27.3 ([#2612](https://github.com/risu729/pateat/issues/2612)) ([21da2f5](https://github.com/risu729/pateat/commit/21da2f51d3ed16c3e7b3b6efb218ad32df00bf25))
+* **extension:** ask again after a page announced itself anew ([#2613](https://github.com/risu729/pateat/issues/2613)) ([29e4986](https://github.com/risu729/pateat/commit/29e4986bd251d6a177d9ec9d322e9eddb692e678))
+
+
+### Performance Improvements
+
+* **extension:** read the vault once for a passkey signature ([#2610](https://github.com/risu729/pateat/issues/2610)) ([c88acbb](https://github.com/risu729/pateat/commit/c88acbbd3016d1ff8770a95ec411128f69305ea5))
+
 ## [0.11.2](https://github.com/risu729/pateat/compare/v0.11.1...v0.11.2) (2026-12-30)
 
 
