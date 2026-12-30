@@ -911,7 +911,7 @@ export function registerJudgementQuotaHandlerCases({
       ]);
       expect(JSON.stringify(linkOrCode.change.recipe)).not.toContain("opened-link");
       // A page that asks how to confirm the sign-in, and the one that sends the code (ADR 0092
-      // amendment of 2026-12-25): each keeps its button, on a `sent` login only.
+      // amendments of 2026-12-25 and 2026-12-30): each keeps its button, on any route.
       const asked = async (named: "sent" | "password", revision: number, reply: object) => {
         state.replies.push(judgeReply({ decision: "challenge", ...reply }));
         const mails = "emailCodeButton" in reply;
@@ -932,14 +932,15 @@ export function registerJudgementQuotaHandlerCases({
         const { change } = (await response.json()) as { change?: { recipe: never } };
         return change && route(change.recipe).handlers?.at(-1);
       };
-      expect(await asked("password", 4, { emailCodeButton: "go" })).toBeUndefined();
-      expect(await asked("sent", 4, { emailCodeButton: "go" })).toEqual({
-        kind: "email-code",
-        path: "/login/method-sent",
-        target: { by: "id", value: "go" },
-      });
+      for (const [at, named] of (["password", "sent"] as const).entries())
+        // oxlint-disable-next-line no-await-in-loop -- each is added to the recipe before it
+        expect(await asked(named, 4 + at, { emailCodeButton: "go" })).toEqual({
+          kind: "email-code",
+          path: `/login/method-${named}`,
+          target: { by: "id", value: "go" },
+        });
       // The choice may itself send the code: the page after it is that code's, though its words
-      // name no source. A password login enters no such choice, so it learns none there.
+      // name no source. Beside it stays the app's, for a login that made no choice.
       const typed = async (named: "sent" | "password", revision: number) => {
         const asks = { field: "code", submit: "verify", source: "unknown" };
         state.replies.push(judgeReply({ decision: "challenge", code: asks }));
@@ -957,10 +958,10 @@ export function registerJudgementQuotaHandlerCases({
         return route(change.recipe).handlers!.filter(({ path }) => path === `/login/code-${named}`);
       };
       const mailed = expect.objectContaining({ kind: "sent-code", channel: "email" });
-      expect(await typed("password", 5)).toEqual([expect.objectContaining({ kind: "totp" })]);
-      expect(await typed("sent", 6)).toContainEqual(mailed);
+      expect(await typed("password", 6)).toContainEqual(mailed);
+      expect(await typed("sent", 7)).toContainEqual(mailed);
       const destination = { codeDestination: { button: "go", channel: "email" } };
-      expect(await asked("sent", 7, destination)).toMatchObject({
+      expect(await asked("sent", 8, destination)).toMatchObject({
         kind: "code-destination",
         path: "/login/send",
         channel: "email",

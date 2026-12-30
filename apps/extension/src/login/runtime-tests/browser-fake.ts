@@ -193,6 +193,11 @@ export function createBrowserFake() {
      */
     destinations: new Set<string>(),
     /**
+     * What a `login.destination.option` with a username answers of the option it has chosen;
+     * `uncompared` for a page that compares its address but shows none yet.
+     */
+    destinationOption: { ok: true, recipient: "unknown" } as Record<string, unknown>,
+    /**
      * Empty code fields whose page names an authenticator app: the only ones usable for
      * `watched-totp-code` (ADR 0027 amendment of 2026-11-17).
      */
@@ -431,7 +436,8 @@ export function createBrowserFake() {
             return state.unusable.has(value) || state.disabled.has(value)
               ? "not-writable"
               : "code-sent";
-          if (require === "code-destination") return "code-destinations";
+          if (require === "code-destination" || require?.startsWith("email-code-choice"))
+            return "code-destinations";
           if (require === "own-code-destination") return "code-task";
           if (require === "chosen-code" && state.typedCode.has(value)) return "code-typed";
           if (require === "sent-code" || require === "chosen-code" || require === "stated-code")
@@ -512,6 +518,16 @@ export function createBrowserFake() {
                 }
               : {}),
           };
+        if (message["type"] === "login.destination.option") {
+          // As the page answers before it is given the username to compare.
+          const { recipient } = state.destinationOption;
+          if (recipient === undefined || recipient === "unknown") return state.destinationOption;
+          if (message["username"] === undefined)
+            return { ...state.destinationOption, recipient: "uncompared" };
+          return recipient === "uncompared"
+            ? { ...state.destinationOption, recipient: "unknown" }
+            : state.destinationOption;
+        }
         if (message["type"] === "login.detail.card" && state.cardHints) return state.cardHints;
         if (message["type"] === "login.detail.question") {
           const shown = state.question;

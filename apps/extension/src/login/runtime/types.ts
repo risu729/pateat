@@ -535,6 +535,11 @@ export type Execution = {
    */
   destinationMiss?: { documentId: string; path: string; handler: number };
   /**
+   * The page that has its code sent compares the address it shows, also one it draws only
+   * later, with the item's username (ADR 0092 amendment of 2026-12-30).
+   */
+  comparesDestination?: boolean;
+  /**
    * The document whose code input was waited for after the login pressed the button that has
    * its page send the code (`codeFieldAgain`, ADR 0092 amendment of 2026-12-25), so once each.
    * In memory only.

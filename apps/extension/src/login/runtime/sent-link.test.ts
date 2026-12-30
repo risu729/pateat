@@ -155,9 +155,9 @@ describe("sentWaitOf", () => {
   it("asks for a code only on another route, and nothing without a code's page", () => {
     expect(sentWaitOf(password([code]))).toEqual({ kind: "code", channel: "any" });
     expect(sentWaitOf(password([]))).toBeUndefined();
-    // Only the sent route enters the page that chooses a mailed code.
+    // The page that chooses a mailed code is a password login's too (amendment of 2026-12-30).
     const mail = { kind: "email-code", path: "/method", target: target("mail") };
-    expect(sentWaitOf(password([mail]))).toBeUndefined();
+    expect(sentWaitOf(password([mail]))).toEqual({ kind: "code", channel: "email" });
     expect(sentWaitOf(password([mail, code]))).toEqual({ kind: "code", channel: "any" });
     expect(sentWaitOf(run("sent", [mail]))).toEqual({ kind: "code", channel: "email" });
     expect(sentWaitOf(run("sent", [mail, code]))).toEqual({ kind: "code", channel: "any" });

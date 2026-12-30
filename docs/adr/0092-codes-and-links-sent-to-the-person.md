@@ -154,6 +154,12 @@ Amended on 2026-12-26 by
 (by an agent): a tel input with a `maxlength` over 10 is treated as one without
 a `maxlength`.
 
+Amended on 2026-12-30 (owner, 06:04 UTC, details chosen by an agent): where a
+page offers one address and one phone for the code, by radio buttons or as
+buttons of their own, the login chooses the mail and takes the code from a mail
+alone; see
+[the amendment below](#amendment-2026-12-30-an-address-beside-a-phone).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -1582,7 +1588,9 @@ again before the click and again after the radio button is chosen):
 - no shown field, select or text area, no amount in the button's form, and no
   open dialog in front of the button (`code-beside`);
 - exactly one shown radio button, enabled (`code-destinations`). Its text is
-  never read or sent.
+  never sent. (Since
+  [2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone) it is read in
+  the page, and an address beside one phone counts too.)
 
 **The press.** The radio button is clicked, and the button pressed once it takes
 a click. The document then waits, on the page's own changes and within the
@@ -1650,8 +1658,8 @@ reached the code page without the choice follows the usual rules of both.
   of being controls.
 - After the person chose among several addresses, the code is typed only while
   the background worker that holds the wait still runs; since
-  [2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed) one of
-  either channel, once the recipe knows the code page. A code sent to an address
+  [2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone) one of either
+  channel. A code sent to an address
   other than an item's username that is an address stays the person's, as for
   any login.
 - A page that sends the code by a plain link to another page is pressed only
@@ -1693,7 +1701,9 @@ senders as any wait. Not a fill-only login, a sign-in fill or an SSO hand-off.
   once the login enters a code page.
 - **The code page takes it over.** From then on it is that page's wait. A code
   of either channel is typed, unless Pateat chose where it goes at a first login
-  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed)):
+  ([amendment of 2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed))
+  or chose a mail
+  ([of 2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone)):
   a code of the other channel is then claimed, ends the wait `unreadable` and
   leaves the page to the person. A wait past its expiry is replaced.
 - **It ends as any wait**: with the login, or once the page is left to the
@@ -1954,24 +1964,30 @@ The rest is an agent's choice within that decision.
   "target": { "by": "text", "value": "Eメールで認証する" } }
 ```
 
-- The judge names it (`emailCodeButton`). The service keeps it only from a page
-  of a `sent` login, and the extension checks the live page again when it enters
+- The judge names it (`emailCodeButton`). The service kept it only from a page
+  of a `sent` login (from any login's since
+  [2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone)), and the
+  extension checks the live page again when it enters
   the handler and in the task of the press (`email-code-choice`).
 - The button's whole text, hidden text and accessible name included, must be one
   that takes a mailed code (`namesEmailCode`): 「メールで認証」, "Verify by
   email", "Email me a code". A bare "Email", a link sent by email, an address to
   confirm or change, and a button that also names the phone are none.
-- It must be the only such button. The page shows no field, no amount in the
-  button's form and no dialog in front. Its texts must name a one-time code, no
-  payment, order, change, registration or reset, and no code already sent. Its
-  title, headings and short lines must name no other task with the account, such
-  as setting up two-step verification or adding a number. One of them must
-  itself name the confirmation of a sign-in in known words only (「本人認証」,
-  "Verify your identity"), and every heading nothing else: refused words alone
-  would always miss one. Links, header, navigation and footer do not count.
+- It must be the only such button. (A login with a password asks more since
+  [2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone).) The page shows
+  no field, no amount in the button's form and no dialog in front. Its texts
+  must name a one-time code, no payment, order, change, registration or reset,
+  and no code already sent. Its title, headings and short lines must name no
+  other task with the account, such as setting up two-step verification or
+  adding a number. One of them must itself name the confirmation of a sign-in in
+  known words only (「本人認証」, "Verify your identity"), and every heading
+  nothing else: refused words alone would always miss one. Links, header,
+  navigation and footer do not count.
 - Only a login on the `sent` route that pressed the route's button enters it, in
   the tab's own page on the recipe's origin, once. A login that typed a password
-  leaves the page to the person, as before.
+  left the page to the person until
+  [2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone); it now enters
+  it too.
 - The press may itself send the code, so it needs the login's wait
   (`no-code-wait` otherwise), as a `code-destination` handler does. A code page
   after it need not say that its code was sent, only name no authenticator app.
@@ -1994,8 +2010,10 @@ The rest is an agent's choice within that decision.
   This replaces the first known limit of the amendment of 2026-12-24 for such
   pages.
 
-The service learns the page after the choice of the mail as an emailed code's
-from a `sent` login only, so a password login's wait keeps taking any channel.
+The service learned the page after the choice of the mail as an emailed code's
+from a `sent` login only; since
+[2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone) it does so from
+any login.
 
 A login that pressed the `sent` route's button may now enter the handler, not
 only one that typed its password. The second change also holds after a password,
@@ -2011,7 +2029,9 @@ offers one address (2026-12-24).
   from a page whose sentence comes after three others.
 - A page is left to the person when no short text of it names the confirmation
   of a sign-in, or a heading names the site beside it.
-- Whose address or number the page shows is not checked.
+- Whose address or number the page shows is not checked. (Since
+  [2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone) the address is
+  where Pateat chooses it beside a phone or after a password.)
 
 Tested with synthetic pages modelled on the two pages as they were read, unit
 and browser tests only. The last page, which takes the code, was not read.
@@ -2717,7 +2737,10 @@ and types the code whichever way it came (`sentCodeChannel`).
 - **What still limits it.** Pateat's own choice of where the code goes does: a
   `code-destination` handler's channel, and email for an `email-code` one, while
   the recipe knows no code page, as at the first login. Later ones take either
-  channel at the code page, where a login may arrive without that choice. The
+  channel at the code page, where a login may arrive without that choice.
+  (Amended on 2026-12-30: a login that chose a mail, on a page that shows it,
+  takes the code from a mail alone, also at a known code page:
+  [the amendment below](#amendment-2026-12-30-an-address-beside-a-phone).) The
   button of a page that takes the code itself (`code-destination` with `field`)
   limits it at every login: its wait is registered anew for the press, when the
   channel is known (`freshDestinationWait`).
@@ -2758,3 +2781,233 @@ Rejected:
   device could compare. The site refuses it.
 
 Tested with synthetic pages and offers only; not yet checked on JAL.
+
+## Amendment 2026-12-30: an address beside a phone
+
+**Problem.** After the password, MyJCB
+([#2563](https://github.com/risu729/pateat/issues/2563)) asks
+「ワンタイムパスワード送付先の選択」 with two radio buttons, one email address
+and one phone number, both partly masked, and the button 「発行する」. A page
+with two radio buttons was the person's, and 「発行する」 was no button that
+goes on, so the login left the page to the person, who was not told.
+
+**Decision** (owner, 2026-12-30 06:04 UTC, on a card: "Go on by mail: choose
+mail, press the send button, fill in the code that comes and go on. With two or
+more of one kind it chooses none, as now."). The reason: a mail's sender domain
+can be verified, an SMS's cannot. Each such login makes the site send one mail.
+
+The rest is chosen by an agent.
+
+**Two kinds of page.** No list of words tells every harmless note from one that
+matters: each longer list still stopped logins that had worked. So the rules
+depend on what is new.
+
+- **Pages whose button Pateat pressed before**: one address or phone number, a
+  page that only sends the code, and any page of a mail's button in a login
+  without a password. The rules of 2026-12-24 and 2026-12-25 stay as they were:
+  no other word and no address on the page stops the press, and other ways
+  beside the mail's button do not count. The recipient check on the mail that
+  arrives stays the guard. Only a ticked box, as one that registers the device,
+  now leaves the page to the person (`code-beside`).
+- **What Pateat presses only since this amendment** (`strict` in the code): a
+  button that issues the code, a mail chosen beside a phone, and a mail's button
+  after a password or with the address in its text. The page must not speak of
+  registering the device, shows no box or list, and its address must not
+  contradict the item, as below.
+
+**Which option** (`destinationRadio`, in the page):
+
+- Each radio button is read by its label, or by its row where it has none
+  (`destinationOffered`). It is an address or a phone when it names one of them
+  and holds no word but those `send-question.ts` knows for a code's destination.
+  A list of refused words would always miss one, such as an option that adds an
+  address.
+- The mail is chosen when it is the only option for an address, shows at most
+  one, and every other option is one phone, whether none or the phone is chosen
+  already. Two addresses, or two phone numbers, choose nothing
+  (`code-destinations`), as before.
+- **A text message and a call to one number** are one phone when both show the
+  same number, as they differ only in how that phone is told. Without a number
+  on each, nothing says that it is one phone, so nothing is chosen.
+- **A phone that only calls** is a phone too: it is the option not taken.
+- **A third method**, such as an authenticator app, leaves the page to the
+  person, as every option Pateat does not know. The page then asks how to
+  confirm the sign-in, not only where a code goes, and the item may hold what
+  the other method needs, which a login prefers to a sent code.
+- **A box to tick or a list** beside such a choice leaves the page to the person
+  (`code-beside`): the same press may register the browser. One in the header,
+  navigation or footer does not count, nor one in a widget outside the button's
+  form (`inWidget`). The same holds for the ticked box above.
+- **A page that speaks of registering, remembering or trusting the device** is
+  the person's (`registersDevice`, `code-task`), also under a condition:
+  「この端末を登録する場合は、発行するボタンを押してください。」. Only a
+  sentence that plainly says that nothing is registered or that the device is
+  not known (「登録する必要はありません」, "We don't recognize this device.")
+  does not count. 「ご登録のメールアドレス」 names no device.
+- Options drawn in any other way stay the person's, as before, unless each is a
+  button of its own (below).
+
+**The address** must not contradict the item on such a page
+(`login.destination.option`). When the item's username is an email address, it
+is compared with the address shown in the chosen option's label or row, or in
+the mail button's text or the nearest part of its form around it. This is the
+check of the address a code came to (`recipientFits`), made before the mail is
+asked for. An address that cannot be the username leaves the page to the person
+(`code-recipient` in the log), with the login's wait kept; so does a username
+that a remote vault did not give. The username is read for each such page, also
+while it shows no address, so that one drawn later, as once the mail is chosen,
+is compared at the press. A page that shows none by then compares nothing.
+
+- An address counts beside words for a destination alone, or in a sentence that
+  says that the code is sent there (`addressesSentTo`), not in
+  「no-reply@… からのメールを受信できるよう設定してください」.
+- An only option whose label has a word that Pateat does not know, as
+  「Eメールアドレス（推奨）」, is chosen all the same, so its row is read
+  without the label.
+- A mail's button with the address in its text is compared also in a login
+  without a password, whose other mail buttons are not.
+- A mask may be any marks in the address, also `t____a@`, `t・・・a@` and an end
+  cut off as `@exa...` (`foldMasks`), and may stand for no character.
+- The page compares again in the task of each event of the press (`destination`
+  of the click), as it may have drawn its options anew.
+
+**The press.** The mail's radio button is clicked, and the button pressed only
+while that one is checked and no other option is. When another option is checked
+after the click, the person took it, or the page did not follow, and nothing is
+chosen again or pressed.
+
+**A choice left to the person** may end in the phone. The wait kept for it takes
+a code by either channel (`awaitPersonsChannel`): one the service holds for a
+mail alone, as in a recipe that knows only the page of the choice, stands until
+a new one is registered.
+
+**The code of that choice comes from a mail alone.** The owner's reason for the
+mail, that its sender can be verified, holds only while no text message's code
+is typed in its place. So the choice also decides the login's wait:
+
+- **When.** Only where the page itself shows the mail: the option chosen is an
+  address, or the button names a mail (`choosesMail`). A channel that only the
+  judge read, a choice left to the person and a login that met no choice keep
+  the rule of
+  [2026-12-27](#amendment-2026-12-27-a-code-pages-channel-is-not-fixed). The
+  button of a page that takes the code itself has a wait of its own already.
+- **A new wait, not a new label** (`mailWait`). The service matches a source to
+  the channel it holds a wait for, so a wait it holds for either channel would
+  still claim a text message. Before the press such a wait is replaced by one
+  for a mail, as is one that brought its code or link, or whose time ran out. A
+  mail from before the choice is then not typed. A wait the service holds for a
+  mail stays. Without a wait for a mail nothing is pressed (`no-code-wait`).
+- **Remembered in the login's record** (`codeBy`), so a wait registered later,
+  as after the first one's ten minutes or in a worker that started again, is for
+  a mail too. It is dropped once the choice is the person's: at a later page
+  that leaves it to them, or when they press a button that sends a code. The
+  wait then takes either channel again.
+- **A later page that sends the code another way**, or whose handler does, is
+  the person's (`code-destinations`), and so is one that shows a phone at the
+  press.
+- **Beside another login of the site that waits for its code**, nothing is
+  pressed. A code that fits two waits is given to neither, so a second mail
+  would spoil both logins. The login that comes second leaves its page to the
+  person, which ends its wait, and the first gets its code. A wait whose time on
+  the service ran out no longer counts. The button of a page
+  that takes the code itself has had the same rule since 2026-12-25.
+
+The cost: one more registration for each such login whose recipe knows its code
+page, and a site that sends a text message although the mail was chosen leaves
+the code to the person.
+
+**「発行する」.** A label that names the one-time code it issues
+(「ワンタイムパスワードを発行する」, "Issue verification code") goes on from a
+page whose heading asks where to send a one-time code (`goesOnToDestination`).
+「発行する」, 「発行」 or "Issue" alone counts there only while each sentence
+that says something is issued says it of a one-time code, or only of issuing it
+again. So a page that also issues a card, a certificate, a receipt or a new
+password is the person's (`code-task`), as is the button 「再発行する」. The
+other checks of the page stay: its headings and title name no payment, order or
+change, and it shows no field, no amount in the button's form and no dialog in
+front.
+
+**Both routes.** A login with a recipe that does not know the page has the judge
+name its button, and the handler it learns is entered in the same login; the
+service and the extension share the checks of the button. The judge names
+`email` for a page that offers an address, also beside a phone. The handler's
+`channel` may still be `sms`, as from a page judged when it offered phones
+alone: the login's wait then goes by the option the page shows now.
+
+**Buttons that are the destinations.** A page may offer the ways as buttons,
+「Eメールで認証する」 beside 「電話で認証する」, and the press itself chooses.
+Such a page has had the `email-code` handler since
+[2026-12-25](#amendment-2026-12-25-a-choice-of-method-and-a-button-that-sends),
+for a login without a password only. The owner's decision names no route, and
+its reason holds after a password too, so a login that filled its password on
+the recipe's own origin now enters it as well, and the service keeps the handler
+and the code page after it from any login's page. No new handler: the button,
+its page and the press are the same. These rules hold after a password; a login
+without one keeps those of 2026-12-25, also beside other ways.
+
+- **What the page must show** (`emailCodeChoice`). The buttons outside the
+  header, navigation and footer are counted: one for a mail, at most one phone,
+  by the same rule for a text message and a call to one number as above, and
+  otherwise only buttons that go back or cancel. An app, a passkey, a second
+  mail, a button without a name or with a word that is not known leaves the page
+  to the person (`code-destinations`), with the login's wait kept for either
+  channel. So does a link that names a way or 「その他の方法」; other links, as
+  one of help, do not count.
+- **Which buttons are counted** (`choices`). Every one that names a way counts
+  wherever it stands. Any other counts only in the form around the ways, or else
+  in the smallest part of the page that holds them, so that a cookie notice or a
+  chat does not stop the login. Ways are also 「アプリで認証する」,
+  「プッシュ通知で認証する」 and "Use an app". Where that tells nothing, as for
+  a mail alone, the page's main part is read, or the whole page. A button in a
+  part that stays in place while the page scrolls (`inWidget`), as one back to
+  the top, counts only as a way.
+- **A radio button, a box to tick or a list** on such a page leaves it to the
+  person (`code-beside`), as does a page that speaks of registering the device
+  (`code-task`).
+- **An authenticator app goes first.** An item that holds the app's code presses
+  a known `authenticator` handler's button. Without that code the page is the
+  person's.
+- **The address** is compared as above. Several beside the button leave the page
+  to the person.
+- **After the press** a dialog that asks only whether to send the code is agreed
+  to, as after the press of a `code-destination` page (`answerQuestion`). The
+  page is read for it until it leaves its document or path, shows an input or no
+  longer shows the button.
+- **A page after it that sends the code** is entered only while it sends it by
+  mail, as above.
+- **The service does not count the ways.** It keeps the mail's button also from
+  a page with an app or two phones, as it reads neither the numbers nor every
+  button. The extension counts at each login, and only a known handler keeps the
+  wait for the choice it leaves to the person.
+
+The judge's instructions changed for the radio buttons, so a page judged before
+is judged again.
+
+**Known limits.**
+
+- An option with a word that Pateat does not know leaves the page to the person,
+  as does an address beside 「SMS」 and 「音声通話」 that show no number.
+- An address in one line with a word that is not known, outside the option's
+  label, is not compared.
+- A sentence that registers the device in words that `registersDevice` does not
+  know is not seen, so the button is pressed. Such a sentence stops no press on
+  a page that Pateat pressed before, nor does another task with the account that
+  a sentence of a page of radio buttons names beside sending the code.
+- A harmless note on a new page, as 「ご登録済みの端末をお使いください」 or a
+  help desk's address alone on a line beside the mail's button, may leave the
+  page to the person.
+- A button that is not known, outside the form or the part of the page that
+  holds the ways, does not leave the page to the person, also where it is a way
+  in other words.
+- Beside a mail that is the page's only way, a cookie notice in the flow of a
+  page without a main part still leaves the page to the person.
+- A way that is no button, script button or link for the browser, as an element
+  whose script listens for a click without a role, a tab stop or an `onclick`,
+  is not seen, so it does not leave a page of buttons to the person.
+- The login learns that its wait's code came only while it asks for it, at the
+  code page. A mail that the site sent by itself before the choice, to a wait
+  that was for a mail alone from the start, may so be typed after it, and the
+  site refuses it.
+
+Tested with synthetic pages, unit and browser tests only. The page's markup is
+not known, and it was not opened for this change.

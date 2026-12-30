@@ -12,7 +12,7 @@ const fake = await vi.hoisted(async () => (await import("./browser-fake")).creat
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { createRuntimeTestHarness } = await import("./harness");
-const { origin, target, startsOf, savedBinding, harness } = createRuntimeTestHarness(fake);
+const { origin, target, startsOf, savedBinding, harness, sender } = createRuntimeTestHarness(fake);
 
 // V Point's login from its number to its mailed code (ADR 0092 amendment of 2026-12-25): the
 // page after the number asks how to confirm the person, the one after it sends the code, and
@@ -103,6 +103,7 @@ describe("a login without a password that has its code sent by email", () => {
     fake.state.appCode = new Set();
     fake.state.codeSent = new Set();
     fake.state.destinations = new Set(["send"]);
+    fake.state.destinationOption = { ok: true, recipient: "unknown" };
     fake.state.signs = undefined;
     fake.state.awaited = { ok: true };
     fake.state.executeReply = undefined;
@@ -135,6 +136,8 @@ describe("a login without a password that has its code sent by email", () => {
   type Sent = {
     operation: { step: { kind: string; target?: LoginTarget; sendsCode?: true } };
     emailCodeChoice?: true;
+    emailCodeStrict?: true;
+    destination?: object;
     codeChosen?: string;
     values?: { slot: string; value: string }[];
   };
@@ -151,8 +154,17 @@ describe("a login without a password that has its code sent by email", () => {
     after?: Record<string, Page>;
     judge?: LoginGeneration["judge"];
     waits?: false;
+    came?: "email" | "sms";
+    username?: string;
   }
-  async function signIn({ learned, after = pages, judge, waits }: Options = {}) {
+  async function signIn({
+    learned,
+    after = pages,
+    judge,
+    waits,
+    came = "email",
+    username = "0000000000000000",
+  }: Options = {}) {
     const report = vi.fn<(report: LoginReport) => void>();
     const clicksAtRegister: string[][] = [];
     const codeWaits: CodeWaits = {
@@ -174,7 +186,7 @@ describe("a login without a password that has its code sent by email", () => {
         value: "482913",
         recipient: "person@example.com",
         sender: "points.example",
-        channel: "email",
+        channel: came,
         via: "site",
       })),
       ackCodeWait: vi.fn<CodeWaits["ackCodeWait"]>(async () => undefined),
@@ -212,7 +224,7 @@ describe("a login without a password that has its code sent by email", () => {
     h.recipes.starts.mockImplementation(async (at: string) =>
       at === origin ? startsOf([recipe.steps[0]!]) : [],
     );
-    h.fields.mockImplementation(async () => "0000000000000000");
+    h.fields.mockImplementation(async () => username);
     expect(await h.hello()).toEqual({ ok: true });
     await vi.advanceTimersByTimeAsync(130_000);
     const status = () =>
@@ -222,11 +234,42 @@ describe("a login without a password that has its code sent by email", () => {
       report.mock.calls.flatMap(([value]) =>
         value.type === "handler" ? [[value.kind, value.outcome]] : [],
       );
-    return { h, status, handlers, clicksAtRegister, judged };
+    const channels = () =>
+      vi.mocked(codeWaits.registerCodeWait).mock.calls.map(([wait]) => wait.channel);
+    return { h, status, handlers, clicksAtRegister, judged, channels };
   }
 
+  const methodAsked = () =>
+    fake.state.messages.filter(
+      (entry) => entry.type === "login.destination.option" && "emailCodeChoice" in entry,
+    );
+  // A button with an address in its text, which Pateat presses only since 2026-12-30.
+  it.each([
+    ["differs", ["next"]],
+    ["fits", ["next", "by-mail"]],
+  ])("compares the address in the button's text, which %s", async (recipient, pressed) => {
+    fake.state.destinationOption = { ok: true, channel: "email", recipient };
+    const username = "person1@example.com";
+    const after = { ...pages, "by-mail": home };
+    const { handlers } = await signIn({ username, after });
+    expect(clicks()).toEqual(pressed);
+    expect(methodAsked().some((entry) => (entry as object as Options).username === username)).toBe(
+      true,
+    );
+    const press = executed().find((entry) => entry.emailCodeChoice);
+    if (recipient === "fits")
+      expect(press).toMatchObject({
+        emailCodeStrict: true,
+        destination: { username, channel: "email" },
+      });
+    else {
+      expect(press).toBeUndefined();
+      expect(handlers()).not.toContainEqual(["email-code", "entered"]);
+    }
+  });
+
   it("chooses the mail, has the code sent and types it", async () => {
-    const { status, handlers, clicksAtRegister } = await signIn();
+    const { status, handlers, clicksAtRegister, channels } = await signIn();
     expect(clicks()).toEqual(["next", "by-mail", "send", "confirm"]);
     expect(handlers()).toEqual([
       ["email-code", "entered"],
@@ -234,8 +277,10 @@ describe("a login without a password that has its code sent by email", () => {
       ["sent-code", "entered"],
     ]);
     expect(status()).toBe("authenticated");
-    // One wait, registered before the number was sent.
-    expect(clicksAtRegister).toEqual([[]]);
+    // One before the number was sent, which takes either channel at a known code page, and in its
+    // place, before the mail is chosen, one for a mail alone, which the second page keeps.
+    expect(clicksAtRegister).toEqual([[], ["next"]]);
+    expect(channels()).toEqual(["any", "email"]);
     const steps = executed();
     expect(steps.map((entry) => entry.emailCodeChoice === true)).toEqual([
       false,
@@ -245,6 +290,13 @@ describe("a login without a password that has its code sent by email", () => {
       false,
       false,
     ]);
+    // Its page is read as before the amendment of 2026-12-30: it answers that its button, whose
+    // text shows no address, has nothing to compare.
+    expect(steps.filter((entry) => "emailCodeStrict" in entry)).toEqual([]);
+    const asked = methodAsked();
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).not.toHaveProperty("emailCodeStrict");
+    expect(asked[0]).not.toHaveProperty("username");
     expect(steps.filter(({ operation: { step } }) => step.sendsCode)).toHaveLength(1);
     // The page after it need not say the code was sent.
     expect(steps.flatMap((entry) => entry.codeChosen ?? [])).toEqual(["login", "login"]);
@@ -275,24 +327,66 @@ describe("a login without a password that has its code sent by email", () => {
     expect(status()).toBe("authenticated");
   });
 
-  it("takes the person's own choice after it as the person's", async () => {
-    fake.state.destinations = new Set();
-    const { h, status } = await signIn();
-    expect(clicks()).toEqual(["next", "by-mail"]);
-    show(asking);
-    fake.state.signs = () => ({
-      password: false,
-      code: true,
-      captcha: false,
-      invalid: false,
-      alert: false,
-      username: false,
+  // Once they choose, the code may come to the phone they took (amendment of 2026-12-30).
+  it.each(["email", "sms"] as const)(
+    "takes the person's own choice after it as the person's (%s)",
+    async (came) => {
+      fake.state.destinations = new Set();
+      const { h, status, channels } = await signIn({ came });
+      expect(clicks()).toEqual(["next", "by-mail"]);
+      expect(channels()).toEqual(["any", "email", "any"]);
+      show(asking);
+      fake.state.signs = () => ({
+        password: false,
+        code: true,
+        captcha: false,
+        invalid: false,
+        alert: false,
+        username: false,
+      });
+      await h.hello({ documentId: "asking" }, false);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(clicks()).toEqual(["next", "by-mail", "confirm"]);
+      expect(executed().flatMap((entry) => entry.codeChosen ?? [])).toEqual(["person", "person"]);
+      expect(status()).toBe("authenticated");
+    },
+  );
+
+  // The page after the mail's button, which no login has send its code another way.
+  it.each<[string, LoginHandler, object]>([
+    ["sends a text message", { ...send, channel: "sms" }, { recipient: "unknown" }],
+    ["now shows a phone", send, { channel: "sms", recipient: "unknown" }],
+    [
+      "takes the code itself, by a text message",
+      { ...send, channel: "sms", field: target("code") },
+      { recipient: "unknown" },
+    ],
+  ])("leaves a page after it that %s to the person", async (_, handler, option) => {
+    fake.state.destinationOption = { ok: true, ...option };
+    const present = [
+      "send",
+      ...(handler.kind === "code-destination" && handler.field ? ["code"] : []),
+    ];
+    const handlers = [mail, handler, { ...code, ...("field" in handler ? { path: "/send" } : {}) }];
+    const { channels } = await signIn({
+      learned: recipeWith(handlers, 4),
+      after: { ...pages, "by-mail": { ...sending, present } },
     });
-    await h.hello({ documentId: "asking" }, false);
-    await vi.advanceTimersByTimeAsync(130_000);
-    expect(clicks()).toEqual(["next", "by-mail", "confirm"]);
-    expect(executed().flatMap((entry) => entry.codeChosen ?? [])).toEqual(["person", "person"]);
-    expect(status()).toBe("authenticated");
+    expect(clicks()).toEqual(["next", "by-mail"]);
+    expect(channels()).toEqual(["any", "email", "any"]);
+  });
+
+  it("no longer holds the login to the mail once the person has a page send a code", async () => {
+    const other = { path: "/other", present: ["text-me"], buttons: ["text-me"] };
+    const { h } = await signIn({ after: { ...pages, "by-mail": other } });
+    const kept = () =>
+      (fake.state.storage["pateat.login-attempts.v5"] as Record<string, unknown>[])[0];
+    expect(kept()).toMatchObject({ codeBy: "email" });
+    const pressed = { version: 1, type: "login.document.code-asked", token: "synthetic-token" };
+    await h.login.handle(pressed, sender());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(kept()).toMatchObject({ codeAsked: true });
+    expect(kept()?.["codeBy"]).toBeUndefined();
   });
 
   it("chooses the mail once, though its page shows again", async () => {

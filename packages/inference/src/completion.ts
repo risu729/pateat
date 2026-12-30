@@ -77,7 +77,7 @@ export const judgedPageSchema = v.strictObject({
           v.strictObject({ button: reference, channel: v.picklist(["email", "sms"]) }),
           "When the page asks where to send a one-time code: the button or link that goes on " +
             "once an address or number is chosen (button), and whether the page offers email " +
-            "addresses or phone numbers for text messages (channel).",
+            "addresses or phone numbers for text messages, email for both (channel).",
         ),
       ),
       code: v.optional(
@@ -212,11 +212,13 @@ export const completionInstructions = [
   "submit, never the one that sends it, and codeDestination, with the button that sends it. A",
   "button that sends the code again is neither. The addresses or numbers",
   "are often not among the candidates. button is the button or link that goes on or sends",
-  "the code, such as Next, Continue or Send code in any language; never one that goes",
+  "the code, such as Next, Continue or Send code in any language, or a bare Issue after a",
+  "choice of where the code goes; never one that goes",
   "back, cancels, signs out, opens help, changes, adds or registers an address or number, or tries",
   "another way. channel is email when the page offers email addresses, sms when it offers",
-  "phone numbers for text messages. Leave codeDestination out when the page offers both,",
-  "calls the person, or names a payment, transfer, order or change to the account.",
+  "phone numbers for text messages, and email when it offers both. Leave codeDestination out",
+  "when the page only calls the person, or names a payment, transfer, order or change to the",
+  "account.",
   "A button by accessible-name may show only neutral text, such as Select; judge it by",
   "that name.",
   "A page shown after the sign-in whose content is only an offer or reminder the person",

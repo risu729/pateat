@@ -319,6 +319,7 @@ export function record(
         stepIndex: start,
         stepCount: context.stepCount + event.steps,
         ...(context.failureShown ? { runsUntil: start + event.steps } : {}),
+        ...(event.codeBy ? { codeBy: event.codeBy } : {}),
         maxSubmissions: context.maxSubmissions + event.effects,
         document: event.document,
         operationId: undefined,

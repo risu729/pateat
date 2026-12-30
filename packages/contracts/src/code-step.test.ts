@@ -411,6 +411,11 @@ describe("a page that asks where to send a sign-in's code (ADR 0092 amendment of
     expect(codeWasSent(chosen, "")).toBe(true);
     expect(codeWasSent(chosen, undefined)).toBe(true);
     expect(codeWasSent(chosen, "authenticator")).toBe(false);
+    const mailed = {
+      handlers: [{ kind: "email-code", path: "/a", target: next.target }],
+    } as unknown as LoginRecipe;
+    expect(codeWasSent(mailed, "")).toBe(true);
+    expect(codeWasSent(mailed, "authenticator")).toBe(false);
     const linked = { handlers: [{ kind: "link", path: "/a" }] } as unknown as LoginRecipe;
     expect(codeWasSent(linked, "")).toBe(true);
     expect(codeWasSent(linked, "authenticator")).toBe(false);

@@ -402,7 +402,7 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
   // (`personAskedCode`, ADR 0092 amendment of 2026-12-25).
   const previous =
     ctx.previous && recorded?.codeAsked
-      ? { ...ctx.previous, codeAsked: true as const }
+      ? { ...ctx.previous, codeAsked: true as const, codeBy: undefined }
       : ctx.previous;
   const attempt = previous
     ? resumeAttempt(rt, ctx, previous, plan, scope)

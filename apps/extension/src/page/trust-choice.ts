@@ -46,7 +46,7 @@ const labelledBy = (element: Element) =>
     .join("\n");
 
 /** What an option of a choice reads as: what labels it, or else the text right after it. */
-function optionText(radio: HTMLInputElement): string {
+export function optionText(radio: HTMLInputElement): string {
   if (radio.hasAttribute("aria-labelledby") || radio.hasAttribute("aria-label"))
     return ownLabel(radio);
   const labels = [...(radio.labels ?? [])];

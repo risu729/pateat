@@ -204,7 +204,8 @@ session through callbacks, the state of a page Pateat does not fill: its first
 step, the watch on its path and the reports of that step and of the person's
 submission. `start-report.ts` reads what the watched steps missed.
 `content-dispatch.ts` checks the sender and the document token and answers the
-page, detail, choice and entry commands; `content-execute.ts` runs a native
+page, detail, choice and entry commands, with those about one element of the
+page in `content-page-answer.ts`; `content-execute.ts` runs a native
 `login.execute` operation: it repeats the operation's entry checks, runs its
 wait and assertion steps itself and hands the others on. `content-fill.ts` runs
 a fill (`content-fill-form.ts` reads the form and how the values go in,

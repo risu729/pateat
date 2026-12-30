@@ -14,6 +14,7 @@ import { passwordSubmitted } from "./failure";
 import { type Execution } from "./types";
 import { noteCredentialSent } from "./credential-sent";
 import { send } from "./attempt";
+import { pressedSentRoute } from "./destination-option";
 import { destinationChosen } from "./sent-code";
 import { asksForPasskey, codeStep, mayPressKeys, selfSubmitStep } from "./steps";
 import { mayGoUnasked } from "./passkey-unasked";
@@ -35,7 +36,7 @@ export function deliverStep(
   rt: Runtime,
   run: Execution,
   operation: LoginOperation,
-  { values, chosen, expected, list }: StepSecrets,
+  { values, chosen, expected, destination, list }: StepSecrets,
   { inPlace, siblings: siblingsNext }: MeasuredNext,
 ): Promise<unknown> {
   const after = attemptPlan(run.recipe, run.metadata)?.[operation.stepIndex + 1]?.step;
@@ -176,6 +177,7 @@ export function deliverStep(
       values,
       ...(expected ? { account: expected } : {}),
       ...(accountAtPress ? { accountAtPress: true as const } : {}),
+      ...(destination ? { destination } : {}),
       ...(codeStart ? { codeStart } : {}),
       ...(list ? { list } : {}),
       // One switch per tab: an attempt that follows a switch never clicks another.
@@ -202,6 +204,11 @@ export function deliverStep(
       ...(passwordChoice ? { passwordChoice: true as const } : {}),
       ...(authenticatorChoice ? { authenticatorChoice: true as const } : {}),
       ...(emailCodeChoice ? { emailCodeChoice: true as const } : {}),
+      // After the `sent` route's button only one whose own text shows an address is strict.
+      ...(emailCodeChoice &&
+      (!pressedSentRoute(run, operation.stepIndex) || run.comparesDestination === true)
+        ? { emailCodeStrict: true as const }
+        : {}),
       ...(passkeyPage ? { passkeyPage: true as const } : {}),
       ...(codeChosen ? { codeChosen } : {}),
       // A frame may be taken away once its code is accepted, with no sign before, and its

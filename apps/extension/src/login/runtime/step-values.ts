@@ -45,6 +45,8 @@ export interface StepSecrets {
   /** When the item's one-time code among the values was read. */
   codeReadAt?: number;
   expected?: { username: string };
+  /** What the press that has a code sent is held to (`pressSends`). */
+  destination?: { username?: string; channel?: "email" };
   list?: { username: string; others: string[] } & Record<string, unknown>;
 }
 

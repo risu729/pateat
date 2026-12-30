@@ -31,6 +31,22 @@ export const destinationAnswerSchema = v.variant("ok", [
 ]);
 export type DestinationAnswer = v.InferOutput<typeof destinationAnswerSchema>;
 /**
+ * The document's answer to `login.destination.option` (ADR 0092 amendment of 2026-12-30): the
+ * channel of the option it chooses, when that says one, and how the mail address it shows
+ * compares with the item's username, as `recipientFits`: `unknown` when nothing is to be
+ * compared, `uncompared` without a username on a page that compares its address, also while it
+ * shows none; not ok once the page offers none.
+ */
+export const destinationOptionSchema = v.variant("ok", [
+  v.strictObject({
+    ok: v.literal(true),
+    channel: v.optional(v.picklist(["email", "sms"])),
+    recipient: v.picklist(["fits", "differs", "uncompared", "unknown"]),
+  }),
+  v.strictObject({ ok: v.literal(false) }),
+]);
+export type DestinationOption = v.InferOutput<typeof destinationOptionSchema>;
+/**
  * The background's answer to `login.characters` (ADR 0091): the characters of the field's
  * secret at the positions asked, in order, each one UTF-16 unit; or none, when a bound of
  * `chosenCharacters` does not hold or the operation no longer holds the field.

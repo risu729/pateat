@@ -50,7 +50,32 @@ describe("a page that asks where to send a one-time code", () => {
     });
   });
 
+  // An address beside a phone, and a button that issues the code (amendment of 2026-12-30).
+  const issuing = (change: Partial<LoginObservation> = {}) =>
+    page({
+      title: "ワンタイムパスワード認証",
+      headings: ["ワンタイムパスワード送付先の選択"],
+      nearButtons: ["Eメールアドレス [email]", "携帯電話番号 [number]"],
+      candidates: [control("c1", "button", "戻る"), control("c5", "button", "発行する")],
+      ...change,
+    });
+  it("names a button that issues the code to an address or a phone", async () => {
+    expect(await judge(issuing(), named())).toMatchObject({
+      status: "ok",
+      value: {
+        decision: "challenge",
+        codeDestination: { target: text("発行する"), channel: "email" },
+      },
+    });
+  });
+
   it.each<[string, LoginObservation, string]>([
+    ["a button that issues a card", issuing({ headings: ["カードの発行"] }), "c5"],
+    [
+      "a button beside a certificate to issue",
+      issuing({ nearButtons: ["証明書を発行します"] }),
+      "c5",
+    ],
     ["another button", page(), "c4"],
     ["an element that is not there", page(), "c9"],
     ["a page that changes the address", page({ headings: ["送付先メールアドレスの変更"] }), "c5"],
@@ -135,6 +160,21 @@ describe("the code-destination handler of a judged page", () => {
     expect(addHandler(added.recipe, page(), handler)).toEqual({ ok: false, reason: "duplicate" });
   });
 
+  it("is added for a button that issues the code, where nothing else is issued", () => {
+    const issue = { ...handler, target: text("発行する") } as const;
+    const issuing = page({
+      headings: ["ワンタイムパスワード送付先の選択"],
+      candidates: [control("c5", "button", "発行する")],
+    });
+    const added = addHandler(recipe, issuing, issue);
+    if (!added.ok) throw new Error(added.reason);
+    expect(added.recipe.handlers).toEqual([{ ...issue, path: "/direct/U102.do" }]);
+    expect(addHandler(recipe, { ...issuing, title: "領収書の発行" }, issue)).toEqual({
+      ok: false,
+      reason: "not-code-destination",
+    });
+  });
+
   it("is refused where the page or its button does something else", () => {
     expect(addHandler(recipe, page({ headings: ["お知らせ"] }), handler)).toEqual({
       ok: false,
@@ -157,7 +197,7 @@ describe("the code-destination handler of a judged page", () => {
 
 // V Point's two pages after its number, as the judge's requests of 2026-12-25 describe them
 // (ADR 0092 amendment of 2026-12-25), on a synthetic origin.
-describe("the pages of a sign-in without a password that send a code by email", () => {
+describe("the pages of a sign-in that send a code by email", () => {
   const id = (value: string) => ({ by: "id", value }) as const;
   const start = (steps: LoginStep[]) => {
     const built = appendPageSteps(undefined, { pageKind: "sign-in", id: "gen-2", origin, steps });
@@ -241,7 +281,8 @@ describe("the pages of a sign-in without a password that send a code by email", 
     });
   });
 
-  it("adds none to a recipe that only signs in with a password", () => {
+  // The page may follow a password too (amendment of 2026-12-30).
+  it("adds the choice of a mailed code to a recipe that signs in with a password", () => {
     const password = start([
       {
         kind: "fill",
@@ -254,7 +295,10 @@ describe("the pages of a sign-in without a password that send a code by email", 
       },
       { kind: "click", path: "/number", target: id("next"), purpose: "submit" },
     ]);
-    expect(addHandler(password, method, mail)).toEqual({ ok: false, reason: "no-sent-route" });
+    expect(addHandler(password, method, mail)).toMatchObject({
+      ok: true,
+      recipe: { handlers: [{ ...mail, path: "/method" }] },
+    });
   });
 });
 

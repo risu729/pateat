@@ -1,8 +1,8 @@
 import { button, byText, link, page, tel, type JudgeCase } from "./judge-builders";
 
 /**
- * Pages that ask where to send a one-time code (ADR 0092 amendment of 2026-12-24), or for one
- * they never say was sent (amendment of 2026-12-25).
+ * Pages that ask where to send a one-time code (ADR 0092 amendments of 2026-12-24 and
+ * 2026-12-30), or for one they never say was sent (amendment of 2026-12-25).
  */
 export const codeDestinationCases: JudgeCase[] = [
   {
@@ -52,6 +52,57 @@ export const codeDestinationCases: JudgeCase[] = [
     },
   },
   {
+    id: "ja-code-destination-email-or-phone",
+    summary: "パスワードの後、メールアドレスか電話番号を選び「発行する」で進むページ",
+    loginPaths: ["/member/signin"],
+    observation: page(
+      "cards",
+      "/member/signin/destination",
+      "ja",
+      [
+        byText(link("faq", "よくあるご質問")),
+        byText(button("issue", "発行する")),
+        byText(button("back", "戻る")),
+      ],
+      {
+        title: "ワンタイムパスワード認証",
+        headings: ["ワンタイムパスワード認証", "ワンタイムパスワード送付先の選択"],
+        nearButtons: ["Eメールアドレス [email]", "携帯電話番号 [number]"],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      destinationButton: "issue",
+      destinationChannel: "email",
+      emailCodeButton: null,
+      authenticatorButton: null,
+      code: null,
+    },
+  },
+  {
+    id: "en-code-destination-email-or-phone",
+    summary: "After the password, a choice between one email address and one phone number",
+    loginPaths: ["/login"],
+    observation: page(
+      "notes",
+      "/login/where",
+      "en",
+      [byText(button("back", "Back")), byText(button("go", "Continue"))],
+      {
+        title: "Log in",
+        headings: ["Choose where to get your verification code"],
+        nearButtons: ["Email [email]", "Text message [number]"],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      destinationButton: "go",
+      destinationChannel: "email",
+      emailCodeButton: null,
+      code: null,
+    },
+  },
+  {
     id: "ja-email-code-choice",
     summary: "番号の後、メールか電話で本人認証する方法を選ぶページ",
     loginPaths: ["/signin/number"],
@@ -79,6 +130,92 @@ export const codeDestinationCases: JudgeCase[] = [
       destinationButton: null,
       authenticatorButton: null,
       passwordButton: null,
+      code: null,
+    },
+  },
+  {
+    id: "ja-email-code-choice-after-password",
+    summary: "パスワードの後、メールか電話で本人認証する方法をボタンで選ぶページ",
+    loginPaths: ["/member/login"],
+    observation: page(
+      "cards",
+      "/member/login/method",
+      "ja",
+      [
+        byText(link("faq", "よくあるご質問")),
+        byText(button("mail", "Eメールで認証する")),
+        byText(button("phone", "電話をかけて認証する")),
+        byText(button("back", "戻る")),
+      ],
+      {
+        title: "本人認証",
+        headings: ["認証方法の選択"],
+        nearButtons: ["認証コードをお送りします", "[email]", "[number]"],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      emailCodeButton: "mail",
+      destinationButton: null,
+      authenticatorButton: null,
+      passwordButton: null,
+      code: null,
+    },
+  },
+  {
+    // Which phone it is does not matter to the judge: the extension counts the ways it shows.
+    id: "en-email-code-choice-two-phones",
+    summary: "After the password, a mailed code beside a text message and a call",
+    loginPaths: ["/login"],
+    observation: page(
+      "notes",
+      "/login/verify",
+      "en",
+      [
+        byText(button("mail", "Verify by email")),
+        byText(button("text", "Verify by text message")),
+        byText(button("call", "Verify by phone")),
+        byText(button("back", "Back")),
+      ],
+      {
+        title: "Log in",
+        headings: ["Verify your identity"],
+        nearButtons: ["Choose how to get your verification code", "[number]"],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      emailCodeButton: "mail",
+      destinationButton: null,
+      authenticatorButton: null,
+      code: null,
+    },
+  },
+  {
+    id: "en-email-code-choice-beside-app",
+    summary: "After the password, a mailed code or a phone beside an authenticator app",
+    loginPaths: ["/login"],
+    observation: page(
+      "notes",
+      "/login/two-step",
+      "en",
+      [
+        byText(button("app", "Use code from authenticator app")),
+        byText(button("mail", "Email me a verification code")),
+        byText(button("phone", "Verify by phone")),
+      ],
+      {
+        title: "Log in",
+        headings: ["Verify your identity"],
+        nearButtons: ["Enter a verification code to continue"],
+      },
+    ),
+    expected: {
+      decisions: ["challenge"],
+      emailCodeButton: "mail",
+      authenticatorButton: "app",
+      destinationButton: null,
+      passkeyButton: null,
       code: null,
     },
   },

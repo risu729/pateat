@@ -65,8 +65,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * button whose text names an authenticator app's code as the way to confirm the sign-in,
  * enabled or not, and none of whose text, hidden text and accessible name included, names
  * another way (`namesAuthenticatorChoice`, ADR 0081). `email-code-choice` takes the one
- * shown button that takes a mailed code on a page that asks for nothing else
- * (`emailCodeButton`, ADR 0092 amendment of 2026-12-25). `settable` takes a writable input or
+ * shown button that takes a mailed code on a page that asks for nothing else, and
+ * `email-code-choice-strict`, for a login with a password, one with at most one phone beside it
+ * (`emailCodeChoice`, ADR 0092 amendments of 2026-12-25 and 2026-12-30). `settable` takes a writable input or
  * a shown enabled single-choice select, as a `detail` handler's fill of a split date's
  * part may choose an option (ADR 0061). `totp-code` takes a writable input whose page's
  * words around it do not say its code was sent, by email, SMS or otherwise
@@ -111,6 +112,7 @@ export const targetRequirementSchema = v.picklist([
   "password-choice",
   "authenticator-choice",
   "email-code-choice",
+  "email-code-choice-strict",
   "totp-code",
   "watched-totp-code",
   "next-app-code",
@@ -145,9 +147,11 @@ export type TargetRequirement = v.InferOutput<typeof targetRequirementSchema>;
  * its code was sent (`code-not-sent`) or that holds a value (`code-typed`), and so with
  * `chosen-code`; or, with `code-destination`, a page that asks for something else
  * (`code-task`), shows something else to fill or an amount (`code-beside`) or does not offer
- * exactly one address or number (`code-destinations`), or, with `own-code-destination`, also
+ * exactly one address or number, or one address beside one phone (`code-destinations`), and so
+ * with `email-code-choice` for its buttons, or, with `own-code-destination`, also
  * one that sent its code (`code-sent`), holds a value (`code-typed`) or shows another control
- * that may send one (`code-destinations`); `unusable` for another requirement.
+ * that may send one (`code-destinations`); `code-recipient`, set by the worker, where the
+ * address to choose cannot be the item's username; `unusable` for another requirement.
  */
 export const targetCheckSchema = v.picklist([
   "ok",
@@ -176,6 +180,7 @@ export const targetCheckSchema = v.picklist([
   "code-task",
   "code-beside",
   "code-destinations",
+  "code-recipient",
   "unusable",
 ]);
 export type TargetCheck = v.InferOutput<typeof targetCheckSchema>;

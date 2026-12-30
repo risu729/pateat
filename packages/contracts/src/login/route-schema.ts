@@ -35,8 +35,8 @@ import { movedCodesOffOrigin, movedCodesSchema } from "./moved-codes";
  * `code-destination` presses the button of a page that asks where to send such a code, which
  * goes on to the page that asks for it, once the page's one address or number is chosen
  * (ADR 0092 amendment of 2026-12-24); `email-code` clicks a button such as "Verify by email"
- * on a page that asks how to confirm a sign-in without a password, which sends a code or goes
- * on to the page that does (its amendment of 2026-12-25);
+ * on a page that asks how to confirm a sign-in, which sends a code or goes on to the page that
+ * does (its amendments of 2026-12-25 and 2026-12-30);
  * `detail` fills one of its inputs with a personal detail of a linked item and clicks
  * `target` (ADR 0061); `link` is a page that says a sign-in link was sent by email, after
  * the `sent` route's press, also one that takes a code the opened link shows: it has no

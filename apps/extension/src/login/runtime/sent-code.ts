@@ -326,8 +326,8 @@ export function watchPersonsTyping(rt: Runtime, run: Execution): void {
 }
 
 /**
- * The `code-destination` handler whose page this login is about to leave to the person
- * because it offers no single address or number (`code-destinations`), while the tab still
+ * The `code-destination` or `email-code` handler whose page this login is about to leave to
+ * the person because it offers no single address or number (`code-destinations`), while the tab still
  * shows the document and path it was read on.
  */
 export function destinationsLeft(run: Execution) {
@@ -337,7 +337,10 @@ export function destinationsLeft(run: Execution) {
   const now = run.readPath?.documentId === documentId ? run.readPath.path : pathNow(run.live);
   if (now !== miss.path) return undefined;
   const handler = run.recipe.handlers?.[miss.handler];
-  return handler?.kind === "code-destination" && !choseDestination(run) ? handler : undefined;
+  return (handler?.kind === "code-destination" || handler?.kind === "email-code") &&
+    !choseDestination(run)
+    ? handler
+    : undefined;
 }
 
 /** The wait's answer came and nothing read it yet: it no longer waits, and is still told. */
