@@ -1,4 +1,4 @@
-import { onlyChoicesSince } from "@pateat/contracts";
+import { onlyChoicesSince, type SettingsResponse } from "@pateat/contracts";
 import { type DestinationAnswer } from "../wire";
 import { type Execution } from "./types";
 import { sameSiteAs } from "./steps";
@@ -53,7 +53,11 @@ export async function destinationRefusal(
   );
 }
 
-/** The same destination policy for an ordinary step and a document-bound detail fill. */
+/**
+ * The same destination policy for an ordinary step and a document-bound detail fill. `read`
+ * gives the settings with the vault's metadata: a caller that has just read the vault may
+ * give what that read returned (`heldSettings`).
+ */
 export async function accountDestinationRefusal(
   rt: Runtime,
   context: {
@@ -62,6 +66,8 @@ export async function accountDestinationRefusal(
     policyRevision: number;
   },
   destination: URL,
+  read: () => Promise<SettingsResponse> = () =>
+    rt.settings.handle({ version: 1, type: "settings.get" }),
 ): Promise<Exclude<DestinationAnswer, { ok: true }>["reason"] | undefined> {
   const page = new URL(context.origin);
   // HTTPS, or HTTP from an HTTP document (ADR 0050); the content script sends no other.
@@ -77,9 +83,7 @@ export async function accountDestinationRefusal(
     : await rt.sites?.admission(destination).catch(() => "settings-unavailable" as const);
   if (admission === "settings-unavailable") return "unchecked";
   if (admission !== "admitted") return "no-site-access";
-  const snapshot = await rt.settings
-    .handle({ version: 1, type: "settings.get" })
-    .catch(() => undefined);
+  const snapshot = await read().catch(() => undefined);
   if (!snapshot?.ok || !onlyChoicesSince(snapshot.snapshot, context.policyRevision))
     return "unchecked";
   const matched = await itemMatchesUrl(

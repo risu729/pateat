@@ -16,6 +16,7 @@ import { executionResultSchema } from "../wire";
 import { send } from "./attempt";
 import { confirmCodeCurrent } from "./confirm-code-account";
 import type { ConfirmCodeField, ConfirmSentCode } from "./confirm-code-wait";
+import { readAfterLogin } from "./field-read";
 import { accountDestinationRefusal } from "./step-destination";
 import { frameKey } from "./steps";
 import type { Runtime } from "./state";
@@ -57,22 +58,24 @@ export async function checkConfirmCode(
   const page = live && (await confirmCodeCurrent(rt, live, account));
   if (!field || !page || page.live.path !== field.path) return { ok: false, reason: "unwatched" };
   const fieldId = loginUsernameFieldId(page.connection, account.account.itemId);
+  const here = () => !wait.ended && wait.confirm.field === field && liveOf(rt, wait) === live;
   let unread = false;
   const username =
     fieldId === undefined
       ? undefined
-      : await rt
-          .fields({ account: account.account, connection: page.connection, fieldId })
-          .catch(() => {
-            unread = true;
-            return undefined;
-          });
+      : await readAfterLogin(
+          rt,
+          { account: account.account, connection: page.connection, fieldId },
+          wait.confirm.id,
+          () => (here() ? page.live : undefined),
+        ).catch(() => {
+          unread = true;
+          return undefined;
+        });
   if (unread) return { ok: false, reason: "recipient-unread" };
   if (username && recipientFits(recipient, username) === "differs")
     return { ok: false, reason: "recipient-differs" };
-  return wait.ended || wait.confirm.field !== field || liveOf(rt, wait) !== live
-    ? { ok: false, reason: "unwatched" }
-    : { ok: true, page, field, username };
+  return here() ? { ok: true, page, field, username } : { ok: false, reason: "unwatched" };
 }
 
 /** Why a page after the login did not take the code; `money` when it waits for the person. */

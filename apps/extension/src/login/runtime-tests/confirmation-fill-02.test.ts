@@ -22,6 +22,7 @@ const {
   configure,
   announce,
   settled,
+  readsWithPage,
   holdDelivery,
   executes,
   cached,
@@ -615,4 +616,87 @@ describe("classifying a verification page of the authenticated tab", () => {
     await vi.waitFor(() => expect(generation.generate).toHaveBeenCalledTimes(1));
     expect(sso.describe).not.toHaveBeenCalled();
   });
+});
+
+describe("the page a verification's values are read for (ADR 0093 amendment of 2026-12-30)", () => {
+  it("is the verification page, for its fill, in both reads", async () => {
+    const { h, original } = await authenticated({ username: true });
+    configure(h);
+    const pages = readsWithPage(h);
+    await announce(h);
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    const page = {
+      attemptId: `confirm:${original[0]!.id}`,
+      document: confirmations()[0]!.operation.document,
+      topDocumentId: "confirmation-document",
+      url: `${origin}/confirm`,
+      topUrl: `${origin}/confirm`,
+      incognito: false,
+    };
+    expect(pages).toEqual([
+      ["login.password", page],
+      ["login.username", page],
+    ]);
+    expect(confirmations()[0]!.operation.attemptId).toBe(page.attemptId);
+  });
+
+  it("names the tab's top page beside a frame's", async () => {
+    const { h } = await authenticated();
+    fake.state.pageUrl = `${origin}/portal`;
+    await h.hello({ documentId: "top-document", url: `${origin}/portal` }, false);
+    configure(h);
+    fake.state.pageUrl = `${origin}/portal`;
+    const pages = readsWithPage(h);
+    await announce(h, {
+      frameId: 3,
+      documentId: "confirm-frame",
+      url: `${origin}/confirm`,
+      tab: { id: 1, incognito: false, url: `${origin}/portal` },
+    });
+    await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
+    await settled(h);
+    expect(pages).toMatchObject([
+      [
+        "login.password",
+        {
+          document: { frameId: 3, documentId: "confirm-frame" },
+          topDocumentId: "top-document",
+          url: `${origin}/confirm`,
+          topUrl: `${origin}/portal`,
+        },
+      ],
+    ]);
+  });
+
+  it.each(["another document", "another path", "a closed tab"] as const)(
+    "is gone once the tab shows %s, and no further value is read",
+    async (next) => {
+      const { h } = await authenticated({ username: true });
+      configure(h);
+      const held = Promise.withResolvers<string>();
+      const scopes: Parameters<typeof h.fields>[1][] = [];
+      h.fields.mockImplementation(async (_request, scope) => {
+        scopes.push(scope);
+        return held.promise;
+      });
+      await announce(h);
+      await vi.waitFor(() => expect(scopes).toHaveLength(1));
+      expect(scopes[0]!.page()).toMatchObject({ url: `${origin}/confirm` });
+      if (next === "a closed tab") for (const listener of fake.state.removed) listener(1);
+      else {
+        fake.state.pageUrl = `${origin}/next`;
+        fake.state.observedPath = "/next";
+        await announce(h, {
+          url: `${origin}/next`,
+          ...(next === "another document" ? { documentId: "next-document" } : {}),
+        });
+      }
+      expect(scopes[0]!.page()).toBeUndefined();
+      held.resolve("synthetic-secret");
+      await settled(h);
+      expect(scopes).toHaveLength(1);
+      expect(confirmations()).toEqual([]);
+    },
+  );
 });

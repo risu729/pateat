@@ -39,7 +39,7 @@ import { terminal } from "./attempt-state";
 import { codeStartOf, holdCodeStarts, undoCodeStart } from "./code-start";
 import { eligibleItem } from "./confirm-code-account";
 import { SIGN_IN_RECHECK_MS, SITE_MOVE_MS } from "./constants";
-import { pageOf } from "./field-read";
+import { pageScope } from "./field-read";
 import { tabAttempt } from "./hold";
 import { announceAgain, announceMovedFrames, endMove } from "./move-end";
 import { askMoveJudge, describeMove } from "./move-judge";
@@ -445,12 +445,7 @@ async function sendCode(
         fieldId: ready.codeField,
         code: true,
       },
-      {
-        page() {
-          const shown = holding(rt, page) ? pageOf(rt, ready.live) : undefined;
-          return shown && { ...shown, attemptId: record.id };
-        },
-      },
+      pageScope(rt, record.id, () => (holding(rt, page) ? ready.live : undefined)),
     )
     .catch(() => undefined);
   if (!value) return "code-unread";

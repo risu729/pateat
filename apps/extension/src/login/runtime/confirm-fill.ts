@@ -22,7 +22,7 @@ import {
   observationSchema,
   type AskedQuestion,
 } from "../wire";
-import { loginSecretKind, loginUsernameFieldId } from "../vault";
+import { loginSecretKind, loginUsernameFieldId, RemoteReadError } from "../vault";
 import { send } from "./attempt";
 import { claimConfirm, hasConfirmClaim, type ConfirmStop, type ConfirmWork } from "./confirm-state";
 import {
@@ -34,8 +34,10 @@ import {
 } from "./confirm-scope";
 import { confirmedQuestion, detailOwner } from "./detail-fill";
 import { authorizeConfirmCode } from "./confirm-code-fill";
+import { readAfterLogin } from "./field-read";
 import { authorizeMovedCode } from "./moved-code";
 import { pageAsksForCode } from "./confirm-code-wait";
+import { heldSettings } from "./plan-2";
 import { OBSERVED_TARGETS_MAX } from "./sign-in-fill";
 import { accountDestinationRefusal } from "./step-destination";
 import {
@@ -105,6 +107,8 @@ export async function authorizeConfirmation(
   )
     return false;
   const recipe = work.recipe;
+  // This reads the vault anew. The checks below come right after it and use the metadata that a
+  // managed browser holds from it; the page asks again just before it types.
   if (!work.reprompted || !recipe || !(await confirmPlan(rt, work, recipe, slotsOf(operation))))
     return false;
   if (
@@ -117,10 +121,11 @@ export async function authorizeConfirmation(
         policyRevision: operation.policyRevision,
       },
       destination,
+      () => heldSettings(rt),
     ))
   )
     return false;
-  const latest = await confirmPlan(rt, work, recipe, slotsOf(operation));
+  const latest = await confirmPlan(rt, work, recipe, slotsOf(operation), heldSettings);
   return (
     latest !== undefined &&
     latest.fence() &&
@@ -233,7 +238,8 @@ export async function fillConfirmation(
   if (!steps.length) return stop("no-step");
   if (steps.some(({ index }) => hasConfirmClaim(rt, claimOf(work, recipe, index))))
     return "claimed";
-  const found = await confirmAccount(rt, work);
+  // It authorizes no value: each step's plan below reads the vault again.
+  const found = await confirmAccount(rt, work, heldSettings);
   if (!found) return stop("account");
   const reprompted = await confirmReprompt(rt, work, found);
   if (reprompted !== true) return reprompted || stop("reprompt");
@@ -266,23 +272,13 @@ export async function fillConfirmation(
     }
     if (!confirmCurrent(rt, work)) return stop("changed");
     if (!(await claimConfirm(rt, work, claimOf(work, recipe, index)))) return stop("claim");
-    const operation: LoginOperation = {
-      version: 1,
-      // The person's press may replace a value Pateat put in the page; a login's may not.
-      attemptId:
-        work.shown === "only"
-          ? CONFIRM_ONLY_ATTEMPT_ID
-          : work.shown
-            ? CONFIRM_SHOWN_ATTEMPT_ID
-            : (work.pick ? CONFIRM_PICK_ATTEMPT_PREFIX : CONFIRM_ATTEMPT_PREFIX) + work.id,
-      operationId: newId(),
-      document: work.live.document,
-      policyRevision: work.policyRevision,
-      stepIndex: index,
-      step,
-      signInFill: true,
-      expiresAt: Date.now() + LOGIN_OPERATION_MS,
-    };
+    // The person's press may replace a value Pateat put in the page; a login's may not.
+    const attemptId =
+      work.shown === "only"
+        ? CONFIRM_ONLY_ATTEMPT_ID
+        : work.shown
+          ? CONFIRM_SHOWN_ATTEMPT_ID
+          : (work.pick ? CONFIRM_PICK_ATTEMPT_PREFIX : CONFIRM_ATTEMPT_PREFIX) + work.id;
     const values: {
       slot: string;
       value: string;
@@ -290,17 +286,20 @@ export async function fillConfirmation(
       question?: AskedQuestion;
     }[] = [];
     let account: { username: string } | undefined;
+    const read = (fieldId: string) =>
+      readAfterLogin(
+        rt,
+        { account: plan.account, connection: plan.connection, fieldId },
+        attemptId,
+        () => (confirmCurrent(rt, work) ? work.live : undefined),
+      );
     try {
       for (const field of step.fields) {
         const reference = plan.binding.slots.find((entry) => entry.slot === field.slot);
         if (!reference) return stop("plan");
         const secret = loginSecretKind(plan.connection, plan.account.itemId, reference.fieldId);
         if (secret === "otp") return stop("value");
-        const value = await rt.fields({
-          account: plan.account,
-          connection: plan.connection,
-          fieldId: reference.fieldId,
-        });
+        const value = await read(reference.fieldId);
         if (!value) return stop("value");
         if (!confirmCurrent(rt, work)) return stop("changed");
         // An identifier its split inputs cannot take never reaches the page (ADR 0089).
@@ -316,19 +315,27 @@ export async function fillConfirmation(
       }
       const username = loginUsernameFieldId(plan.connection, plan.account.itemId);
       if (username) {
-        const value = await rt.fields({
-          account: plan.account,
-          connection: plan.connection,
-          fieldId: username,
-        });
+        const value = await read(username);
         if (!confirmCurrent(rt, work)) return stop("changed");
         if (value) account = { username: value };
       }
       const latest = await confirmPlan(rt, work, recipe, slots);
       // The later plan read everything again, so a sync since the earlier one is no change.
       if (!latest || !sameAuthority(plan, latest) || !latest.fence()) return stop("changed");
-      // Its checks may have waited for a sync: a value the page would refuse is never sent.
-      if (Date.now() >= operation.expiresAt) return stop("changed");
+      // The operation's time starts after these checks, as a login step's does: they may have
+      // waited for a sync, and a managed vault's reads for those of other tabs (ADR 0093
+      // amendment of 2026-12-30).
+      const operation: LoginOperation = {
+        version: 1,
+        attemptId,
+        operationId: newId(),
+        document: work.live.document,
+        policyRevision: work.policyRevision,
+        stepIndex: index,
+        step,
+        signInFill: true,
+        expiresAt: Date.now() + LOGIN_OPERATION_MS,
+      };
       work.operation = operation;
       const response = v.safeParse(
         executionResultSchema,
@@ -348,6 +355,10 @@ export async function fillConfirmation(
       // The evaluation rows are logged when the fill settles (`settleConfirmFill`).
       if (!ok) return stop("delivery");
       return response.output.mutation === "none" ? "kept" : "filled";
+    } catch (error) {
+      // A remote vault did not give a value: nothing went to the page.
+      if (!(error instanceof RemoteReadError)) throw error;
+      return stop(confirmCurrent(rt, work) ? "value" : "changed");
     } finally {
       for (const value of values) value.value = "";
       if (account) account.username = "";
