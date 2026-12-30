@@ -136,6 +136,154 @@ describe("a country's code shown otherwise", () => {
   });
 });
 
+// Each page is a Japanese one, where a number of Japan without its code is the rule.
+describe("another country beside the input on a Japanese page", () => {
+  const names = (shown: string) =>
+    ["アメリカ合衆国", "日本", "フランス"]
+      .map((name) => `<option value="${name}" ${name === shown ? "selected" : ""}>${name}</option>`)
+      .join("");
+  const both = (html: string) => (code: string, name: string, flag: string) =>
+    html.replaceAll("CODE", code).replaceAll("NAME", name).replaceAll("FLAG", flag);
+  const cases: [string, (code: string, name: string, flag: string) => string][] = [
+    ["in the label around it", both(`<label>+CODE <input id="phone"></label>`)],
+    ["in the label's words", both(`<label for="phone">電話番号 (+CODE)</label><input id="phone">`)],
+    [
+      "in the label, in words",
+      both(`<label for="phone">電話番号（国番号：CODE）</label><input id="phone">`),
+    ],
+    [
+      "in the label, by name",
+      both(`<label for="phone">電話番号（NAME）</label><input id="phone">`),
+    ],
+    ["in its accessible name", both(`<input id="phone" aria-label="NAMEの電話番号">`)],
+    [
+      "in its description",
+      both(`<input id="phone" aria-describedby="d"><p id="d">+CODE の番号</p>`),
+    ],
+    ["with a name", both(`<div><span>NAME +CODE</span><input id="phone"></div>`)],
+    ["with letters", both(`<span>XX +CODE</span><input id="phone">`)],
+    ["with a flag", both(`<div><span>FLAG</span><span>+CODE</span><input id="phone"></div>`)],
+    ["as a flag alone", both(`<div><span>FLAG</span><input id="phone"></div>`)],
+    [
+      "as a flag's picture",
+      both(`<div><img alt="NAME" width="9" height="9"><input id="phone"></div>`),
+    ],
+    [
+      "in the row's own text",
+      both(`<form><div>電話番号 +CODE <b><input id="phone"></b></div></form>`),
+    ],
+    [
+      "in the form's own text",
+      both(`<form>+CODE <div><div><div><input id="phone"></div></div></div></form>`),
+    ],
+    ["after it", both(`<input id="phone"><span>+CODE</span>`)],
+    ["in an input", both(`<input value="+CODE"><input id="phone">`)],
+    ["in a read-only input", both(`<input value="+CODE" readonly><input id="phone">`)],
+    ["in a disabled input", both(`<input value="+CODE" disabled><input id="phone">`)],
+    ["in an input after it", both(`<input id="phone"><input value="+CODE" readonly>`)],
+    ["in a code's own input", both(`<input name="country_code" value="CODE"><input id="phone">`)],
+    ["in a country's input", both(`<input value="NAME"><input id="phone">`)],
+    ["on a button that names it", both(`<button type="button">NAME</button><input id="phone">`)],
+  ];
+  it.each(cases)("reads it %s", (_name, html) => {
+    const other = html("1", "アメリカ", "🇺🇸");
+    expect(choice(page(other, "ja"))).toEqual([JAPANESE, undefined]);
+    // An input with no room for the code gets nothing.
+    expect(choice(page(other.replace('id="phone"', 'id="phone" maxlength="11"'), "ja"))).toBe(
+      undefined,
+    );
+    // Japan in the same place is the number's own, on a page in another language too.
+    for (const lang of ["ja", "en"])
+      expect(choice(page(html("81", "日本", "🇯🇵"), lang)), lang).toEqual([
+        "09000001234",
+        undefined,
+      ]);
+  });
+
+  it.each([
+    ["directly in the form", (list: string) => `<form>${list}<input id="phone"></form>`],
+    [
+      "labelled as the number's",
+      (list: string) => `<form><div><label for="country">国番号</label>
+        <span>${list}</span><b><input id="phone"></b></div></form>`,
+    ],
+  ])("chooses Japan in a list of names %s", (_name, html) => {
+    const list = (shown: string, more = "") =>
+      html(`<select id="country" ${more}>${names(shown)}</select>`);
+    expect(choice(page(list("アメリカ合衆国"), "ja"))).toEqual(["09000001234", "日本"]);
+    expect(choice(page(list("日本"), "ja"))).toEqual(["09000001234", undefined]);
+    // Locked, it says the country it shows.
+    expect(choice(page(list("アメリカ合衆国", "disabled"), "ja"))).toEqual([JAPANESE, undefined]);
+    expect(choice(page(list("日本", "disabled"), "ja"))).toEqual(["09000001234", undefined]);
+  });
+
+  it.each([
+    [
+      "in its own row",
+      (list: string) => `<form><div><div><label>国</label>${list}</div></div>
+        <div><div><label for="phone">電話番号</label><p><input id="phone"></p></div></div></form>`,
+    ],
+    [
+      "that asks for the nationality",
+      (list: string) => `<form><div><p><label for="country">国籍</label>${list}</p>
+        <p><input id="phone"></p></div></form>`,
+    ],
+    [
+      "that asks where the person lives",
+      (list: string) => `<form><div><p><label for="country">Country of residence</label>${list}</p>
+        <p><input id="phone"></p></div></form>`,
+    ],
+  ])("believes a list of names %s, and changes nothing in it", (_name, html) => {
+    const list = (shown: string) => html(`<select id="country">${names(shown)}</select>`);
+    expect(choice(page(list("アメリカ合衆国"), "ja"))).toEqual([JAPANESE, undefined]);
+    for (const lang of ["ja", "en"])
+      expect(choice(page(list("日本"), lang)), lang).toEqual(["09000001234", undefined]);
+  });
+
+  it("chooses nothing in a list that another field parts from the input, or without Japan", () => {
+    const apart = (shown: string) =>
+      page(
+        `<form><select>${names(shown)}</select><input name="other"><input id="phone"></form>`,
+        "ja",
+      );
+    expect(choice(apart("アメリカ合衆国"))).toEqual([JAPANESE, undefined]);
+    expect(choice(apart("日本"))).toEqual(["09000001234", undefined]);
+    const without = `<form><select><option>United States</option><option>Canada</option></select>
+      <input id="phone"></form>`;
+    expect(choice(page(without, "ja"))).toEqual([JAPANESE, undefined]);
+  });
+
+  it("believes no list of names that shows Japan beside another country's code", () => {
+    const html = `<div><select>${names("日本")}</select><span>+1</span><input id="phone"></div>`;
+    expect(choice(page(html, "ja"))).toEqual([JAPANESE, undefined]);
+  });
+
+  it.each([
+    ["two codes", `<label>+1 / +81 <input id="phone"></label>`],
+    [
+      "an example of another",
+      `<label>日本 <input id="phone" placeholder="+1 202 555 0123"></label>`,
+    ],
+    ["an example with the code", `<label>例: +1 202-555-0123 <input id="phone"></label>`],
+    ["any country but Japan", `<label>日本以外の電話番号 <input id="phone"></label>`],
+    ["an empty input for the code", `<input name="dial-code"><input id="phone">`],
+    ["another example of a code", `<input placeholder="+1"><input id="phone">`],
+  ])("writes the code beside %s", (_name, html) => {
+    expect(choice(page(html, "ja"))).toEqual([JAPANESE, undefined]);
+  });
+
+  it.each([
+    ["a language", `<button type="button">日本語</button><div>English</div>`],
+    ["prefectures", `<select><option>東京都</option><option>大阪府</option></select>`],
+    ["a name that holds a country's", `<p>中国銀行に登録した番号</p><p>タイプ</p>`],
+    ["another input", `<input value="taro@example.com" readonly>`],
+  ])("reads no country in %s", (_name, html) => {
+    const input = page(`<form><div>${html}<input id="phone"></div></form>`, "ja");
+    expect(choice(input)).toEqual(["09000001234", undefined]);
+    expect(choice(page(document.body.innerHTML, "en"))).toEqual([JAPANESE, undefined]);
+  });
+});
+
 describe("no country shown", () => {
   it.each([
     ["the page is Japanese", `<input id="phone">`, "ja"],
@@ -189,6 +337,19 @@ describe("choosePhoneCountry", () => {
         change();
       }),
     ).toBe(false);
+  });
+
+  it("refuses when another country's code stays beside the country chosen", async () => {
+    const input = page(`<select>${countries}</select><span>+1</span><input id="phone">`, "ja");
+    const entry = phoneEntry(input, JAPANESE)!;
+    expect(await choosePhoneCountry(input, JAPANESE, entry, settle)).toBe(false);
+    // One that the page changes with the choice is right.
+    document.querySelector("select")!.value = "US";
+    expect(
+      await choosePhoneCountry(input, JAPANESE, entry, async () => {
+        document.querySelector("span")!.textContent = "+81";
+      }),
+    ).toBe(true);
   });
 
   it("refuses when the page showed another country since", async () => {

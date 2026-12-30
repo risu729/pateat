@@ -137,6 +137,67 @@ describe("askedQuestion", () => {
     expect(askedQuestion(answer, [{ question: "はじめて飼ったペットの名前は" }])).toBeUndefined();
   });
 
+  // A field named as another text of the page, as its heading, is no answer to the question.
+  it.each([
+    ["a heading", `<h1>メールアドレス</h1><p>母親の旧姓は？</p><input id="answer">`],
+    [
+      "a heading, before the answer's own label",
+      `<h1>メールアドレス</h1><dl><dt>秘密の質問</dt><dd>母親の旧姓は？</dd>
+        <dt>秘密のこたえ</dt><dd><input id="answer"></dd></dl>`,
+    ],
+    [
+      "a label of its own line",
+      `<p>メールアドレス</p><p>taro@example.com</p><label for="answer">母親の旧姓は？</label>
+        <input id="answer">`,
+    ],
+    ["a text after it", `<p>母親の旧姓は？</p><input id="answer"><p>メールアドレス</p>`],
+    [
+      "a heading inside the label",
+      `<label><b style="display: block">メールアドレス</b><i style="display: block">母親の旧姓は？</i>
+        <input id="answer"></label>`,
+    ],
+  ])("takes the question beside the input, not %s", (_name, html) => {
+    const answer = input(`<form>${html}<button>次へ</button></form>`);
+    expect(askedQuestion(answer, [{ whole: "メールアドレス" }])).toBeUndefined();
+    expect(askedQuestion(answer, [{ whole: "メールアドレス" }, { whole: "母親の旧姓" }])).toBe(1);
+  });
+
+  it.each([
+    ["the page words it otherwise", `<p>お母さまのご旧姓</p><input id="answer">`],
+    ["it ends as a label", `<p>母親の旧姓：</p><input id="answer">`],
+    ["a text parts it from the input", `<p>taro@example.com</p><input id="answer">`],
+  ])("reads no heading in place of the question when %s", (_name, html) => {
+    const answer = input(`<form><h1>メールアドレス</h1>${html}</form>`);
+    expect(askedQuestion(answer, [{ whole: "メールアドレス" }])).toBeUndefined();
+  });
+
+  it.each([
+    ["the answer's label", `<h2>母親の旧姓は？</h2><label>回答<input id="answer"></label>`],
+    [
+      "the answer's label and its marks",
+      `<p>母親の旧姓は？</p><label for="answer">回答（全角） 必須</label><input id="answer">`,
+    ],
+    [
+      "a note",
+      `<p>母親の旧姓は？</p><p>（全角）</p><p>答えを入力してください。</p><input id="answer">`,
+    ],
+    ["a link", `<p>母親の旧姓は？</p><a href="#">質問を変更</a><input id="answer">`],
+    ["nothing, as its name", `<p>秘密の質問</p><input id="answer" aria-label="母親の旧姓は？">`],
+    [
+      "nothing, as its example",
+      `<p>秘密の質問</p><input id="answer" placeholder="母親の旧姓は？">`,
+    ],
+    [
+      "another element that names it",
+      `<p id="asked">母親の旧姓は？</p><p>登録情報の確認</p>
+        <input id="answer" aria-labelledby="asked">`,
+    ],
+  ])("reads the question past %s", (_name, html) => {
+    const answer = input(`<form>${html}</form>`);
+    expect(askedQuestion(answer, [{ whole: "登録情報の確認" }])).toBeUndefined();
+    expect(askedQuestion(answer, [{ whole: "登録情報の確認" }, { whole: "母親の旧姓" }])).toBe(1);
+  });
+
   it("measures and compares a name as a whole, not a part of a number", () => {
     const answer = input(`<form><p>二十一番の数字</p><p>一番</p><input id="answer"></form>`);
     for (const whole of ["一番", "いちばんの数字", "一番の数字"])

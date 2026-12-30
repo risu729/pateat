@@ -71,6 +71,7 @@ import {
   withoutChosen,
 } from "./detail-once";
 import { quietly } from "./session-store";
+import { lastPressed } from "./steps";
 import type { Runtime } from "./state";
 
 // A secret question's answer has a link per question field; the other details one each.
@@ -80,6 +81,32 @@ export const refusalKey = (
   detail: SignInDetail,
   field?: DetailSourceField,
 ) => detailKey(owner, detail, field);
+
+/**
+ * Whether the site refused the value of `owner`'s link for `detail`, so no login uses the link:
+ * one still to be removed, or one refused in a private window, which stays in the settings.
+ */
+export const linkRefused = (
+  rt: Runtime,
+  owner: DetailOwner,
+  detail: SignInDetail,
+  field?: DetailSourceField,
+): boolean => {
+  const key = refusalKey(rt, owner, detail, field);
+  return rt.refusedDetails.has(key) || rt.refusedProposals.has(key);
+};
+
+/** Lets logins use a link again that the person chose once more. */
+export function acceptLink(
+  rt: Runtime,
+  owner: DetailOwner,
+  detail: SignInDetail,
+  field?: DetailSourceField,
+): void {
+  const key = refusalKey(rt, owner, detail, field);
+  rt.refusedDetails.delete(key);
+  rt.refusedProposals.delete(key);
+}
 
 /**
  * The link a login makes from a field that gives a birth date or phone number without one
@@ -123,7 +150,11 @@ export const proposalKey = (_rt: Runtime, link: DetailLink) =>
  * oldest of the 256 kept go first.
  */
 export function declineProposal(rt: Runtime, link: DetailLink): void {
-  const key = proposalKey(rt, link);
+  keepRefused(rt, proposalKey(rt, link));
+}
+
+/** Keeps `key` among the refusals of this browser session, which are never synced. */
+export function keepRefused(rt: Runtime, key: string): void {
   rt.refusedProposals.delete(key);
   rt.refusedProposals.add(key);
   if (rt.refusedProposals.size > 256)
@@ -213,7 +244,7 @@ export async function detailSource(
   const { owner, connection } = found;
   const link = savedDetailLink(authorized.settings, owner, detail);
   // A refused link's value is not filled again, from its field or as the only one.
-  if (link && rt.refusedDetails.has(refusalKey(rt, owner, detail))) return undefined;
+  if (link && linkRefused(rt, owner, detail)) return undefined;
   const linked = link && linkedField(authorized.settings, authorized.catalog, connection, link);
   // A link the device may no longer read, as one to another site's login item, gives
   // way to a field that gives the detail.
@@ -376,8 +407,7 @@ export function answerSources(
   found: NonNullable<ReturnType<typeof detailOwner>>,
 ) {
   return savedDetailLinks(authorized.settings, found.owner, "secret-answer").flatMap((link) => {
-    if (rt.refusedDetails.has(refusalKey(rt, found.owner, link.detail, link.source.field)))
-      return [];
+    if (linkRefused(rt, found.owner, link.detail, link.source.field)) return [];
     const source = linkedField(authorized.settings, authorized.catalog, found.connection, link);
     return source?.name
       ? [
@@ -641,84 +671,63 @@ export const sameQuestion = (_rt: Runtime, link: DetailLink, other: DetailLink) 
 };
 
 /**
- * Removes the links whose values a login filled once the site refused them, as when the
- * handler's page showed again or the login was rejected, so the next login asks again
- * rather than submitting the same value (ADR 0061).
+ * Refuses the value of the detail that a login sent last, once its page showed again or the
+ * login was rejected: its link is removed, so the next login asks again rather than submitting
+ * the same value (ADR 0061). The site took a detail sent before another press, as a phone
+ * number before the password: that one is not refused (amendment of 2026-12-30). Of a private
+ * window nothing is written to the settings, which sync: this browser session alone keeps it.
  */
 export async function forgetDetail(
   rt: Runtime,
   run: Execution,
   kept: ReadonlySet<number> = new Set(),
 ) {
+  const last = lastPressed(run.recipe, run.metadata);
+  const filled = filledDetails(rt, run).find(({ handler }) => handler === last);
   // Each handler's once, as a login may see another failure after a later handler (ADR 0029).
-  const filled = filledDetails(rt, run).filter(
-    (entry) => !kept.has(entry.handler) && !run.detailsForgotten?.has(entry.handler),
+  if (!filled || kept.has(filled.handler) || run.detailsForgotten?.has(filled.handler)) return;
+  const { handler, detail, field } = filled;
+  (run.detailsForgotten ??= new Set()).add(handler);
+  const { document, incognito } = run.live;
+  // A value filled without a link had no saved one: its field is not filled unasked again in
+  // this browser session, and the popup offers it.
+  const pending = rt.pendingDetails.get(document.tabId) ?? [];
+  const proposal = pending.find(
+    (entry) => entry.proposed && entry.attemptId === run.metadata.id && entry.handler === handler,
   );
-  if (!filled.length) return;
-  run.detailsForgotten ??= new Set();
-  for (const entry of filled) run.detailsForgotten.add(entry.handler);
+  if (proposal) {
+    if (proposal.once) refuseValue(rt, proposal.once, incognito);
+    else declineProposal(rt, proposal.link);
+    const rest = pending.filter((entry) => entry !== proposal);
+    if (rest.length) rt.pendingDetails.set(document.tabId, rest);
+    else rt.pendingDetails.delete(document.tabId);
+  }
   const snapshot = await rt.settings
     .handle({ version: 1, type: "settings.get" })
     .catch(() => undefined);
   const found = snapshot?.ok ? detailOwner(rt, run.metadata.account, snapshot.catalog) : undefined;
-  const { document } = run.live;
-  // A value filled without a link had no saved one: its field is not filled unasked again in
-  // this browser session, and the popup offers it.
-  const proposals = (rt.pendingDetails.get(document.tabId) ?? []).filter(
-    (entry) => entry.proposed && entry.attemptId === run.metadata.id,
-  );
-  const proposed = (entry: (typeof filled)[number]) =>
-    proposals.find((proposal) => proposal.handler === entry.handler);
-  for (const entry of filled) {
-    const proposal = proposed(entry);
-    if (proposal?.once) refuseValue(rt, proposal.once);
-    else if (proposal) declineProposal(rt, proposal.link);
-  }
-  const once = (entry: (typeof filled)[number]) => proposed(entry)?.once !== undefined;
-  if (proposals.length) {
-    const rest = rt.pendingDetails
-      .get(document.tabId)!
-      .filter((entry) => !proposals.includes(entry));
-    if (rest.length) rt.pendingDetails.set(document.tabId, rest);
-    else rt.pendingDetails.delete(document.tabId);
-  }
-  if (!found) {
-    await quietly(rt, () => saveSession(rt));
-    for (const entry of filled)
-      reportDetail(rt, document, run.recipe, entry.handler, "detail-kept");
-    return;
-  }
-  const links = filled.filter((entry) => !proposed(entry));
-  // Nor is the field of a refused link, once the link is gone.
-  for (const { detail, field } of links) {
-    const saved = snapshot?.ok
-      ? savedDetailLinks(snapshot.snapshot.settings, found.owner, detail)
-      : [];
-    const link = saved.find((entry) => sameLink(rt, entry, found.owner, detail, field));
-    if (link && isOnceDetail(detail)) refuseLinked(rt, found.connection, link);
+  if (!proposal && snapshot?.ok && found) {
+    const { owner, connection } = found;
+    // Nor is the field of a refused link, once the link is gone.
+    const link = savedDetailLinks(snapshot.snapshot.settings, owner, detail).find((entry) =>
+      sameLink(rt, entry, owner, detail, field),
+    );
+    if (link && isOnceDetail(detail)) refuseLinked(rt, connection, link, incognito);
     else if (link && isPersonalDetail(detail)) declineProposal(rt, link);
+    // No login uses a refused link from here, even one the settings still hold while the
+    // removal is written, or after a write that failed.
+    const key = refusalKey(rt, owner, detail, field);
+    if (incognito) keepRefused(rt, key);
+    else
+      rt.refusedDetails.set(key, { ...owner, detail, ...(field === undefined ? {} : { field }) });
   }
   await quietly(rt, () => saveSession(rt));
-  // No login uses a refused link from here, even one the settings still hold while the
-  // removal is written, or after a write that failed.
-  for (const entry of links)
-    rt.refusedDetails.set(refusalKey(rt, found.owner, entry.detail, entry.field), {
-      ...found.owner,
-      detail: entry.detail,
-      ...(entry.field === undefined ? {} : { field: entry.field }),
-    });
+  // A field that only this browser session refuses needs no write.
+  const inSession = proposal !== undefined && !proposal.once;
   const written =
-    links.length || filled.some(once) ? await removeRefused(rt, run) : ("unchanged" as const);
-  for (const entry of filled)
-    reportDetail(
-      rt,
-      document,
-      run.recipe,
-      entry.handler,
-      written === "saved" || written === "unchanged" || (proposed(entry) && !once(entry))
-        ? "detail-forgotten"
-        : "detail-kept",
-    );
+    found !== undefined &&
+    (inSession || (!incognito && ["saved", "unchanged"].includes(await removeRefused(rt, run))));
+  reportDetail(rt, document, run.recipe, handler, written ? "detail-forgotten" : "detail-kept");
 }
 
 /**
@@ -811,8 +820,7 @@ export async function settleDetails(
   // A link the owner chose again replaces one refused before, once it is written: until
   // then the settings may still hold the refused one.
   if (written === "saved" || written === "unchanged")
-    for (const { link } of chosen)
-      rt.refusedDetails.delete(refusalKey(rt, link, link.detail, link.source.field));
+    for (const { link } of chosen) acceptLink(rt, link, link.detail, link.source.field);
   for (const entry of chosen)
     reportDetail(
       rt,

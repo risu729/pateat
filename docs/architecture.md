@@ -3177,44 +3177,48 @@ another may hold a different value, keeping the link as a **Fill** does (owner,
 2026-11-21;
 [amended 2026-12-30](adr/0061-personal-details-during-a-login.md#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail)).
 A secret question's answer is filled without a link too, from the login item's
-one custom field named as the page's whole question, and a whole phone number
-from the login item's phone field or else the identities', with the country's
-code unless the page shows or lets the login choose that country, or shows none
-and is Japanese (`apps/extension/src/page/phone-country.ts`). Neither field
-becomes a link, and a value the site refused is not sent again while its item is
-unchanged (`refusedDetailValues`,
-`apps/extension/src/login/runtime/detail-once.ts`; owner, 2026-12-30;
+one custom field named as the whole question that labels the input or stands
+right before it (`apps/extension/src/page/question.ts`), and a whole phone
+number from the login item's phone field or else the identities', with the
+country's code unless the page shows that country and no other beside the input,
+lets the login choose it, or shows none and is Japanese
+(`apps/extension/src/page/phone-country.ts`). Neither field becomes a link, and
+a value the site refused is not sent again while its item is unchanged
+(`refusedDetailValues`, `apps/extension/src/login/runtime/detail-once.ts`;
+owner, 2026-12-30;
 [amendment](adr/0061-personal-details-during-a-login.md#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
 The popup's **Fill** fills the input, unless the page shows another account than
 the login item's, without pressing the button and keeps the link for the tab,
 saved only once the watched login ends `authenticated`. A link whose value the
 site refused, as when the login is rejected or the handler's page shows again,
-is removed. A `detail` handler on a route path is not entered for the first time
-while its sign-in state reads `rejected` (S1 with F1 or F2): the login goes on
-to read the page and marks a failure shown (`failureShown`). A `password`
-handler shown but passed over, as when its button shows again after its press,
-ends the attempt `challenge` instead of letting a handler beside it be entered.
-So does a page that shows this login's passkey button again after its press: a
-failed passkey leads to no `password`, `totp`, `sent-code`, `authenticator` or
-`code-destination` handler beside it (ADR 0036). Otherwise one is passed over
-when it already ran, the item lacks its fact, or, for a `totp` handler, the
-login already types a TOTP code (`code-used`), since a login types at most one
-code. When every shown handler is passed over, the attempt ends `challenge`.
-After the code goes in, the content script watches the page for 2 seconds before
-the click: a submit event, unless the page only checked its field with it
-through a hidden button it takes out again (ADR 0027 amendment of 2026-12-26),
-the document unloading or navigating, the field or form disabled, removed or
-replaced, the field cleared, the button gone, hidden, busy, disabled after it
-was enabled or still disabled half a second after the code went in, or a new
-busy indicator in the form each mean the page submitted the code by itself. So
-do a page that leaves the path or shows a signed-in marker or the rejection
-without the button before the click, and a new document after the fill. Each
-counts as the handler's click (`AUTO_SUBMITTED`); the code is never filled again
-or followed by a click. A route step that fills only the `totp` slot, followed
-by a click on the same path, is watched and settled the same way. A passkey
-button's click, a handler's or the route's, counts as done by the page too once
-Pateat answered the page's own request there with the login's item, and the
-button is not pressed
+is removed. Only the detail sent last is refused, as the site went on after the
+others (`lastPressed`), and one refused in a private window is kept in the
+browser session alone. A `detail` handler on a route path is not entered for the
+first time while its sign-in state reads `rejected` (S1 with F1 or F2): the
+login goes on to read the page and marks a failure shown (`failureShown`). A
+`password` handler shown but passed over, as when its button shows again after
+its press, ends the attempt `challenge` instead of letting a handler beside it
+be entered. So does a page that shows this login's passkey button again after
+its press: a failed passkey leads to no `password`, `totp`, `sent-code`,
+`authenticator` or `code-destination` handler beside it (ADR 0036). Otherwise
+one is passed over when it already ran, the item lacks its fact, or, for a
+`totp` handler, the login already types a TOTP code (`code-used`), since a login
+types at most one code. When every shown handler is passed over, the attempt
+ends `challenge`. After the code goes in, the content script watches the page
+for 2 seconds before the click: a submit event, unless the page only checked its
+field with it through a hidden button it takes out again (ADR 0027 amendment of
+2026-12-26), the document unloading or navigating, the field or form disabled,
+removed or replaced, the field cleared, the button gone, hidden, busy, disabled
+after it was enabled or still disabled half a second after the code went in, or
+a new busy indicator in the form each mean the page submitted the code by
+itself. So do a page that leaves the path or shows a signed-in marker or the
+rejection without the button before the click, and a new document after the
+fill. Each counts as the handler's click (`AUTO_SUBMITTED`); the code is never
+filled again or followed by a click. A route step that fills only the `totp`
+slot, followed by a click on the same path, is watched and settled the same way.
+A passkey button's click, a handler's or the route's, counts as done by the page
+too once Pateat answered the page's own request there with the login's item, and
+the button is not pressed
 ([ADR 0034 amendment of 2026-12-26](adr/0034-answer-page-passkey-requests.md#amendment-a-request-in-place-of-the-buttons-press-2026-12-26)).
 A button rendered again at the same locator and a status message alone, such as
 a digit counter, are not signs, and a status message never refuses the code.

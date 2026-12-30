@@ -11,7 +11,15 @@ import { terminal } from "./attempt-state";
 import { confirmCodeAccount, confirmPageNow } from "./confirm-code-account";
 import { confirmCodeIn } from "./confirm-code-wait";
 import { confirmBusy, hasConfirmAuthentication, pressPending } from "./confirm-state";
-import { detailOwner, refusalKey, removeRefused, sameLink, writeDetailLinks } from "./detail-fill";
+import {
+  acceptLink,
+  detailOwner,
+  linkRefused,
+  refusalKey,
+  removeRefused,
+  sameLink,
+  writeDetailLinks,
+} from "./detail-fill";
 import { recordFor, switchingElsewhere, tabAttempt } from "./hold";
 import { manualPending } from "./manual-scope";
 import { itemMatchesUrl } from "./plan";
@@ -99,7 +107,7 @@ function linkedCard(
   const { settings } = snapshot.snapshot;
   const items = LINKED.map(({ detail, field }) => {
     // A refused link is not used, also while its removal is not written yet.
-    if (rt.refusedDetails.has(refusalKey(rt, found.owner, detail))) return undefined;
+    if (linkRefused(rt, found.owner, detail)) return undefined;
     const link = savedDetailLink(settings, found.owner, detail);
     const source = link && linkedField(settings, snapshot.catalog, found.connection, link);
     return source?.fieldId === field ? source.itemId : undefined;
@@ -144,7 +152,7 @@ async function cardAccount(
   const linked = linkedCard(rt, snapshot, found);
   const chosen = LINKED.some(
     ({ detail }) =>
-      rt.refusedDetails.has(refusalKey(rt, found.owner, detail)) ||
+      linkRefused(rt, found.owner, detail) ||
       (snapshot.snapshot.settings.detailLinks ?? []).some((link) =>
         sameLink(rt, link, found.owner, detail),
       ),
@@ -207,7 +215,7 @@ export const createCardLogin = (rt: Runtime): CardLogin => ({
       taken =
         guessed === true &&
         (links.some((link) => isCardLink(rt, link, owner)) ||
-          LINKED.some(({ detail }) => rt.refusedDetails.has(refusalKey(rt, owner, detail))));
+          LINKED.some(({ detail }) => linkRefused(rt, owner, detail)));
       if (taken) return links;
       return [
         ...links.filter((link) => !isCardLink(rt, link, owner)),
@@ -217,7 +225,7 @@ export const createCardLogin = (rt: Runtime): CardLogin => ({
     if (taken) return "taken";
     // The person's new choice replaces one the site refused before, once it is written.
     if (written === "saved" || written === "unchanged")
-      for (const { detail } of LINKED) rt.refusedDetails.delete(refusalKey(rt, owner, detail));
+      for (const { detail } of LINKED) acceptLink(rt, owner, detail);
     return written;
   },
   async unlink(owner, refused) {

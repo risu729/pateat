@@ -552,6 +552,30 @@ export function selfSubmitStep(
 }
 
 /**
+ * The handler whose press was the last thing the login sent, or undefined when that was a step
+ * of its route: the site can only have refused what was sent last, as it went on after the rest.
+ * A fill on a software keyboard may send at its last key.
+ */
+export function lastPressed(
+  recipe: LoginRecipe,
+  metadata: LoginAttemptMetadata,
+): number | undefined {
+  const plan = attemptPlan(recipe, metadata) ?? [];
+  const { stepIndex, operationKind, operationEffect } = metadata;
+  const sent =
+    metadata.mutationIntent === true &&
+    (operationKind === "click" ||
+      operationEffect === "advance" ||
+      operationEffect === "submit" ||
+      metadata.operationPresses === true);
+  return sent
+    ? plan[stepIndex]?.handler
+    : plan
+        .slice(0, stepIndex)
+        .findLast(({ step }) => (loginStepEffect(step) ?? "prepare") !== "prepare")?.handler;
+}
+
+/**
  * Whether the plan step at `index` asks for a passkey itself, as its press does: the `passkey`
  * route's own step or a `passkey` handler's.
  */

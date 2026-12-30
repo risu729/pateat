@@ -121,11 +121,20 @@ const clicks = () =>
 const accepting = { login: ["wanted", "confirm"], confirm: ["logout"] };
 const refusing = { login: ["wanted", "confirm"], confirm: ["wanted", "confirm"] };
 
+/** Another browser of the owner, which knows of a login only what the settings hold. */
+function anotherBrowser() {
+  for (const listener of fake.state.removed.splice(0)) listener(1);
+  fake.state.storage = {};
+  fake.state.session = {};
+  fake.state.messages = [];
+}
+
 async function start(
   chosen: ReturnType<typeof asking>,
   options: Pick<Options, "custom" | "extraItems" | "username">,
   values: Record<string, string>,
   settings: Partial<LocalSettings> = {},
+  from: Record<string, unknown> = {},
 ) {
   const report = vi.fn<(report: LoginReport) => void>();
   const h = harness(settings, {
@@ -138,7 +147,7 @@ async function start(
       values[`${account.itemId} ${fieldId}`] ?? values[fieldId] ?? "synthetic-secret",
   );
   h.recipes.recipe.mockResolvedValue(chosen);
-  expect(await h.hello()).toEqual({ ok: true });
+  expect(await h.hello(from)).toEqual({ ok: true });
   const outcomes = () =>
     report.mock.calls.flatMap(([value]) =>
       value.type === "handler" ? [{ outcome: value.outcome, details: value.details }] : [],
@@ -450,10 +459,12 @@ describe("a whole phone number without a link", () => {
     },
   );
 
-  it.each([
-    ["on another path", "/password"],
-    ["on the same path", "/signin"],
-  ])("goes on with the password after it: %s", async (_name, passwordPath) => {
+  /** A login whose site asks for the number between the username and the password. */
+  function numberBeforePassword(
+    passwordPath: string,
+    afterLogin = ["logout"],
+    changes: Record<string, unknown> = {},
+  ) {
     const steps = [
       { kind: "fill", path: "/signin", fields: [{ slot: "username", target: target("user") }] },
       { kind: "click", path: "/signin", target: target("next"), purpose: "advance" },
@@ -468,7 +479,7 @@ describe("a whole phone number without a link", () => {
     presses({
       next: ["wanted", "confirm"],
       confirm: ["password", "login"],
-      login: ["logout"],
+      login: afterLogin,
     });
     const press = fake.state.onExecute!;
     fake.state.onExecute = async (message, tabId) => {
@@ -476,17 +487,69 @@ describe("a whole phone number without a link", () => {
       if (clicks() > 0 && fake.state.observedPath === "/signin")
         fake.state.observedPath = passwordPath;
     };
-    await start(
-      asking("phone-number", { slots: ["username", "password"], steps, maxSubmissions: 3 }),
-      { username: true, extraItems: [identity()] },
-      { "identity.phone": "090-0000-1234" },
+    fake.state.observedPath = "/signin";
+    return asking("phone-number", {
+      slots: ["username", "password"],
+      steps,
+      maxSubmissions: 3,
+      ...changes,
+    });
+  }
+  const sent = () =>
+    fake.state.messages.flatMap((entry) =>
+      entry.type === "login.execute" ? (entry.values ?? []).map(({ slot }) => slot) : [],
     );
+  const account = { username: true, extraItems: [identity()] };
+  const number = { "identity.phone": "090-0000-1234" };
+
+  it.each([
+    ["on another path", "/password"],
+    ["on the same path", "/signin"],
+  ])("goes on with the password after it: %s", async (_name, passwordPath) => {
+    await start(numberBeforePassword(passwordPath), account, number);
     await until(signedIn);
-    expect(
-      fake.state.messages.flatMap((entry) =>
-        entry.type === "login.execute" ? (entry.values ?? []).map(({ slot }) => slot) : [],
-      ),
-    ).toEqual(["username", "detail", "password"]);
+    expect(sent()).toEqual(["username", "detail", "password"]);
+  });
+
+  it.each<[string, DetailLink[]]>([
+    ["without a link", []],
+    ["from a link", [link("phone-number", { itemId: identityId, field: "identity.phone" })]],
+  ])("sends an accepted number again after a wrong password, %s", async (_name, detailLinks) => {
+    const rejection = { rejection: target("rejected") };
+    const wrong = ["user", "next", "rejected"];
+    const h = await start(numberBeforePassword("/password", wrong, rejection), account, number, {
+      detailLinks,
+    });
+    await until(() => (attempt() as { failureShown?: true } | undefined)?.failureShown === true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sent()).toEqual(["username", "detail", "password"]);
+    // The site took the number: only the password was refused.
+    expect(h.outcomes().map(({ outcome }) => outcome)).toEqual(["entered"]);
+    expect(h.settings.settings.refusedDetailValues).toBeUndefined();
+    expect(h.settings.settings.detailLinks ?? []).toEqual(detailLinks);
+    // Asked again once the person went on, in a new document, it was not refused either.
+    fake.state.present = new Set(["wanted", "confirm"]);
+    fake.state.observedPath = "/signin";
+    await h.hello({ documentId: "again" }, false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.settings.settings.refusedDetailValues).toBeUndefined();
+    expect(h.settings.settings.detailLinks ?? []).toEqual(detailLinks);
+
+    const { settings } = h.settings;
+    anotherBrowser();
+    await start(numberBeforePassword("/password"), account, number, {
+      detailLinks: settings.detailLinks!,
+    });
+    await until(signedIn);
+    expect(sent()).toEqual(["username", "detail", "password"]);
+  });
+
+  it("refuses the number when the failure shows right after it", async () => {
+    const rejection = { rejection: target("rejected") };
+    presses({ login: ["wanted", "confirm"], confirm: ["rejected"] });
+    const h = await start(asking("phone-number", rejection), account, number);
+    await until(() => h.settings.settings.refusedDetailValues?.length === 1);
+    expect(h.outcomes().map(({ outcome }) => outcome)).toEqual(["entered", "detail-forgotten"]);
   });
 
   it("sends a refused number never again, from another browser either", async () => {
@@ -537,5 +600,50 @@ describe("a whole phone number without a link", () => {
     await until(left);
     expect(h.outcomes()).toContainEqual({ outcome: "detail-unfit", details: ["phone-number"] });
     expect(h.settings.settings.refusedDetailValues).toBeUndefined();
+  });
+});
+
+describe("a value refused in a private window", () => {
+  const extraItems: Items = [{ id: identityId, builtin: [phone], custom: [] }];
+  const privately = { tab: { id: 1, incognito: true } };
+
+  it.each<[string, DetailLink[]]>([
+    ["without a link", []],
+    ["from a link", [link("phone-number", { itemId: identityId, field: "identity.phone" })]],
+  ])("is kept in this browser session alone, %s", async (_name, detailLinks) => {
+    presses(refusing);
+    const h = await start(
+      asking("phone-number"),
+      { extraItems },
+      { "identity.phone": "090-0000-1234" },
+      { detailLinks },
+      privately,
+    );
+    const { revision } = h.settings;
+    await until(() => clicks() === 1);
+    await h.hello({ ...privately, documentId: "again" }, false);
+    await until(left);
+    expect(h.outcomes().map(({ outcome }) => outcome)).toEqual([
+      "entered",
+      "detail-kept",
+      "shown-again",
+    ]);
+    // A later login, in a normal window too, does not send it again, nor sync it as it ends.
+    fake.state.messages = [];
+    fake.state.present = new Set(["password", "login"]);
+    for (const listener of fake.state.removed.splice(0)) listener(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await h.hello({ documentId: "later" })).toEqual({ ok: true });
+    await until(() => h.outcomes().at(-1)?.outcome === "detail-unlinked");
+    expect(fills()).toEqual([]);
+    fake.state.present = new Set(["logout"]);
+    fake.state.observedPath = "/home";
+    fake.state.pageUrl = `${origin}/home`;
+    await h.hello({ documentId: "home" }, false);
+    await until(signedIn);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.settings.settings.refusedDetailValues).toBeUndefined();
+    expect(h.settings.settings.detailLinks ?? []).toEqual(detailLinks);
+    expect(h.settings.revision).toBe(revision);
   });
 });

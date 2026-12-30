@@ -21,9 +21,10 @@ import {
   askedSource,
   confirmedQuestion,
   forgetDetail,
+  keepRefused,
+  linkRefused,
   proposalKey,
   proposedLink,
-  refusalKey,
   reportDetail,
   type detailOwner,
 } from "./detail-fill";
@@ -93,10 +94,11 @@ export function refusedOnce(
 
 /**
  * Keeps a refused value from every login, in this browser session from now on, and in the
- * synced settings once `removeRefused` wrote it.
+ * synced settings once `removeRefused` wrote it, but for one refused in a private window.
  */
-export function refuseValue(rt: Runtime, held: HeldValue): void {
-  rt.refusedProposals.add(sessionKey(held));
+export function refuseValue(rt: Runtime, held: HeldValue, incognito: boolean | undefined): void {
+  keepRefused(rt, sessionKey(held));
+  if (incognito) return;
   rt.refusedValues.set(refusedDetailKey(held), {
     ...held,
     refusedAt: new Date().toISOString(),
@@ -108,9 +110,10 @@ export function refuseLinked(
   rt: Runtime,
   connection: Pick<VaultConnectionMetadata, "items">,
   link: DetailLink,
+  incognito: boolean | undefined,
 ): void {
   const held = heldValue(connection, link);
-  if (held) refuseValue(rt, held);
+  if (held) refuseValue(rt, held, incognito);
 }
 
 /** The refusals left once the person chose `links` and a login with them was confirmed. */
@@ -174,7 +177,7 @@ export function answerFields(
         source: { itemId, fieldId },
         ask: { whole: name },
         unusable:
-          rt.refusedDetails.has(refusalKey(rt, owner, link.detail, link.source.field)) ||
+          linkRefused(rt, owner, link.detail, link.source.field) ||
           // A field the person linked to a question answers that one alone.
           confirmedQuestion(rt, settings, owner, item, fieldId) !== undefined ||
           (!byPerson && refusedOnce(rt, settings, connection, link)),
@@ -277,7 +280,6 @@ export async function refuseStaying(rt: Runtime, run: Execution): Promise<void> 
     (entry) => entry.attemptId === run.metadata.id && entry.handler === handler && entry.once,
   );
   if (handler === undefined || !sent) return;
-  const others = run.metadata.handlers.flatMap(({ index }) => (index === handler ? [] : [index]));
-  await forgetDetail(rt, run, new Set(others));
+  await forgetDetail(rt, run);
   if (current(rt, run)) reportDetail(rt, document, run.recipe, handler, "shown-again");
 }

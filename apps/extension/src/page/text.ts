@@ -430,7 +430,8 @@ export function shown(element: Element, opacity = true): element is HTMLElement 
  * line-break opportunity never separates words: a `<wbr>` adds nothing, and format
  * characters such as a zero-width space or soft hyphen are left out, so
  * `taro@<wbr>example.com` and `taro@\u200Bexample.com` read as `taro@example.com`. With `separator`, block and `<br>` boundaries are that character,
- * removed from the text itself, so a caller can split the text into its blocks.
+ * removed from the text itself, so a caller can split the text into its blocks. With
+ * `until`, only the text before that element is read.
  */
 export function renderedText(
   root: Element,
@@ -440,11 +441,13 @@ export function renderedText(
     skip,
     leave,
     separator = " ",
+    until,
   }: {
     everyElement?: boolean;
     skip?: string | undefined;
     leave?: ReadonlySet<Element> | undefined;
     separator?: string;
+    until?: Element;
   } = {},
 ): string | undefined {
   // Any element read may be a form, so its members are read through the prototypes.
@@ -471,6 +474,7 @@ export function renderedText(
     }
     if (type !== Node.ELEMENT_NODE) continue;
     const element = node as Element;
+    if (element === until) break;
     if (
       textless.has(elementProperty(element, "tagName")) ||
       !shown(element) ||

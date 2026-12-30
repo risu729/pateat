@@ -857,8 +857,8 @@ export type LoginReport = (
        * select matches its part or a card's digits do not fit its boxes, and, about the
        * site's links, `detail-saved` when the popup's fill was saved after the login was
        * confirmed, `detail-forgotten` when a refused value's link was removed, and
-       * `detail-kept` when it could not be removed now. `not-shown` when a handler this
-       * login has not run yet is on the page's path but its elements did not show as it
+       * `detail-kept` when it could not be removed now, or may not, as in a private window.
+       * `not-shown` when a handler this login has not run yet is on the page's path but its elements did not show as it
        * needs when the login left the page to the person, with `why` (#1381).
        */
       outcome:
