@@ -1,5 +1,7 @@
 import { agentSsoStarted } from "../agent-account";
-import { pickInUse } from "../hold";
+import { pickInUse, tabAttempt } from "../hold";
+import { terminal } from "../attempt-state";
+import { heldByOtherFrame } from "../admit-policy";
 import { holdInterrupted, interruptedAdmit, releaseInterrupted } from "./interrupted";
 import { admitAsksAgain, ssoAsksAgain } from "./asks-again";
 import { ssoDependenciesKept } from "./dependencies";
@@ -216,6 +218,20 @@ export async function beginSso(
     rt.documents.get(ctx.key) !== ctx.live
   )
     return ctx.refuse("sso-scope-changed");
+  // A frame's login may have begun since the page was offered this method (ADR 0022,
+  // amended 2026-12-30).
+  const running = tabAttempt(rt, ctx.document.tabId);
+  if (
+    running &&
+    !terminal(running) &&
+    heldByOtherFrame(running, {
+      frameId: ctx.document.frameId,
+      siteOrigin: ctx.document.origin,
+      newPage: false,
+      frameMoved: false,
+    })
+  )
+    return ctx.refuse("tab-busy");
   const account = {
     origin: ctx.document.origin,
     connectionId: chosen.connectionId,

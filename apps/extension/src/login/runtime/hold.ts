@@ -144,6 +144,14 @@ export function tabAttempt(rt: Runtime, tabId: number): LoginAttemptMetadata | u
   return records.find((entry) => !terminal(entry)) ?? records.at(-1);
 }
 
+/** The IDs of every login the tab runs or has a record of. */
+export const tabLogins = (rt: Runtime, tabId: number): ReadonlySet<string> =>
+  new Set(
+    [...rt.persisted.values(), rt.attempts.get(tabId)?.metadata].flatMap((entry) =>
+      entry?.document.tabId === tabId ? [entry.id] : [],
+    ),
+  );
+
 /** An explicit retry ignores ended-record cooldowns, while live work and account switches still win. */
 export function manualHeldElsewhere(rt: Runtime, tabId: number, origin: string): boolean {
   if (switchingElsewhere(rt, tabId, siteOf(origin))) return true;

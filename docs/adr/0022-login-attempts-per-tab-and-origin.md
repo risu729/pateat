@@ -1189,3 +1189,33 @@ new alert there is no safe sign either, as "Signed in, redirecting…" is one to
 
 The time of the answer is kept in memory only, as the steps' times are; without
 those no move completes a login. Tested on synthetic pages only.
+
+## Amendment 2026-12-30: a login that begins while a frame waits
+
+An agent's change, not confirmed by the owner.
+
+**Problem.** A login in Lustret's browser ended `cancelled` after about 20
+seconds, before it typed anything, and the log gave no cause. The next try
+worked. It happened four times on three sites, two of them known to have a frame
+there. A tab runs one login, and a document of another frame is refused as
+`tab-busy` while it runs. That was asked only once, before the document's
+look-up of its account. With a vault that takes seconds to answer
+([ADR 0093](0093-recludat-managed-vault.md)), the page's login could begin
+during that look-up. The frame then took the login over as if the tab had moved
+to the frame's document, which ends a login. That this caused the four is
+inferred from the code and the times. The takeover itself is reproduced in a
+test.
+
+**Decision.** The question is asked again right before the document looks for
+the tab's login. It counts a login that the tab did not have at first, running
+or ended. The later document is refused as `tab-busy`, as it would have been a
+moment later. The same holds when the login is in the frame and the page waits.
+Nothing waits between this question and the use of the tab's login. A sign-in
+through an identity provider ([ADR
+0085](0085-one-item-for-native-and-sso-login.md)) keeps the same rule: a frame
+that waited starts nothing once the page began one, and the page begins none
+once a login runs in a frame.
+
+**Alternative not taken.** One record for each frame instead of each tab and
+origin would let two frames log in at once with the same session, which this ADR
+rules out.
