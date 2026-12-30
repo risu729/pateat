@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.2](https://github.com/risu729/pateat/compare/v0.11.1...v0.11.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.27.2 ([#2606](https://github.com/risu729/pateat/issues/2606)) ([577a00e](https://github.com/risu729/pateat/commit/577a00eaee12e8b95a24981e9439a4a005c6ae3a))
+* **login:** describe a login page whose radio choice is already made ([#2603](https://github.com/risu729/pateat/issues/2603)) ([704de45](https://github.com/risu729/pateat/commit/704de45e33c980b22671999bd21df14d898bfa65))
+* **login:** do not take a refusal page for a completed login ([#2607](https://github.com/risu729/pateat/issues/2607)) ([7054b9e](https://github.com/risu729/pateat/commit/7054b9edaba49319c35929068c56ee16f9150eda))
+* **login:** tell a sign-in request that the site refused ([#2608](https://github.com/risu729/pateat/issues/2608)) ([8282079](https://github.com/risu729/pateat/commit/8282079310a616c76c84949d157bd52f646b15d6))
+* **login:** type the identifier when the passkey button only opens its view ([#2604](https://github.com/risu729/pateat/issues/2604)) ([db8b9ad](https://github.com/risu729/pateat/commit/db8b9ad3cc5b53cc3e754e2993c04e7f7df77d9f))
+
+
+### Performance Improvements
+
+* **login:** check a managed vault once for each step ([#2609](https://github.com/risu729/pateat/issues/2609)) ([f9811ba](https://github.com/risu729/pateat/commit/f9811ba3a9be89458169308bf5ffe3338bb075ef))
+
 ## [0.11.1](https://github.com/risu729/pateat/compare/v0.11.0...v0.11.1) (2026-12-30)
 
 
