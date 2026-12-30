@@ -937,8 +937,9 @@ describe("production login document admission", () => {
       });
       h.recipes.recipe.mockResolvedValue(undefined);
       h.recipes.starts.mockResolvedValue(startsOf([]));
-      expect(await h.hello({}, false)).toEqual({ ok: false, reason: "recipe-not-found" });
-      expect(await h.signIn()).toEqual({ ok: false, reason: "recipe-not-found" });
+      const held = { ok: false, reason: "recipe-not-found", registration: true };
+      expect(await h.hello({}, false)).toEqual(held);
+      expect(await h.signIn()).toEqual(held);
       // The log says once per document why a page with no recipe is not sent.
       const generations = () =>
         report.mock.calls.flatMap(([value]) => (value.type === "generation" ? [value] : []));

@@ -108,6 +108,12 @@ the page that took the account's username, the password also goes into a page's
 only field when it is marked `new-password` and the page reads as a sign-in page
 ([below](#amendment-2026-12-25-a-sign-in-page-whose-only-field-is-marked-new-password)).
 
+Amended on 2026-12-30 (owner, 06:10 UTC; implemented, local tests only): on a
+page that registers an account the saved password goes into both password inputs
+automatically and nothing is pressed; one that is not filled is named as such
+when the model makes no recipe of it
+([below](#amendment-2026-12-30-a-registration-page-gets-the-saved-password)).
+
 Date: 2026-10-11
 
 ## Context
@@ -913,3 +919,162 @@ What stays open:
   outside the site's `<footer>` and `<header>`, as in a plain `<div>`.
 - A page whose title, heading, label or button changes from visit to visit costs
   a repair each time, and its login ends once the day's repair is spent.
+
+## Amendment 2026-12-30: a registration page gets the saved password
+
+On the member registration of `dena.snar.jp`
+([#2551](https://github.com/risu729/pateat/issues/2551)) one `<form>` around the
+whole page holds a sign-in in the header, whose inputs are unlabelled and
+`type="text"`, and the registration: two password inputs, `tbx_Password` and
+`tbx_Password_R`, and the button 「次へ」. A vault item matched the site, so the
+page was sent, and the model's answer was refused. Nothing was filled, and the
+popup, the badge and the agent of a managed browser only heard `invalid-output`,
+which told neither the person nor the agent what to do. Had the model abstained
+with `no-login-form`, the agent would have heard nothing.
+
+Decided by the owner on 2026-12-30 (06:10 UTC, decision card "Fill the saved
+password on DeNA's member registration page?"): "Fill automatically". The card
+said of it: "No manual work, but if a password change page is taken for a
+registration, the old password goes into it." The other options were "Don't
+fill, only make the reason clear" and "Fill only when asked".
+
+So on a page that Pateat reads as a registration, of a site with a matching
+vault item that holds a password, the saved password goes into both password
+inputs by itself. No other field is filled, and Pateat presses no button there:
+the owner's wish of 2026-10-12 that it never signs up by mistake stays, so the
+account is made only when the person, or the agent of a managed browser, presses
+the button. Implemented, synthetic tests only; not yet checked on the site.
+
+**The accepted risk.** A password change that the rule below does not recognise
+as one gets the old password in both inputs. It is not sent, since nothing is
+pressed, but the page's own scripts can read it, as with any fill, and the
+person has to clear it.
+
+The rest is an agent's choice, not confirmed by the owner:
+
+- **When in doubt, nothing is filled.** A registration that is missed costs one
+  paste; a wrong fill puts a real password on a wrong page.
+- **What a registration page shows** (`registrationInputs` in
+  `apps/extension/src/page/registration-page.ts`). Its only password inputs are
+  two empty, writable ones of one form with no field between them, both seen by
+  the person: not transparent, off the page or under a layer over it. A word of
+  registering or applying stands in the title, a heading, a later button or the
+  path of the page or its form, or the form also asks for something else, as the
+  page of #2551 does with the sign-in in its header. The second input repeats
+  the first: both are marked `new-password`, or the
+  second has the first's `id` or `name` with an addition such as `_R` or
+  `Confirm`, or a word such as "confirm", 「確認」 or 「再入力」. A number is no
+  such addition, since `password2` may be a second password of a sign-in.
+- **What it does not show.** A third password input, as on a page that changes
+  the password or has a sign-in beside the registration. Nor an input that names
+  the current password, a new one or another secret, such as 「取引パスワード」,
+  「出金パスワード」, an encryption, master, vault or archive password. Nor a
+  title, heading, legend, path or later button that changes, updates or resets a
+  password, names a new one ("Create new password", 「新しいパスワードの設定」;
+  "New customer" is none), names such another secret, or speaks of an account
+  made by or for someone else ("Add user", 「ユーザー追加」, an invitation or
+  activation). Nor a later button that only signs in, such as 「ログイン」, or
+  that saves or sets a password. Every later button of the form counts, also one
+  that only a script handles; one that shows the password or clears the form
+  does not. A page that is missed so keeps the reason it had.
+- **A signed-in person's page is none.** Their password would go into another
+  account or another secret, as on an administrator's "Add user" page, and
+  Pateat knows only the logins it recorded itself. So a page that shows a
+  control to log out is no registration, nor is one that holds such a control
+  unshown, as in a closed menu, unless it shows a button or link that only signs
+  in. The fill is also refused where the header or navigation shows the saved
+  username.
+- **A page that also signs in outside that form** is not filled but sent as any
+  other, so its sign-in can still get a recipe: it shows a form that asks for
+  the account alone, or a button that signs in with a passkey or another
+  account. A sign-in inside the registration's own form, as on the page
+  of #2551, does not count.
+- **When the page is watched.** Inputs that show later are looked for only where
+  a vault item matches the page, and until a sign-in form is submitted or the
+  document was filled. The vault is not searched for ordinary browsing: a page
+  that showed no sign-in input and was not sent just before is looked at once,
+  or watched for its first sign-in input where it may be sent.
+- **The page itself starts the fill, not the model.** The model's refusal
+  differs from visit to visit, and a page loaded again within 10 minutes is not
+  sent again. A page that is filled is not sent to the model. That saves the
+  call, and it keeps the header's sign-in from becoming a recipe whose button
+  belongs to the same form as the registration.
+- **How it is filled.** By the path of a verification page's fill
+  ([ADR 0035](0035-page-kinds-per-site.md)), so with its checks: site access,
+  the exact document and path, the settings and vault read again before the
+  delivery, the form's destination, another account shown on the page, and each
+  vault read naming its page
+  ([ADR 0093](0093-recludat-managed-vault.md)). The password is read once for
+  both inputs. Just before it is typed, the page must still read as a
+  registration with these two inputs, both empty and never edited.
+- **Once.** A document is filled once, whatever its path, also after a worker
+  restart.
+- **Which account.** The one a login there would use: the agent's named one in a
+  managed browser, the saved default or the only match elsewhere. With several
+  and none chosen nothing is filled. The window that asks for an account does
+  not open, as its answer starts a login; a default saved in the popup makes the
+  page announce itself again, and it is then filled.
+- **What stops it.** A recipe with a step on the page's path, which goes first;
+  a frame; a site that is excluded or whose automatic login is paused; a site
+  whose pages after a login are not filled (`confirm`); an item without a
+  password, one whose password is not allowed there, or one that asks for the
+  master password; a locked vault, for which no window opens; a running login or
+  one-time request. Also a page of an account that likely exists: one right
+  after a submitted sign-in form, or while Pateat's login of the site is
+  recorded in this tab or signed in in another.
+- **A page that is not filled** is sent as before. Pateat still names it when
+  the model's answer about a first page is refused (`invalid-output`) or is
+  `no-login-form`, and the page showed a registration when it was described. A
+  timeout or another abstention keeps its own reason.
+- **What is said.** After a fill the popup says that only the saved password was
+  filled in, and that the rest and the button are the person's; after one that
+  stopped, to check the password fields. The badge shows its yellow `!` for four
+  seconds ([ADR 0038](0038-login-status-badge.md)). The agent gets `not_started`
+  with `registration-filled` or `registration-fill-stopped`. For a page that was
+  only named, the popup says that the page sent to the AI looks like a
+  registration page and that nothing was filled in there; the line is kept for
+  the tab and its site until a login of the tab starts. **Log in now** says that
+  nothing is filled in here, or that the password already was. The badge is
+  yellow too, and the agent gets `registration-page`.
+- **The log.** The fill's `login.refused` lines carry `registrationFill` and
+  stay on the device whole (`LOCAL_ONLY_FLAGS`), and so does the field
+  `registrationPage` of `recipe.generate`.
+
+What stays open:
+
+- The words are read in English and Japanese only, and only in the places above.
+  A page that changes a password, invites someone or asks for another secret,
+  and says so in another language or only in plain text (a `<div>`, a paragraph,
+  an image), is filled if its form also asks for something else, as an email
+  address, or if it says a word of registering elsewhere.
+- A signed-in person's page that has no control to log out in it, as one whose
+  menu is built once it opens, is filled if it otherwise reads as a registration
+  and its header and navigation do not show the saved username.
+- A link, not a button, that signs in through another account beside the
+  registration does not keep the page from being filled, so it gets no recipe.
+- An account that the person registers for someone else in words of one's own
+  registration, as 「メンバー登録」, is filled if neither a control to log out
+  nor the saved username in the header or navigation shows.
+- A vault that was locked when the page was told is not asked again there: the
+  page is filled only once it is loaded again.
+- Inputs that an element with its own scrolling has out of view are taken for a
+  panel cut off, and the page is not filled.
+- On a device without the service, inputs that show only later are not found
+  unless the page showed a sign-in input before.
+- When a page that is not filled is loaded again within the 10 minutes in which
+  it is not sent again, the agent gets `generation-sent`, as for every other
+  answer.
+- The saved item may hold a password that the site's rules refuse. A message the
+  page shows about it right after the fill makes the fill count as stopped.
+
+**Alternatives.**
+
+- **Only making the reason clear**, and **filling only when asked.** The owner
+  chose against both.
+- **Not sending a registration page at all.** It would save more calls, but a
+  page that is not filled and that the rule takes for a registration by mistake
+  would then never get a recipe.
+- **Filling after the model's refusal.** The fill would then come on some visits
+  only, and would cost a call each time.
+- **A path of its own for the fill.** Every check would have to be written and
+  kept twice.

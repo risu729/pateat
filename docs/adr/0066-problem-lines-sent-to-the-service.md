@@ -102,8 +102,11 @@ not), both on condition that no value leaves.
   carries the local log's `fillOnly` flag (`LOCAL_ONLY_FLAGS`, which since
   2026-11-18 also holds the `ssoChild` flag of the IdP's own login inside an SSO
   flow,
-  [ADR 0026](0026-sign-in-through-identity-providers.md#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit)).
-  Such a login writes no `recipe.judge` line: it never takes a step with an
+  [ADR 0026](0026-sign-in-through-identity-providers.md#amendment-2026-11-18-the-idps-own-login-is-logged-and-goes-on-past-its-submit),
+  and since 2026-12-30 the `registrationFill` flag of a `login.refused` line
+  about a registration page's fill,
+  [ADR 0018](0018-recipe-generation-route.md#amendment-2026-12-30-a-registration-page-gets-the-saved-password)).
+  A fill-only login writes no `recipe.judge` line: it never takes a step with an
   effect, and the attempt contract refuses it a judgement at its stop. Neither
   is in `PROBLEM_EVENT_FIELDS`, so the service refuses them too. The tab's
   asking after the fill (`login.refused` `logged-out`) is not the login's line

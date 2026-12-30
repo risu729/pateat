@@ -21,4 +21,15 @@ describe("manualReason", () => {
     );
     expect(manualReason("username-too-long", i18n.getFixedT("ja"))).toContain("再読み込み");
   });
+
+  it("says that the page is a registration page", () => {
+    expect(manualReason("registration-page", i18n.getFixedT("en"))).toBe(
+      "This looks like a registration page, so Pateat fills in nothing here. Open the site's sign-in page to log in.",
+    );
+    expect(manualReason("registration-page", i18n.getFixedT("ja"))).toContain("新規登録ページ");
+    expect(manualReason("registration-filled", i18n.getFixedT("en"))).toBe(
+      "This looks like a registration page, where Pateat already filled in the saved password. Open the site's sign-in page to log in.",
+    );
+    expect(manualReason("registration-filled", i18n.getFixedT("ja"))).toContain("入力済み");
+  });
 });

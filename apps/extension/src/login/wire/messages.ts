@@ -58,6 +58,8 @@ export const helloSchema = v.strictObject({
    * `passkey` when it shows a button that signs in with a passkey and no identifier input
    * (ADR 0053). A passkey page also carries the `list` and `entry` it would otherwise be
    * announced with, used when no matching item holds a discoverable passkey.
+   * `registration` names the two empty password inputs of a page that registers an account
+   * (ADR 0018 amendment of 2026-12-30), which the saved password may go into.
    */
   signIn: v.optional(
     v.pipe(
@@ -65,6 +67,7 @@ export const helloSchema = v.strictObject({
         path,
         identifier: v.optional(v.literal(true)),
         passkey: v.optional(v.literal(true)),
+        registration: v.optional(v.strictTuple([loginFieldTargetSchema, loginFieldTargetSchema])),
       }),
       v.check(
         (signIn) => !(signIn.identifier && signIn.passkey),
@@ -307,6 +310,11 @@ export const readySchema = v.strictObject({
    * form's trusted submission it reports with `login.document.person-submitted`.
    */
   confirm: v.optional(loginReadinessSchema),
+  /**
+   * A vault item matches this page, which no recipe starts on: the document goes on looking for
+   * the password inputs of a registration (ADR 0018 amendment of 2026-12-30).
+   */
+  registration: v.optional(v.literal(true)),
   /**
    * Pateat may type a code sent to the person here, after the login (ADR 0035 amendment of
    * 2026-12-25): the document says when it shows the code's field, and when the person

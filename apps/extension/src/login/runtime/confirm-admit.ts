@@ -62,13 +62,19 @@ const OUTCOMES = {
   kept: "confirm-fill-kept",
   stopped: "confirm-fill-stopped",
 } as const;
+/** A registration page's inputs were empty just before the fill, so one kept took nothing. */
+const REGISTRATION_OUTCOMES = {
+  filled: "registration-filled",
+  kept: "registration-fill-stopped",
+  stopped: "registration-fill-stopped",
+} as const;
 
 /**
  * As the authenticated record's own `logged-in` answer, the page keeps watching the
  * origin's first steps, so a sign-in form showing in place is still read as a logout
  * (ADR 0062), and a verification page reports its first step shown for the log.
  */
-async function answer(
+export async function answer(
   rt: Runtime,
   ctx: AdmitContext,
   reason: string,
@@ -188,6 +194,19 @@ export async function verificationClassifies(
   return classifies;
 }
 
+/** Whether a login's recipe has a step or handler on the page's path, or that is not known. */
+export async function loginMayStart(rt: Runtime, live: LiveDocument): Promise<boolean> {
+  const starts = await rt.recipes.starts(live.document.origin).catch(() => undefined);
+  return (
+    !starts ||
+    starts.some((start) =>
+      [start, ...(start.later ?? []), ...(start.handlers ?? [])].some(
+        (entry) => entry.path === live.path,
+      ),
+    )
+  );
+}
+
 /** The part of {@link verificationClassifies} that reads the tab's login and the recipes. */
 async function mayClassify(
   rt: Runtime,
@@ -198,16 +217,7 @@ async function mayClassify(
   await rt.confirmFill.loaded;
   const recorded = recordFor(rt, ctx.document.tabId, ctx.document.origin);
   if (recorded && recorded.id !== flowId && !hasConfirmAuthentication(rt, recorded)) return false;
-  const starts = await rt.recipes.starts(ctx.document.origin).catch(() => undefined);
-  if (
-    !starts ||
-    starts.some((start) =>
-      [start, ...(start.later ?? []), ...(start.handlers ?? [])].some(
-        (entry) => entry.path === ctx.live.path,
-      ),
-    )
-  )
-    return false;
+  if (await loginMayStart(rt, ctx.live)) return false;
   if (await confirmRecipeOn(rt, ctx.document.origin, ctx.live.path)) return true;
   return !told && (await offersGeneration(rt, ctx.live)) === true;
 }
@@ -551,7 +561,7 @@ type ConfirmEnd =
  * A press's generation the service did not answer with a recipe or an abstention drops
  * its claim, so the person may press again.
  */
-function runConfirmWork(
+export function runConfirmWork(
   rt: Runtime,
   ctx: AdmitContext,
   authority: Pick<
@@ -655,7 +665,7 @@ function runConfirmWork(
             rt,
             page,
             ctx.live.path,
-            OUTCOMES[end],
+            (work.shown === "registration" ? REGISTRATION_OUTCOMES : OUTCOMES)[end],
             false,
             sourceOf(work),
             end === "stopped" ? work.stoppedAt : undefined,

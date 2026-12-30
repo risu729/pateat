@@ -21,6 +21,7 @@ import {
   type Sender,
   type Readiness,
   type Shown,
+  type SignInShown,
   type ListOffer,
   type Announced,
   type Unoffered,
@@ -165,6 +166,7 @@ export async function generateFor(
     let observation: LoginObservation | undefined;
     let aside: readonly Aside[] = [];
     let codeSent = false;
+    let registrationPage = false;
     // A page that renders its form in steps or fades it in may offer itself before the
     // form is whole or opaque, so a page that cannot be described yet is read again
     // (Vpass, 2026-10-12; Microsoft Entra, 2026-10-17).
@@ -209,7 +211,7 @@ export async function generateFor(
           list: list !== undefined,
         });
         if ("observation" in accepted) {
-          ({ observation, aside, codeSent } = accepted);
+          ({ observation, aside, codeSent, registrationPage } = accepted);
           break;
         }
         unsent = "incomplete-observation";
@@ -246,7 +248,7 @@ export async function generateFor(
               })
             : undefined;
         if (accepted && "observation" in accepted) {
-          ({ observation, aside, codeSent } = accepted);
+          ({ observation, aside, codeSent, registrationPage } = accepted);
           list = undefined;
           passkeyOnly = false;
           break;
@@ -387,12 +389,22 @@ export async function generateFor(
       result.reason === "insufficient-evidence"
         ? usernameTooLong(observation, slots)
         : undefined;
+    // The page's form is no sign-in, which says more than how the model's answer failed (ADR
+    // 0018 amendment of 2026-12-30).
+    const registers =
+      registrationPage &&
+      !base &&
+      !repair &&
+      (result.outcome === "failed"
+        ? result.reason === "invalid-output"
+        : result.outcome === "abstained" && result.reason === "no-login-form");
     const answer = {
       type: "generation",
       tabId: live.document.tabId,
       origin: live.document.origin,
       ...outcomeFields(result),
       ...(tooLong ? { usernameTooLong: tooLong } : {}),
+      ...(registers ? { registrationPage: true as const } : {}),
       ...page,
       ...(signedIn === undefined ? {} : { signedIn }),
     } as const;
@@ -411,7 +423,8 @@ export async function generateFor(
     confirmation?.answered?.(result);
     const manual = manualPending(rt, live);
     if (manual && manual === manualRequest) {
-      if (result.outcome !== "recipe") endManual(rt, live.document.tabId, result.reason);
+      if (result.outcome !== "recipe")
+        endManual(rt, live.document.tabId, registers ? "registration-page" : result.reason);
       else {
         manual.generated = true;
         manual.status = { requestId: manual.status.requestId, state: "evaluating" };
@@ -668,7 +681,7 @@ export async function ready(
   sender: Sender,
   token: string,
   start?: { path: string; handler?: StartHandlerKind | undefined },
-  signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
+  signIn?: SignInShown,
   shown?: Shown,
   list?: ListOffer,
   entryHello?: Announced,
@@ -749,7 +762,7 @@ export async function admitFresh(
   helloKey: string,
   sequence: number,
   start?: { path: string; handler?: StartHandlerKind | undefined },
-  signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
+  signIn?: SignInShown,
   shown?: Shown,
   list?: ListOffer,
   entryHello?: Announced,

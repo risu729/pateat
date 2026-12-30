@@ -444,6 +444,8 @@ export const statusResponseSchema = v.variant("ok", [
             maxLength: v.pipe(v.number(), v.integer(), v.minValue(1)),
           }),
         ),
+        /** The AI made no recipe of a page that registers an account. */
+        registrationPage: v.optional(v.literal(true)),
       }),
     ),
   }),

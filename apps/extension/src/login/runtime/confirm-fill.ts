@@ -44,10 +44,11 @@ import {
   CONFIRM_ATTEMPT_PREFIX,
   CONFIRM_PICK_ATTEMPT_PREFIX,
   CONFIRM_ONLY_ATTEMPT_ID,
+  CONFIRM_REGISTRATION_ATTEMPT_ID,
   CONFIRM_SHOWN_ATTEMPT_ID,
 } from "../sign-in-fill-page";
 import type { Runtime } from "./state";
-import type { Sender } from "./types";
+import type { LiveDocument, Sender } from "./types";
 
 type Fill = Extract<LoginStep, { kind: "fill" }>;
 /** A safe fill on this path; no button, keypad, code or effectful input is executable. */
@@ -144,20 +145,25 @@ export async function authorizeConfirmation(
  */
 export type ConfirmFillEnd = "filled" | "kept" | "stopped" | "asked" | "claimed" | "code-page";
 
+export const registrationClaim = (live: LiveDocument) =>
+  JSON.stringify(["registration", live.document]);
+
 /**
  * The claim of a step's fill on the document and path: the login's or the press's own, and
  * one claim for a fill in a tab without Pateat's login, whether for the account the page
  * shows or for its only matching account, so neither fills a page the other filled, also
- * after a worker restart.
+ * after a worker restart. A registration page's fill claims its document whatever its path.
  */
 const claimOf = (work: ConfirmWork, recipe: LoginRecipe, index: number) =>
-  JSON.stringify([
-    work.shown ? "shown" : work.id,
-    work.live.document,
-    work.live.path,
-    recipe.id,
-    index,
-  ]);
+  work.shown === "registration"
+    ? registrationClaim(work.live)
+    : JSON.stringify([
+        work.shown ? "shown" : work.id,
+        work.live.document,
+        work.live.path,
+        recipe.id,
+        index,
+      ]);
 
 /**
  * What the page must ask beside a text input for the Hidden field `fieldId` to go in as a
@@ -228,7 +234,8 @@ export async function fillConfirmation(
 ): Promise<ConfirmFillEnd> {
   work.recipe = recipe;
   work.live.state = "watching";
-  work.live.reason = "confirm-fill";
+  const registers = work.shown === "registration";
+  work.live.reason = registers ? "registration-fill" : "confirm-fill";
   const steps = confirmationSteps(recipe, work.live.path);
   const stop = (at: ConfirmStop) => {
     work.stoppedAt = at;
@@ -273,8 +280,9 @@ export async function fillConfirmation(
     if (!confirmCurrent(rt, work)) return stop("changed");
     if (!(await claimConfirm(rt, work, claimOf(work, recipe, index)))) return stop("claim");
     // The person's press may replace a value Pateat put in the page; a login's may not.
-    const attemptId =
-      work.shown === "only"
+    const attemptId = registers
+      ? CONFIRM_REGISTRATION_ATTEMPT_ID
+      : work.shown === "only"
         ? CONFIRM_ONLY_ATTEMPT_ID
         : work.shown
           ? CONFIRM_SHOWN_ATTEMPT_ID
@@ -299,7 +307,11 @@ export async function fillConfirmation(
         if (!reference) return stop("plan");
         const secret = loginSecretKind(plan.connection, plan.account.itemId, reference.fieldId);
         if (secret === "otp") return stop("value");
-        const value = await read(reference.fieldId);
+        // A registration page takes the one password twice, read once.
+        const same = plan.binding.slots.find((entry) => entry.fieldId === reference.fieldId);
+        const value =
+          values.find((entry) => entry.slot === same?.slot)?.value ??
+          (await read(reference.fieldId));
         if (!value) return stop("value");
         if (!confirmCurrent(rt, work)) return stop("changed");
         // An identifier its split inputs cannot take never reaches the page (ADR 0089).
@@ -366,7 +378,7 @@ export async function fillConfirmation(
     }
   }
   // Every step was skipped: the last step's reason stands.
-  return work.stoppedAt === "not-ready" && (await isCodePage(rt, work, steps))
+  return !registers && work.stoppedAt === "not-ready" && (await isCodePage(rt, work, steps))
     ? "code-page"
     : "stopped";
 }

@@ -4,6 +4,7 @@
 // part of the page, as a login page's are (ADR 0070).
 import {
   logoutRisk,
+  namesSignInOnly,
   safeLogoutName,
   type LoginMarkerTarget,
   type LogoutPurpose,
@@ -177,6 +178,36 @@ export function localLogoutControl(document: Document): HTMLElement | "none" | "
   );
   if (innermost.length === 0) return "none";
   return innermost.length === 1 ? innermost[0]! : "ambiguous";
+}
+
+/**
+ * Whether the page is one of a signed-in person by its logout: a control that logs out, of
+ * whatever sessions, shows, by its name or a link's address; or one is there unshown, as in a
+ * closed menu, and no control that only signs in shows, as beside one that a signed-out page
+ * keeps hidden.
+ */
+export function signedInByLogout(document: Document): boolean {
+  let hidden = false;
+  let signsIn = false;
+  for (const control of queryAll(document, `a, ${controlSelector}`)) {
+    if (!(control instanceof HTMLElement) || isSetting(control)) continue;
+    const names = [
+      control instanceof HTMLInputElement ? control.value : (control.textContent ?? ""),
+      control.getAttribute("aria-label") ?? "",
+      control.title,
+      ...[...inside(control)].map(
+        (element) => element.getAttribute("alt") ?? element.getAttribute("aria-label") ?? "",
+      ),
+    ].flatMap((name) => usable(name) ?? []);
+    const logsOut = [...names, control.getAttribute("href") ?? ""].some(
+      (name) => logoutName(name) !== undefined,
+    );
+    if (!logsOut && !names.some(namesSignInOnly)) continue;
+    if (!shown(control)) hidden ||= logsOut;
+    else if (logsOut) return true;
+    else signsIn = true;
+  }
+  return hidden && !signsIn;
 }
 
 /**

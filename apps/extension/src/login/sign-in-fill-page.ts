@@ -6,6 +6,8 @@ import { pageChange } from "../page/page-change";
 import { fillUntouched, fillWrote } from "../page/fill-edits";
 import { showsMaskedNumber, showsUsername } from "../page/sign-in-state";
 import { pageShowsOther } from "../page/accounts";
+import { registrationInputs } from "../page/registration-page";
+import { readingPage } from "../page/shadow";
 import type { commandSchema } from "./wire/commands";
 import type { LoginReadiness } from "./wire/readiness";
 import type { FormDestination } from "../page/form-destination";
@@ -64,11 +66,36 @@ export function shownAccountGone(
  */
 export const CONFIRM_ONLY_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}only`;
 /**
- * Whether a fill for the page's only matching account must not go in: the page's header,
- * navigation or first headings, read behind an open modal dialog, show another account
- * than its username (`pageShowsOther`); its form is compared as every fill's is. A fill without a username, or with one
- * of a kind no identifier is compared with, as a plain handle, compares nothing. The
- * username is dropped when it refuses.
+ * The attempt ID of the saved password's fill into both password inputs of a page that
+ * registers an account (ADR 0018 amendment of 2026-12-30).
+ */
+export const CONFIRM_REGISTRATION_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}registration`;
+/**
+ * Whether a registration page's fill must not go in, read in the task that types it: the page
+ * no longer registers an account with exactly `inputs`, both empty, or the person edited one.
+ */
+export function registrationGone(
+  document: Document,
+  operation: { attemptId: string },
+  inputs: readonly Element[],
+): boolean {
+  if (operation.attemptId !== CONFIRM_REGISTRATION_ATTEMPT_ID) return false;
+  const found = readingPage(() => registrationInputs(document));
+  return (
+    !found ||
+    found.length !== inputs.length ||
+    found.some((input, index) => input !== inputs[index]) ||
+    !untouched(window, inputs)
+  );
+}
+/**
+ * Whether a fill for the page's only matching account, or of a registration page, must not go
+ * in: the page's header, navigation or first headings, read behind an open modal dialog, show
+ * another account than its username (`pageShowsOther`); its form is compared as every fill's
+ * is. A fill without a username, or with one of a kind no identifier is compared with, as a
+ * plain handle, compares nothing. Nor does a registration page's go in where the header or
+ * navigation shows that username itself (`showsUsername`): the person is signed in, so the
+ * page sets the password of something else. The username is dropped when it refuses.
  */
 export function onlyAccountOther(
   document: Document,
@@ -76,8 +103,17 @@ export function onlyAccountOther(
   command: { account?: { username: string } | undefined },
   masked: boolean,
 ): boolean {
-  if (operation.attemptId !== CONFIRM_ONLY_ATTEMPT_ID || !command.account?.username) return false;
-  if (!pageShowsOther(document, command.account.username, { masked })) return false;
+  if (
+    ![CONFIRM_ONLY_ATTEMPT_ID, CONFIRM_REGISTRATION_ATTEMPT_ID].includes(operation.attemptId) ||
+    !command.account?.username
+  )
+    return false;
+  const { username } = command.account;
+  if (
+    !pageShowsOther(document, username, { masked }) &&
+    !(operation.attemptId === CONFIRM_REGISTRATION_ATTEMPT_ID && showsUsername(document, username))
+  )
+    return false;
   command.account.username = "";
   return true;
 }

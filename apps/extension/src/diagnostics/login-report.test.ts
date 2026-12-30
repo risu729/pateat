@@ -2,7 +2,7 @@ import { problemEntrySchema } from "@pateat/contracts";
 import * as v from "valibot";
 import { describe, expect, it, vi } from "vitest";
 import type { LoginReport } from "../login/runtime/report";
-import { problemLine } from "./log-format";
+import { problemLine, sentToService } from "./log-format";
 import { createLoginReporter } from "./login-report";
 
 describe("a login's login.start line", () => {
@@ -258,6 +258,48 @@ describe("a login's recipe.judge line", () => {
     expect(line?.fields).not.toHaveProperty("addressOnly");
     expect(line?.fields).not.toHaveProperty("codePage");
     expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
+  });
+  it("keeps registrationPage on the device too", () => {
+    const line = problemLine({
+      time: 1_795_000_000_000,
+      level: "warn",
+      event: "recipe.generate",
+      fields: {
+        origin: "https://member.example",
+        outcome: "failed",
+        reason: "invalid-output",
+        registrationPage: true,
+      },
+    });
+    expect(line?.fields).toMatchObject({ reason: "invalid-output" });
+    expect(line?.fields).not.toHaveProperty("registrationPage");
+    expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
+  });
+});
+
+describe("a registration page's fill", () => {
+  it("is logged on the device and never sent", () => {
+    const log = vi.fn(async () => undefined);
+    createLoginReporter({ log })({
+      type: "refused",
+      tabId: 7,
+      origin: "https://member.example",
+      reason: "not-started",
+      detail: "registration-filled",
+      registrationFill: true,
+    });
+    const fields = {
+      origin: "https://member.example",
+      reason: "not-started",
+      detail: "registration-filled",
+      registrationFill: true,
+    };
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "login.refused",
+      expect.objectContaining(fields),
+      expect.objectContaining({ level: "info" }),
+    );
+    expect(sentToService({ level: "info", event: "login.refused", fields })).toBe(false);
   });
 });
 

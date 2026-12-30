@@ -303,6 +303,8 @@ export const extractResultSchema = v.variant("ok", [
      * no item's authenticator code is offered for it (ADR 0027 amendment of 2026-12-24).
      */
     codeSent: v.optional(v.literal(true)),
+    /** The page registers an account (`registrationPage`, ADR 0018 amendment of 2026-12-30). */
+    registrationPage: v.optional(v.literal(true)),
     /** What to do with a candidate whose locator shows a username (`Aside`). */
     aside: v.optional(
       v.pipe(

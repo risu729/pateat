@@ -409,6 +409,9 @@ export const LOG_EVENTS = {
       // the page's fields (ADR 0035, #1761).
       stoppedAt: "code",
       unshown: "flag",
+      // For `registration-filled` and `registration-fill-stopped`, which keeps the line on
+      // the device (ADR 0018 amendment of 2026-12-30).
+      registrationFill: "flag",
       // Also for `confirm-unsupported`, for the evaluation of page kinds: whether an amount
       // shows in the form, ADR 0029's E1 and E2, and the tab's previous page (ADR 0035).
       amount: "flag",
@@ -568,6 +571,8 @@ export const LOG_EVENTS = {
       // was sent with (ADR 0035).
       pageKind: "code",
       signedIn: "flag",
+      // The page registers an account (ADR 0018 amendment of 2026-12-30).
+      registrationPage: "flag",
       // How long the request took (ADR 0019, amended 2026-10-18).
       roundTripMs: "count",
       serverMs: "count",

@@ -49,6 +49,11 @@ export function badgeResult(
   now: number,
 ): Omit<BadgeResult, "origin"> | "clear" | undefined {
   if (report.type === "start") return "clear";
+  // The rest of the page is the person's, so it shows as briefly as a result not known.
+  if (report.type === "refused" && report.registrationFill)
+    return report.repeat || !report.detail
+      ? undefined
+      : { kind: "unsettled", reason: report.detail, until: now + NOTICE_MS };
   if (report.type === "refused")
     return FAILED_REFUSALS.has(report.reason) && !report.repeat && !report.unrelated
       ? {
@@ -56,6 +61,9 @@ export function badgeResult(
           reason: report.detail ? `${report.reason}: ${report.detail}` : report.reason,
         }
       : undefined;
+  // Nothing went wrong there, so it shows as briefly as a result that is not known.
+  if (report.type === "generation" && report.registrationPage)
+    return { kind: "unsettled", reason: "registration-page", until: now + NOTICE_MS };
   if (report.type === "generation")
     return report.outcome === "failed" || report.outcome === "unavailable"
       ? {

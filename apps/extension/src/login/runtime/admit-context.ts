@@ -7,6 +7,7 @@ import {
 } from "@pateat/contracts";
 import {
   type Shown,
+  type SignInShown,
   type ListOffer,
   type Announced,
   type Unoffered,
@@ -79,7 +80,7 @@ export type AdmitContext = {
    */
   handlerStart?: { path: string; kind: StartHandlerKind };
   handler?: number;
-  signIn: { path: string; identifier?: true | undefined; passkey?: true | undefined } | undefined;
+  signIn: SignInShown | undefined;
   shown: Shown | undefined;
   list: ListOffer | undefined;
   entryHello: Announced | undefined;

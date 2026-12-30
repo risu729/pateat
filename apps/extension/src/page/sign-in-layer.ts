@@ -88,3 +88,24 @@ export function pressableOver(element: Element): boolean {
   const hit = hitAt(document, box.x + box.width / 2, box.y + box.height / 2);
   return hit !== null && flatContains(element, hit);
 }
+
+/**
+ * Whether a click at the centre of `input` lands on something else, as a layer over the page
+ * or another panel drawn over its form, or the page does not scroll as far to the right as it
+ * lies, or an element around it cuts it off, as a panel slid out of its box. One outside the
+ * viewport that scrolling shows and its own label lay nothing over it.
+ */
+export function overlaid(input: HTMLInputElement): boolean {
+  const document = input.ownerDocument;
+  const box = input.getBoundingClientRect();
+  const x = box.x + box.width / 2;
+  const { width } = viewportOf(document);
+  const right = x + (document.defaultView?.scrollX ?? 0);
+  if (right > Math.max(width, document.documentElement.scrollWidth)) return true;
+  const hit = hitAt(document, x, box.y + box.height / 2);
+  return (
+    hit !== null &&
+    !flatContains(input, hit) &&
+    ![...(input.labels ?? [])].some((label) => flatContains(label, hit))
+  );
+}

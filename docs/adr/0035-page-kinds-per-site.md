@@ -145,6 +145,11 @@ Amended the same day (an agent's choice, not confirmed by the owner,
 that this rule does not take, as no login came before it, may be learned so that
 a login starts there.
 
+Amended on 2026-12-30 by
+[ADR 0018](0018-recipe-generation-route.md#amendment-2026-12-30-a-registration-page-gets-the-saved-password)
+(owner, 06:10 UTC): the fill of a verification page also puts the saved password
+into both password inputs of a page that registers an account, pressing nothing.
+
 Date: 2026-10-12
 
 ## Context

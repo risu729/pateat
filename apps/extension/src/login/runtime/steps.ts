@@ -254,10 +254,16 @@ export function acceptedObservation(
     readonly gapDetail?: string | undefined;
     readonly aside?: readonly Aside[] | undefined;
     readonly codeSent?: true | undefined;
+    readonly registrationPage?: true | undefined;
   },
   expected: { readonly origin: string; readonly path: string; readonly list?: boolean },
 ):
-  | { observation: LoginObservation; aside: readonly Aside[]; codeSent: boolean }
+  | {
+      observation: LoginObservation;
+      aside: readonly Aside[];
+      codeSent: boolean;
+      registrationPage: boolean;
+    }
   | { detail: string } {
   const parsed = v.safeParse(loginObservationSchema, described.observation);
   if (!parsed.success) return { detail: "invalid-observation" };
@@ -277,6 +283,7 @@ export function acceptedObservation(
     observation,
     aside: described.aside ?? [],
     codeSent: described.codeSent === true,
+    registrationPage: described.registrationPage === true,
   };
 }
 

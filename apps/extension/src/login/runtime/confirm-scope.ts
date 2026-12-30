@@ -2,6 +2,7 @@ import {
   onlyChoicesSince,
   getItemEligibility,
   itemAsksForMasterPassword,
+  loginFieldFacts,
   runsLogin,
   type LoginRecipe,
   type SettingsResponse,
@@ -24,6 +25,9 @@ import { openPasswordWindow } from "./master-password";
 import { settleConfirmFill } from "./not-started";
 import { LOGIN_STEP_WAIT_MS } from "../wire";
 import type { Runtime } from "./state";
+
+/** An item's own password. */
+export const PASSWORD_FIELD = "login.password";
 
 /**
  * Whether two reads of a confirmation's authority agree: the same values, or the same
@@ -151,7 +155,8 @@ export async function confirmAccount(
 ) {
   const snapshot = await snapshotFor(rt, work, read);
   if (!snapshot) return;
-  if (work.shown === "only" && work.onlyScope !== confirmScopeKey(snapshot)) return;
+  if (work.shown && work.shown !== "username" && work.onlyScope !== confirmScopeKey(snapshot))
+    return;
   const { account } = work;
   const scoped = await liveScope(rt, snapshot, work.live, account);
   if ("reason" in scoped || !confirmCurrent(rt, work)) return;
@@ -217,25 +222,26 @@ export async function confirmPlan(
   return;
 }
 
-/** One read of the authority: undefined when it refuses, or the recipes were being written. */
-async function planOnce(
+type Found = NonNullable<Awaited<ReturnType<typeof confirmAccount>>>;
+
+/** Every slot takes the item's own password, or nothing where it holds or allows none. */
+function passwordBinding({ item, eligible }: Found, slots: readonly string[]) {
+  if (
+    !eligible.fieldIds.includes(PASSWORD_FIELD) ||
+    !loginFieldFacts(item, eligible.fieldIds).password
+  )
+    return undefined;
+  return { slots: slots.map((slot) => ({ slot, fieldId: PASSWORD_FIELD })) };
+}
+
+/** The bindings of a verification's recipe, while it is the origin's current one. */
+async function recipeBinding(
   rt: Runtime,
   work: ConfirmWork,
   recipe: LoginRecipe,
   slots: readonly string[],
-  read: ReadSettings,
+  found: Found,
 ) {
-  const recipeCurrent = await rt.recipes.fence?.(recipe).catch(() => undefined);
-  if (!recipeCurrent) return "recipes-written" as const;
-  const found = await confirmAccount(rt, work, read);
-  if (!found) return;
-  const snapshotCurrent = () =>
-    found.connection.provider !== "bitwarden" ||
-    (found.connection.snapshotId !== undefined &&
-      rt.options.bindingSnapshotCurrent?.(found.connection.id, found.connection.snapshotId) ===
-        true);
-  if (!snapshotCurrent()) return;
-  if (!recipeCurrent()) return "recipes-written" as const;
   const routes = await routesOf(rt, work.live.document.origin);
   const current = routes?.find((entry) => entry.id === recipe.id && entry.layout === recipe.layout);
   if (!current || runsLogin(current) || JSON.stringify(current) !== JSON.stringify(recipe)) return;
@@ -253,11 +259,39 @@ async function planOnce(
     () => Promise.resolve(rt.generation?.slotFields(recipe.id)).catch(() => undefined),
     true,
   );
-  if (
-    !bound.ok ||
-    !bound.binding.slots.every((field) => found.eligible.fieldIds.includes(field.fieldId))
-  )
-    return;
+  return bound.ok &&
+    bound.binding.slots.every((field) => found.eligible.fieldIds.includes(field.fieldId))
+    ? bound.binding
+    : undefined;
+}
+
+/** One read of the authority: undefined when it refuses, or the recipes were being written. */
+async function planOnce(
+  rt: Runtime,
+  work: ConfirmWork,
+  recipe: LoginRecipe,
+  slots: readonly string[],
+  read: ReadSettings,
+) {
+  // A registration page's recipe is made of the page itself and never stored.
+  const registers = work.shown === "registration";
+  const recipeCurrent = registers
+    ? () => true
+    : await rt.recipes.fence?.(recipe).catch(() => undefined);
+  if (!recipeCurrent) return "recipes-written" as const;
+  const found = await confirmAccount(rt, work, read);
+  if (!found) return;
+  const snapshotCurrent = () =>
+    found.connection.provider !== "bitwarden" ||
+    (found.connection.snapshotId !== undefined &&
+      rt.options.bindingSnapshotCurrent?.(found.connection.id, found.connection.snapshotId) ===
+        true);
+  if (!snapshotCurrent()) return;
+  if (!recipeCurrent()) return "recipes-written" as const;
+  const binding = registers
+    ? passwordBinding(found, slots)
+    : await recipeBinding(rt, work, recipe, slots, found);
+  if (!binding) return;
   const latest = await confirmAccount(rt, work, heldSettings);
   if (!latest || !sameAuthority(found, latest) || !confirmCurrent(rt, work) || !snapshotCurrent())
     return;
@@ -266,7 +300,7 @@ async function planOnce(
   return {
     ...found,
     fence,
-    binding: bound.binding,
+    binding,
     account: { ...work.account, fieldIds: found.eligible.fieldIds },
   };
 }

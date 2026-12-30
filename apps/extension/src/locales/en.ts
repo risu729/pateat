@@ -347,6 +347,18 @@ export const en = {
     "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.",
   "The AI could not make a recipe for {{what}} ({{reason}}).":
     "The AI could not make a recipe for {{what}} ({{reason}}).",
+  "This looks like a registration page, so Pateat fills in nothing here. Open the site's sign-in page to log in.":
+    "This looks like a registration page, so Pateat fills in nothing here. Open the site's sign-in page to log in.",
+  "This looks like a registration page. Pateat is filling in the saved password…":
+    "This looks like a registration page. Pateat is filling in the saved password…",
+  "This looks like a registration page, so Pateat filled in only the saved password, in both password fields, and pressed nothing. Check it, fill in the rest and press the button yourself.":
+    "This looks like a registration page, so Pateat filled in only the saved password, in both password fields, and pressed nothing. Check it, fill in the rest and press the button yourself.",
+  "This looks like a registration page, but filling in the saved password stopped. Check the password fields and go on yourself.":
+    "This looks like a registration page, but filling in the saved password stopped. Check the password fields and go on yourself.",
+  "This looks like a registration page, where Pateat already filled in the saved password. Open the site's sign-in page to log in.":
+    "This looks like a registration page, where Pateat already filled in the saved password. Open the site's sign-in page to log in.",
+  "The page sent to the AI looks like a registration page, so nothing was filled in there.":
+    "The page sent to the AI looks like a registration page, so nothing was filled in there.",
   "Waiting for an answer from the AI…": "Waiting for an answer from the AI…",
   "Not sent to the AI: {{why}}.": "Not sent to the AI: {{why}}.",
   "Pateat did not log in: {{why}}.": "Pateat did not log in: {{why}}.",
@@ -406,6 +418,12 @@ export const en = {
   "This page no longer waits for an account choice. {{name}} was not made the default.":
     "This page no longer waits for an account choice. {{name}} was not made the default.",
   "Pateat: logged in.": "Pateat: logged in.",
+  "Pateat: this looks like a registration page, so only the saved password was filled in. Check it and go on yourself.":
+    "Pateat: this looks like a registration page, so only the saved password was filled in. Check it and go on yourself.",
+  "Pateat: this looks like a registration page, and filling in the saved password stopped. Check the page.":
+    "Pateat: this looks like a registration page, and filling in the saved password stopped. Check the page.",
+  "Pateat: this looks like a registration page, so nothing was filled in.":
+    "Pateat: this looks like a registration page, so nothing was filled in.",
   "Pateat: the result of the login is not known ({{reason}}). Click for details.":
     "Pateat: the result of the login is not known ({{reason}}). Click for details.",
   "Pateat: the login did not succeed ({{reason}}). Click for details.":

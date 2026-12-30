@@ -14,6 +14,7 @@ import {
   destinationWatch,
   passiveKeeps,
   passiveRecheck,
+  registrationGone,
 } from "./sign-in-fill-page";
 import { settled } from "../page/quiet";
 import { submittedPage } from "../page/sign-in-state";
@@ -272,6 +273,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       if (stop) return fail("cancelled", stop);
       if (operation.signInFill && !fillEditsReady(window))
         return fail("cancelled", "document-cancelled");
+      if (registrationGone(document, operation, inputs)) return fail("cancelled", "field-changed");
     }
     for (const [index, field] of step.fields.entries()) {
       const input = inputs[index]!;

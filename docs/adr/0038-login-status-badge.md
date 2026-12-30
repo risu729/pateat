@@ -34,6 +34,14 @@ the result changes, and the popup says that the site showed an error. After
 the popup's line of an unknown result names its status (agent's choice,
 2026-12-25, implemented).
 
+Amended on 2026-12-30 by
+[ADR 0018](0018-recipe-generation-route.md#amendment-2026-12-30-a-registration-page-gets-the-saved-password)
+(agent's choice, not confirmed by the owner; implemented): the yellow `!` shows
+for four seconds once the saved password's fill into a registration page ended,
+filled or stopped, and when a generation came back without a recipe for such a
+page. The popup says what was filled, or what the page sent to the AI is until a
+login of the tab starts.
+
 Date: 2026-10-13
 
 ## Context

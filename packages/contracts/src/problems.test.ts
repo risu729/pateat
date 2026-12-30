@@ -230,6 +230,10 @@ describe("problem report contract (ADR 0066)", () => {
     expect(problemLocalOnly("login.attempt", { fillOnly: true })).toBe(true);
     expect(problemLocalOnly("login.attempt", { ssoChild: true })).toBe(true);
     expect(problemLocalOnly("login.attempt", { ssoChild: false })).toBe(false);
+    expect(problemLocalOnly("login.refused", { registrationFill: true })).toBe(true);
+    expect(
+      accepts(problemReportSchema, withFields("login.refused", { registrationFill: true })),
+    ).toBe(false);
   });
 
   it("checks each field by the kind its event gives it", () => {

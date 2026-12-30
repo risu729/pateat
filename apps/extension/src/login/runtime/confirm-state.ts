@@ -38,14 +38,21 @@ export const TAB_CLAIMS = 64;
 /** Closed master password windows remembered for one tab's pages it no longer shows. */
 export const DECLINED_KEPT = 16;
 /** How a document's confirmation fill on a path ended, for the popup (ADR 0038). */
-export type ConfirmOutcome = "confirm-filled" | "confirm-fill-kept" | "confirm-fill-stopped";
+export type ConfirmOutcome =
+  | "confirm-filled"
+  | "confirm-fill-kept"
+  | "confirm-fill-stopped"
+  | RegistrationOutcome;
+/** How the fill of a registration page ended (ADR 0018 amendment of 2026-12-30). */
+export type RegistrationOutcome = "registration-filled" | "registration-fill-stopped";
 /**
  * Whose account fills a verification page, as its log entries name it, never the account:
  * the tab's confirmed login's, the person's **Fill** pick's, the one account whose username
  * the page shows (amended 2026-11-22), or the page's only matching account (amended
- * 2026-12-10).
+ * 2026-12-10); `registration` for a registration page, filled with the account a login there
+ * would use (ADR 0018 amendment of 2026-12-30).
  */
-export type ConfirmAccountSource = "login" | "pick" | "shown" | "only";
+export type ConfirmAccountSource = "login" | "pick" | "shown" | "only" | "registration";
 /**
  * A master password the confirmation's own window accepted for `attemptId connectionId`:
  * it fills the document once, on the path and with the recipe it was asked for, before it
@@ -54,7 +61,7 @@ export type ConfirmAccountSource = "login" | "pick" | "shown" | "only";
 export type ConfirmGrant = { grant: string; path: string; recipeId: string; expires: number };
 /** Whose account a confirmation work fills, for its log rows. */
 export const sourceOf = (work: Pick<ConfirmWork, "pick" | "shown">): ConfirmAccountSource =>
-  work.pick ? "pick" : work.shown === "only" ? "only" : work.shown ? "shown" : "login";
+  work.pick ? "pick" : work.shown === "username" ? "shown" : (work.shown ?? "login");
 
 /**
  * What a fill for the page's only matching account (amended 2026-12-10) found its scope
@@ -96,10 +103,11 @@ export type ConfirmWork = {
   /**
    * In place of both, in a tab without Pateat's login: the page shows the username of
    * this one matching account (`username`, ADR 0035, amended 2026-11-22), or it is the
-   * page's only matching account (`only`, amended 2026-12-10).
+   * page's only matching account (`only`, amended 2026-12-10), or the page registers an
+   * account (`registration`, ADR 0018 amendment of 2026-12-30).
    */
-  shown?: "username" | "only";
-  /** For `only`: the `confirmScopeKey` its lookup found the one account with. */
+  shown?: "username" | "only" | "registration";
+  /** For the last two: the `confirmScopeKey` the account was found with. */
   onlyScope?: string;
   topDocumentId: string | undefined;
   policyRevision?: number;

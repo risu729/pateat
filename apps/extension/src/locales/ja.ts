@@ -347,6 +347,18 @@ export const ja = {
     "保存されたユーザー名が、このページの欄に入る長さを超えています。保管庫で直して同期してから、ページを再読み込みしてください。",
   "The AI could not make a recipe for {{what}} ({{reason}}).":
     "AI は{{what}}のレシピを作成できませんでした（{{reason}}）。",
+  "This looks like a registration page, so Pateat fills in nothing here. Open the site's sign-in page to log in.":
+    "新規登録ページのようなので、Pateat はここでは何も入力しません。ログインするには、サイトのログインページを開いてください。",
+  "This looks like a registration page. Pateat is filling in the saved password…":
+    "新規登録ページのようです。Pateat が保存されたパスワードを入力しています…",
+  "This looks like a registration page, so Pateat filled in only the saved password, in both password fields, and pressed nothing. Check it, fill in the rest and press the button yourself.":
+    "新規登録ページのようなので、Pateat は 2 つのパスワード欄に保存されたパスワードだけを入力し、ボタンは押していません。確認して残りを入力し、ご自身でボタンを押してください。",
+  "This looks like a registration page, but filling in the saved password stopped. Check the password fields and go on yourself.":
+    "新規登録ページのようですが、保存されたパスワードの入力が途中で止まりました。パスワード欄を確認し、続きはご自身で進めてください。",
+  "This looks like a registration page, where Pateat already filled in the saved password. Open the site's sign-in page to log in.":
+    "新規登録ページのようです。保存されたパスワードは入力済みです。ログインするには、サイトのログインページを開いてください。",
+  "The page sent to the AI looks like a registration page, so nothing was filled in there.":
+    "AI に送信したページは新規登録ページのようなので、そこでは何も入力しませんでした。",
   "Waiting for an answer from the AI…": "AI の応答を待っています…",
   "Not sent to the AI: {{why}}.": "AI に送信しませんでした：{{why}}。",
   "Pateat did not log in: {{why}}.": "Pateat はログインしませんでした：{{why}}。",
@@ -407,6 +419,12 @@ export const ja = {
   "This page no longer waits for an account choice. {{name}} was not made the default.":
     "このページはアカウントの選択を待っていません。{{name}} は既定のアカウントになっていません。",
   "Pateat: logged in.": "Pateat：ログインしました。",
+  "Pateat: this looks like a registration page, so only the saved password was filled in. Check it and go on yourself.":
+    "Pateat：新規登録ページのようなので、保存されたパスワードだけを入力しました。確認して、続きはご自身で進めてください。",
+  "Pateat: this looks like a registration page, and filling in the saved password stopped. Check the page.":
+    "Pateat：新規登録ページのようですが、保存されたパスワードの入力が途中で止まりました。ページを確認してください。",
+  "Pateat: this looks like a registration page, so nothing was filled in.":
+    "Pateat：新規登録ページのようなので、何も入力しませんでした。",
   "Pateat: the result of the login is not known ({{reason}}). Click for details.":
     "Pateat：ログインの結果が分かりません（{{reason}}）。詳しくはクリックしてください。",
   "Pateat: the login did not succeed ({{reason}}). Click for details.":

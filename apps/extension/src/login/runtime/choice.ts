@@ -323,6 +323,7 @@ export async function popupStatus(
             ...(known.generation.usernameTooLong
               ? { usernameTooLong: known.generation.usernameTooLong }
               : {}),
+            ...(known.generation.registrationPage ? { registrationPage: true as const } : {}),
           },
         }
       : {}),

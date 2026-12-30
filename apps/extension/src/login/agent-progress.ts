@@ -51,6 +51,15 @@ const UNSENT = new Set(["no-vault-match", "vault-unavailable"]);
 /** The saved username does not fit the page's field, so its recipe was not repaired. */
 const USERNAME_TOO_LONG = "username-too-long";
 
+/** The page registers an account, and the model made no recipe of it. */
+const REGISTRATION_PAGE = "registration-page";
+/** What is known of a registration page: only that, or how its fill ended. */
+const REGISTRATION = new Set([
+  REGISTRATION_PAGE,
+  "registration-filled",
+  "registration-fill-stopped",
+]);
+
 /**
  * Details of `not-started` that a page gives again whenever it reports: they tell less than
  * that the model is asked about it, or than why the model gave no recipe or was not asked.
@@ -146,6 +155,8 @@ function afterGeneration(
       : undefined;
   // The answer about a page that the tab has left since.
   if (!before?.asking) return undefined;
+  // Its form is no sign-in, so the agent goes on with the registration itself.
+  if (report.registrationPage) return { state: "not_started", reason: REGISTRATION_PAGE };
   // The page starts its login with the recipe, or says why it does not. A page sent for the
   // link to its sign-in shows no form.
   if (outcome === "recipe" || report.page === "entry" || reason === "no-login-form") return null;
@@ -174,7 +185,9 @@ export function nextProgress(
   const known =
     before?.asking ||
     (before?.state === "not_started" &&
-      (before.reason === USERNAME_TOO_LONG || before.reason.startsWith("generation-")));
+      (before.reason === USERNAME_TOO_LONG ||
+        REGISTRATION.has(before.reason) ||
+        before.reason.startsWith("generation-")));
   return SILENT_DETAILS.has(detail ?? "") || (known && NO_RECIPE.has(detail ?? ""))
     ? undefined
     : { state: "not_started", reason: code(detail ?? reason, report.unsent) };
