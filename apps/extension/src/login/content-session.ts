@@ -27,6 +27,7 @@ import type { LoginContentOptions } from "./content";
 import type { PressResponses } from "./content-responses";
 import { createConfirmPage } from "./content-confirm-page";
 import { createConfirmCode } from "./content-confirm-code";
+import { createRegistration, unsettledAnswers } from "./content-registration";
 import { createOpensWatch } from "./content-opens";
 import { createValueWatch } from "./content-value-watch";
 import {
@@ -44,13 +45,6 @@ import {
 } from "./content-dom";
 
 /** One installed document's login state and the watches that keep it, shared with its command handlers. */
-/** Answers to an announcement that decide nothing: the document asks again, or did meanwhile. */
-const unsettledAnswers: ReadonlySet<string> = new Set([
-  "stale-document",
-  "closed-tab",
-  "runtime-unavailable",
-]);
-
 export function createContentSession({ probeStatus = false, top }: LoginContentOptions = {}) {
   const token = newId();
   let cancelled = false;
@@ -226,6 +220,19 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       token,
       get cancelled() {
         return cancelled;
+      },
+    },
+    { top },
+  );
+  // A page that registers an account (ADR 0018 amendment of 2026-12-30).
+  const registration = createRegistration(
+    {
+      cancelled: () => cancelled,
+      submitted: () => submitPath !== undefined,
+      free: () => offerWindow === undefined && !urlWatch,
+      announce() {
+        offeredPaths.add(pagePath());
+        void announce(false, true, undefined, false, false, true).catch(() => undefined);
       },
     },
     { top },
@@ -681,15 +688,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
             },
           }
         : {}),
-      ...(signIn
-        ? {
-            signIn: {
-              path: pagePath(),
-              ...(signIn === "identifier" ? { identifier: true as const } : {}),
-              ...(signIn === "passkey" ? { passkey: true as const } : {}),
-            },
-          }
-        : {}),
+      ...registration.signIn(signIn),
       ...(list ? { list } : {}),
       ...(entryPage ? { entry: { path: pagePath() } } : {}),
       ...(switched ? { switched: true as const } : {}),
@@ -700,6 +699,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
       mayOffer = false;
     if (mayOffer && offerWindow === undefined) watchLate();
     if (parsed.success) confirmPage.answered(parsed.output.confirm, announcedPath);
+    if (parsed.success) registration.answered(parsed.output, announcedPath);
     // One that names no final answer is asked again, and a press meanwhile still counts.
     if (parsed.success && !unsettledAnswers.has(parsed.output.reason ?? ""))
       confirmCode.answered(parsed.output.codes, announcedPath);
@@ -983,6 +983,7 @@ export function createContentSession({ probeStatus = false, top }: LoginContentO
     },
     followConfirmPath: confirmPage.followConfirmPath,
     confirmCode,
+    registration,
     announce,
     startsSettled,
     onSubmit,

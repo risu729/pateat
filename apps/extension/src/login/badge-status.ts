@@ -64,6 +64,8 @@ export type PageStatus = {
     reason?: string;
     page?: "accounts" | "entry" | "continuation" | "repair";
     usernameTooLong?: UsernameTooLong;
+    /** The model made no recipe of a page that registers an account. */
+    registrationPage?: true;
   };
 };
 
@@ -90,6 +92,7 @@ export const pageStatusSchema = v.object({
       reason: v.exactOptional(v.string()),
       page: v.exactOptional(v.picklist(["accounts", "entry", "continuation", "repair"])),
       usernameTooLong: v.exactOptional(v.object({ length: v.number(), maxLength: v.number() })),
+      registrationPage: v.exactOptional(v.literal(true)),
     }),
   ),
 });
@@ -104,6 +107,7 @@ export function nextPageStatus(
   origin: string,
 ): PageStatus | undefined {
   let change: Partial<Omit<PageStatus, "origin">> | undefined;
+  const registers = report.type === "refused" && report.registrationFill === true;
   if (report.type === "start")
     change = {
       login: {
@@ -149,9 +153,13 @@ export function nextPageStatus(
         ...(report.reason ? { reason: report.reason } : {}),
         ...(page ? { page } : {}),
         ...(report.usernameTooLong ? { usernameTooLong: report.usernameTooLong } : {}),
+        ...(report.registrationPage ? { registrationPage: true as const } : {}),
       },
     };
   }
+  // The page that was only named took the password after all, as once an account was chosen.
+  else if (registers && before?.origin === origin && before.generation?.registrationPage)
+    change = {};
   if (!change) return undefined;
   // The end of a login's watch says no more than the page that began it did.
   if (change.login?.outcome === "unknown-submit" && before?.origin === origin) {
@@ -163,8 +171,13 @@ export function nextPageStatus(
   // A login that starts or moves on replaces the refusal before it. The badge keeps its
   // `!` until that login ends, while the popup already says the login runs.
   if (report.type === "start" || report.type === "attempt") delete next.refused;
-  // One that starts found a page its recipe fits, so the username's length no longer matters.
-  if (report.type === "start" && next.generation?.outcome === "skipped") delete next.generation;
+  // One that starts found a page its recipe fits, so neither the username's length nor a
+  // registration page shown before matters any more.
+  if (
+    (report.type === "start" && next.generation?.outcome === "skipped") ||
+    ((report.type === "start" || registers) && next.generation?.registrationPage)
+  )
+    delete next.generation;
   return next;
 }
 

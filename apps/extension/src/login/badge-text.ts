@@ -60,6 +60,16 @@ export const CARD_MARKS = {
 
 export function resultTitle(result: BadgeResult, t: TFunction): string {
   if (result.kind === "succeeded") return t("Pateat: logged in.");
+  if (result.reason === "registration-page")
+    return t("Pateat: this looks like a registration page, so nothing was filled in.");
+  if (result.reason === "registration-filled")
+    return t(
+      "Pateat: this looks like a registration page, so only the saved password was filled in. Check it and go on yourself.",
+    );
+  if (result.reason === "registration-fill-stopped")
+    return t(
+      "Pateat: this looks like a registration page, and filling in the saved password stopped. Check the page.",
+    );
   if (result.kind === "unsettled")
     return t("Pateat: the result of the login is not known ({{reason}}). Click for details.", {
       reason: result.reason,

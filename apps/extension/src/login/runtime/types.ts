@@ -797,9 +797,20 @@ export type Readiness = {
   entry?: true;
   /** A recipe generated as `confirm` or `unclear` starts here: its first step (ADR 0035). */
   confirm?: LoginReadiness;
+  /** The document goes on looking for a registration's inputs (ADR 0018, 2026-12-30). */
+  registration?: true;
 };
 
 export type Announced = { path: string } | undefined;
+
+/** A sign-in input shown on `path`, as `login.document.ready` reports it. */
+export type SignInShown = {
+  path: string;
+  identifier?: true | undefined;
+  passkey?: true | undefined;
+  /** The password inputs of a registration page (ADR 0018 amendment of 2026-12-30). */
+  registration?: [LoginFieldTarget, LoginFieldTarget] | undefined;
+};
 
 export type Unoffered = { path: string; why: (typeof unofferedReasons)[number] } | undefined;
 

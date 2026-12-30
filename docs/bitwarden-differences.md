@@ -511,6 +511,26 @@ Decided by the owner on 2026-11-22 and 2026-12-10
   with the popup's **Fill**. Filling a verification page is on by default
   (`confirm: fill`); the person still presses the page's button.
 
+## Registration pages
+
+Decided by the owner on 2026-12-30
+([ADR 0018](adr/0018-recipe-generation-route.md#amendment-2026-12-30-a-registration-page-gets-the-saved-password)).
+
+- The official extension has no rule that keeps a saved password out of a
+  registration. It skips a field marked `new-password` unless the fill asks for
+  such fields, and beside a field marked `current-password` every other password
+  field of the form
+  ([autofill.service.ts](https://github.com/bitwarden/clients/blob/abccf1e342dccba06a3cc635cd4c706defa64a32/apps/browser/src/autofill/services/autofill.service.ts#L2729-L2866)).
+  A field whose own or whose form's `id` or `name` holds a word such as
+  `register` or `signup` only comes after the page's other password fields
+  ([autofill.service.ts](https://github.com/bitwarden/clients/blob/abccf1e342dccba06a3cc635cd4c706defa64a32/apps/browser/src/autofill/services/autofill.service.ts#L1000-L1014)).
+  So a pair of unmarked fields can get the saved password, and for a new account
+  the extension offers a generated one.
+- Pateat fills the saved password into both password fields of a page it reads
+  as a registration, marked `new-password` or not, only while both are empty,
+  and by itself. It fills nothing else there, presses nothing and generates no
+  password.
+
 ## TOTP keys in custom fields
 
 Pateat's side is `isTotpSeed` in

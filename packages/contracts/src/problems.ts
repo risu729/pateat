@@ -73,11 +73,12 @@ export const LOCAL_ONLY_EVENTS = [
 ] as const;
 /**
  * The flags that keep a line on the device (ADR 0066): each line of a fill-only login of a
- * tab that asks (ADR 0062 B), and each line of the IdP's own login inside an SSO flow,
+ * tab that asks (ADR 0062 B), how a registration page's fill ended (ADR 0018 amendment of
+ * 2026-12-30), and each line of the IdP's own login inside an SSO flow,
  * whose parent stands for the login (ADR 0026, amendment of 2026-11-18). No event of
  * {@link PROBLEM_EVENT_FIELDS} carries them, so the service refuses such a line too.
  */
-export const LOCAL_ONLY_FLAGS = ["fillOnly", "ssoChild"] as const;
+export const LOCAL_ONLY_FLAGS = ["fillOnly", "registrationFill", "ssoChild"] as const;
 
 /**
  * Fields of a local log event that a problem line leaves out: where a login's own time went
@@ -114,6 +115,8 @@ export const LOCAL_ONLY_FIELDS = {
   // address alone was submitted (amendment of 2026-12-24); the service's own inference log
   // records both. And a code page no login ran on (ADR 0049 amendment of 2026-12-25).
   "recipe.judge": ["rejudge", "addressOnly", "codePage"],
+  // What the page itself shows beside the model's answer (ADR 0018 amendment of 2026-12-30).
+  "recipe.generate": ["registrationPage"],
   // The HTTP status of an error page after the submission (ADR 0029 amendment of 2026-12-25),
   // and a marker that the page showed before the login (amendment of 2026-12-30).
   "login.state": ["errorStatus", "e1Seen"],

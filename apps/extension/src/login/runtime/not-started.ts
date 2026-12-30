@@ -155,6 +155,14 @@ export function confirmEndedBy(rt: Runtime, live: LiveDocument): ConfirmAccountS
   return rt.confirmFill.outcomes.get(documentOf(live))?.accountSource ?? "login";
 }
 
+/** How the document's fill as a registration page on its path ended, in this worker's life. */
+export function registrationEnded(rt: Runtime, live: LiveDocument): ConfirmOutcome | undefined {
+  const outcome = rt.confirmFill.outcomes.get(documentOf(live));
+  return outcome?.path === live.path && outcome.accountSource === "registration"
+    ? outcome.reason
+    : undefined;
+}
+
 /**
  * Records how the document's confirmation fill on `path` ended, `declined` when the person
  * closed its master password window. While `page`, the document's latest announcement, is
@@ -190,6 +198,17 @@ export async function settleConfirmFill(
   // A page that never reported its first step shown logs its rows now, without its fields,
   // so a fill that ended unseen still leaves them (APA Hotel, #1761).
   if (visit) noteConfirmFill(rt, page, undefined, visit, accountSource, true);
+  // The page has no recipe, whose visit would log how the fill went.
+  if (accountSource === "registration")
+    report(rt, page.document, {
+      type: "refused",
+      tabId: page.document.tabId,
+      origin: page.document.origin,
+      reason: "not-started",
+      detail: reason,
+      registrationFill: true,
+      ...(stoppedAt ? { stoppedAt } : {}),
+    });
   await publish(rt, page);
 }
 

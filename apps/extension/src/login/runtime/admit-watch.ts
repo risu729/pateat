@@ -20,6 +20,7 @@ import { passiveSignIn, pageOff } from "./sign-in-fill";
 import { admitConfirmShown } from "./confirm-admit";
 import { pagePermission } from "./page-permission";
 import { offerOtherBranch, offerPage } from "./admit-offer";
+import { admitRegistration, watchesRegistration } from "./registration-fill";
 
 /**
  * Answers a new login's page that shows no first step of a recipe: presses the site's sign-in
@@ -83,6 +84,11 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
     await publish(rt, ctx.live);
     return { ok: false, reason: "recipe-not-found", starts, confirm: visit.first };
   }
+  // A page that registers an account, which no recipe of the site starts on, takes the saved
+  // password (ADR 0018 amendment of 2026-12-30).
+  const registration = entryRecipe ? undefined : await admitRegistration(rt, ctx);
+  if (registration) return registration;
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   const other = await offerOtherBranch(rt, ctx);
   if ("answer" in other) return other.answer;
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
@@ -90,14 +96,16 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   const offered = await offerPage(rt, ctx);
   if ("answer" in offered) return offered.answer;
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-  const { offer, entryPage, unsent } = offered;
+  const { offer, entryPage, held, unsent } = offered;
+  const watches = (await watchesRegistration(rt, ctx, held)) ? { registration: true as const } : {};
+  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
   // Only controls show where the recipe's first step is stored: one may open its form (ADR
   // 0031 amendment of 2026-12-25).
   const opening = ctx.recipe && (await openForm(rt, ctx, ctx.recipe, starts));
   if (opening) return opening;
   // No recipe of the origin and no login in the tab: ordinary browsing (ADR 0019).
   if (!ctx.recipe && !starts.length && !offer)
-    return ctx.refuse("recipe-not-found", undefined, true);
+    return { ...(await ctx.refuse("recipe-not-found", undefined, true)), ...watches };
   // Only an origin with a recipe: elsewhere every sign-in page would be logged.
   if (ctx.recipe && starts.length) ctx.notStarted("first-step-missing");
   else if (starts.length) ctx.notStarted("no-recipe-on-path", undefined, unsent);
@@ -139,6 +147,7 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
     ok: false,
     reason: ctx.recipe ? "form-not-ready" : "recipe-not-found",
     starts,
+    ...watches,
     ...(offer || otherBranch ? { generate: true as const } : {}),
     ...(offer && entryPage ? { entry: true as const } : {}),
   };

@@ -543,3 +543,69 @@ describe("a custom slot named as a field of the item, on a device that was told 
     );
   });
 });
+
+describe("a registration page with a managed vault (ADR 0018, 2026-12-30)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    vi.setTimerTickMode("nextTimerAsync");
+  });
+  const registration = [
+    { by: "name", value: "pw" },
+    { by: "name", value: "pw_r" },
+  ];
+  /** The site's registration page in a tab where no login ran. */
+  async function registers(takes: number, named: string[] = []) {
+    const page = await verification(takes, {
+      ids: [itemId, otherItemId],
+      begin: async (live) =>
+        start(
+          { siteDefaults: [], bindings: [] },
+          { ...live, agentAccounts: { named: async () => named, tell: async () => undefined } },
+        ),
+    });
+    page.h.recipes.recipe.mockResolvedValue(undefined);
+    page.h.recipes.routes.mockResolvedValue([]);
+    page.h.recipes.starts.mockResolvedValue([]);
+    await page.h.login.handle(
+      {
+        version: 1,
+        type: "login.document.ready",
+        token: "synthetic-token",
+        signIn: { path: "/confirm", registration },
+      },
+      sender({ documentId: "confirmation-document" }),
+    );
+    return page;
+  }
+
+  it.each([0, 2_800])(
+    "fills the named account's password from a vault that takes %i ms for each request",
+    async (takes) => {
+      const { filled, slots, vault, h } = await registers(takes, [otherItemId]);
+      await vi.waitFor(() => expect(filled).toHaveLength(1), { timeout });
+      await settled(h);
+      expect(filled).toEqual([
+        {
+          values: ["password", "password-repeated"].map((slot) => ({
+            slot,
+            value: password,
+            secret: "password",
+          })),
+          account: { username },
+        },
+      ]);
+      // Read once for both inputs, from the named account's item.
+      expect(slots()).toEqual(["login.password", "login.username"]);
+      expect(vault.field.mock.calls.map(([, id]) => id)).toEqual([otherItemId, otherItemId]);
+    },
+  );
+
+  it("fills nothing where several accounts match and none is named", async () => {
+    const { filled, vault, h } = await registers(0);
+    await settled(h);
+    expect(filled).toEqual([]);
+    expect(vault.field).not.toHaveBeenCalled();
+  });
+});

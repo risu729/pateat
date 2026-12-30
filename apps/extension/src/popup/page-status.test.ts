@@ -193,6 +193,31 @@ describe("pageStatusLines", () => {
     );
   });
 
+  it.each([
+    { outcome: "failed", reason: "invalid-output" },
+    { outcome: "abstained", reason: "no-login-form" },
+  ])("says that the page sent was a registration page after $reason", (answer) => {
+    expect(lines({ generation: { ...answer, registrationPage: true } })).toEqual([
+      ["recipe", "idle", "This site has no recipe yet."],
+      [
+        "generation",
+        "warn",
+        "The page sent to the AI looks like a registration page, so nothing was filled in there.",
+      ],
+    ]);
+  });
+
+  it.each([
+    ["registration-fill", "busy", "Pateat is filling in the saved password"],
+    ["registration-filled", "warn", "pressed nothing"],
+    ["registration-fill-stopped", "warn", "stopped"],
+  ])("says how a registration page's fill goes for %s", (reason, tone, text) => {
+    expect(lines({ page: { state: "watching", reason } })).toEqual([
+      ["recipe", "idle", "This site has no recipe yet."],
+      ["registration-fill", tone, expect.stringContaining(text)],
+    ]);
+  });
+
   it("says that the saved username was too long for the page's field", () => {
     const generation = {
       outcome: "abstained",

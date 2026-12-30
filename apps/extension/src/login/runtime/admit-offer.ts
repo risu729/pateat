@@ -92,15 +92,15 @@ export async function offerOtherBranch(
 }
 
 /**
- * Sends a page without a recipe for generation, or answers whether it is still offered and
- * may be sent as the site's sign-in entry, and why it was not sent (`unsent`), for the log:
- * why it is not offered, else why an announcement of the document was skipped, else that it
- * offered nothing to send.
+ * Sends a page without a recipe for generation, or answers whether it is still offered, may be
+ * sent as the site's sign-in entry, or was sent just before (`held`), and why it was not sent
+ * (`unsent`), for the log: why it is not offered, else why an announcement of the document was
+ * skipped, else that it offered nothing to send.
  */
 export async function offerPage(
   rt: Runtime,
   ctx: AdmitContext,
-): Promise<Answer | { offer: boolean; entryPage: boolean; unsent: string }> {
+): Promise<Answer | { offer: boolean; entryPage: boolean; held: boolean; unsent: string }> {
   let missed: OfferMiss | undefined;
   const availability = ctx.recipe
     ? undefined
@@ -210,7 +210,12 @@ export async function offerPage(
     await noteUnoffered(rt, ctx, ctx.unoffered.why, !ctx.signIn && !shownList && !entryOffer);
     if (rt.documents.get(ctx.key) !== ctx.live) return refused("stale-document");
   }
-  return { offer, entryPage, unsent: missed ?? skipCode(ctx.live) ?? "nothing-offered" };
+  return {
+    offer,
+    entryPage,
+    held: availability === "sending" || availability === "sent",
+    unsent: missed ?? skipCode(ctx.live) ?? "nothing-offered",
+  };
 }
 
 /**

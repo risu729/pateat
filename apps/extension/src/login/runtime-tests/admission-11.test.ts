@@ -585,6 +585,41 @@ describe("production login document admission", () => {
         }),
       );
     });
+    it.each<[GenerationOutcome, boolean]>([
+      [
+        { outcome: "failed", reason: "invalid-output", check: "plan", detail: "lone-new-password" },
+        true,
+      ],
+      [{ outcome: "abstained", reason: "no-login-form" }, true],
+      [{ outcome: "abstained", reason: "insufficient-evidence" }, false],
+      [{ outcome: "failed", reason: "timeout" }, false],
+    ])("sends a registration page and says so after %o: %s", async (answer, said) => {
+      fake.state.extracted = { login: { ...loginPage, registrationPage: true } };
+      const service = generation({ generate: async () => answer });
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness(unsaved, {
+        allowedOrigins: [],
+        uris,
+        username: true,
+        custom: [],
+        generation: service,
+        report,
+      });
+      h.recipes.recipe.mockResolvedValue(undefined);
+      h.recipes.starts.mockResolvedValue(startsOf([]));
+      expect(await h.hello({}, false)).toMatchObject({ generate: true });
+      expect(await h.signIn()).toEqual({ ok: false, reason: "generating" });
+      const told = await vi.waitFor(() => {
+        const found = report.mock.calls.find(
+          ([entry]) => entry.type === "generation" && entry.outcome === answer.outcome,
+        );
+        expect(found).toBeDefined();
+        return found![0];
+      });
+      expect(service.generate).toHaveBeenCalledTimes(1);
+      expect("registrationPage" in told).toBe(said);
+      expect(told).toMatchObject(answer);
+    });
     it("logs why a page was described without a field", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true });
       onTestFinished(() => void vi.useRealTimers());
@@ -748,6 +783,7 @@ describe("production login document admission", () => {
         expect(await signInFrom(h, { documentId: "replacement" })).toEqual({
           ok: false,
           reason: "recipe-not-found",
+          registration: true,
         });
         release();
         // Only the page the tab shows now is asked to announce again, once.
@@ -772,6 +808,7 @@ describe("production login document admission", () => {
         expect(await signInFrom(h, { tab: { id: 2 }, documentId: "other-tab" })).toEqual({
           ok: false,
           reason: "recipe-not-found",
+          registration: true,
         });
         release();
         await vi.waitFor(() =>
@@ -833,7 +870,7 @@ describe("production login document admission", () => {
               documentId: "other-path",
               url: `${origin}/home`,
             }),
-          ).toEqual({ ok: false, reason: "recipe-not-found" });
+          ).toEqual({ ok: false, reason: "recipe-not-found", registration: true });
           fake.state.tabUrls[3] = "https://other.example/signin";
           expect(
             await signInFrom(h, {

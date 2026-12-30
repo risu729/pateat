@@ -49,6 +49,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             accountSource: report.accountSource,
             stoppedAt: report.stoppedAt,
             unshown: report.unshown,
+            registrationFill: report.registrationFill,
             amount: report.amount,
             e1: report.e1,
             e2: report.e2,
@@ -265,6 +266,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             page: report.page,
             pageKind: report.pageKind,
             signedIn: report.signedIn,
+            registrationPage: report.registrationPage,
             ...requestTimes(report.timing),
           },
           // A login page without a matching vault item is common and not a problem, nor is

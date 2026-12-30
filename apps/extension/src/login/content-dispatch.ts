@@ -35,7 +35,7 @@ import { listedAccounts, listsAccounts, logOnly } from "./no-input-offer";
 import { entryHosts, entryHref, entryInPage, entryRefusal, showsSignUp } from "../page/entry";
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
-import { codePageDigest, saysCodeSent } from "../page/code-page";
+import { codePageDigest } from "../page/code-page";
 import { loginFormInputs } from "../page/picture-check";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
@@ -81,6 +81,7 @@ import {
 } from "./content-dom";
 import { executeNative } from "./content-execute";
 import { stateWait } from "./content-state-wait";
+import { signInPageFacts } from "./content-registration";
 import { codeGone } from "./content-code-gone";
 import { forgetTyped, retypeForButton, type KeptFocus } from "./content-retype";
 import { clickLogout } from "./content-logout-click";
@@ -207,6 +208,7 @@ export function createContentListener(context: ContentSession) {
         context.offered = false;
         context.entryOffered = false;
         context.offeredPaths.clear();
+        context.registration.forget();
         context.lateWatch?.();
         // The answer opens the window again; until then nothing is offered.
         context.generate = false;
@@ -720,10 +722,8 @@ export function createContentListener(context: ContentSession) {
                   : command.page === "logout"
                     ? extractLogoutObservation(document)
                     : extractSignedInObservation(document, command.known);
-        // The description of a sign-in page carries no text near its code field, so whether
-        // the page says the code was sent is read here (ADR 0027 amendment of 2026-12-24).
-        if (command.page === "login" && (result as { ok: boolean }).ok && saysCodeSent(document))
-          result = { ...(result as object), codeSent: true };
+        if (command.page === "login" && (result as { ok: boolean }).ok)
+          result = { ...(result as object), ...signInPageFacts(document) };
         // A page described without a field says why, for the log (ADR 0019).
         if (
           command.page !== "entry" &&

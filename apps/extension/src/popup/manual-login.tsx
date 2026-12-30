@@ -58,6 +58,14 @@ export function manualReason(reason: string | undefined, t: TFunction, fill = fa
       return t(
         "No login form could be used on this page. Open the site's sign-in page and try again.",
       );
+    case "registration-page":
+      return t(
+        "This looks like a registration page, so Pateat fills in nothing here. Open the site's sign-in page to log in.",
+      );
+    case "registration-filled":
+      return t(
+        "This looks like a registration page, where Pateat already filled in the saved password. Open the site's sign-in page to log in.",
+      );
     case "username-too-long":
       return t(
         "The saved username is too long for this page's field. Correct it in the vault, sync, then reload the page.",

@@ -23,6 +23,24 @@ export const creationText =
  */
 export const newWording =
   /\bnew\b|新しい|(?<!\p{sc=Han})新(?:規)?\s*(?:パスワード|メール)|変更後/iu;
+/**
+ * A field's text as words: `NewPassword`, `new_password` and `#new-password` read as
+ * "New Password", "new password" and "new password".
+ */
+export const fieldWords = (value: string) =>
+  value.replaceAll(/([a-z])([A-Z])/gu, "$1 $2").replaceAll(/[^\p{L}\p{N}]+/gu, " ");
+/**
+ * Words that name the password in use now ("Current password", "Old password",
+ * "現在のパスワード", "今のパスワード", "旧パスワード").
+ */
+export const currentWording =
+  /\b(?:current|old|existing|present)\b|現在|今の|旧\s*パスワード|これまで/iu;
+/**
+ * Words that make a password another secret than the account's: a transaction or transfer
+ * password, a second one, or a PIN, as 「取引パスワード」 or 「第2パスワード」.
+ */
+export const otherSecretWording =
+  /取引|振込|送金|暗証|第\s*[2-9二三]|transaction|transfer|\bsecond(?:ary)?\b|2nd|\bpin\b/iu;
 
 /** A button's whole text that signs in, and does nothing else. */
 const signInButton = new RegExp(

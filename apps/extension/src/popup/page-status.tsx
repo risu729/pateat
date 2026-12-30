@@ -80,6 +80,22 @@ const CONFIRM_FILL: Record<string, string> = {
   "confirm-fill-stopped": "stopped; check the page, vault and settings before continuing",
 };
 
+/** The saved password's fill into a registration page (ADR 0018 amendment of 2026-12-30). */
+const REGISTRATION_FILL: Record<string, { tone: StatusTone; text: string }> = {
+  "registration-fill": {
+    tone: "busy",
+    text: "This looks like a registration page. Pateat is filling in the saved password…",
+  },
+  "registration-filled": {
+    tone: "warn",
+    text: "This looks like a registration page, so Pateat filled in only the saved password, in both password fields, and pressed nothing. Check it, fill in the rest and press the button yourself.",
+  },
+  "registration-fill-stopped": {
+    tone: "warn",
+    text: "This looks like a registration page, but filling in the saved password stopped. Check the password fields and go on yourself.",
+  },
+};
+
 /** Why the page's sign-in did not start a login, in plain words. */
 const NOT_STARTED: Record<string, string> = {
   "logged-in": "this site is already logged in",
@@ -272,6 +288,14 @@ function recipeLines(status: Status, t: TFunction): StatusLine[] {
       tone: "ok",
       text: t("The AI made a recipe for {{what}}.", { what }),
     });
+  else if (generation?.registrationPage)
+    lines.push({
+      id: "generation",
+      tone: "warn",
+      text: t(
+        "The page sent to the AI looks like a registration page, so nothing was filled in there.",
+      ),
+    });
   else if (generation?.outcome === "abstained")
     lines.push({
       id: "generation",
@@ -392,6 +416,10 @@ export function hostnameOf(origin: string): string {
 
 /** The page's verification autofill, beside the login it fills for (ADR 0035). */
 function confirmLines(status: Status, t: TFunction): StatusLine[] {
+  const reason = status.page?.reason ?? "";
+  const registration = Object.hasOwn(REGISTRATION_FILL, reason) && REGISTRATION_FILL[reason];
+  if (registration)
+    return [{ id: "registration-fill", tone: registration.tone, text: t(registration.text) }];
   const code = [status.page?.reason, status.page?.notStarted].find(
     (entry) => entry !== undefined && Object.hasOwn(CONFIRM_FILL, entry),
   );

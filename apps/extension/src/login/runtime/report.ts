@@ -211,9 +211,18 @@ export type LoginReport = (
        * the one account the page shows (amended 2026-11-22) or the page's only matching
        * account (amended 2026-12-10).
        */
-      accountSource?: "login" | "pick" | "shown" | "only";
-      /** For `confirm-fill-stopped`: where the fill stopped (ADR 0035, #1761). */
+      accountSource?: "login" | "pick" | "shown" | "only" | "registration";
+      /**
+       * For `confirm-fill-stopped` and `registration-fill-stopped`: where the fill stopped
+       * (ADR 0035, #1761).
+       */
       stoppedAt?: ConfirmStop;
+      /**
+       * How the fill of a registration page ended (`registration-filled` or
+       * `registration-fill-stopped`, ADR 0018 amendment of 2026-12-30); logged on the device
+       * only.
+       */
+      registrationFill?: true;
       /**
        * For a confirmation fill's rows logged at its end because the page never reported
        * its first step shown: they carry none of the page's fields.
@@ -506,6 +515,11 @@ export type LoginReport = (
        * popup only; the log leaves it out.
        */
       usernameTooLong?: UsernameTooLong;
+      /**
+       * The model made no recipe (`invalid-output` or `no-login-form`) of a first page that
+       * registers an account (ADR 0018 amendment of 2026-12-30).
+       */
+      registrationPage?: true;
       /** How long the request took, once it was answered or failed (ADR 0019). */
       timing?: ServiceTiming;
     }

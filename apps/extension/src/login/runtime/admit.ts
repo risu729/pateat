@@ -15,6 +15,7 @@ import { clearChoice } from "./choice";
 import type {
   Sender,
   Shown,
+  SignInShown,
   ListOffer,
   Announced,
   Unoffered,
@@ -57,7 +58,7 @@ export async function admit(
   helloKey: string,
   sequence: number,
   start?: { path: string; handler?: StartHandlerKind | undefined },
-  signIn?: { path: string; identifier?: true | undefined; passkey?: true | undefined },
+  signIn?: SignInShown,
   shown?: Shown,
   list?: ListOffer,
   entryHello?: Announced,

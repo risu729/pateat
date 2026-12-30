@@ -52,7 +52,7 @@ const start = (fields: { tabId?: number; origin?: string } = {}): LoginReport =>
   route: "password",
   ...fields,
 });
-const refused = (reason: string, repeat?: true): LoginReport => ({
+const refused = (reason: string, repeat?: true): Extract<LoginReport, { type: "refused" }> => ({
   type: "refused",
   tabId,
   origin,
@@ -241,6 +241,25 @@ describe("badgeResult", () => {
     expect(badgeResult(refused("storage-unavailable", true), now)).toBeUndefined();
   });
 
+  it("shows a registration page briefly and as no failure", () => {
+    for (const report of [
+      generation("failed", "invalid-output"),
+      generation("abstained", "no-login-form"),
+    ])
+      expect(badgeResult({ ...report, registrationPage: true } as LoginReport, now)).toEqual({
+        kind: "unsettled",
+        reason: "registration-page",
+        until: now + NOTICE_MS,
+      });
+  });
+
+  it("shows a registration page's fill briefly and as no failure", () => {
+    for (const detail of ["registration-filled", "registration-fill-stopped"])
+      expect(
+        badgeResult({ ...refused("not-started"), detail, registrationFill: true }, now),
+      ).toEqual({ kind: "unsettled", reason: detail, until: now + NOTICE_MS });
+  });
+
   it("fails on unavailable storage and failed generation only", () => {
     expect(badgeResult(refused("storage-unavailable"), now)).toEqual({
       kind: "failed",
@@ -372,6 +391,49 @@ describe("page status", () => {
     // A login that starts later in the tab does not keep it.
     h.badge.observe(start());
     expect(h.badge.status(tabId)).toEqual({ origin, login: { state: "started" } });
+  });
+
+  it("names a registration page until a login of the tab starts", async () => {
+    const h = harness();
+    const registration = {
+      outcome: "failed",
+      reason: "invalid-output",
+      registrationPage: true,
+    } as const;
+    h.badge.observe(report(registration));
+    expect(h.badge.status(tabId)).toEqual({ origin, generation: registration });
+    await h.flush();
+    expect(h.view()).toMatchObject({
+      ...UNSETTLED,
+      title: "Pateat: this looks like a registration page, so nothing was filled in.",
+    });
+    // The site's sign-in page, opened afterwards in the same tab.
+    h.badge.observe(start());
+    expect(h.badge.status(tabId)).toEqual({ origin, login: { state: "started" } });
+    h.badge.observe(attempt({ state: "authenticated" }));
+    expect(h.badge.status(tabId)).toEqual({ origin, login: { state: "authenticated" } });
+  });
+
+  it("forgets that a registration page was only named once it took the password", async () => {
+    const h = harness();
+    h.badge.observe(
+      report({ outcome: "failed", reason: "invalid-output", registrationPage: true }),
+    );
+    h.badge.observe({
+      type: "refused",
+      tabId,
+      origin,
+      reason: "not-started",
+      detail: "registration-filled",
+      registrationFill: true,
+    });
+    expect(h.badge.status(tabId)).toEqual({ origin });
+    await h.flush();
+    expect(h.view()).toMatchObject({
+      ...UNSETTLED,
+      title:
+        "Pateat: this looks like a registration page, so only the saved password was filled in. Check it and go on yourself.",
+    });
   });
 
   it("records a refusal that stops a login until the next login starts", async () => {

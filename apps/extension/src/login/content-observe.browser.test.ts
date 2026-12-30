@@ -374,6 +374,43 @@ describe("login.extract's sent code (ADR 0027 amendment of 2026-12-24)", () => {
   });
 });
 
+describe("login.extract's registration page (ADR 0018 amendment of 2026-12-30)", () => {
+  const extract = async (first: string, page = "login") => {
+    document.body.innerHTML = `<form>${first}<input type="email" name="mail">
+      <input type="password" name="password"><input type="password" name="password_r">
+      <button id="go">Next</button></form>`;
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(200);
+    const token = sent.find((message) => typeof message["token"] === "string")?.["token"];
+    let answer: unknown;
+    for (const listener of listeners)
+      listener(
+        { version: 1, type: "login.extract", token, page },
+        { id: "synthetic-extension" },
+        (value) => (answer = value),
+      );
+    return answer as { ok: boolean; registrationPage?: true };
+  };
+
+  it("is told for a sign-in page's description only, which is still given whole", async () => {
+    expect(await extract("")).toMatchObject({
+      ok: true,
+      observation: { complete: true },
+      registrationPage: true,
+    });
+  });
+
+  it("is not told of a page after a step", async () => {
+    expect(await extract("", "signed-in")).not.toHaveProperty("registrationPage");
+  });
+
+  it("is not told of a password change", async () => {
+    const answer = await extract('<input type="password" name="password_now">');
+    expect(answer.ok).toBe(true);
+    expect(answer).not.toHaveProperty("registrationPage");
+  });
+});
+
 // Yu ID's start page (#2557): the identifier's Next stays disabled until it holds text.
 describe("a start page with a passkey button beside its identifier (ADR 0036, 2026-12-30)", () => {
   const label = "パスキーでログイン";

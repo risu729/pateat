@@ -288,6 +288,16 @@ describe("what the agent is told of a page where no login runs", () => {
     ["a recipe", generation("recipe"), null],
     ["no sign-in form", generation("abstained", "no-login-form"), null],
     [
+      "a refused recipe of a registration page",
+      generation("failed", "invalid-output", { registrationPage: true }),
+      notStarted("registration-page"),
+    ],
+    [
+      "no sign-in form on a registration page",
+      generation("abstained", "no-login-form", { registrationPage: true }),
+      notStarted("registration-page"),
+    ],
+    [
       "too little to go by",
       generation("abstained", "insufficient-evidence"),
       notStarted("generation-abstained:insufficient-evidence"),
@@ -303,6 +313,17 @@ describe("what the agent is told of a page where no login runs", () => {
     ],
   ])("hears %s from the model", (_name, report, next) => {
     expect(nextProgress(asking, report)).toEqual(next);
+  });
+
+  it("hears how a registration page's fill ended, and keeps it", () => {
+    for (const detail of ["registration-filled", "registration-fill-stopped"]) {
+      const told = notStarted(detail);
+      expect(nextProgress(undefined, refused("not-started", detail))).toEqual(told);
+      expect(nextProgress(notStarted("registration-page"), refused("not-started", detail))).toEqual(
+        told,
+      );
+      expect(nextProgress(told, refused("not-started", "no-recipe-on-path"))).toBeUndefined();
+    }
   });
 
   it("keeps that the saved username is too long over the recipe not starting", () => {
@@ -329,6 +350,7 @@ describe("what the agent is told of a page where no login runs", () => {
   it("keeps why the model gave no recipe over the path having none", () => {
     const report = refused("not-started", "no-recipe-on-path");
     expect(nextProgress(notStarted("generation-sent"), report)).toBeUndefined();
+    expect(nextProgress(notStarted("registration-page"), report)).toBeUndefined();
     expect(nextProgress(notStarted("vault-unavailable"), report)).toEqual(
       notStarted("no-recipe-on-path"),
     );
