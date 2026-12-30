@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalSettings } from "@pateat/contracts";
+import { parseLoginRecipe, type LocalSettings } from "@pateat/contracts";
 import type { AgentChoice, AgentNotice } from "../../vault/managed-accounts";
 import type { LoginGeneration } from "../runtime/deps";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
@@ -9,7 +9,7 @@ const { createRuntimeTestHarness } = await import("./harness");
 const { createManagedFixture } = await import("./managed-fixture");
 
 const tools = createRuntimeTestHarness(fake);
-const { origin, connectionId, liveDefault, liveItemPolicy } = tools;
+const { origin, connectionId, liveDefault, liveItemPolicy, recipe, target: byId } = tools;
 const { fixture, loginItem, recorded, typed, reset, closeTab } = createManagedFixture(
   fake,
   tools,
@@ -290,6 +290,99 @@ describe("the account an agent names", () => {
       expect(fake.state.session["pateat.login-agent-progress.v1"]).toEqual([]),
     );
     fake.state.openTabs = undefined;
+  });
+
+  describe("a page of a login that asks for a detail Pateat cannot fill", () => {
+    const reason = "detail-unlinked:birth-date.phone-last-4";
+    const needs = { site, state: "running", reason };
+    const { completion: _unlearned, ...unlearned } = recipe;
+    const asks = parseLoginRecipe({
+      ...unlearned,
+      completion: [{ target: byId("logout") }],
+      handlers: [
+        {
+          kind: "detail",
+          path: "/signin",
+          fields: [
+            { detail: "birth-date", format: "yyyymm", target: byId("birth") },
+            { detail: "phone-last-4", target: byId("phone") },
+          ],
+          target: byId("confirm"),
+        },
+      ],
+    });
+    const memo = { name: "電話", type: 0, linkedId: null, code: false } as const;
+    function detailFixture() {
+      const h = agentFixture([id(1)], {}, [loginItem({ id: id(1), fields: [memo] })]);
+      const read = h.mine.field.getMockImplementation()!;
+      h.mine.field.mockImplementation(async (snapshot, item, slot, ...rest) =>
+        slot === "custom.0"
+          ? { kind: "text", value: "Changed on 2024-05-10, reference 4321" }
+          : read(snapshot, item, slot, ...rest),
+      );
+      h.recipes.recipe.mockResolvedValue(asks);
+      return h;
+    }
+    async function stopped() {
+      const h = detailFixture();
+      await h.hello();
+      await vi.waitFor(() =>
+        expect(recorded()).toMatchObject([{ state: "watching", outcome: "challenge" }]),
+      );
+      return h;
+    }
+    beforeEach(() => {
+      fake.state.observedPath = "/signin";
+      fake.state.present = new Set(["password", "login"]);
+      fake.state.onExecute = async (message) => {
+        const { step } = message["operation"] as { step: { kind: string } };
+        if (step.kind === "click") fake.state.present = new Set(["birth", "phone", "confirm"]);
+      };
+    });
+    afterEach(() => {
+      fake.state.onExecute = undefined;
+      fake.state.present = undefined;
+      fake.state.openTabs = undefined;
+    });
+
+    it("is told at once with the detail's name, never as a challenge", async () => {
+      const h = await stopped();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.told).toEqual([{ site, state: "running" }, needs]);
+      expect(typed()).not.toContain("4321");
+      expect(JSON.stringify(h.told)).not.toContain("2024");
+    });
+
+    it("is withdrawn with its page, while the login goes on", async () => {
+      const h = await stopped();
+      await vi.waitFor(() => expect(h.told.at(-1)).toEqual(needs));
+      fake.state.present = new Set(["next"]);
+      await h.hello({ documentId: "next" }, false);
+      await vi.waitFor(() => expect(h.told.at(-1)).not.toEqual(needs));
+      expect(h.told.at(-1)).toMatchObject({ site, state: "running" });
+    });
+
+    it("is withdrawn when the page moves to another path by itself", async () => {
+      const h = await stopped();
+      await vi.waitFor(() => expect(h.told.at(-1)).toEqual(needs));
+      for (const listener of fake.state.updated) listener(1, { url: `${origin}/home` });
+      await vi.waitFor(() => expect(h.told.at(-1)).toEqual({ site, state: "running" }));
+    });
+
+    it("is still told after a worker restart", async () => {
+      await stopped();
+      await vi.waitFor(() =>
+        expect(fake.state.session["pateat.login-agent-progress.v1"]).toMatchObject([
+          { tabId: 1, state: "running", reason },
+        ]),
+      );
+      fake.state.openTabs = [1];
+      const after = detailFixture();
+      await vi.waitFor(() => expect(after.told).toEqual([needs]));
+      await after.hello({}, false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(after.told).toEqual([needs]);
+    });
   });
 
   it("says that a login failed whose switch to the named account could not be clicked", async () => {

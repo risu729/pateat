@@ -79,6 +79,12 @@ the login page's description only, so this ADR's judge and its split values are
 unchanged
 ([below](#amendment-2026-11-21-an-identifier-split-over-several-inputs)).
 
+Amended on 2026-12-30 by an agent, after
+[#2545](https://github.com/risu729/pateat/issues/2545): without a confirmed
+link, a login reads the fields named as a birth date or phone number, strictly,
+to find the one that gives it
+([amendment](#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail)).
+
 Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
 (owner, 03:57 UTC, implemented): a login whose site shows a failure no longer
@@ -216,16 +222,18 @@ another detail. A stored birth date is read, after NFKC, as year, month and day
 from `1990-04-01`, `1990/4/1`, `1990.04.01`, `1990年4月1日` or `19900401`; any
 other text is not a date. For the last four digits and a card code, digits are
 what is left after removing all but ASCII digits (after NFKC), and fewer than
-the value needs (four, or a card code's three) is no value. A card number or a
-PIN must be written, after NFKC, as digits alone, perhaps grouped by spaces or
-hyphens; any other text, such as `12ab34` or a note beside the PIN, is no value,
-and so are fewer or more digits than the table allows. An expiry month is 1 to
-12, and a two-digit year is 20yy. No value is unreadable (`detail-unreadable`).
-A format written with `/` or `-` never goes into a number input, which takes
-digits only. The value is made in the service worker right after the vault read:
-a whole phone number never reaches the page's content script, and a whole card
-number reaches it only for a `card-number` input's fill. A value split over
-several inputs reaches it only as its parts
+the value needs (four, or a card code's three) is no value. A phone number whose
+field nobody linked is read more strictly
+([amendment of 2026-12-30](#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail)).
+A card number or a PIN must be written, after NFKC, as digits alone, perhaps
+grouped by spaces or hyphens; any other text, such as `12ab34` or a note beside
+the PIN, is no value, and so are fewer or more digits than the table allows. An
+expiry month is 1 to 12, and a two-digit year is 20yy. No value is unreadable
+(`detail-unreadable`). A format written with `/` or `-` never goes into a number
+input, which takes digits only. The value is made in the service worker right
+after the vault read: a whole phone number never reaches the page's content
+script, and a whole card number reaches it only for a `card-number` input's
+fill. A value split over several inputs reaches it only as its parts
 ([below](#values-split-over-several-inputs)).
 
 ### Card numbers, expiry dates and PINs
@@ -671,16 +679,20 @@ identity's phone number, or in a custom field named as a birth date in an
 identity or a secure note.
 
 A birth date or phone number with no saved link the device may read, as one to
-another site's login item, and exactly one candidate skips steps 1 to 4 (decided
-13): the login fills it and presses the button as for a linked value, and keeps
-the link for the tab as a **Fill** does, saved once the login ends
-`authenticated`. An item with re-prompt that waits for the master password is
-asked for as a linked one is ([below](#items-with-bitwardens-re-prompt)).
-Refused, as when the login is rejected or the handler's page shows again, or its
-link removed with **Remove**, the candidate is not filled unasked again in that
-browser session; its key (site, login item, detail, item and field) is kept in
-`storage.session`, and the popup still offers it. A link refused but not yet
-removed is not filled as the only candidate either.
+another site's login item, skips steps 1 to 4 when a candidate's value gives it
+and no other candidate gives or may give another value (decided 13, as read by
+the
+[amendment of 2026-12-30](#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail)):
+the login fills that candidate, the first when several give the same value, and
+presses the button as for a linked value, and keeps the link for the tab as a
+**Fill** does, saved once the login ends `authenticated`. An item with re-prompt
+that waits for the master password is asked for as a linked one is
+([below](#items-with-bitwardens-re-prompt)). Refused, as when the login is
+rejected or the handler's page shows again, or its link removed with **Remove**,
+the candidate is not filled unasked again in that browser session; its key
+(site, login item, detail, item and field) is kept in `storage.session`, and the
+popup still offers it. A link refused but not yet removed is not filled as such
+a candidate either.
 
 ### The card guess
 
@@ -807,7 +819,9 @@ used since every linked value is filled; kept for a detail that a later owner
 decision stops filling), `detail-unlinked`, `detail-reprompt` (the only linked
 value is in an item that waits for the master password, which the window then
 asks for; decided 12), `detail-unreadable` (the linked value is not a date or an
-expiry month and year, or has too few or too many digits) and
+expiry month and year, or has too few or too many digits, or the field of a
+birth date or phone number without a link does not give it for sure at the fill)
+and
 `detail-unavailable` (the vault could not give the linked value at the fill); a
 login that meets either stops as a changed policy (`field-unavailable`). It
 gains `detail-unfit` too: a split value fits none of its inputs, as when no
@@ -1037,3 +1051,75 @@ what is hidden in the names and when it is asked are in
   refusal removes them. They are written only while the login has no card link,
   and the device keeps that they came from a guess
   ([ADR 0035](0035-page-kinds-per-site.md#how-often-a-guess-is-made)).
+
+## Amendment 2026-12-30: a field counts only with a value that gives the detail
+
+My Digital Connect asked for the last four digits of the phone number, and the
+login filled nothing
+([#2545](https://github.com/risu729/pateat/issues/2545)). A field of the login
+item named 「電話」 held a memo with a date instead of a number. By its name it
+was a second candidate beside the identity's phone number, so no field was the
+only one. Had it been the only one, digits of the memo would have been
+submitted, as any text with four digits gave its last four. Decided 13 asks for
+the only field that gives the detail, not the only one named so. An agent chose
+these details, for a birth date or phone number without a usable link:
+
+- **The value decides.** The login reads each candidate, as a fill would. A
+  value gives the detail, gives none, or is unclear. Candidates that give none
+  are left out. The login fills the one that is left, or the first of several
+  that give the same date or digits. That last part is an agent's reading of
+  decided 13, not the owner's words: the owner said "exactly one field", and
+  several fields with the same value leave nothing to choose between.
+- **An unclear value** may hold another value, so nothing is filled when one of
+  several candidates has it. An only candidate with it is not filled either: the
+  page is left to the person, and the popup offers the field, whose own **Fill**
+  takes the last four digits as they are. Only when that candidate could not be
+  read to choose it does the login enter the page first: a value that then gives
+  nothing for sure ends the login `policy-changed` with `detail-unreadable`, as
+  any unreadable value does, and the popup offers nothing.
+- **A phone number** gives its digits only when it is complete and is the only
+  number in the text beside dates and times. A Japanese number has 11 digits
+  from 050 to 090 and else 10, starting with 0, or with +81 and perhaps the 0. A
+  number of another country starts with + and has 10 to 15 digits. Digits of
+  either width and the usual separators count: spaces, hyphens and other dashes,
+  brackets and dots. It must also be the last number in the text, because the
+  link that the login then keeps reads the last four digits of the whole text. A
+  Japanese number has at most three groups, and its last one has 3, 4 or at
+  least 7 digits, so a range of dates such as `01.04-30.06.24` is not one. A
+  value of exactly four digits gives them only when the field's own name says
+  that it holds the last four (下4桁, 下四桁, `last 4`, `last four` or `last-4`)
+  and names no password, code or PIN. In any other field it is unclear, as it
+  may be a PIN or a year.
+- **None and unclear.** A phone field gives none only when nothing like a number
+  is left without the dates and times, as for `2024年5月10日に変更`. Eight
+  digits that read as a date, such as `20121231`, count as one, also where they
+  are a phone number without its area code. Everything else is unclear, such as
+  `下4桁 5678`, two numbers, a number without its area code or plus sign, or
+  `03-1234-5678 (12)`. A text that is no date Pateat reads gives no birth date
+  only when it has no digit, kanji number or era name, so `昭和55年4月1日` is
+  unclear. The rule rejects some real numbers rather than submit a wrong one.
+- **A candidate that cannot be read** may hold another value too, so none of
+  several is filled then. A failed read is such a case. So is an item other than
+  the login's with Bitwarden's re-prompt, on any site, unless the login holds
+  the master password; none of the candidates is read then. An only candidate is
+  read again for the fill, or asked for as before, and filled only when its
+  value is clear, also after the master password. More than 20 candidates are
+  not read, and none is filled.
+- **Refused values.** Fields that give the same value are refused together. The
+  field of a refused and removed link of a birth date or phone number is not
+  filled unasked again in that browser session either, as a refused candidate is
+  not. Before, the next login could submit the same value once more.
+- **What is kept.** The login reads only the details whose inputs are writable,
+  in the handler's order, until one can be filled. It keeps in memory which
+  fields gave the detail, never a value, so the fill reads only its own field.
+  No value is logged or sent.
+
+A confirmed link still comes first for its detail. For that detail the login
+reads no other field, and it takes the last four digits of the linked value as
+before, whatever else the text holds, because the person chose the field. The
+popup shows and fills the same digits. On a page that takes one of several
+details, another detail without a link may still be read to choose its field.
+Every other detail is unchanged: a secret question's answer, a member ID, a PIN
+and a card's details are filled only from a confirmed link. The agent of a
+managed browser learns which detail Pateat cannot fill
+([ADR 0093](0093-recludat-managed-vault.md#amendment-the-agent-learns-which-detail-is-missing-2026-12-30)).

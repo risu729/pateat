@@ -23,7 +23,7 @@ import { asksPasskey, observe, passkeyStepAnswered } from "./reconcile";
 import { handlerOrder, codeFieldOf, markerProof, autoSubmitted } from "./steps";
 import { readSignInState, reconcileBounded } from "./sign-in";
 import { current, report, change, reportHandlerMiss } from "./attempt";
-import { type LoginReport } from "./report";
+import { type LoginReport, unfilledDetails } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
 import { popupDetailFill } from "./detail-popup";
 import { allowed } from "./plan-2";
@@ -499,7 +499,7 @@ export async function enterHandler(
   });
   if (!observable.length) return false;
   const reportHandler = (
-    entry: (typeof entries)[number],
+    { handler, index }: (typeof entries)[number],
     outcome: Extract<LoginReport, { type: "handler" }>["outcome"],
   ) =>
     report(rt, run.live.document, {
@@ -508,10 +508,11 @@ export async function enterHandler(
       origin: run.live.document.origin,
       recipeId: run.recipe.id,
       recipeRevision: run.recipe.revision,
-      handler: entry.index,
-      kind: entry.handler.kind,
+      handler: index,
+      kind: handler.kind,
       outcome,
-      steps: handlerSteps(entry.handler).length,
+      steps: handlerSteps(handler).length,
+      ...unfilledDetails(handler, outcome),
     });
   const orderOf = (kind: LoginHandler["kind"]) =>
     kind === "passkey" && passkeyBefore ? -1 : handlerOrder[kind];
@@ -815,7 +816,7 @@ export async function enterHandler(
           itemId: wait.itemId,
           fieldId: wait.fieldId,
         },
-        { targets: wait.targets },
+        { targets: wait.targets, ...(wait.proposed ? { proposed: true } : {}) },
       ).catch(() => undefined);
     return true;
   }

@@ -87,9 +87,11 @@ export const ownItemDetails: readonly LoginDetail[] = ["secret-answer", "member-
  * The person's own details, read only from an identity, the login item or a secure note,
  * never another site's login or a card (ADR 0061, owner 2026-11-21 10:12 UTC).
  */
-export const personalDetails: readonly LoginDetail[] = ["phone-last-4", "birth-date"];
+export const personalDetails = ["phone-last-4", "birth-date"] as const satisfies LoginDetail[];
+export type PersonalDetail = (typeof personalDetails)[number];
 /** Whether `detail` is one of the person's own details (`personalDetails`). */
-export const isPersonalDetail = (detail: LoginDetail) => personalDetails.includes(detail);
+export const isPersonalDetail = (detail: LoginDetail): detail is PersonalDetail =>
+  (personalDetails as readonly LoginDetail[]).includes(detail);
 
 /** Whether an item is a card: it has a card's built-in fields. */
 export const isCard = (item: Pick<VaultItemMetadata, "fields">) =>
@@ -540,22 +542,114 @@ export function detailCandidates(
     .map(({ entry: { rank: _rank, near: _near, ...candidate } }) => candidate);
 }
 
+/** Dashes of a typed number that NFKC keeps, with the long vowel mark typed for one. */
+const DASHES = /[\u2010-\u2015\u2212\u30fc]/gu;
+const YEAR = "(?:19|20)[0-9]{2}";
+const MONTH = "(?:0?[1-9]|1[0-2])";
+const DAY = "(?:0?[1-9]|[12][0-9]|3[01])";
+/** Dates and times in a text, none of them a part of a longer number. */
+const DATES = [
+  // In groups, the year first or last and perhaps of two digits; or a year and month.
+  String.raw`(?<![0-9+]|[0-9][-./])(?:(?:${YEAR}|[0-9]{2})[-./]${MONTH}[-./]${DAY}|${YEAR} ${MONTH} ${DAY}|${YEAR}[-./]${MONTH}|(?:${DAY}[-./]${MONTH}|${MONTH}[-./]${DAY})[-./](?:${YEAR}|[0-9]{2}))(?![0-9]|[-./][0-9])`,
+  String.raw`(?<![0-9]|[0-9][-./])(?:${YEAR}年|[0-9]{1,2}[年月日時分秒])`,
+  // As 8 digits, perhaps with a time after them.
+  String.raw`(?<![0-9+])${YEAR}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])(?:[0-9]{4}|[0-9]{6})?(?![0-9])`,
+  String.raw`(?<![0-9:]|[0-9][-./])[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?(?![0-9:]|[-./][0-9])`,
+].map((date) => new RegExp(date, "gu"));
+/** A digit of any script, or two or more kanji numerals. */
+const NUMBER_LIKE = /\p{N}|[〇一二三四五六七八九十百千]{2,}/u;
+const ERA = /明治|大正|昭和|平成|令和/u;
+/** A run of digits and the usual separators of a phone number. */
+const NUMBER = /\+?\(?[0-9](?:[-0-9() .]*[0-9])?/u;
+/** A Japanese number: 11 digits from 050 to 090, else 10, also after +81 with or without the 0. */
+const JAPANESE = /^(?:0|\+810?)(?:[5-9]0[0-9]{8}|(?![5-9]0)[1-9][0-9]{8})$/u;
+
+/** A field name that says the field holds only the last four digits. */
+const LAST_FOUR = /下\s*[4四]\s*桁|\blast[\s-]*(?:4|four)\b/u;
+/** A field name that names a password, a code or, with `pinName`, a PIN. */
+const CODE_NAME = /pass|code|パスワード|コード|認証|確認番号/u;
+
+/** Whether a field's label says it holds the last four digits, and not of a secret. */
+function holdsLastFour(fieldLabel: string): boolean {
+  const name = fieldLabel.normalize("NFKC").toLowerCase();
+  return LAST_FOUR.test(name) && !CODE_NAME.test(name) && !pinName.test(name);
+}
+
+/** Whether `number`, a run of `NUMBER`, is one complete phone number and nothing after it. */
+function isPhoneNumber(number: string): boolean {
+  const written = number.replace(/[^+0-9]/gu, "");
+  const groups = number.match(/[0-9]+/gu) ?? [];
+  const lastGroup = groups.at(-1) ?? "";
+  // A range of dates may have as many digits in all, in more groups or a last one of 1, 2 or 6.
+  if (JAPANESE.test(written))
+    return (
+      groups.length <= (number.startsWith("+") ? 5 : 3) && /^(?:.{3,4}|.{7,})$/u.test(lastGroup)
+    );
+  // Another country's lengths are not known, so a group after 10 digits may be an extension.
+  return /^\+(?!0|81)[0-9]{10,15}$/u.test(written) && written.length - lastGroup.length <= 10;
+}
+
 /**
- * The one field a birth date or phone number is filled from without a link (ADR 0061,
- * owner 2026-11-21 10:12 UTC): the only candidate `detailCandidates` finds for it, as
- * when the person keeps one identity with a phone number. Undefined for any other detail,
- * and when there are none or several, which the popup offers.
+ * What a field's value says of a birth date or phone number when no person linked the field
+ * (ADR 0061): the detail, as `shownDetail` writes it; `none` when the text holds nothing like
+ * it, as a memo with only a date in a phone field; or `unclear`, when it may hold one that
+ * cannot be told for sure. A phone number must be the only number beside dates and times, and
+ * the last one: the link the login then keeps reads the text's last four digits. Four digits
+ * alone are the phone number's only where `fieldLabel`, the field's own label, says so.
  */
-export function proposedField(
-  settings: LocalSettings,
-  catalog: VaultCatalog,
-  connection: VaultConnectionMetadata,
+export function unlinkedDetail(
+  detail: PersonalDetail,
+  value: string,
+  fieldLabel: string,
+): { gives: string } | "none" | "unclear" {
+  const shown = shownDetail(detail, value);
+  let text = value.normalize("NFKC").replace(DASHES, "-");
+  if (detail === "birth-date") {
+    if (shown !== undefined) return { gives: shown };
+    return NUMBER_LIKE.test(text) || ERA.test(text) ? "unclear" : "none";
+  }
+  if (/^\s*\d{4}\s*$/u.test(text) && shown !== undefined && holdsLastFour(fieldLabel))
+    return { gives: shown };
+  // No phone number holds this character, so it also ends one beside the date.
+  for (const date of DATES) text = text.replace(date, "|");
+  if (!NUMBER_LIKE.test(text)) return "none";
+  const number = NUMBER.exec(text)?.[0];
+  return number !== undefined &&
+    shown === digitsOf(number).slice(-4) &&
+    isPhoneNumber(number) &&
+    !NUMBER_LIKE.test(text.replace(number, "|"))
+    ? { gives: shown }
+    : "unclear";
+}
+
+/**
+ * Which of `candidates` a birth date or phone number may be filled from without a link (ADR
+ * 0061, owner 2026-11-21 10:12 UTC): those whose value gives the detail (`unlinkedDetail`),
+ * while all of them give the same one and none is unclear. `read` answers a candidate's value,
+ * or undefined when it cannot be read. Such a candidate may give another value, so then none
+ * of several may be filled; an only candidate still may, as its fill reads it again or asks for
+ * the master password first. None for any other detail.
+ */
+export async function givingFields(
   detail: LoginDetail,
-  page: { host: string; loginItemId: string },
-): DetailCandidate | undefined {
-  if (!isPersonalDetail(detail)) return undefined;
-  const found = detailCandidates(settings, catalog, connection, detail, page, 2);
-  return found.length === 1 ? found[0] : undefined;
+  candidates: readonly DetailCandidate[],
+  read: (candidate: DetailCandidate) => Promise<string | undefined>,
+): Promise<DetailCandidate[]> {
+  if (!isPersonalDetail(detail)) return [];
+  const giving: DetailCandidate[] = [];
+  let given: string | undefined;
+  for (const candidate of candidates) {
+    // Serial reads through the shared vault host, as for a fill.
+    // eslint-disable-next-line no-await-in-loop
+    const value = await read(candidate);
+    if (value === undefined) return candidates.length === 1 ? [candidate] : [];
+    const said = unlinkedDetail(detail, value, candidate.fieldLabel);
+    if (said === "none") continue;
+    if (said === "unclear" || (given !== undefined && said.gives !== given)) return [];
+    given = said.gives;
+    giving.push(candidate);
+  }
+  return giving;
 }
 
 /**

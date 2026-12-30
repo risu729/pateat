@@ -1,11 +1,13 @@
 import {
   type AttemptTimes,
   type LoginAttemptMetadata,
+  type LoginHandler,
   type ChooserClick,
   type PageKind,
   type LoginRoute,
   type LogoutPurpose,
   type LoginDetail,
+  type SignInDetail,
 } from "@pateat/contracts";
 import type { AttemptSpans } from "./spans";
 import type { AttemptMethods } from "./methods";
@@ -831,7 +833,7 @@ export type LoginReport = (
        * for a shown input, `detail-reprompt` when the only linked value is in an item that
        * waits for the master password, which the chooser window asks for before the fill,
        * `detail-unreadable` when the linked value is no date or has too
-       * few digits, `detail-unavailable` when the vault could not give it, `detail-unfit`
+       * few digits, or a value without a link does not give the detail for sure, `detail-unavailable` when the vault could not give it, `detail-unfit`
        * when a value split over several inputs fits none of them, as when no option of a
        * select matches its part or a card's digits do not fit its boxes, and, about the
        * site's links, `detail-saved` when the popup's fill was saved after the login was
@@ -869,6 +871,11 @@ export type LoginReport = (
        * still showed beside it. Codes only, never page text.
        */
       why?: string;
+      /**
+       * With `detail-unlinked`: the kinds of detail the page asks for, each of them enough
+       * for it, which the agent of a managed browser is told (ADR 0093).
+       */
+      details?: SignInDetail[];
     }
 ) & {
   /**
@@ -886,3 +893,9 @@ export type LoginReport = (
  */
 export const reportLeavesLog = (report: LoginReport): boolean =>
   !(report.type === "attempt" && report.ssoChild === true);
+
+/** The kinds of detail a page asks for that Pateat cannot fill, for a handler's report. */
+export const unfilledDetails = (handler: LoginHandler, outcome: string) =>
+  handler.kind === "detail" && outcome === "detail-unlinked"
+    ? { details: handler.fields.map(({ detail }) => detail) }
+    : {};

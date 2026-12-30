@@ -57,21 +57,12 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
     fake.state.cardHints = undefined;
     fake.state.question = undefined;
   });
-  const securityKey = { by: "text" as const, value: "Use security key" };
-  const keyHandler = { kind: "passkey" as const, path: "/login/webauthn", target: securityKey };
   const { completion: _unlearned, ...unlearned } = recipe;
-  void parseLoginRecipe(unlearned);
   const home = [{ target: target("logout") }];
-  void parseLoginRecipe({ ...unlearned, completion: home, handlers: [keyHandler] });
-  void parseLoginRecipe({ ...unlearned, revision: 2, handlers: [keyHandler] });
-  void vi.fn(async () => ({ passkey: true, discoverable: false }));
   const observation = (path: string, candidates: unknown[]) => ({
     ok: true,
     observation: { version: 1, origin, path, language: "en", complete: true, candidates },
   });
-  void observation("/login/webauthn", [
-    { id: "c1", role: "button", target: securityKey, label: "Use security key" },
-  ]);
   const homePage = observation("/home", [
     { id: "c1", role: "button", target: target("logout"), label: "Sign out" },
   ]);
@@ -201,8 +192,11 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
     });
     const birthLink = linkTo("birth-date", { itemId: identityId, field: { custom: "生年月日" } });
     const phoneLink = linkTo("phone-last-4", { itemId: identityId, field: "identity.phone" });
+    // The note's birth date differs from the identity's, so neither is filled without a link.
     const values = (h: ReturnType<typeof harness>, read: Record<string, string>) =>
-      h.fields.mockImplementation(async ({ fieldId }) => read[fieldId] ?? "synthetic-secret");
+      h.fields.mockImplementation(async ({ account, fieldId }) =>
+        account.itemId === noteId ? "1985-12-31" : (read[fieldId] ?? "synthetic-secret"),
+      );
     const birthValue = { [birthField]: "1990-04-01" };
     const detailFills = () =>
       fake.state.messages.filter(
@@ -299,7 +293,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
     });
     describe("no usable link", () => {
       const offersKey = "pateat.login-detail-offers.v1";
-      it("stops at the handler and keeps it for the popup, reading no detail", async () => {
+      it("stops at the handler and keeps it for the popup when the fields differ or give nothing", async () => {
         onClick({ login: toConfirm, confirm: toHome });
         const { h, report } = start([]);
         expect(await h.hello()).toEqual({ ok: true });
@@ -308,7 +302,8 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         );
         expect(detailFills()).toEqual([]);
         expect(clicks("confirm")).toBe(0);
-        expect(reads(h)).toEqual([[itemId, "login.password"]]);
+        const readFields = ["login.password", birthField, birthField, "identity.phone", phoneField];
+        expect(reads(h).map(([, fieldId]) => fieldId)).toEqual(readFields);
         expect(handlerReports(report)).toEqual([[0, "detail", "detail-unlinked", 2]]);
         // The offer names the login's document, its login item and the handler's inputs,
         // never a value or an item name.
@@ -339,7 +334,8 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         );
         expect(detailFills()).toEqual([]);
         expect(clicks("confirm")).toBe(0);
-        expect(reads(h)).toEqual([[itemId, "login.password"]]);
+        const readFields = ["login.password", "identity.phone", phoneField];
+        expect(reads(h).map(([, fieldId]) => fieldId)).toEqual(readFields);
         expect(handlerReports(report)).toEqual([[0, "detail", "detail-unlinked", 2]]);
         await vi.waitFor(() =>
           expect(fake.state.session[offersKey]).toEqual([
@@ -576,12 +572,16 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         fake.state.messages.filter((entry) => entry.type === "login.detail.fill");
       const pendingKey = "pateat.login-pending-details.v1";
       const offersKey = "pateat.login-detail-offers.v1";
+      /** A login that found no field to fill from. The vault gives `read` only afterwards. */
       async function stopped(read: Record<string, string> = birthValue) {
         vi.useFakeTimers();
         onClick({ login: toConfirm, confirm: toHome });
-        const started = start([], read);
+        const started = start([]);
+        started.h.fields.mockImplementation(async () => "synthetic-secret");
         expect(await started.h.hello()).toEqual({ ok: true });
         await until(settled("watching", "challenge"), 10_000);
+        started.h.fields.mockClear();
+        values(started.h, read);
         return started;
       }
       async function signedIn(h: ReturnType<typeof harness>) {
@@ -607,7 +607,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
                 format: "yyyymm",
                 candidates: [
                   shown(source(birthField, "生年月日"), "1990-04-01"),
-                  shown(note, "1990-04-01"),
+                  shown(note, "1985-12-31"),
                 ],
               },
               // A field whose value has no phone number is not listed.
@@ -849,7 +849,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           reason: "document-gone",
         });
         expect(popupFills()).toEqual([]);
-        expect(reads(h)).toEqual([[itemId, "login.password"]]);
+        expect(reads(h)).toEqual([]);
       });
       it.each([
         ["its button", "confirm"],
@@ -862,14 +862,14 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           reason: "document-gone",
         });
         expect(popupFills()).toEqual([]);
-        expect(reads(h)).toEqual([[itemId, "login.password"]]);
+        expect(reads(h)).toEqual([]);
       });
       it("fills nothing once the login item may no longer be used", async () => {
         const { h } = await stopped();
         h.settings.settings.itemPolicies = [liveItemPolicy(itemId, { excluded: true })];
         expect(await fill(h, "synthetic-document")).toEqual({ ok: false, reason: "unavailable" });
         expect(popupFills()).toEqual([]);
-        expect(reads(h)).toEqual([[itemId, "login.password"]]);
+        expect(reads(h)).toEqual([]);
       });
       it.each([
         ["a field the popup did not offer", { fieldId: "login.password" }],
@@ -883,7 +883,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           reason: "not-a-candidate",
         });
         expect(popupFills()).toEqual([]);
-        expect(reads(h)).toEqual([[itemId, "login.password"]]);
+        expect(reads(h)).toEqual([]);
       });
       it("fills nothing from a value that is no date, or that the vault cannot give", async () => {
         const { h } = await stopped({ [birthField]: "spring of 1990" });

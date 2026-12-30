@@ -28,14 +28,19 @@ import { RemoteReadError, type LoginFieldSource } from "../vault";
 import {
   detailCandidates,
   detailFieldIds,
+  detailFieldLabel,
   detailFieldValues,
   detailValue,
+  givingFields,
+  isPersonalDetail,
   linkedField,
-  proposedField,
+  MAX_DETAIL_CANDIDATES,
   savedDetailLink,
   savedDetailLinks,
+  type DetailCandidate,
   type DetailFillValue,
   type DetailOwner,
+  unlinkedDetail,
   waitsForMasterPassword,
 } from "../details";
 import {
@@ -64,9 +69,9 @@ export const refusalKey = (
 ) => detailKey(owner, detail, field);
 
 /**
- * The link a login makes from the only candidate for a birth date or phone number
- * (`proposedField`, ADR 0061): the candidate's item and its field, a custom one by its
- * reference. Undefined when the field has no reference.
+ * The link a login makes from a field that gives a birth date or phone number without one
+ * (`givingFields`, ADR 0061): its item and the field, a custom one by its reference.
+ * Undefined when the field has no reference.
  */
 export function proposedLink(
   _rt: Runtime,
@@ -98,9 +103,9 @@ export const proposalKey = (_rt: Runtime, link: DetailLink) =>
   ]);
 
 /**
- * Keeps a login from filling `link`'s field as the only candidate unasked again in this
- * browser session (ADR 0061), once the site refused it or the person removed it. The
- * popup still offers it. The oldest of the 256 kept go first.
+ * Keeps a login from filling `link`'s field unasked again in this browser session (ADR
+ * 0061), once the site refused it or the person removed it. The popup still offers it. The
+ * oldest of the 256 kept go first.
  */
 export function declineProposal(rt: Runtime, link: DetailLink): void {
   const key = proposalKey(rt, link);
@@ -111,33 +116,96 @@ export function declineProposal(rt: Runtime, link: DetailLink): void {
 }
 
 /**
+ * The fields a login may fill a birth date or phone number from without a link
+ * (`givingFields`), read as the fill reads them. Another item than the login's with
+ * Bitwarden's re-prompt is not read to choose, on any site, unless the login holds the
+ * master password, so nothing is read when it is one of several. The result is kept while
+ * the candidates and the vault stay the same, so the fill after the input's choice reads only
+ * its own field. Empty when the values read allow no fill, undefined when none can tell.
+ */
+async function readGivingFields(
+  rt: Runtime,
+  run: Execution,
+  { settings, catalog }: Pick<Authorized, "settings" | "catalog">,
+  { owner, connection }: NonNullable<ReturnType<typeof detailOwner>>,
+  detail: SignInDetail,
+): Promise<DetailCandidate[] | undefined> {
+  if (!isPersonalDetail(detail)) return undefined;
+  const candidates = detailCandidates(
+    settings,
+    catalog,
+    connection,
+    detail,
+    { host: new URL(owner.origin).hostname, loginItemId: owner.itemId },
+    MAX_DETAIL_CANDIDATES + 1,
+  );
+  // More than are ever read for one detail: one left out may give another value.
+  if (!candidates.length || candidates.length > MAX_DETAIL_CANDIDATES) return undefined;
+  const ids = candidates.map(({ itemId, fieldId }) => [itemId, fieldId]);
+  const key = JSON.stringify([detail, connection.snapshotId, ids]);
+  const known = run.givingFields?.get(key);
+  if (known) return known;
+  const { verified } = detailSite(rt, run.metadata.id, connection.id, run.live.url);
+  const reprompted = new Set(
+    connection.items.flatMap(({ id, reprompt }) =>
+      reprompt && !verified && id !== owner.itemId ? [id] : [],
+    ),
+  );
+  if (candidates.some(({ itemId }) => reprompted.has(itemId)))
+    return candidates.length === 1 ? candidates : undefined;
+  let unread = false;
+  const giving = await givingFields(detail, candidates, async ({ itemId, fieldId }) => {
+    const read = current(rt, run)
+      ? await readDetail(
+          (request) => readField(rt, run, request, itemId !== owner.itemId),
+          run.metadata.account,
+          connection,
+          detail,
+          itemId,
+          fieldId,
+        ).catch(() => undefined)
+      : undefined;
+    unread ||= read === undefined;
+    return read?.[0];
+  });
+  if (unread) return giving.length ? giving : undefined;
+  (run.givingFields ??= new Map()).set(key, giving);
+  return giving;
+}
+
+/**
  * The field a login fills `detail` from (ADR 0061): its saved link's, unless the site
  * refused it; else, for a birth date or phone number without a link the device may read,
- * the only candidate (`proposedField`, owner 2026-11-21 10:12 UTC), with the link it makes, unless
- * the site refused that one in this browser session.
+ * the first field that gives it, while no other gives another value (`readGivingFields`,
+ * owner 2026-11-21 10:12 UTC), with the link it makes, unless the site refused that value in
+ * this browser session. `unreadable` when the fields were read and allow no fill.
  */
-export function detailSource(
+export async function detailSource(
   rt: Runtime,
-  settings: LocalSettings,
-  catalog: VaultCatalog,
-  connection: VaultConnectionMetadata,
-  owner: DetailOwner,
+  run: Execution,
+  authorized: Pick<Authorized, "settings" | "catalog">,
+  found: NonNullable<ReturnType<typeof detailOwner>>,
   detail: Exclude<SignInDetail, "secret-answer">,
-): { itemId: string; fieldId: string; proposed?: DetailLink } | undefined {
-  const link = savedDetailLink(settings, owner, detail);
+): Promise<{ itemId: string; fieldId: string; proposed?: DetailLink } | "unreadable" | undefined> {
+  const { owner, connection } = found;
+  const link = savedDetailLink(authorized.settings, owner, detail);
   // A refused link's value is not filled again, from its field or as the only one.
   if (link && rt.refusedDetails.has(refusalKey(rt, owner, detail))) return undefined;
-  const linked = link && linkedField(settings, catalog, connection, link);
+  const linked = link && linkedField(authorized.settings, authorized.catalog, connection, link);
   // A link the device may no longer read, as one to another site's login item, gives
-  // way to the only candidate.
+  // way to a field that gives the detail.
   if (linked) return linked;
-  const only = proposedField(settings, catalog, connection, detail, {
-    host: new URL(owner.origin).hostname,
-    loginItemId: owner.itemId,
+  const fields = await readGivingFields(rt, run, authorized, found, detail);
+  if (!fields) return undefined;
+  if (!fields.length) return "unreadable";
+  const giving = fields.flatMap(({ itemId, fieldId }) => {
+    const proposed = proposedLink(rt, connection, owner, detail, { itemId, fieldId });
+    return proposed ? [{ itemId, fieldId, proposed }] : [];
   });
-  const proposed = only && proposedLink(rt, connection, owner, detail, only);
-  if (!only || !proposed || rt.refusedProposals.has(proposalKey(rt, proposed))) return undefined;
-  return { itemId: only.itemId, fieldId: only.fieldId, proposed };
+  // Fields that give the same value are refused together.
+  return giving.some(({ proposed }) => rt.refusedProposals.has(proposalKey(rt, proposed)))
+    ? undefined
+    : giving[0];
 }
 
 /** The login item a run's links belong to, or none while its vault account is unknown. */
@@ -184,8 +252,9 @@ export function reportDetail(
 
 /**
  * Which input of a shown `detail` handler a login fills (ADR 0061): the first whose
- * detail Pateat fills, that has a saved link to a field the device may read, and that is
- * writable now. Undefined when none is.
+ * detail Pateat fills, that is writable now, and that has a saved link to a field the
+ * device may read or a field that gives it without one (`detailSource`). Undefined when
+ * none is.
  */
 export async function detailInput(
   rt: Runtime,
@@ -199,32 +268,15 @@ export async function detailInput(
   if (!found) return undefined;
   const answers = answerSources(rt, authorized, found);
   const site = detailSite(rt, run.metadata.id, found.connection.id, run.live.url);
-  const linked = handler.fields.flatMap((field, index) => {
-    if (manualDetails.includes(field.detail)) return [];
+  const asked = handler.fields.flatMap((field, index) => {
+    const { detail } = field;
+    if (manualDetails.includes(detail) || (detail === "secret-answer" && !answers.length))
+      return [];
     // A value split over several inputs needs every one of them (ADR 0061).
-    const targets = detailFieldInputs(field).map((input) => input.target);
-    if (field.detail === "secret-answer")
-      return answers.length ? [{ index, targets, answer: true }] : [];
-    const source = detailSource(
-      rt,
-      authorized.settings,
-      authorized.catalog,
-      found.connection,
-      found.owner,
-      field.detail,
-    );
-    if (!source) return [];
-    // A linked item with Bitwarden's re-prompt is read only once this login holds the
-    // master password (owner, 2026-10-23 21:50 UTC).
-    const item = found.connection.items.find((entry) => entry.id === source.itemId);
-    const wait =
-      item && waitsForMasterPassword(authorized.settings, item, found.owner.itemId, site)
-        ? { detail: field.detail, itemId: source.itemId, fieldId: source.fieldId, targets }
-        : undefined;
-    return [{ index, targets, answer: false, ...(wait ? { wait } : {}) }];
+    return [{ index, detail, targets: detailFieldInputs(field).map((input) => input.target) }];
   });
-  if (!linked.length) return undefined;
-  const targets = linked.flatMap((entry) => entry.targets);
+  if (!asked.length) return undefined;
+  const targets = asked.flatMap((entry) => entry.targets);
   const observed = await observe(
     rt,
     run,
@@ -237,23 +289,37 @@ export async function detailInput(
   let first = 0;
   // The first input whose linked item waits for the master password, when no other fits.
   let waits: DetailWait | undefined;
-  for (const entry of linked) {
-    const states = observed.targets.slice(first, first + entry.targets.length);
-    first += entry.targets.length;
+  // The vault is read for one input after another, so a login that fills the first reads
+  // nothing for the rest.
+  /* eslint-disable no-await-in-loop */
+  for (const { index, detail, targets: inputs } of asked) {
+    const states = observed.targets.slice(first, first + inputs.length);
+    first += inputs.length;
     if (states.some((state) => state !== "unique")) continue;
-    if (entry.wait) {
-      waits ??= entry.wait;
+    if (detail === "secret-answer") {
+      // An answer input needs one of the item's question fields to be the page's question.
+      if (await askedSource(rt, run.live, handler.path, inputs[0]!, answers)) return index;
+      if (!current(rt, run)) return undefined;
       continue;
     }
-    // An answer input needs one of the item's question fields to be the page's question.
-    if (
-      !entry.answer ||
-      // eslint-disable-next-line no-await-in-loop
-      (await askedSource(rt, run.live, handler.path, entry.targets[0]!, answers))
-    )
-      return entry.index;
+    const source = await detailSource(rt, run, authorized, found, detail);
     if (!current(rt, run)) return undefined;
+    if (!source || source === "unreadable") continue;
+    // A linked item with Bitwarden's re-prompt is read only once this login holds the
+    // master password (owner, 2026-10-23 21:50 UTC).
+    const { itemId, fieldId, proposed } = source;
+    const item = found.connection.items.find((entry) => entry.id === itemId);
+    if (!item || !waitsForMasterPassword(authorized.settings, item, found.owner.itemId, site))
+      return index;
+    waits ??= {
+      detail,
+      itemId,
+      fieldId,
+      targets: inputs,
+      ...(proposed ? { proposed: true } : {}),
+    };
   }
+  /* eslint-enable no-await-in-loop */
   if (waits) waiting?.(waits);
   return undefined;
 }
@@ -556,8 +622,8 @@ export async function forgetDetail(
       reportDetail(rt, document, run.recipe, entry.handler, "detail-kept");
     return;
   }
-  // A value filled from the only candidate had no saved link: that candidate is not
-  // filled unasked again in this browser session, and the popup offers it.
+  // A value filled without a link had no saved one: its field is not filled unasked again in
+  // this browser session, and the popup offers it.
   const proposals = (rt.pendingDetails.get(document.tabId) ?? []).filter(
     (entry) => entry.proposed && entry.attemptId === run.metadata.id,
   );
@@ -568,6 +634,14 @@ export async function forgetDetail(
     if (proposal) declineProposal(rt, proposal.link);
   }
   const links = filled.filter((entry) => !proposed(entry));
+  // Nor is the field of a refused link, once the link is gone.
+  for (const { detail } of links) {
+    const link =
+      snapshot?.ok && isPersonalDetail(detail)
+        ? savedDetailLink(snapshot.snapshot.settings, found.owner, detail)
+        : undefined;
+    if (link) declineProposal(rt, link);
+  }
   if (proposals.length) {
     const rest = rt.pendingDetails
       .get(document.tabId)!
@@ -735,7 +809,7 @@ export async function detailFill(
   const field = handler?.kind === "detail" && at !== undefined ? handler.fields[at] : undefined;
   const found = detailOwner(rt, run.metadata.account, authorized.catalog);
   if (!field || !found || index === undefined || handler?.kind !== "detail") return "unavailable";
-  let source: { itemId: string; fieldId: string; proposed?: DetailLink } | undefined;
+  let source: Awaited<ReturnType<typeof detailSource>>;
   let question: { field: DetailSourceField; ask: AskedQuestion } | undefined;
   if (field.detail === "secret-answer") {
     if ("parts" in field) return "unavailable";
@@ -749,19 +823,14 @@ export async function detailFill(
     if (!current(rt, run)) return "unavailable";
     source = asked?.source;
     question = asked && { field: asked.link.source.field, ask: asked.ask };
-  } else
-    source = detailSource(
-      rt,
-      authorized.settings,
-      authorized.catalog,
-      found.connection,
-      found.owner,
-      field.detail,
-    );
-  if (!source) return "unavailable";
+  } else source = await detailSource(rt, run, authorized, found, field.detail);
+  if (!source || !current(rt, run)) return "unavailable";
+  // An only field that could not be read to choose it is read by now, and gives nothing.
+  if (source === "unreadable") return source;
+  const { itemId, fieldId } = source;
   // Never a re-prompt item's value before the login holds the master password, which
   // `detailInput` asks for instead of choosing such an input.
-  const sourceItem = found.connection.items.find((entry) => entry.id === source.itemId);
+  const sourceItem = found.connection.items.find((entry) => entry.id === itemId);
   if (
     sourceItem &&
     waitsForMasterPassword(
@@ -773,12 +842,12 @@ export async function detailFill(
   )
     return "unavailable";
   const read = await readDetail(
-    (request) => readField(rt, run, request, source.itemId !== run.metadata.account.itemId),
+    (request) => readField(rt, run, request, itemId !== run.metadata.account.itemId),
     run.metadata.account,
     authorized.connection,
     field.detail,
-    source.itemId,
-    source.fieldId,
+    itemId,
+    fieldId,
   );
   if (read === undefined) return "unavailable";
   if (question && !("parts" in field)) {
@@ -795,10 +864,23 @@ export async function detailFill(
     read.fill("");
     return "unavailable";
   }
+  // Nor could it be read for this fill's own choice: its value decides here.
+  if (
+    source.proposed &&
+    isPersonalDetail(field.detail) &&
+    typeof unlinkedDetail(
+      field.detail,
+      read[0],
+      detailFieldLabel(field.detail, fieldId, sourceItem ?? { fields: [] }),
+    ) === "string"
+  ) {
+    read.fill("");
+    return "unreadable";
+  }
   const values = detailFieldValues(field, read[0], read[1]);
   read.fill("");
   if (Array.isArray(values) && source.proposed) {
-    // A value filled from the only candidate is kept as this tab's link, saved once the
+    // A value filled without a link is kept as this tab's link, saved once the
     // login is confirmed as a Fill's is; refused, it is not filled unasked again.
     const { tabId } = run.live.document;
     await rt.vars.sessionLoaded;

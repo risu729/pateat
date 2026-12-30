@@ -6,7 +6,10 @@ import type { LoginReport } from "./runtime/report";
  * nothing for a page without a sign-in form or for a login that signed in.
  */
 export type AgentProgress =
-  /** With `reason` the login waits for a person, as at a CAPTCHA. */
+  /**
+   * With `reason` the login waits for a person, as at a CAPTCHA, or for a detail that
+   * Pateat cannot fill from the vault (`detail-unlinked:…`).
+   */
   { state: "running"; reason?: string } | { state: "failed" | "not_started"; reason: string };
 
 /** `asking`: only the model is asked about the page, so no login runs yet. */
@@ -74,8 +77,21 @@ function code(reason: string, detail?: string): string {
 
 type Report<Type extends LoginReport["type"]> = Extract<LoginReport, { type: Type }>;
 
-/** A login that runs, with what it waits for a person at. */
-function runs({ cause, outcome }: Report<"attempt">): TabProgress {
+/** The page asks for a detail that Pateat cannot fill from the vault (ADR 0061). */
+const DETAIL = "detail-unlinked";
+/** Whether the agent was told which details the page asks for. */
+export const waitsForDetail = (progress: TabProgress | undefined): boolean =>
+  progress?.state === "running" && progress.reason?.startsWith(DETAIL) === true;
+
+/**
+ * A login that runs, with what it waits for a person at. It ends `challenge` where it needs
+ * a detail, which says less than the detail's name.
+ */
+function runs(
+  before: TabProgress | undefined,
+  { cause, outcome }: Report<"attempt">,
+): TabProgress | undefined {
+  if (outcome === "challenge" && waitsForDetail(before)) return undefined;
   const reason = outcome === "challenge" ? outcome : cause && PERSON.has(cause) && cause;
   return reason ? { state: "running", reason } : { state: "running" };
 }
@@ -89,7 +105,9 @@ function afterAttempt(
   // An identity provider's own login says only what it waits for: its parent, which ends
   // with it, says how the sign-in ended.
   if (report.ssoChild)
-    return before?.state === "running" && report.state !== "blocked" ? runs(report) : undefined;
+    return before?.state === "running" && report.state !== "blocked"
+      ? runs(before, report)
+      : undefined;
   // A later page names the login that ended before it once more.
   if (report.repeat && report.state === "blocked") return undefined;
   // One that only fills leaves the page to the agent, as if it never ran.
@@ -101,7 +119,16 @@ function afterAttempt(
     return before?.state === "failed" ? undefined : null;
   if (report.state === "blocked")
     return { state: "failed", reason: code(outcome ?? "blocked", cause ?? report.reason) };
-  return runs(report);
+  return runs(before, report);
+}
+
+function afterHandler(
+  before: TabProgress | undefined,
+  { outcome, details = [] }: Report<"handler">,
+): TabProgress | undefined {
+  // A login that only fills leaves the page to the agent, so none runs here for it.
+  if (outcome !== DETAIL || before?.state !== "running" || before.asking) return undefined;
+  return { state: "running", reason: code(DETAIL, [...new Set(details)].join(".")) };
 }
 
 function afterGeneration(
@@ -137,6 +164,7 @@ export function nextProgress(
     return report.fillOnly || report.fillMode ? null : { state: "running" };
   if (report.type === "attempt") return afterAttempt(before, report);
   if (report.type === "attempt-closed") return null;
+  if (report.type === "handler") return afterHandler(before, report);
   // What the page or a frame of it says beside a login that runs or failed is not about it.
   if (before && !before.asking && before.state !== "not_started") return undefined;
   if (report.type === "generation") return afterGeneration(before, report);

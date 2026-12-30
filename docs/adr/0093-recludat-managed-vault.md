@@ -24,7 +24,9 @@ identities to its vault. The
 [turns amendment](#amendment-reads-of-several-tabs-take-turns-2026-12-26) lets
 several tabs sign in at the same time. The
 [verification pages amendment](#amendment-pages-after-the-login-2026-12-30)
-fills the pages that a site shows after the login. This amends
+fills the pages that a site shows after the login. The
+[detail amendment](#amendment-the-agent-learns-which-detail-is-missing-2026-12-30)
+names a detail that Pateat cannot fill from the vault. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -495,6 +497,34 @@ both browsers do the same, covers these pages. An agent chose these details:
   ends the fill.
 - The shape of a custom field that is offered for a new recipe is still not
   read. The recipe is asked for without it.
+
+### Amendment: The agent learns which detail is missing (2026-12-30)
+
+A page of a login asked for the last four digits of the phone number, and Pateat
+could not fill them from the vault
+([issue 2545](https://github.com/risu729/pateat/issues/2545)). The agent was
+told `challenge`, for which it waits a minute, though nobody would answer. The
+owner's rule that only what changes the agent's next step is sent
+([above](#amendment-the-agent-learns-how-a-login-ended-2026-12-26)) asks for
+more here. For any reason other than `challenge`, Lustret tells its agent to
+hand over to the person, who can answer the page at once. The agent does not
+type the detail, which may be a secret such as a PIN. An agent chose these
+details:
+
+- The state stays `running`, since the login is watched and signs in once the
+  page is answered. The reason is `detail-unlinked:phone-last-4`, with the
+  detail's name of
+  [ADR 0061](0061-personal-details-during-a-login.md#the-values-pateat-knows).
+  A page that takes one of several details names them all, joined with dots, as
+  `detail-unlinked:birth-date.phone-last-4`. One of them is enough.
+- It is sent for every kind of detail, when the login finds that Pateat cannot
+  fill it from the vault. A field may still hold it, as when two fields give
+  different numbers or no link to it is confirmed. The `challenge` that ends the
+  same page's handling does not replace it.
+- It is withdrawn once the login goes on, fails or signs in, or the tab shows
+  another page. It outlives a restart of the service worker, as the watched
+  login does not look for the detail again.
+- It names kinds of detail only, never a value, an item or a field.
 
 ### Amendment: Catalog reuse (2026-12-20)
 
