@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0](https://github.com/risu729/pateat/compare/v0.9.4...v0.10.0) (2026-12-30)
+
+
+### Features
+
+* **extension:** fill the saved password on a registration page ([#2589](https://github.com/risu729/pateat/issues/2589)) ([bcd6ce0](https://github.com/risu729/pateat/commit/bcd6ce0a45c2aa2d2d227beaf1e77e24d0b361fa)), refs [#2551](https://github.com/risu729/pateat/issues/2551)
+* **extension:** say that a platform authenticator is available ([#2586](https://github.com/risu729/pateat/issues/2586)) ([7e1a54b](https://github.com/risu729/pateat/commit/7e1a54bb1ca0fd87b53407915d1b8c8ab953b846)), refs [#2555](https://github.com/risu729/pateat/issues/2555)
+* say why a sign-in page was not sent for a recipe ([#2585](https://github.com/risu729/pateat/issues/2585)) ([e63df71](https://github.com/risu729/pateat/commit/e63df7168119a4883046798e093cf183938303f2)), refs [#2546](https://github.com/risu729/pateat/issues/2546)
+
 ## [0.9.4](https://github.com/risu729/pateat/compare/v0.9.3...v0.9.4) (2026-12-30)
 
 
