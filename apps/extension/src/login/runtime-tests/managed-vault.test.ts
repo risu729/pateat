@@ -320,16 +320,17 @@ describe("the account a page names among managed accounts", () => {
     expect(recorded()).toEqual([]);
   });
 
-  it.each([
-    ["another connection changes", (h: ReturnType<typeof fixture>) => h.theirs.change(items(1, 1))],
-    ["the launch ends", (h: ReturnType<typeof fixture>) => void (h.launch.ready = false)],
+  it.each<[string, (h: ReturnType<typeof fixture>) => void, number?]>([
+    ["another connection changes", (h) => h.theirs.change(items(1, 1))],
+    ["the launch ends", (h) => void (h.launch.ready = false)],
     ["the page goes", () => closeTab()],
     [
       "the settings turn an account off",
-      (h: ReturnType<typeof fixture>) =>
-        void (h.settings.settings.accountPolicies = [liveAccountPolicy()]),
+      (h) => void (h.settings.settings.accountPolicies = [liveAccountPolicy()]),
+      // Read anew with the changed settings, which refuse the account.
+      2,
     ],
-  ])("compares nothing when %s during the read", async (_name, end) => {
+  ])("compares nothing when %s during the read", async (_name, end, reads = 1) => {
     const h = ambiguous([items(2), items(1, 2)]);
     fake.state.siteAccount = { ok: true, index: 0 };
     const answer = h.mine.usernames.getMockImplementation()!;
@@ -338,7 +339,7 @@ describe("the account a page names among managed accounts", () => {
       return answer(...args);
     });
     await h.hello();
-    expect(h.mine.usernames).toHaveBeenCalledTimes(1);
+    expect(h.mine.usernames).toHaveBeenCalledTimes(reads);
     expect(compared()).toEqual([]);
     expect(recorded()).toEqual([]);
   });

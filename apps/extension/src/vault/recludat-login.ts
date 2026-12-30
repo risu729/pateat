@@ -7,6 +7,7 @@ import {
 } from "@risu729/recludat-provider/webauthn";
 import {
   accountPolicy,
+  canonicalJson,
   getItemEligibility,
   LOGIN_OPERATION_MS,
   type LocalSettings,
@@ -362,12 +363,33 @@ export function createRecludatLogin({
       throw error instanceof RemoteReadError ? error : new RemoteReadError(false);
     }
   }
+  /**
+   * Reads for a page (`pageBackend`), and reads anew when that failed while the settings
+   * changed, as any saved or synced change ends such a read. The new read starts over with the
+   * current settings, so it gives nothing they no longer allow. Each one needs another change,
+   * and all of them share the time of one.
+   */
+  async function underSettings<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+    for (;;) {
+      // eslint-disable-next-line no-await-in-loop -- one read after the other
+      const before = canonicalJson(await settings());
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        return await read();
+      } catch (error) {
+        // eslint-disable-next-line no-await-in-loop
+        if (canonicalJson(await settings()) === before || signal.aborted) throw error;
+      }
+    }
+  }
   const fields: LoginFieldSource = (request, scope) =>
-    remote((signal) => readField(request, scope, signal));
+    remote((signal) => underSettings(signal, () => readField(request, scope, signal)));
   const usernames: PageUsernameSource = (accounts, scope) =>
     remote((signal) => {
       const read = accounts.map(({ connection }) => connection);
-      return pageBackend(scope, read, () => null).pageUsernames(accounts, signal);
+      return underSettings(signal, () =>
+        pageBackend(scope, read, () => null).pageUsernames(accounts, signal),
+      );
     });
 
   /** The page of a passkey request, which is always a tab's top document, until it ends. */
