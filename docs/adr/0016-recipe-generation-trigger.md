@@ -745,10 +745,14 @@ Yodobashi's login form asks whether the visitor is a member, with the member's
 answer already chosen:
 
 ```html
-<input type="radio" name="loginType" checked> ヨドバシ・ドット・コム会員
-<input name="memberId" autocomplete="username">
-<input name="password" type="password">
-<input type="radio" name="loginType"> 新規会員登録
+<td><input type="radio" name="loginType" checked></td>
+<td>ヨドバシ・ドット・コム会員</td>
+<td>会員ID <input name="memberId" autocomplete="username">
+    パスワード <input name="password" type="password"></td>
+...
+<td><input type="radio" name="loginType"></td>
+<td>新規会員登録</td>
+<td>メールアドレス <input name="mailAddress"></td>
 ```
 
 Each radio button made the description incomplete (`unsupported-control`), so
@@ -756,19 +760,28 @@ the page was never sent, neither for a new recipe nor for a repair. A recipe
 learned in a browser that remembered the member ID, whose page asks for the
 password alone, could then never learn the page that asks for both.
 
-Decision: in a login form, a radio button of a group in which one is already
-chosen is left out of the description and no longer makes it incomplete. The
-group is the browser's own: the same `name`, form and tree. Pateat neither
-presses it nor tells the service of it. The page stays incomplete, as before,
-when:
+Decision: in a login form, the radio buttons of a group whose chosen answer is
+that of a person who signs in, while every other one is that of a person without
+an account, are left out of the description and no longer make it incomplete
+(`settledChoice`). So is every control in the part of the page of
+another answer, as `mailAddress` above: the largest part around that answer's
+button that holds no other button of the group. The group is the browser's own:
+the same `name`, form and tree. Pateat never presses such a button.
 
-1. no button of the group is chosen, or the radio button has no name;
-2. the chosen answer's label registers an account (`registerWording`, as
-   新規会員登録 or "New customer"), as the fields are then for a new account;
-3. a field of the form goes with an answer that is not chosen (`choosingRadio`,
-   [ADR 0061](0061-personal-details-during-a-login.md#choice-radios)).
+An answer is the button's label, or the text right after it, or the next table
+cell's where the button is alone in its own. The chosen one must name an account
+the person has (会員, 登録済み, ログイン, "member", "account", ...) and nothing
+that denies it or makes a new one; every other one must do the latter (新規,
+初めて, 非会員, "guest", "new", `namesNewAccount`). A wording that is not known
+leaves the page as it was.
 
-Not covered: a choice of what one shared field takes, such as "email" or "phone
-number" above one input. The site's own answer stands, and a login that types
-the other kind fails at the site as a wrong value does. Such a page got no
-recipe at all before.
+The page stays incomplete, as before, when no button of the group is chosen, the
+radio button has no name, an answer says anything else or cannot be read, or
+when what would be left out holds a password field, every field or every button.
+So it does when a field goes with another answer that has no part of its own
+(`choosingRadio`,
+[ADR 0061](0061-personal-details-during-a-login.md#choice-radios)).
+
+Not covered: a choice of which account or identifier the fields take, such as
+"personal" or "business", or "email" or "phone number" above one input: such a
+page still gets no recipe.

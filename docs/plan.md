@@ -3754,34 +3754,37 @@ or required checkbox without a target (a checkbox is context only, so one
 without `required` or `aria-required="true"` and without a target is left out,
 2026-10-23, as Stripe's and 1Password's "Remember me"), or a control the
 executor cannot act on (a select, radio, text area, another input type, or a
-read-only, disabled, transparent or tiny field) makes the observation
-incomplete, as do more than 48 candidates, so inference rejects it; a page
-without a field, or where nothing in a login form can be located or acted on, is
-refused. The login forms are those with one password field that is not
-`new-password`, or with a `username` or `one-time-code` field, as ADR 0016
-detects a login; failing that, any with a password field; otherwise every form
-that holds a field. Any other form with such a control, such as a search form
-with a category select or a sign-up form with a birth-date select, is left out
-entirely, so every form the observation describes is complete. On the 233
-observed Formasaurus login pages of the real-page corpus (2026-10-11), this cut
-the incomplete ones from 108 to 52: 55 became complete, each still showing the
-form Formasaurus labels as the login form, and one whose login form has no
-locatable control now gives no observation. Fields outside every form count as
-one more form, whose controls are those outside every form; since 2026-11-07 a
-site search box outside every form (a search input, a box named for search, or a
-field in a search landmark) is no such field, so a navigation bar's search box
-no longer brings that bar's buttons into a sign-in page's description (LeetCode,
-[#1373](https://github.com/risu729/pateat/issues/1373)); since 2026-10-23 a
-control the executor cannot act on that is not a field counts there only inside
-the fields' area, their nearest common ancestor (a lone field itself) and up to
-four levels above it (never the body or the root element), so a language picker
-in a page footer without footer markup, as on dアカウント's login page
-(`cfg.smt.docomo.ne.jp`, read in cloud Chromium on main `381116f`), no longer
-makes the page incomplete (agent fix, local tests only; not checked in the
-owner's Chrome). Links are context only: the plan check accepts only a button as
-the page action. Known limits: a read-only username shown again on a password
-step makes that step incomplete, and honeypot inputs moved to the right, or
-clipped by `overflow: hidden` other than by an element of no size around them
+read-only, disabled, transparent or tiny field; since 2026-12-30 not the radios
+of
+[a choice the page has already made](adr/0016-recipe-generation-trigger.md#amendment-2026-12-30-a-choice-the-page-has-already-made))
+makes the observation incomplete, as do more than 48 candidates, so inference
+rejects it; a page without a field, or where nothing in a login form can be
+located or acted on, is refused. The login forms are those with one password
+field that is not `new-password`, or with a `username` or `one-time-code` field,
+as ADR 0016 detects a login; failing that, any with a password field; otherwise
+every form that holds a field. Any other form with such a control, such as a
+search form with a category select or a sign-up form with a birth-date select,
+is left out entirely, so every form the observation describes is complete. On
+the 233 observed Formasaurus login pages of the real-page corpus (2026-10-11),
+this cut the incomplete ones from 108 to 52: 55 became complete, each still
+showing the form Formasaurus labels as the login form, and one whose login form
+has no locatable control now gives no observation. Fields outside every form
+count as one more form, whose controls are those outside every form; since
+2026-11-07 a site search box outside every form (a search input, a box named for
+search, or a field in a search landmark) is no such field, so a navigation bar's
+search box no longer brings that bar's buttons into a sign-in page's description
+(LeetCode, [#1373](https://github.com/risu729/pateat/issues/1373)); since
+2026-10-23 a control the executor cannot act on that is not a field counts there
+only inside the fields' area, their nearest common ancestor (a lone field
+itself) and up to four levels above it (never the body or the root element), so
+a language picker in a page footer without footer markup, as on dアカウント's
+login page (`cfg.smt.docomo.ne.jp`, read in cloud Chromium on main `381116f`),
+no longer makes the page incomplete (agent fix, local tests only; not checked in
+the owner's Chrome). Links are context only: the plan check accepts only a
+button as the page action. Known limits: a read-only username shown again on a
+password step makes that step incomplete, and honeypot inputs moved to the
+right, or clipped by `overflow: hidden` other than by an element of no size
+around them
 ([ADR 0018](adr/0018-recipe-generation-route.md#amendment-2026-12-24-an-input-its-page-cuts-off)),
 stay candidates. `extractSignedInObservation`
 describes the page after a generated recipe's final submission the same way, but
