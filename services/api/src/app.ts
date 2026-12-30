@@ -46,48 +46,46 @@ export function deviceApi(
   authenticate: MiddlewareHandler<ApiEnv>,
   limit: MiddlewareHandler<ApiEnv>,
 ) {
-  return (
-    new Hono<ApiEnv>()
-      // Authenticate and count the request against its owner before reading bodies;
-      // unauthenticated requests are never parsed. Timing starts first, so `Server-Timing`'s
-      // `total` and the request log's times cover these too; no Timing-Allow-Origin is sent.
-      .use(
-        "/v1/*",
-        timing(),
-        traceRequest,
-        authenticate,
-        limit,
-        bodyLimit({
-          maxSize: MAX_BODY_BYTES,
-          onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
-        }),
-      )
-      .route("/v1/device", deviceRoutes)
-      .all("/v1/device", methodNotAllowed("GET, DELETE"))
-      .all("/v1/device/problems", methodNotAllowed("POST"))
-      .route("/v1/code-waits", codeWaitRoutes)
-      .all("/v1/code-waits", methodNotAllowed("POST"))
-      .all("/v1/code-waits/:id", methodNotAllowed("GET, DELETE"))
-      .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
-      .route("/v1/sign-ins", signInRoutes)
-      .all("/v1/sign-ins", methodNotAllowed("POST"))
-      .route("/v1/card-forms", cardFormRoutes)
-      .all("/v1/card-forms", methodNotAllowed("POST"))
-      .route("/v1/card-choices", cardChoiceRoutes)
-      .all("/v1/card-choices", methodNotAllowed("POST"))
-      .route("/v1/settings", settingsRoutes)
-      .all("/v1/settings", methodNotAllowed("GET, PUT"))
-      .route("/v1/recipes", recipeRoutes)
-      .all("/v1/recipes", methodNotAllowed("GET"))
-      .all("/v1/recipes/generate", methodNotAllowed("POST"))
-      .all("/v1/recipes/logout", methodNotAllowed("POST"))
-      .all("/v1/recipes/:recipeId", methodNotAllowed("PUT"))
-      .all("/v1/recipes/:recipeId/completion", methodNotAllowed("POST"))
-      .all("/v1/recipes/:recipeId/outcome", methodNotAllowed("POST"))
-      .all("/v1/recipes/:recipeId/logins", methodNotAllowed("POST"))
-      .all("/v1/recipes/:recipeId/use", methodNotAllowed("POST"))
-      .all("/v1/recipes/:recipeId/page-sample", methodNotAllowed("POST"))
-  );
+  return new Hono<ApiEnv>()
+    // Authenticate and count the request against its owner before reading bodies;
+    // unauthenticated requests are never parsed. Timing starts first, so `Server-Timing`'s
+    // `total` and the request log's times cover these too; no Timing-Allow-Origin is sent.
+    .use(
+      "/v1/*",
+      timing(),
+      traceRequest,
+      authenticate,
+      limit,
+      bodyLimit({
+        maxSize: MAX_BODY_BYTES,
+        onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
+      }),
+    )
+    .route("/v1/device", deviceRoutes)
+    .all("/v1/device", methodNotAllowed("GET, DELETE"))
+    .all("/v1/device/problems", methodNotAllowed("POST"))
+    .route("/v1/code-waits", codeWaitRoutes)
+    .all("/v1/code-waits", methodNotAllowed("POST"))
+    .all("/v1/code-waits/:id", methodNotAllowed("GET, DELETE"))
+    .all("/v1/code-waits/:id/ack", methodNotAllowed("POST"))
+    .route("/v1/sign-ins", signInRoutes)
+    .all("/v1/sign-ins", methodNotAllowed("POST"))
+    .route("/v1/card-forms", cardFormRoutes)
+    .all("/v1/card-forms", methodNotAllowed("POST"))
+    .route("/v1/card-choices", cardChoiceRoutes)
+    .all("/v1/card-choices", methodNotAllowed("POST"))
+    .route("/v1/settings", settingsRoutes)
+    .all("/v1/settings", methodNotAllowed("GET, PUT"))
+    .route("/v1/recipes", recipeRoutes)
+    .all("/v1/recipes", methodNotAllowed("GET"))
+    .all("/v1/recipes/generate", methodNotAllowed("POST"))
+    .all("/v1/recipes/logout", methodNotAllowed("POST"))
+    .all("/v1/recipes/:recipeId", methodNotAllowed("PUT"))
+    .all("/v1/recipes/:recipeId/completion", methodNotAllowed("POST"))
+    .all("/v1/recipes/:recipeId/outcome", methodNotAllowed("POST"))
+    .all("/v1/recipes/:recipeId/logins", methodNotAllowed("POST"))
+    .all("/v1/recipes/:recipeId/use", methodNotAllowed("POST"))
+    .all("/v1/recipes/:recipeId/page-sample", methodNotAllowed("POST"));
 }
 
 /** No CORS headers: cross-origin access is not authentication and is not offered. */
