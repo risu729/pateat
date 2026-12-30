@@ -538,6 +538,9 @@ async function pressAfterCaptcha(
   const readAt = Date.now();
   const signs = await stateSigns(rt, run);
   if (!signs || !current(rt, run)) return false;
+  // The person may still be typing a picture's characters, and only they know when they are
+  // done: the button stays theirs for the rest of the wait (ADR 0029 amendment of 2026-12-30).
+  if (signs.captchaPicture) seen.pressed = true;
   // A press made while the CAPTCHA was still unsolved sent nothing the site took. One that
   // asks again after Pateat's own press is read too, so its wait lasts as long, but is the
   // person's to press.

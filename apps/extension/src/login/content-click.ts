@@ -28,12 +28,24 @@ import { emailCodeButton } from "../page/email-code-choice";
 import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
-import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
+import { loginFormInputs } from "../page/picture-check";
+import { submittedPage, unsolvedCaptcha } from "../page/sign-in-state";
 import { watchResponses } from "./content-responses";
 import { codeFieldSource } from "../page/code-source";
-import { codePageMiss, pagePath, matches, signInRefusal } from "./content-dom";
+import { codePageMiss, pagePath, matches, signInRefusal, submitButton } from "./content-dom";
 import type { LoginStep, LoginTarget } from "@pateat/contracts";
 import type { NativeStep } from "./content-native-step";
+
+/** The inputs of the form a click on `element` is in, or the page's for one outside a form. */
+function clickedForm(element: HTMLElement) {
+  const form = isButton(element)
+    ? formOf(element)
+    : (closestAcross(element, "form") as HTMLFormElement | null);
+  return {
+    form,
+    inputs: form ? inputsOf(form, document) : queryAll<HTMLInputElement>(document, "input"),
+  };
+}
 
 /** Presses a click step's element, once every check of the page around it passed. */
 export async function clickStep(native: NativeStep, step: Extract<LoginStep, { kind: "click" }>) {
@@ -45,6 +57,15 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // they asked for is on its way, and a second press would make it void.
   if (step.codeField && context.codeAsked) return { ok: true, mutation: "possible" };
   let element: HTMLElement | undefined;
+  // A picture's characters hold back only a press that sends the form: a submit button's, or
+  // one in a form this attempt filled (ADR 0029 amendment of 2026-12-30).
+  const unsolved = (button: HTMLElement, filled: typeof context.filled) => {
+    const { form, inputs } = clickedForm(button);
+    const own = (input: HTMLInputElement) => filled.has(input);
+    if (!(form && submitButton(button)) && !inputs.some(own)) return unsolvedCaptcha(document, []);
+    // Outside every form, the page's other forms are not the login's.
+    return unsolvedCaptcha(document, form ? inputs : loginFormInputs(document, own));
+  };
   // A disabled button left to the person beside an unsolved CAPTCHA (ADR 0029, S4).
   let leftForCaptcha = false;
   if (command.list) {
@@ -81,8 +102,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
       other === undefined &&
       disabledControl(only) &&
       targetCheck(document, step.target, "clickable") === "not-clickable" &&
-      showsCaptcha(document) &&
-      !passedCaptcha(document);
+      unsolved(only, context.filled);
     leftForCaptcha = disabled;
     const target = pressed || disabled ? only : undefined;
     if (!target || (named && !command.passwordChoice && !isButton(target)))
@@ -118,12 +138,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     return fail("cancelled", submitRefused);
   if (submitRefused) return fail("structural-mismatch", submitRefused);
   // The click's form's inputs, or the page's for an element outside a form.
-  const form = isButton(element)
-    ? formOf(element)
-    : (closestAcross(element, "form") as HTMLFormElement | null);
-  const formInputs = form
-    ? inputsOf(form, document)
-    : queryAll<HTMLInputElement>(document, "input");
+  const { form, inputs: formInputs } = clickedForm(element);
   const fills = context.filled;
   // A button named by its text within the sign-in form is pressed only in a form this
   // attempt filled, never another's that became the only match, as when the filled
@@ -190,12 +205,14 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // An advance's next step is measured in this task, just before the click, and so
   // is what the page shows before it (ADR 0029).
   measureNext();
-  context.submitted = submittedPage(document, formInputs.filter(signIn), keyed);
+  context.submitted = {
+    ...submittedPage(document, formInputs.filter(signIn), keyed),
+    ...(form ? {} : { own: formInputs.filter((input) => fills.has(input)) }),
+  };
   // A CAPTCHA the page shows and that has not passed is left to the person, who
   // presses the button after solving it; the background reads the page as after a
   // click (ADR 0029, S4).
-  if (!command.list && (leftForCaptcha || (showsCaptcha(document) && !passedCaptcha(document))))
-    return fail("captcha");
+  if (!command.list && (leftForCaptcha || unsolved(clicked, fills))) return fail("captcha");
   effects.mutated = true;
   if (command.responses) watchResponses(context, command.responses);
   // The page may change between the press's events, as the fill's checks allow for:

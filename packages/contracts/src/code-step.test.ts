@@ -465,6 +465,7 @@ describe("a picture's characters, as a CAPTCHA asks for them", () => {
     "Enter the verification code shown in the image",
     "Type the characters you see in the picture",
     "CAPTCHA",
+    "Kaptcha",
   ])("are asked for by %s", (text) => {
     expect(asksForPicture(text)).toBe(true);
     expect(labelsPicture(text)).toBe(true);
@@ -475,6 +476,8 @@ describe("a picture's characters, as a CAPTCHA asks for them", () => {
     "SMSに表示されている認証コード",
     "SMSに表示された数字",
     "認証アプリに表示されている数字",
+    "認証器に表示されている数字",
+    "Enter the characters shown on your hardware token",
     "SMSでお送りしたメッセージに表示されている数字",
     "スマートフォンの画面に表示されている数字",
     "Protected by reCAPTCHA. Enter your verification code.",
@@ -496,6 +499,9 @@ describe("a picture's characters, as a CAPTCHA asks for them", () => {
   it.each([
     "認証コードを入力してください。\n画像・文字等の無断転載を禁じます",
     "Enter your verification code. All text and images are ours.",
+    "認証コードを入力してください。\n画像と文字のサイズ変更",
+    "認証コードを入力してください。\n画像・文章・文字は当社に帰属します",
+    "Enter your verification code. Images, logos and text belong to us.",
     "登録番号を入力してください\n画像はイメージです",
   ])("are not a page's by %j", (text) => expect(pageAsksForPicture(text)).toBe(false));
 
@@ -504,6 +510,7 @@ describe("a picture's characters, as a CAPTCHA asks for them", () => {
     expect(labelsPicture("認証コード")).toBe(false);
     expect(namedAsPicture(["captchaCode", ""])).toBe(true);
     expect(namedAsPicture(["", "imageAuthCode"])).toBe(true);
+    expect(namedAsPicture(["j_kaptcha"])).toBe(true);
     expect(namedAsPicture(["authCode", "verifyCode"])).toBe(false);
   });
 });

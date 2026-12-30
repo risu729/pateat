@@ -18,7 +18,7 @@ import {
 import * as v from "valibot";
 import { acceptsSecret } from "../login/inputs";
 import { codeBoxesTarget, locate, locatorIndex } from "../observation/extract-locators";
-import { cardCodeHintInput, cardHintInputs } from "../observation/card-words";
+import { cardInputs } from "../observation/card-words";
 import { fieldLabel, labelTexts } from "../observation/extract-labels";
 import { nearCodeDescription } from "../observation/extract-near-text";
 import { pageShowsAmount } from "./amount";
@@ -54,19 +54,6 @@ export interface ConfirmCodeField {
 
 /** The fewest characters a declared length may leave: a card's security code has three. */
 const minLength = 4;
-
-/**
- * Whether an input of the page is a card's: its token names a card's detail (`cc-*`), or its
- * texts name a card's security code while the page asks for another of the card's details.
- * Without one, a site's own mailed code may have that name (「セキュリティコード」).
- */
-function cardInputs(document: Document): (input: HTMLInputElement) => boolean {
-  const hinted = cardHintInputs(document);
-  const code = (input: Element) => input instanceof HTMLInputElement && cardCodeHintInput(input);
-  const asksCard = hinted.some((input) => !code(input));
-  return (input) =>
-    autocompleteTokens(input).some((token) => token.startsWith("cc-")) || (asksCard && code(input));
-}
 
 /** The texts that say what an input takes: its labels, by themselves or by layout, and its hint. */
 const saidOf = (input: HTMLInputElement): string[] => [...labelTexts(input), input.placeholder];

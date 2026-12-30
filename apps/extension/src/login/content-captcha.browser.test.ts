@@ -221,3 +221,282 @@ test("answers a CAPTCHA wait when the page's reading changes beside the unsolved
   await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
   expect(wait.answered()).toMatchObject({ signs: { password: true, captchaUnsolved: true } });
 });
+
+// A picture's characters in the form itself, as gw.sega.jp's 画像認証 on 2026-12-30 (ADR 0029
+// amendment of 2026-12-30): the form's button waits for them, whoever types them.
+const pictureForm = (attributes = "", button = '<button id="send">ログイン</button>') =>
+  `<form onsubmit="return false"><ul><li>ID <input id="email" name="id"></li><li><label>画像認証</label>
+    <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" style="width:150px;height:40px">
+    上に表示されている文字を全角ひらがなで入力してください
+    <input id="letters" name="image" maxlength="5" ${attributes}></li></ul>
+    ${button}</form>`;
+const letters = () => document.getElementById("letters") as HTMLInputElement;
+const pressEnterIn = () =>
+  execute({
+    kind: "click",
+    press: "enter",
+    path: path(),
+    target: { by: "id", value: "email" },
+    purpose: "submit",
+  });
+
+test.each([
+  ["a click", pressSend, "", undefined],
+  ["a click on a disabled button", pressSend, "", '<button id="send" disabled>ログイン</button>'],
+  ["Enter, though the page requires them", pressEnterIn, "required", ""],
+])(
+  "leaves a form without its picture's characters to the person: %s",
+  async (_name, press, attributes, button) => {
+    await install(pictureForm(attributes, button));
+    const submits = vi.fn<() => void>();
+    document.querySelector("form")!.addEventListener("submit", submits);
+    expect(await fillEmail()).toMatchObject({ ok: true });
+    expect(await press()).toMatchObject({ ok: false, reason: "captcha" });
+    expect((document.getElementById("email") as HTMLInputElement).value).toBe(
+      "fixture@example.com",
+    );
+    expect(letters().value).toBe("");
+    expect(submits).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ["a click", undefined, pressSend],
+  ["Enter", "", pressEnterIn],
+])(
+  "submits a form whose picture's characters are already typed: %s",
+  async (_name, button, press) => {
+    await install(pictureForm("", button));
+    const submits = vi.fn<() => void>();
+    document.querySelector("form")!.addEventListener("submit", submits);
+    expect(await fillEmail()).toMatchObject({ ok: true });
+    letters().value = "あいう";
+    expect(await press()).toMatchObject({ ok: true });
+    expect(submits).toHaveBeenCalledOnce();
+  },
+);
+
+test("answers a CAPTCHA wait once the picture's characters are typed", async () => {
+  await install(pictureForm());
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ reason: "captcha" });
+  const wait = await stateOnceSettled(60_000);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(wait.answered()).toBeUndefined();
+  letters().value = "あ";
+  await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
+  // The button stays the person's: they may still be typing.
+  expect(wait.answered()).toMatchObject({ signs: { captcha: true, captchaPicture: true } });
+  expect(wait.answered()).not.toHaveProperty("signs.captchaUnsolved");
+});
+
+// The same check in a table, its cells in the ways real forms place them, with the fields that
+// stand around a sign-in: another row's picture or a checkbox must not hide or end it.
+const picture = (style = "width:150px;height:40px") =>
+  `<img id="picture" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" style="${style}">`;
+const tableForm = (rows: string) =>
+  `<form onsubmit="return false"><table>
+    <tr><th>ログインID</th><td><input id="email" name="id"></td></tr>
+    <tr><th>パスワード</th><td><input type="password" name="pass" value="synthetic"></td></tr>
+    ${rows}</table>
+    <label><input type="checkbox" name="memory">IDを保存</label>
+    <button id="send">ログイン</button></form>`;
+const watchSubmits = () => {
+  const submits = vi.fn<() => void>();
+  document.querySelector("form")!.addEventListener("submit", submits);
+  return submits;
+};
+
+test.each([
+  [
+    "in the input's cell",
+    `<tr><th>画像認証</th><td>${picture()}<br><input id="letters" name="x"></td></tr>`,
+  ],
+  [
+    "in a cell of its own",
+    `<tr><th>画像認証</th><td>${picture()}</td><td><input id="letters" name="x"></td></tr>`,
+  ],
+  [
+    "in the row before",
+    `<tr><td colspan="2">${picture()}</td></tr><tr><th>表示されている文字</th><td><input id="letters" name="x"></td></tr>`,
+  ],
+  [
+    "in the row after",
+    `<tr><th>画像認証</th><td><input id="letters" name="x"></td></tr><tr><td colspan="2">${picture()}</td></tr>`,
+  ],
+])("leaves a table's form to the person with the picture %s", async (_name, rows) => {
+  await install(tableForm(rows));
+  const submits = watchSubmits();
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: false, reason: "captcha" });
+  expect(submits).not.toHaveBeenCalled();
+  // The person types them, and the button may be pressed.
+  letters().value = "abcde";
+  expect(await pressSend()).toMatchObject({ ok: true });
+  expect(submits).toHaveBeenCalledOnce();
+});
+
+test("presses a form whose picture check is hidden, and reads the check once it shows", async () => {
+  // Sites that ask for the picture only after a refused sign-in keep its row in the page.
+  await install(
+    tableForm(
+      `<tr id="check" style="display:none"><th>画像認証</th><td>${picture()}<input id="letters" name="x"></td></tr>`,
+    ),
+  );
+  const submits = watchSubmits();
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: true });
+  expect(submits).toHaveBeenCalledOnce();
+  const before = await stateOnceSettled(60_000);
+  await vi.waitFor(() => expect(before.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(before.answered()).toMatchObject({ ok: true, signs: { captcha: false } });
+  document.getElementById("check")!.style.display = "";
+  const shown = await stateOnceSettled(300);
+  await vi.waitFor(() => expect(shown.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(shown.answered()).toMatchObject({
+    signs: { captcha: true, captchaUnsolved: true, captchaPicture: true },
+  });
+});
+
+test("holds the press for a picture still loading in the size its page gives it", async () => {
+  // Far below the window, a lazy picture stays unloaded for as long as the test runs.
+  const loading = `<div style="height:20000px"></div><img id="picture" alt="" loading="lazy" width="150" height="40" src="/synthetic-picture.png">`;
+  await install(
+    `<button id="send" form="login">ログイン</button><form id="login" onsubmit="return false">ID <input id="email" name="id"><div>画像認証 ${loading}<input id="letters" name="x"></div></form>`,
+  );
+  const submits = watchSubmits();
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect((document.getElementById("picture") as HTMLImageElement).complete).toBe(false);
+  expect(await pressSend()).toMatchObject({ ok: false, reason: "captcha" });
+  expect(submits).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["typed before the login filled anything", "あいう", undefined, { ok: true }, 1],
+  ["typed while the press is checked", "", "あいう", { ok: true }, 1],
+  [
+    "emptied while the press is checked, as with a new picture",
+    "あいう",
+    "",
+    { ok: false, reason: "captcha" },
+    0,
+  ],
+])("reads the picture's characters at the press: %s", async (_name, first, then, answer, times) => {
+  // The form posts to another origin, so the click asks the background about it first.
+  await install(pictureForm().replace("<form", '<form action="https://other.example/send"'));
+  const submits = watchSubmits();
+  letters().value = first;
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  // The fill leaves what the person typed.
+  expect(letters().value).toBe(first);
+  const checks = sent.length;
+  hooks.destination = () => {
+    if (then !== undefined) letters().value = then;
+  };
+  expect(await pressSend()).toMatchObject(answer);
+  expect(sent.slice(checks).some((entry) => entry["type"] === "login.destination.check")).toBe(
+    true,
+  );
+  expect(submits).toHaveBeenCalledTimes(times);
+});
+
+test.each([
+  [
+    "a code sent by SMS under a logo",
+    `<tr><td colspan="2">${picture()}</td></tr><tr><th>SMSに送信した認証コード</th><td><input name="code" maxlength="6"></td></tr>`,
+  ],
+  [
+    "a card's security code beside a card's picture",
+    `<tr><th>セキュリティコード</th><td><input name="cvc" maxlength="4">${picture()} カード裏面の画像の3桁の数字</td></tr>`,
+  ],
+  [
+    "a search box with an icon",
+    `<tr><td colspan="2"><input name="q" placeholder="画像を検索">${picture("width:20px;height:20px")}</td></tr>`,
+  ],
+])("still presses a form with %s", async (_name, rows) => {
+  await install(tableForm(rows));
+  const submits = watchSubmits();
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: true });
+  expect(submits).toHaveBeenCalledOnce();
+});
+
+test("holds a script's button in the filled form, and a submit button of one filled by others", async () => {
+  await install(pictureForm("", '<button id="send" type="button">ログイン</button>'));
+  const pressed = vi.fn<() => void>();
+  document.getElementById("send")!.addEventListener("click", pressed);
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: false, reason: "captcha" });
+  expect(pressed).not.toHaveBeenCalled();
+  uninstall?.();
+  sent.length = 0;
+  listeners.length = 0;
+  // The browser's own password manager filled this one.
+  await install(pictureForm());
+  const submits = watchSubmits();
+  expect(await pressSend()).toMatchObject({ ok: false, reason: "captcha" });
+  expect(submits).not.toHaveBeenCalled();
+});
+
+test("presses a button that opens a sign-in beside another form's picture check", async () => {
+  await install(
+    `<button id="send" type="button">ログイン</button><form>お問い合わせ <textarea></textarea>
+      <div>画像認証 ${picture()}<input id="letters" name="x"></div><button>送信</button></form>`,
+  );
+  const pressed = vi.fn<() => void>();
+  document.getElementById("send")!.addEventListener("click", pressed);
+  expect(await pressSend()).toMatchObject({ ok: true });
+  expect(pressed).toHaveBeenCalledOnce();
+});
+
+test("holds the press for a picture that has no size until it loads", async () => {
+  await install(
+    `<button id="send" form="login">ログイン</button><form id="login" onsubmit="return false">ID <input id="email" name="id"><div>画像認証 <div style="height:20000px"></div><img id="picture" alt="" loading="lazy" src="/synthetic-picture.png"><input id="letters" name="x"></div></form>`,
+  );
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: false, reason: "captcha" });
+});
+
+test("presses a button without a type, outside every form, beside another form's picture check", async () => {
+  await install(
+    `<button id="send">Sign in with a password</button><form>会員登録 <input type="password">
+      <div>画像認証 ${picture()}<input id="letters" name="x"></div><button>送信</button></form>`,
+  );
+  const pressed = vi.fn<() => void>();
+  document.getElementById("send")!.addEventListener("click", pressed);
+  expect(await pressSend()).toMatchObject({ ok: true });
+  expect(pressed).toHaveBeenCalledOnce();
+});
+
+const commentForm = () =>
+  `<form><textarea></textarea><div>画像認証 ${picture()}<input name="x"></div><button>送信</button></form>`;
+
+test("signs in without a form beside a comment form's picture check", async () => {
+  await install(
+    `<div>ID <input id="email" name="id"> <button id="send">ログイン</button></div>${commentForm()}`,
+  );
+  const pressed = vi.fn<() => void>();
+  document.getElementById("send")!.addEventListener("click", pressed);
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: true });
+  expect(pressed).toHaveBeenCalledOnce();
+  // Nor does the page read as one with a CAPTCHA after the press.
+  const after = await stateOnceSettled(60_000);
+  await vi.waitFor(() => expect(after.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(after.answered()).toMatchObject({ ok: true, signs: { captcha: false } });
+});
+
+test("holds a sign-in without a form for its own picture check", async () => {
+  await install(
+    `<div>ID <input id="email" name="id"><div>画像認証 ${picture()}<input id="letters" name="y"></div>
+      <button id="send">ログイン</button></div>${commentForm()}`,
+  );
+  expect(await fillEmail()).toMatchObject({ ok: true });
+  expect(await pressSend()).toMatchObject({ ok: false, reason: "captcha" });
+  const wait = await stateOnceSettled(60_000);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  expect(wait.answered()).toBeUndefined();
+  letters().value = "あ";
+  await vi.waitFor(() => expect(wait.answered()).toBeDefined(), { timeout: 2_000 });
+  expect(wait.answered()).not.toHaveProperty("signs.captchaUnsolved");
+});

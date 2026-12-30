@@ -1,7 +1,7 @@
 import { documentLoaded } from "../page/document-load";
 import { pageChange } from "../page/page-change";
 import { readingPage } from "../page/shadow";
-import { passedCaptcha, showsCaptcha } from "../page/sign-in-state";
+import { unsolvedCaptcha } from "../page/sign-in-state";
 
 /** How often at most a CAPTCHA wait compares the page's whole reading with its first. */
 const READING_GAP_MS = 1000;
@@ -15,12 +15,14 @@ const READING_GAP_MS = 1000;
  * second of those, so a person who takes long to solve it is not read over and over by
  * the worker (ADR 0029 amendment of 2026-12-26);
  * with `loadWithinMs`, for a document still loading to load (ADR 0029, amended 2026-11-03).
- * `read` is the reading the answer gives, which changes nothing in the page.
+ * `read` is the reading the answer gives, which changes nothing in the page, and `inputs` the
+ * inputs of the form the login is at.
  */
 export function stateWait(
   document: Document,
   command: { loadWithinMs?: number | undefined; captchaWithinMs?: number | undefined },
   read: () => unknown,
+  inputs: () => readonly HTMLInputElement[],
   stop: AbortSignal,
 ): Promise<unknown> | undefined {
   if (command.captchaWithinMs !== undefined) {
@@ -31,7 +33,7 @@ export function stateWait(
     // costs more, at most once a second of those changes.
     let readAt = Date.now();
     const waits = () => {
-      if (!readingPage(() => showsCaptcha(document) && !passedCaptcha(document))) return false;
+      if (!readingPage(() => unsolvedCaptcha(document, inputs()))) return false;
       if (Date.now() - readAt < READING_GAP_MS) return true;
       readAt = Date.now();
       return reading() === first;
