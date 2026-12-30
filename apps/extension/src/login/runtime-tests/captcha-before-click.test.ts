@@ -323,6 +323,46 @@ describe("a click under a CAPTCHA (ADR 0029, S4)", () => {
       await until(settled("authenticated"));
       expect(clicks("login")).toBe(2);
     });
+    // Only the person knows when they typed a picture's last character (ADR 0029 amendment of
+    // 2026-12-30), so the button is theirs, also once the picture is gone.
+    it("never presses the button after a picture's characters were typed", async () => {
+      vi.useFakeTimers();
+      captchaOnLogin();
+      const empty = {
+        password: true,
+        code: false,
+        captcha: true,
+        captchaUnsolved: true as const,
+        captchaPicture: true as const,
+        invalid: false,
+        alert: false,
+      };
+      const { captchaUnsolved: _empty, ...typed } = empty;
+      const { captchaPicture: _picture, ...gone } = typed;
+      fake.state.signs = empty;
+      const service = generation(async () => ({ verdict: "signed-in" }));
+      const report = vi.fn<(report: LoginReport) => void>();
+      const h = harness({}, { generation: service, report });
+      h.recipes.recipe.mockResolvedValue(plain);
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => clicks("login") === 1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({ cause: "captcha-shown" }));
+      fake.state.signs = typed;
+      await vi.advanceTimersByTimeAsync(60_000);
+      fake.state.signs = { ...gone, captcha: false };
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(clicks("login")).toBe(1);
+      expect(status()![0]).toMatchObject({ state: "awaiting-result", retries: 0 });
+      // The person presses it, and the login goes on.
+      fake.state.signs = undefined;
+      fake.state.executeReply = undefined;
+      fake.state.observedPath = "/home";
+      fake.state.present = new Set(["logout"]);
+      fake.state.extracted = { "signed-in": homePage };
+      await until(settled("authenticated"));
+      expect(clicks("login")).toBe(1);
+    });
     // The owner on 2026-12-24: after the person ticked Zenn's Turnstile with the tab in
     // front, Pateat should send the code itself (ADR 0029, S4).
     it("presses the button once after the person solved the CAPTCHA in a shown tab", async () => {

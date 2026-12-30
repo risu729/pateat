@@ -4,6 +4,7 @@ import { anyCodeRefused } from "./code-source";
 import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
+import { pictureCheck } from "./picture-check";
 import { characterMember } from "./chosen-characters";
 import { boxInput } from "../login/inputs";
 import { codeMarked } from "./target-state";
@@ -29,6 +30,11 @@ import {
 export interface SubmittedPage {
   /** The step's sign-in inputs: the ones it filled, or those of the form it clicked in. */
   readonly fields: readonly HTMLInputElement[];
+  /**
+   * Those of `fields` this attempt filled, for a click outside every form, whose `fields` are the
+   * whole page's: only their forms are the login's (`loginFormInputs`).
+   */
+  readonly own?: readonly HTMLInputElement[];
   /** Those of `fields` already marked invalid. */
   readonly invalid: ReadonlySet<HTMLInputElement>;
   readonly alerts: ReadonlySet<string>;
@@ -54,13 +60,18 @@ export interface PageSigns {
    * says a code was refused ({@link anyCodeRefused}); absent when none shows or one holds a value.
    */
   readonly nextCode?: "empty" | "refused";
-  /** S4: a shown CAPTCHA widget. */
+  /** S4: a shown CAPTCHA widget, or a picture whose characters the form asks for. */
   readonly captcha: boolean;
   /**
    * S4 shows and no token field of its service holds a token yet: the person has not
    * solved it (ADR 0029 amendment of 2026-11-07); only then.
    */
   readonly captchaUnsolved?: true;
+  /**
+   * The login's form asks for a picture's characters (`pictureCheck`), typed or not: its
+   * button stays the person's (ADR 0029 amendment of 2026-12-30).
+   */
+  readonly captchaPicture?: true;
   /**
    * F1: a sign-in input of the effect step became `aria-invalid="true"`, in its document;
    * in a new document that shows the sign-in form again, one of its sign-in inputs is.
@@ -428,7 +439,7 @@ export function passedCaptcha(document: Document): boolean {
 }
 
 /** S4: a shown frame of a CAPTCHA service large enough to be solved. */
-export function showsCaptcha(document: Document): boolean {
+function showsCaptcha(document: Document): boolean {
   return queryAll<HTMLIFrameElement>(document, "iframe").some((frame) => {
     const url = URL.parse(frame.src);
     if (!url) return false;
@@ -443,6 +454,14 @@ export function showsCaptcha(document: Document): boolean {
     return visible(frame) && box.width >= minCaptchaSide && box.height >= minCaptchaSide;
   });
 }
+
+/**
+ * Whether the page shows a CAPTCHA the person has not solved: a service's widget without its
+ * token, or a picture whose characters are still to be typed among `inputs`, those of the form
+ * the login is at.
+ */
+export const unsolvedCaptcha = (document: Document, inputs: readonly HTMLInputElement[]): boolean =>
+  (showsCaptcha(document) && !passedCaptcha(document)) || pictureCheck(inputs) === "empty";
 
 /**
  * E2: the username, ignoring case, as a whole word of the header or navigation text,
@@ -547,7 +566,8 @@ export function showsMaskedNumber(document: Document, username: string): boolean
  * an alert next to them count (owner, 2026-10-12 22:03 UTC); `keyed` are those of them
  * entered on the page's software keyboard. Without either, F1 and F2 are not read. `form`
  * says that the page shows the login's own sign-in form (S1), which may have a code field.
- * `nextCode` asks for {@link PageSigns.nextCode}.
+ * `nextCode` asks for {@link PageSigns.nextCode}. `inputs` are those of the form the login is
+ * at (`loginFormInputs`), the only ones read for a picture's characters.
  */
 export function pageSigns(
   document: Document,
@@ -559,6 +579,7 @@ export function pageSigns(
     masked,
     form = false,
     nextCode = false,
+    inputs = [],
   }: {
     submitted?: SubmittedPage;
     reshown?: readonly HTMLInputElement[];
@@ -567,6 +588,7 @@ export function pageSigns(
     masked?: boolean;
     form?: boolean;
     nextCode?: boolean | undefined;
+    inputs?: readonly HTMLInputElement[];
   } = {},
 ): PageSigns {
   // A sign-in input of the step newly marked invalid, or of the re-shown form marked so.
@@ -585,14 +607,18 @@ export function pageSigns(
       ? reshown.length > 0 && alertTexts(document, reshown, true).size > 0
       : submitted !== undefined &&
         [...alertTexts(document, submitted.fields)].some((text) => !submitted.alerts.has(text));
-  const captcha = showsCaptcha(document);
+  const picture = pictureCheck(inputs);
+  const widget = showsCaptcha(document);
   const next = nextCode ? nextCodeSign(document) : undefined;
   return {
     password: showsPassword(document),
     code: showsCode(document) || (!form && showsNamedCode(document)) || pageAsksForCode(document),
     ...(next ? { nextCode: next } : {}),
-    captcha,
-    ...(captcha && !passedCaptcha(document) ? { captchaUnsolved: true as const } : {}),
+    captcha: widget || picture !== undefined,
+    ...((widget && !passedCaptcha(document)) || picture === "empty"
+      ? { captchaUnsolved: true as const }
+      : {}),
+    ...(picture ? { captchaPicture: true as const } : {}),
     invalid,
     alert,
     ...(reshown !== undefined && !alert ? { alertMiss: alertMiss(document, reshown) } : {}),

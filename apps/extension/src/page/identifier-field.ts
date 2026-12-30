@@ -226,7 +226,7 @@ function writable(input: HTMLInputElement): boolean {
 }
 
 /** A search box, by its type, its landmark or its words. */
-function searchField(input: HTMLInputElement): boolean {
+export function searchField(input: HTMLInputElement): boolean {
   return (
     input.type === "search" ||
     closestAcross(input, "search, [role='search' i]") !== null ||

@@ -137,36 +137,46 @@ export function allowsCode(text: string): boolean {
 
 /** A picture's characters, as a CAPTCHA asks for them; "reCAPTCHA" in a footer's notice is none. */
 const pictureWords = /画像|\b(?:images?|pictures?)\b/iu;
+/** What shows a sent or an app's code, not a picture's: "shown on your token". */
+export const onDevice = String.raw`(?!\s+(?:on|in|by)\s+(?:[\w-]+\s+){0,3}?(?:tokens?|devices?|phones?|smartphones?|mobile|tablet|watch|authenticator|apps?|fob|reader|sms|e-?mail|messages?)\b)`;
 const pictureCode = new RegExp(
   [
     String.raw`画像[^。\n]{0,20}?(?:コード|番号|認証|文字|数字)|(?:コード|番号|文字|数字)[^。\n]{0,20}?画像`,
     // What a phone or an app shows is a sent code's: 「SMSに表示された数字」.
-    String.raw`(?<!(?:SMS|メール|メッセージ|アプリ|電話|携帯|スマートフォン|スマホ|端末|トークン)(?:の?画面)?[にで上]\s*)(?:表示され(?:た|ている)|見え(?:る|ている))\s*(?:文字|英字|英数字|数字|ひらがな)`,
+    String.raw`(?<!(?:SMS|メール|メッセージ|アプリ|電話|携帯|スマートフォン|スマホ|端末|デバイス|機器|認証器|トークン)(?:の?画面)?[にで上]\s*)(?:表示され(?:た|ている)|見え(?:る|ている))\s*(?:文字|英字|英数字|数字|ひらがな)`,
     String.raw`\b(?:codes?|characters?|letters?|digits?|numbers?|text)\b[^.\n]{0,40}?\b(?:images?|pictures?)\b`,
     String.raw`\b(?:images?|pictures?)\b[^.\n]{0,40}?\b(?:codes?|characters?|letters?|digits?|numbers?|text)\b`,
-    String.raw`\b(?:characters|letters)\s+(?:(?:that|as)\s+)?(?:you\s+see|(?:are\s+)?(?:shown|displayed))\b`,
-    String.raw`\bcaptcha\b|キャプチャ(?:コード|認証|の文字)`,
+    String.raw`\b(?:characters|letters)\s+(?:(?:that|as)\s+)?(?:you\s+see|(?:are\s+)?(?:shown|displayed))\b${onDevice}`,
+    String.raw`\b[ck]aptcha\b|キャプチャ(?:コード|認証|の文字)`,
   ].join("|"),
   "iu",
 );
 /** Whether a text of a page asks for the code or the characters that a picture shows. */
 export const asksForPicture = (text: string): boolean => pictureCode.test(text.normalize("NFKC"));
-/** A site's notice on using its texts and pictures, as 「画像・文字等の無断転載を禁じます」. */
+/**
+ * What a site says of its texts and pictures alike, as in the notice
+ * 「画像・文字等の無断転載を禁じます」 or the control 「画像と文字のサイズ変更」.
+ */
 const usageNotice =
-  /無断|転載|複製|著作権|禁[じ止]|©|\b(?:copyright|rights|copying|reproduc\w*|images\s+(?:and|or)\s+text|text\s+(?:and|or)\s+images)\b/iu;
+  /無断|転載|複製|著作権|禁[じ止]|©|画像(?:・[^。\n]{0,12}?|\s*(?:[、やと]|及び|および|または|又は)\s*)文字|文字(?:・[^。\n]{0,12}?|\s*(?:[、やと]|及び|および|または|又は)\s*)画像|\b(?:copyright|rights|copying|reproduc\w*|images\s+(?:and|or)\s+text|text\s+(?:and|or)\s+images|images,[^.\n]{0,30}?\btext|text,[^.\n]{0,30}?\bimages)\b/iu;
 /**
  * Whether a page's text, its blocks on lines of their own, asks for a picture's characters in
- * one sentence. What two blocks say together is not one's, nor is a footer's notice.
+ * one sentence, as `asks` reads it. What two blocks say together is not one's, nor is a
+ * footer's notice.
  */
-export const pageAsksForPicture = (text: string): boolean =>
+export const pageAsksForPicture = (
+  text: string,
+  asks: (sentence: string) => boolean = asksForPicture,
+): boolean =>
   text
-    .split(/[\n。.!?！？]/u)
-    .some((sentence) => asksForPicture(sentence) && !usageNotice.test(sentence.normalize("NFKC")));
+    .normalize("NFKC")
+    .split(/[\n。.!?]/u)
+    .some((sentence) => asks(sentence) && !usageNotice.test(sentence));
 /** Whether a text that labels an input, or its `name` or `id`, ties it to a picture. */
 export const labelsPicture = (text: string): boolean =>
   asksForPicture(text) || pictureWords.test(text.normalize("NFKC"));
 export const namedAsPicture = (names: readonly string[]): boolean =>
-  names.some((name) => /captcha|\b(?:image|img|picture|gazou?)\b/u.test(nameWords(name)));
+  names.some((name) => /[ck]aptcha|\b(?:image|img|picture|gazou?)\b/u.test(nameWords(name)));
 /** Words that ask to type it in: 入力; `enter`, `type` or `input`. */
 const enterWords = /入力|\b(?:enter|type|input)\b/iu;
 /** Words that say it is sent: 送付, 送信, 送り, 送る, 受取, 受け取, 受信 or 通知; and theirs. */

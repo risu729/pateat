@@ -217,6 +217,12 @@ says that Chrome may have blocked a window when the sign-in form still shows
 where Pateat's passkey went; see
 [the amendment below](#amendment-a-window-chrome-may-have-blocked-2026-12-26).
 
+Amended on 2026-12-30 (an agent's fix, details not confirmed by the owner;
+[#2556](https://github.com/risu729/pateat/issues/2556), implemented): a picture
+whose characters the login's own form asks for is a CAPTCHA (S4) too, and its
+button is always the person's; see
+[the amendment below](#amendment-the-characters-of-a-picture-2026-12-30).
+
 Date: 2026-10-12
 
 ## Context
@@ -281,7 +287,9 @@ subagent, then answered 04:51 and 04:54 UTC):
   - S3: a code field (`isCodeField`: `one-time-code`, or a group of one-digit
     boxes).
   - S4: a visible CAPTCHA widget, recognised by the reCAPTCHA, hCaptcha or
-    Turnstile frame origin; invisible ones do not count. Pateat does not solve
+    Turnstile frame origin; invisible ones do not count. Since the amendment of
+    2026-12-30 below also a picture whose characters the login's form asks for.
+    Pateat does not solve
     CAPTCHAs ([plan](../plan.md)). When S4 shows in the document as a click step
     is about to run, and no token field of those services
     (`g-recaptcha-response`, `h-captcha-response`, `cf-turnstile-response`)
@@ -2686,3 +2694,83 @@ Turnstile the page's "Go back" led to the email step in the same document. The
 login ended, and the address and the password were filled again within 40
 seconds. After a second "Go back" the tab filled nothing for a minute, and a new
 tab of the site could start its own login.
+
+## Amendment: the characters of a picture (2026-12-30)
+
+[#2556](https://github.com/risu729/pateat/issues/2556): the sign-in form of
+`gw.sega.jp/gateway/login/` has an ID, a password and, in a list item labelled
+「画像認証」, a picture with a text input for the characters it shows. Pateat
+filled the ID and the password and pressed the button with the characters still
+missing, so the site refused the sign-in. S4 knew only the frames of the three
+CAPTCHA services, and the recipe, which maps no slot to such an input, says
+nothing about it.
+
+Decision (the ask is the issue's; the details are the agent's choice, not
+confirmed by the owner):
+
+- **What counts.** Among the inputs of the form the login is at, a shown,
+  writable text input with both a picture and words for it
+  (`apps/extension/src/page/picture-check.ts`):
+  - The picture is a shown `img`, `canvas`, `svg` or element with a background
+    image and no text, at least 50 by 15 pixels and not in a button. It stands
+    between the field before the input and the input, after the input where no
+    other field follows beside it, or in the input's own label, list item, table
+    row or fieldset. An `img` still loading without a size counts too, since the
+    button may be pressed before it shows; one that failed to load counts where
+    the input's own words ask for a picture's characters.
+  - The words ask for a picture's characters (`asksForPicture`, the list the
+    codes after a login already use, with "Kaptcha", 「画像に表示」,
+    "verification image" and "security code shown"). They stand in the input's
+    label, hint, `name` or `id`, or, for an input without a label or hint, in
+    the text or the picture's `alt` beside it. Beside a label or hint that may
+    be any code's (`allowsCode`, as 「セキュリティコード」), the text counts
+    only where it names a picture, letters or characters, not "the code shown"
+    or 「表示されている数字」, which a token shows too, and an `alt` only where
+    it says CAPTCHA or 「画像認証」. Beside any other label, as 「部署」,
+    neither counts.
+- **What does not.** A search box, an input marked for a username, an email, a
+  one-time code or a card, one whose page says that its code was sent or that an
+  app makes it, a card's security code, and an input whose label or hint, or the
+  text beside it where these do not ask for the characters themselves, speaks of
+  a card or its back, a QR code or an authenticator app. Nor do words of what a
+  phone, a token or another device shows, or a site's words on its texts and
+  pictures alike, as the footer's 「画像・文字等の無断転載を禁じます」 ("Text
+  and images may not be reproduced"): an optional code field in a form around
+  the whole page would otherwise hold every sign-in there.
+- **Which form.** For a press, the form of the button, when it is a submit
+  button or this login filled something in the form. For a button outside every
+  form, the forms of the inputs this login filled, or none where it filled
+  nothing: a `button` without a type sends no form there. For the page's signs,
+  the form with an input the login filled or submitted, or, in a document where
+  it did neither, one with a password input; after a press outside every form
+  only the inputs it filled say which. A picture in a comment or contact form is
+  thus no S4.
+- **Empty is unsolved.** While such an input is empty, a click, a press of Enter
+  and a button the page keeps disabled are left to the person as under any other
+  CAPTCHA, with the same report (`captcha-shown`) and the same waits. Enter is
+  left to them also where the page marks the input `required`: its own
+  validation would otherwise end the login. When the characters are already in
+  at the press, Pateat presses as before.
+- **The button stays the person's.** For a service's widget Pateat presses once
+  the CAPTCHA passed (amendments of 2026-12-19 and 2026-12-24). A picture has no
+  such sign: an input that holds one character may get four more. So once a
+  held click's page showed a picture (`captchaPicture` in `login.state`'s
+  answer), Pateat does not press for the rest of that wait, also when the
+  picture goes. From the first character on, the wait has its bound of ten
+  minutes (`CAPTCHA_WAIT_MS`) again.
+- Pateat never reads, sends or solves the picture, and never types in its input.
+- **Not chosen.** Counting the input's `maxlength` characters to press for the
+  person (a site may take fewer); reading the picture's address for a word such
+  as `captcha` (sites' own names, not words of the page); words or a picture
+  alone, since a footer or a logo has either.
+
+Known limits: a picture in another form or frame than the input, one not yet in
+the page or a canvas without a size when the button is pressed, a picture of
+digits whose input is labelled as any code's and whose text names no picture,
+words in other languages than English and Japanese, a picture described only by
+its address, and a fill that submits through the page's own event without a
+press, which no CAPTCHA holds back. An input for the characters split into boxes
+was not looked at. An optional code field beside a picture is still held where
+the text beside it speaks of a picture's characters in a way not known here, as
+"Text and image size"; the person can press the button then. Tested on synthetic
+pages in Chromium, one built like SEGA's; not checked on the real site yet.

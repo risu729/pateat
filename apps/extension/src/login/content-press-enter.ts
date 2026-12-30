@@ -5,7 +5,8 @@ import { writable } from "../page/target-state";
 import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations, formDestinations } from "../page/form-destination";
 import { nodeProperty } from "../page/form-native";
-import { passedCaptcha, showsCaptcha, submittedPage } from "../page/sign-in-state";
+import { submittedPage, unsolvedCaptcha } from "../page/sign-in-state";
+import { pictureCheck } from "../page/picture-check";
 import { pagePath, matches, shownSubmit, submitButton } from "./content-dom";
 import type { NativeStep } from "./content-native-step";
 
@@ -49,8 +50,12 @@ export async function pressEnter(native: NativeStep, target: LoginTarget, submit
       !containsAcross(form, button))
   )
     return fail("structural-mismatch", "target-missing");
+  // A form whose picture's characters are still missing is left to the person below, also where
+  // the page requires them (ADR 0029 amendment of 2026-12-30).
+  const leftForPicture = pictureCheck(inputsOf(form, document)) === "empty";
   // Named controls hide a form's own members, inherited ones too (`form-native.ts`).
   if (
+    !leftForPicture &&
     !Element.prototype.hasAttribute.call(form, "novalidate") &&
     !button?.formNoValidate &&
     !HTMLFormElement.prototype.checkValidity.call(form)
@@ -89,7 +94,7 @@ export async function pressEnter(native: NativeStep, target: LoginTarget, submit
   if (other) return other;
   measureNext();
   context.submitted = submittedPage(document, formInputs.filter(writable));
-  if (showsCaptcha(document) && !passedCaptcha(document)) return fail("captcha");
+  if (leftForPicture || unsolvedCaptcha(document, formInputs)) return fail("captcha");
   effects.mutated = true;
   if (button) clickElement(button);
   else submitForm(form);

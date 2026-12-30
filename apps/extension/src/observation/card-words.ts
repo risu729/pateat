@@ -264,3 +264,16 @@ export function cardHintInputs(document: Document): (HTMLInputElement | HTMLSele
 
 /** Whether `document` shows an input that hints at a card ({@link cardHintInputs}). */
 export const showsCardHint = (document: Document) => cardHintInputs(document).length > 0;
+
+/**
+ * Whether an input of the page is a card's: its token names a card's detail (`cc-*`), or its
+ * texts name a card's security code while the page asks for another of the card's details.
+ * Without one, a site's own mailed code may have that name (「セキュリティコード」).
+ */
+export function cardInputs(document: Document): (input: HTMLInputElement) => boolean {
+  const hinted = cardHintInputs(document);
+  const code = (input: Element) => input instanceof HTMLInputElement && cardCodeHintInput(input);
+  const asksCard = hinted.some((input) => !code(input));
+  return (input) =>
+    autocompleteTokens(input).some((token) => token.startsWith("cc-")) || (asksCard && code(input));
+}

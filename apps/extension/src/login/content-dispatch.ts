@@ -36,6 +36,7 @@ import { entryHosts, entryHref, entryInPage, entryRefusal, showsSignUp } from ".
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { codePageDigest, saysCodeSent } from "../page/code-page";
+import { loginFormInputs } from "../page/picture-check";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { changedSincePress, quietSinceError } from "./content-responses";
@@ -851,6 +852,13 @@ export function createContentListener(context: ContentSession) {
       // The sign-in form shown again in a new document: its inputs each target names alone,
       // read-only ones when entered on the page's keypad (ADR 0067).
       // They are found when the page is read, after any wait for its load below.
+      const inputs = () => {
+        const sent = context.submitted?.own ?? context.submitted?.fields;
+        return loginFormInputs(
+          document,
+          (input) => context.filled.has(input) || sent?.includes(input) === true,
+        );
+      };
       const read = () => {
         if (context.cancelled) return { ok: false };
         const failed = errorStatus();
@@ -874,6 +882,7 @@ export function createContentListener(context: ContentSession) {
           ...(username === undefined ? {} : { username, masked }),
           form: command.own !== undefined,
           nextCode: command.nextCode,
+          inputs: inputs(),
         });
         const swapped = command.swapped?.some((target) => {
           const [input, ...others] = matches(target);
@@ -899,7 +908,7 @@ export function createContentListener(context: ContentSession) {
           ...(failed !== undefined && !showsNothing() ? { errorStatus: failed } : {}),
         };
       };
-      const wait = stateWait(document, command, read, context.waits.signal);
+      const wait = stateWait(document, command, read, inputs, context.waits.signal);
       if (!wait) {
         respond(read());
         return false;

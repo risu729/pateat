@@ -2446,7 +2446,11 @@ services' token fields holds a token yet, the form stays filled and nothing is
 clicked: the click is left to the person and held as a handler's click is, up to
 ten minutes while its button shows
 ([ADR 0029](adr/0029-local-sign-in-state.md)); a chooser's click on its list is
-made as before. A CAPTCHA the page shows only once the step ran, as Epic Games'
+made as before. A form that asks for the characters of a picture beside an empty
+input is held the same way, and there Pateat never presses the button after the
+characters were typed
+([ADR 0029 amendment of 2026-12-30](adr/0029-local-sign-in-state.md#amendment-the-characters-of-a-picture-2026-12-30)).
+A CAPTCHA the page shows only once the step ran, as Epic Games'
 hCaptcha after Continue, holds the step's result instead: while it shows
 unsolved beside the sign-in form, and while that form still shows with no
 failure after it closed, the result is neither settled nor judged, up to ten
