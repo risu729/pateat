@@ -370,9 +370,16 @@ export function createVaultPasskeySource(
 export function createPasskeySource(
   settings: Pick<ConnectionRuntime["settings"], "read" | "handle">,
   vault: PasskeyVault,
+  /**
+   * The settings as they are now with the vault metadata a managed browser holds. A signature
+   * or username of such a vault is asked for by its snapshot, and refused once the vault has
+   * changed, so the checks around it need no read of their own (ADR 0093 amendment of
+   * 2026-12-30).
+   */
+  held: Pick<ConnectionRuntime["settings"], "handle"> = settings,
 ): PasskeySource<VaultPasskeyCandidate> {
-  const read = async () => {
-    const saved = await settings.handle({ version: 1, type: "settings.get" });
+  const read = async (store: Pick<ConnectionRuntime["settings"], "handle"> = settings) => {
+    const saved = await store.handle({ version: 1, type: "settings.get" });
     return saved.ok ? saved : undefined;
   };
   const current = (saved: Settings | undefined, candidate: VaultPasskeyCandidate) => {
@@ -414,7 +421,7 @@ export function createPasskeySource(
     async loginUsernames(candidates, signal, page) {
       const names: (string | undefined)[] = candidates.map(() => undefined);
       if (!vault.usernames) return names;
-      const saved = await read();
+      const saved = await read(held);
       if (vault.remote && !candidates.every((candidate) => current(saved, candidate)))
         throw new RemoteReadError(false);
       if (!saved) return names;
@@ -460,7 +467,7 @@ export function createPasskeySource(
     ...(vault.rpIds ? { rpIds: vault.rpIds } : {}),
     ...(vault.verifyMasterPassword ? { verifyMasterPassword: vault.verifyMasterPassword } : {}),
     async sign(candidate, authenticatorData, clientDataHash, signal, page) {
-      if (!current(await read(), candidate)) throw new Error("passkey-stale");
+      if (!current(await read(held), candidate)) throw new Error("passkey-stale");
       const signature = await vault.sign(
         candidate,
         authenticatorData,
@@ -468,7 +475,7 @@ export function createPasskeySource(
         signal,
         page,
       );
-      if (!current(await read(), candidate)) throw new Error("passkey-unavailable");
+      if (!current(await read(held), candidate)) throw new Error("passkey-unavailable");
       return signature;
     },
   };

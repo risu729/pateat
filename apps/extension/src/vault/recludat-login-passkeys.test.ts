@@ -1,3 +1,4 @@
+import { fromBase64Url, sha256 } from "@risu729/recludat-provider/webauthn";
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsResponse, SettingsSnapshot } from "@pateat/contracts";
 import { RemoteReadError } from "../login/remote-read";
@@ -7,10 +8,10 @@ import {
   type ConditionalDecision,
   type PasskeyItem,
 } from "../passkeys/runtime";
-import { createPasskeySource } from "../passkeys/vault";
-import { excludeField, excludeItem } from "./__fixtures__/policy";
+import { createPasskeySource, type VaultPasskeyCandidate } from "../passkeys/vault";
+import { excludeField, excludeItem, setAccountPolicy } from "./__fixtures__/policy";
 import { agentPasskeySource } from "./agent-passkeys";
-import { MANAGED_PASSKEY_MS } from "./managed";
+import { heldSettings, MANAGED_PASSKEY_MS } from "./managed";
 import type { AgentAccounts } from "./managed-accounts";
 import {
   account,
@@ -33,19 +34,42 @@ import {
   userId,
 } from "./__fixtures__/recludat";
 import type { RecludatClient, RecludatItem } from "./recludat";
-import { createRecludatLogin } from "./recludat-login";
+import { createRecludatLogin, HELD_MS } from "./recludat-login";
 import type { RecludatHost } from "./recludat-session";
 
 vi.mock("wxt/browser", () => ({ browser: {} }));
-const revision = { snapshotId, keyGeneration, content: "a".repeat(64) };
+const nextId = "77777777-7777-4777-8777-777777777777";
 const second = login({
   id: secondId,
   name: "Second",
   credentials: [{ ...passkey, credentialId: "b64.AQID", userName: "other user" }],
 });
 
-/** The ordinary passkey runtime over a synthetic managed vault that holds `items`. */
+/**
+ * The ordinary passkey runtime over a synthetic managed vault that holds `items`. As
+ * Recludat's exchange does, the host gives nothing to a request that names another
+ * generation of the vault than the current one. Only a group of usernames is read again
+ * before the reply.
+ */
 function fixture(items: RecludatItem[] = [login()]) {
+  const vaultNow = { items, revision: { snapshotId, keyGeneration, content: "a".repeat(64) } };
+  /** The generations that the host refused to answer for. */
+  const refused: string[] = [];
+  const exchange = async <T>(
+    asked: { snapshotId: string },
+    answer: () => Promise<T>,
+    again = false,
+  ) => {
+    const check = () => {
+      if (asked.snapshotId === vaultNow.revision.snapshotId) return;
+      refused.push(asked.snapshotId);
+      throw new Error("vault changed");
+    };
+    check();
+    const value = await answer();
+    if (again) check();
+    return value;
+  };
   const assertion = vi.fn<RecludatClient["assertion"]>(async () => {
     await answers();
     return signed();
@@ -72,7 +96,8 @@ function fixture(items: RecludatItem[] = [login()]) {
       scans += 1;
       await answers();
       if (failures.shift()) throw new Error("synthetic");
-      return previous
+      const revision = { ...vaultNow.revision };
+      return previous?.snapshotId === revision.snapshotId
         ? { kind: "unchanged", revision }
         : {
             kind: "catalog",
@@ -80,14 +105,18 @@ function fixture(items: RecludatItem[] = [login()]) {
             catalog: {
               connectionId,
               userId,
-              snapshotId,
+              snapshotId: revision.snapshotId,
               keyGeneration,
-              items,
+              items: structuredClone(vaultNow.items),
               uriContext: { defaultMatch: 0, equivalentDomains: [] },
             },
           };
     },
-    selection: () => ({ field: async () => undefined, usernames, assertion }),
+    selection: () => ({
+      field: async () => undefined,
+      usernames: (asked, ...rest) => exchange(asked, () => usernames(asked, ...rest), true),
+      assertion: (asked, ...rest) => exchange(asked, () => assertion(asked, ...rest)),
+    }),
   };
   const { settings } = managedContext();
   const launch = {
@@ -100,16 +129,19 @@ function fixture(items: RecludatItem[] = [login()]) {
     settings: async () => structuredClone(settings),
     regex: { run: async () => new Map() },
   });
-  const snapshot = (): SettingsSnapshot => structuredClone({ version: 1, revision: 1, settings });
+  const saves = { revision: 1 };
+  const snapshot = (): SettingsSnapshot =>
+    structuredClone({ version: 1, revision: saves.revision, settings });
   const handle = async (): Promise<SettingsResponse> => {
     const saved = snapshot();
     const catalog = await vault.metadata.catalog(saved);
     return { version: 1, ok: true, snapshot: saved, catalog };
   };
+  const store = { read: async () => snapshot(), handle };
   const named = vi.fn<AgentAccounts["named"]>(async () => []);
   // As in the managed build, where an agent may have named accounts.
   const source = agentPasskeySource({
-    source: createPasskeySource({ read: async () => snapshot(), handle }, vault.passkeys),
+    source: createPasskeySource(store, vault.passkeys, heldSettings(store, vault)),
     agent: { named, tell: async () => undefined },
     settings: handle,
     uris: vault.uris,
@@ -157,24 +189,41 @@ function fixture(items: RecludatItem[] = [login()]) {
   const save = (id: string) => {
     settings.siteDefaults = [{ origin, ...account, itemId: id }];
   };
-  /** Signs with one candidate, whatever the runtime would choose. */
-  const signWith = async (id: string, signal = new AbortController().signal) => {
+  /** Looks the passkeys up, for the one of an item. */
+  const find = async (id = itemId, signal = new AbortController().signal) => {
     const found = await source.candidates(origin, rpId, signal);
-    const candidate = found!.candidates.find((entry) => entry.itemId === id)!;
+    return found!.candidates.find((entry) => entry.itemId === id)!;
+  };
+  const sign = async (candidate: VaultPasskeyCandidate, signal = new AbortController().signal) => {
     const page = {
       ...pageRequest,
       document: { tabId: 7, documentId: "document-a", origin },
       url,
       request,
     };
-    const bytes = new Uint8Array(new ArrayBuffer(37));
-    return source.sign(candidate, bytes, new Uint8Array(new ArrayBuffer(32)), signal, page);
+    // What the passkey runtime asks to sign for `request`, as Recludat's reply has it.
+    const reply = await signed();
+    const data = fromBase64Url(reply.authenticatorData)!;
+    const hash = await sha256(fromBase64Url(reply.clientDataJSON)!);
+    return source.sign(candidate, data, hash, signal, page);
+  };
+  /** Signs with one candidate, whatever the runtime would choose. */
+  const signWith = async (id: string, signal?: AbortSignal) => sign(await find(id, signal), signal);
+  /** The vault is changed elsewhere, which gives it a new generation. */
+  const change = (changed: RecludatItem[] = vaultNow.items) => {
+    vaultNow.items = changed;
+    vaultNow.revision = { ...vaultNow.revision, snapshotId: nextId, content: "b".repeat(64) };
   };
   return {
     assertion,
     usernames,
     failures,
     scans: () => scans,
+    refused,
+    saves,
+    change,
+    find,
+    sign,
     host,
     read: handle,
     settings,
@@ -204,12 +253,14 @@ describe("passkeys of the managed vault", () => {
     expect(await h.source.rpIds!({ connectionId, itemId })).toEqual([passkey.rpId]);
   });
 
-  it("reads the vault only for the settings around a signature, and by asking for it", async () => {
+  it("reads the vault once for a request, to look its passkeys up", async () => {
     const h = fixture();
     expect(await h.get()).toMatchObject({ kind: "assertion" });
     expect(h.assertion).toHaveBeenCalledTimes(1);
-    // The candidates, then the settings before and after the one request to sign.
-    expect(h.scans()).toBe(3);
+    expect(h.scans()).toBe(1);
+    // The next request looks them up in a new read, though the last one is still held.
+    expect(await h.get()).toMatchObject({ kind: "assertion" });
+    expect(h.scans()).toBe(2);
   });
 
   it("signs in time while another login keeps reading a slow vault", async () => {
@@ -481,6 +532,186 @@ describe("passkeys of the managed vault", () => {
     const own = fixture();
     expect(await own.get()).toMatchObject({ kind: "assertion" });
     expect(own.assertion.mock.calls[0]![2]).not.toHaveProperty("relatedRpId");
+  });
+});
+
+describe("a signature with the held metadata of the managed vault", () => {
+  const stale = "passkey-stale";
+  const late = "passkey-unavailable";
+  /** Runs `event` while the host signs. */
+  const during = (h: ReturnType<typeof fixture>, event: () => unknown) =>
+    h.assertion.mockImplementationOnce(async () => {
+      await event();
+      return signed();
+    });
+  const page = { ...pageRequest, document: { ...pageRequest.document, origin }, url };
+  const names = (h: ReturnType<typeof fixture>, candidate: VaultPasskeyCandidate) =>
+    h.source.loginUsernames!([candidate], new AbortController().signal, page);
+
+  it("reads the vault for the candidates and not around the signature", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    expect(h.scans()).toBe(1);
+    expect(await h.sign(candidate)).toBeInstanceOf(Uint8Array);
+    expect(h.scans()).toBe(1);
+  });
+
+  it("gets no signature from a vault that changed since the look-up", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    h.change();
+    await expect(h.sign(candidate)).rejects.toThrow(RemoteReadError);
+    expect(h.refused).toEqual([snapshotId]);
+    expect(h.assertion).not.toHaveBeenCalled();
+    expect(h.scans()).toBe(1);
+    // The refusal drops what was held, so the old candidate is refused after a new read.
+    await expect(h.sign(candidate)).rejects.toThrow(stale);
+    expect(h.scans()).toBe(2);
+    const next = await h.find();
+    expect(h.scans()).toBe(3);
+    expect(next.snapshotId).toBe(nextId);
+    expect(await h.sign(next)).toBeInstanceOf(Uint8Array);
+    expect(h.scans()).toBe(3);
+  });
+
+  it("keeps a signature when the vault changes after the host read it", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    during(h, () => h.change([login({ credentials: [] })]));
+    expect(await h.sign(candidate)).toBeInstanceOf(Uint8Array);
+    expect(h.scans()).toBe(1);
+    // The next request finds the change.
+    expect(await h.find()).toBeUndefined();
+  });
+
+  it("gives no usernames of a vault that changed while they were read", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    h.usernames.mockImplementationOnce(async () => {
+      h.change();
+      return [];
+    });
+    await expect(names(h, candidate)).rejects.toThrow(RemoteReadError);
+    expect(h.refused).toEqual([snapshotId]);
+  });
+
+  it("asks for no signature once another read found the vault changed", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    h.change();
+    await h.read();
+    await expect(h.sign(candidate)).rejects.toThrow(stale);
+    expect(h.refused).toEqual([]);
+    expect(h.scans()).toBe(2);
+  });
+
+  it("looks a deleted passkey up anew though the last read is still held", async () => {
+    const h = fixture();
+    await h.find();
+    h.change([login({ credentials: [] })]);
+    expect(await h.find()).toBeUndefined();
+    expect(h.scans()).toBe(2);
+  });
+
+  it.each<[string, (h: ReturnType<typeof fixture>) => void]>([
+    ["the account was turned off", (h) => setAccountPolicy(h.settings, connection, false)],
+    ["the item was excluded", (h) => excludeItem(h.settings, connection, itemId)],
+    [
+      "the item is held back for a review",
+      (h) => excludeField(h.settings, connection, itemId, { custom: "Gone" }),
+    ],
+    ["the settings have another revision", (h) => (h.saves.revision += 1)],
+  ])("gives no signature when %s before or while it is signed", async (_how, save) => {
+    const before = fixture();
+    const candidate = await before.find();
+    save(before);
+    await expect(before.sign(candidate)).rejects.toThrow(stale);
+    expect(before.assertion).not.toHaveBeenCalled();
+    const meanwhile = fixture();
+    const signing = await meanwhile.find();
+    during(meanwhile, () => save(meanwhile));
+    // Whichever check comes first refuses it: the exchange's own, or the one after it.
+    await expect(meanwhile.sign(signing)).rejects.toThrow(/./u);
+    expect(meanwhile.assertion).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the vault again once the held metadata is 30 seconds old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const h = fixture();
+      const candidate = await h.find();
+      vi.advanceTimersByTime(HELD_MS - 1);
+      await h.sign(candidate);
+      expect(h.scans()).toBe(1);
+      vi.advanceTimersByTime(1);
+      await h.sign(candidate);
+      // Before the signature; the check after it uses that read.
+      expect(h.scans()).toBe(2);
+      vi.advanceTimersByTime(HELD_MS);
+      h.change();
+      await expect(h.sign(candidate)).rejects.toThrow(stale);
+      expect(h.scans()).toBe(3);
+      expect(h.refused).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the vault after a signature that outlasted the held metadata", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const h = fixture();
+      const candidate = await h.find();
+      vi.advanceTimersByTime(HELD_MS - 1);
+      during(h, () => void vi.advanceTimersByTime(1));
+      await h.sign(candidate);
+      expect(h.scans()).toBe(2);
+      vi.advanceTimersByTime(HELD_MS - 1);
+      during(h, () => {
+        vi.advanceTimersByTime(1);
+        h.failures.push(true);
+      });
+      await expect(h.sign(candidate)).rejects.toThrow(late);
+      expect(h.scans()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the vault again after a failed read, and signs only if that succeeds", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    h.failures.push(true);
+    await h.read();
+    expect(await h.sign(candidate)).toBeInstanceOf(Uint8Array);
+    expect(h.scans()).toBe(3);
+    h.failures.push(true, true);
+    await h.read();
+    await expect(h.sign(candidate)).rejects.toThrow(stale);
+    expect(h.scans()).toBe(5);
+    expect(h.assertion).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads usernames without a read of the vault's metadata", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    expect(await names(h, candidate)).toEqual([`${itemId.slice(0, 4)}@example.test`]);
+    expect(h.scans()).toBe(1);
+  });
+
+  it("gives no usernames of a vault that changed, whoever finds it out", async () => {
+    const h = fixture();
+    const candidate = await h.find();
+    h.change();
+    // The host refuses the old generation, which drops the held metadata.
+    await expect(names(h, candidate)).rejects.toThrow(RemoteReadError);
+    expect(h.refused).toEqual([snapshotId]);
+    expect(h.scans()).toBe(1);
+    // A read that found the change refuses the candidate before the host is asked.
+    await h.read();
+    await expect(names(h, candidate)).rejects.toThrow(RemoteReadError);
+    expect(h.refused).toEqual([snapshotId]);
+    expect(h.usernames).not.toHaveBeenCalled();
   });
 });
 

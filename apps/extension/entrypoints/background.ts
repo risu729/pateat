@@ -481,7 +481,7 @@ export default defineBackground(() => {
   });
   // ADR 0028 amendment of 2026-11-17: a page's shown address is compared with usernames.
   const vaultPasskeys = managed
-    ? createPasskeySource(settings, managed.vault.passkeys)
+    ? createPasskeySource(settings, managed.vault.passkeys, held)
     : createVaultPasskeySource(
         connections,
         createVaultUsernameSource({
