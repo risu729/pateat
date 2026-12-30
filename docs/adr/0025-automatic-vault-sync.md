@@ -252,7 +252,7 @@ revision. Each settings revision now records its cause in the snapshot's
 | `settings-import` | Settings merged from an exported file ([ADR 0040](0040-running-without-the-service.md#export-and-import)) |
 | `account-choice` | An account used on a site, from a login or a passkey request, saved for that site ([ADR 0021](0021-account-choice-outside-settings.md)) |
 | `detail-link` | A vault field linked to, or unlinked from, a personal detail on a site ([ADR 0061](0061-personal-details-during-a-login.md)) |
-| `detail-refused` | Links whose value a site refused, removed so no login fills them again ([ADR 0061](0061-personal-details-during-a-login.md#refused-values)) |
+| `detail-refused` | Links whose value a site refused, removed so no login fills them again, and the fields of refused values that were sent without a link ([ADR 0061](0061-personal-details-during-a-login.md#refused-values)) |
 | `passkey-browser-site` | A site whose passkey requests go to the browser, from the passkey chooser ([ADR 0007](0007-existing-passkey-assertions.md)) |
 
 The store writes the entry itself, so a background mutation cannot drop or

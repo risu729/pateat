@@ -74,6 +74,7 @@ again:
 | `ssoMappings` (ADR 0085, 2026-11-16)                       | owner (shared)    |
 | `codeSenders` (ADR 0092, 2026-12-11)                       | owner (shared)    |
 | `linkSenders` (ADR 0092, 2026-12-24)                       | owner (shared)    |
+| `refusedDetailValues` (ADR 0061, 2026-12-30)               | owner (shared)    |
 | Recipes, Claude credentials, spending and generation state | owner (unchanged) |
 
 - A binding states which vault field fills a recipe slot for one item; that does

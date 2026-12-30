@@ -109,7 +109,7 @@ const accountReference = { provider: identifier, server: vaultServerSchema, user
  * The personal details a `detail` handler's input may ask for (ADR 0061), each read from
  * a vault item the owner linked to the login and made into the value the page wants:
  * a birth date in the input's `format`, the last four digits of a phone number or of a
- * card number, a card's security code, its whole number or its expiry date in the input's
+ * card number, a whole phone number, a card's security code, its whole number or its expiry date in the input's
  * `format`, a PIN, or, from the login item's own custom fields, the answer to a secret
  * question or a member or customer number. Sign-in recipes, the judge's answer, the synced
  * detail links and the popup's detail messages take these only.
@@ -117,6 +117,7 @@ const accountReference = { provider: identifier, server: vaultServerSchema, user
 export const signInDetailSchema = v.picklist([
   "birth-date",
   "phone-last-4",
+  "phone-number",
   "card-last-4",
   "card-code",
   "card-number",

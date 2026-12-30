@@ -186,7 +186,8 @@ export async function reconcile(
   // being ready, as it waits for them and as the page's description sees them, and only
   // if they were not ready that way before it ran.
   const inPlace =
-    run.metadata.operationEffect === "advance"
+    run.metadata.operationEffect === "advance" ||
+    plan[run.metadata.stepIndex]?.handler !== undefined
       ? inPlaceNext(run.recipe, run.metadata, run.metadata.stepIndex)
       : undefined;
   const nextTargets = inPlace ? inPlace.targets : next ? stepTargets(next) : [];

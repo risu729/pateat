@@ -165,14 +165,17 @@ service is used only by the person who runs it. The extension sends the service:
   when you last reviewed them, and whether the popup shows **This page**; and,
   for all profiles, which vault field fills which part of a site's login and
   which vault item and field gives each personal detail a site asks for, and the
-  mail domains whose sign-in links you chose to always open, each with its site.
-  Default
-  accounts, item and field limits and field choices are identified by vault item
-  and account IDs, with the item's, the connection's and the selected groups'
-  names and the names of custom fields. A personal-detail link is identified by
-  item and account IDs and the field (a custom field by its name) only, with no
-  item name, and with the site's secret question in normalized form when you
-  confirmed one. No vault values are sent.
+  mail domains whose sign-in links you chose to always open, each with its site,
+  and which fields held a phone number or an answer to a secret question that a
+  site refused, so that Pateat does not send it again. Default accounts, item
+  and field limits and field choices are identified by vault item and account
+  IDs, with the item's, the connection's and the selected groups' names and the
+  names of custom fields. A personal-detail link is identified by item and
+  account IDs and the field (a custom field by its name) only, with no item
+  name, and with the site's secret question in normalized form when you
+  confirmed one. A refused field is identified by the site, item and account
+  IDs, its place in the item, and when the item was last changed. No vault
+  values are sent.
 - **Page descriptions**, when a site has no recipe yet, its recipe no longer
   matches the page, a login needs the next page described, or a page that asks
   for a code opens before any login and the recipe does not know it, which the

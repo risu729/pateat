@@ -133,14 +133,17 @@ after NFKC ignoring case. No page shows them. A sender whose sign-in links
 always open (`linkSenders`, ADR 0092 amendment of 2026-12-24) has a registrable
 domain as `site`, the mail's lowercase authenticated `domain` and `addedAt`, an
 ISO 8601 instant; at most 100, one per site and domain, and 16 KiB of JSON. The
-extension's settings page lists and removes them. An omitted optional field is
-absent from the replacement too: omitting `detailLinks`, `ssoMappings`,
-`codeSenders` or `linkSenders` removes the stored entries, as an empty list
-does. Callers that change another setting must include the entries they keep.
-The extension's device sync, extension profile editor and management editor send
-their full edited document. This replacement rule does not enforce the combined
-size of shared settings with every other profile; that remains a separate limit
-check.
+extension's settings page lists and removes them. A field whose value a site
+refused (`refusedDetailValues`, ADR 0061 amendment of 2026-12-30) has the login
+item's site and account, the kind of detail, the giving item's ID, field place
+and revision date, and `refusedAt`; at most 50, one per field, and never the
+value or a question. An omitted optional field is absent from the replacement
+too: omitting `detailLinks`, `ssoMappings`, `codeSenders`, `linkSenders` or
+`refusedDetailValues` removes the stored entries, as an empty list does. Callers
+that change another setting must include the entries they keep. The extension's
+device sync, extension profile editor and management editor send their full
+edited document. This replacement rule does not enforce the combined size of
+shared settings with every other profile; that remains a separate limit check.
 
 One Cloudflare Access application covers the whole host, and a more specific
 Bypass application exempts `/v1/*`, `/health`,
@@ -1273,7 +1276,10 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   `capabilities` `["offer"]` and `match`
   `channel == "mail" || channel == "sms"`. Its match reads only `channel`, so
   fumi evaluates it for SMS too, and it takes every source, as fumi offers
-  Pateat only mail and SMS whose `signIn` holds a code or a link.
+  Pateat only mail and SMS whose `signIn` holds a code or a link, and a mail
+  under 15 minutes old whose subject names a one-time code though fumi found
+  neither. For that one, whose lists are both empty, the answer is
+  `not_applicable`.
 
 The model check of `FumiOffer` asks whether the sender is the waiting page's
 site. The question holds the wait's site and title, the channel, the sender, and

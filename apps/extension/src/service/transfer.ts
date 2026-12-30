@@ -79,6 +79,7 @@ function changes(before: LocalSettings, after: LocalSettings) {
       ...changed(was.bindings, now.bindings),
       ...changed(was.siteDefaults, now.siteDefaults),
       ...changed(was.detailLinks, now.detailLinks),
+      ...changed(was.refusedDetailValues, now.refusedDetailValues),
     ].map((entry) => entry.origin),
   );
   const limits = new Set([

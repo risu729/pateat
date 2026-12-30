@@ -136,7 +136,8 @@ function afterHandler(
   { outcome, details = [] }: Report<"handler">,
 ): TabProgress | undefined {
   // A login that only fills leaves the page to the agent, so none runs here for it.
-  if (outcome !== DETAIL || before?.state !== "running" || before.asking) return undefined;
+  if ((outcome !== DETAIL && !details.length) || before?.state !== "running" || before.asking)
+    return undefined;
   return { state: "running", reason: code(DETAIL, [...new Set(details)].join(".")) };
 }
 

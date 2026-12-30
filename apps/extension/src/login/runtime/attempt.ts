@@ -640,7 +640,11 @@ export async function change(
     await awaitPersonsDestination(rt, run, choice.channel);
   if (rt.sentCodes.has(run.metadata.id)) await sentCodeChanged(rt, run);
   // Refused links that another login kept from being removed are removed once one ends.
-  if (rt.refusedDetails.size && terminal(run.metadata) && !terminal(previous))
+  if (
+    (rt.refusedDetails.size || rt.refusedValues.size) &&
+    terminal(run.metadata) &&
+    !terminal(previous)
+  )
     await removeRefused(rt, run).catch(() => undefined);
 }
 

@@ -361,22 +361,23 @@ export function registerPersonalDetailCases({
     });
   });
 
-  it("tells the model the nine details, their formats, and that a security code is never code", () => {
+  it("tells the model the ten details, their formats, and that a security code is never code", () => {
     expect(completionInstructions).toMatch(
       /A challenge that asks for a fact about the person instead of a code fills details and detailSubmit\./u,
     );
     expect(completionInstructions).toMatch(
-      /value is birth-date for a birth date asked in one input, whole or as its year and month or its month and day, with format yyyymmdd, yyyymm, yyyy-mm-dd, yyyy\/mm\/dd or mmdd as the page says or shows; a birth date written in a form none of these formats match, such as a two-digit or era year or a separator the format lacks, is no detail; phone-last-4 for the last four digits of a phone number; card-last-4 for the last four digits of a card number; card-code for a card's security code; card-number for a card's whole number; card-expiry for a card's expiry month and year, in one input with format mmyy, mm\/yy, mmyyyy or mm\/yyyy as the page says or shows; pin for a PIN or passcode made of digits, such as a card's or an account's, never the account's password; secret-answer for the answer to a secret question the page shows; member-id for a member, customer or contract number that is not the account's sign-in ID\./u,
+      /value is birth-date for a birth date asked in one input, whole or as its year and month or its month and day, with format yyyymmdd, yyyymm, yyyy-mm-dd, yyyy\/mm\/dd or mmdd as the page says or shows; a birth date written in a form none of these formats match, such as a two-digit or era year or a separator the format lacks, is no detail; phone-last-4 for the last four digits of a phone number; phone-number for the whole phone number the account already has, asked in one input to confirm who signs in, never its country's select, nor a number to add, change or send a code to; card-last-4 for the last four digits of a card number; card-code for a card's security code; card-number for a card's whole number; card-expiry for a card's expiry month and year, in one input with format mmyy, mm\/yy, mmyyyy or mm\/yyyy as the page says or shows; pin for a PIN or passcode made of digits, such as a card's or an account's, never the account's password; secret-answer for the answer to a secret question the page shows; member-id for a member, customer or contract number that is not the account's sign-in ID\./u,
     );
     // A value split over several inputs is a detail now (owner, 2026-10-23 12:26 UTC).
     expect(completionInstructions).not.toMatch(/split over several inputs(?:,| is) no detail/u);
     expect(completionInstructions).toMatch(
       /A value split over several inputs or selects lists each of them with the same value and its part\. A birth date's year, month and day \(all three, the year and month, or the month and day\) and a card expiry date's month and year are part year, month and day\. Every date part also names its format: yyyy for a year, or yy for a card expiry year written with two digits; mm or m for a month and dd or d for a day, m and d when the page writes them without a leading zero; a select, whose options are not shown here, takes yyyy, mm and dd\. A card number's or PIN's boxes are part 1, 2 and so on in the order the digits go, with no format\. A birth year asked with two digits or as an era year is no detail\./u,
     );
-    // A whole card number and a PIN are details now (owner, 2026-10-23 11:41 UTC); a
+    // A whole card number and a PIN are details now (owner, 2026-10-23 11:41 UTC), and so is
+    // a whole phone number (owner, 2026-12-30 06:04 UTC); a
     // password and a code sent to the person are still none.
     expect(completionInstructions).toMatch(
-      /Any other fact, a whole phone number, a password or a code sent to the person is no detail\. A card's security code is a detail, never code\./u,
+      /Any other fact, a password or a code sent to the person is no detail\. A card's security code is a detail, never code\./u,
     );
     expect(completionInstructions).not.toMatch(/a PIN, a password/u);
     // The stop's instructions extend them.

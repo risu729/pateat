@@ -22,7 +22,7 @@ import { loginFieldTargetSchema, unique, type LoginFieldTarget } from "./targets
 export const manualDetails: readonly LoginDetail[] = [];
 /**
  * The fewest characters a detail's value has once made, which an input's `maxlength` must
- * hold: a dated value's format, 12 digits of a card number, 4 of a PIN, and one character
+ * hold: a dated value's format, 10 digits of a whole phone number, 12 of a card number, 4 of a PIN, and one character
  * of a card's holder name or brand.
  */
 export function detailLength(entry: {
@@ -37,6 +37,8 @@ export function detailLength(entry: {
       return 1;
     case "card-code":
       return 3;
+    case "phone-number":
+      return 10;
     case "card-number":
       return 12;
     case "birth-date":

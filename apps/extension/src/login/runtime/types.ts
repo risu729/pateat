@@ -331,7 +331,7 @@ export type Execution = {
   detailsForgotten?: Set<number>;
   /**
    * The question field each `detail` handler this login filled a secret question's answer
-   * into read from, by handler (ADR 0061). Kept in memory only.
+   * into read from, by handler (ADR 0061), also in its later documents (`keepAnswers`).
    */
   answers?: Map<number, DetailSourceField>;
   /**

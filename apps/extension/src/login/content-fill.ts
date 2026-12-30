@@ -43,6 +43,7 @@ import { answerValue, fillForm, fillShape, type FillStep } from "./content-fill-
 import { typeField, typeKeypad, typeSplitCode } from "./content-fill-typing";
 import { settleCode, settleFill } from "./content-fill-settle";
 import { forgetTyped, noteTyped } from "./content-retype";
+import { phonesFor } from "./content-phone";
 
 /** Runs a fill step: its checks, its typing, and the page's answer to the values. */
 export async function fillStep(native: NativeStep, step: FillStep) {
@@ -116,6 +117,12 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     )
   )
     return fail("structural-mismatch", "secret-refused");
+  // A whole phone number is written as its input takes it, or fills nothing (ADR 0061).
+  const phones = phonesFor(
+    inputs,
+    step.fields.map((field) => command.values.find((entry) => entry.slot === field.slot)!),
+  );
+  if (!phones) return fail("value-mismatch", "phone-country");
   // A secret goes only to the account the page shows, when it shows one (owner
   // decision, 2026-10-11). The comparison stays in this content script. A page that
   // showed no identifier yet is compared just before the next click instead
@@ -344,7 +351,8 @@ export async function fillStep(native: NativeStep, step: FillStep) {
         !(input.maxLength >= 0 && value.value.length >= input.maxLength)
       )
         noteTyped(context, input, value.value);
-      const typing = { field, index, input, value, sentCode, typed, taken, code };
+      const phone = phones.get(input);
+      const typing = { field, index, input, value, sentCode, typed, taken, code, phone };
       let failed: ReturnType<typeof fail> | undefined;
       if (split) {
         // eslint-disable-next-line no-await-in-loop

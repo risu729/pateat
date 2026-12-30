@@ -109,6 +109,25 @@ describe("FumiOffer: fumi's requests", () => {
     },
   );
 
+  // fumi offers mail whose subject names a one-time code, though it found no code and no
+  // link in it, as a code that is chosen from pictures.
+  it.each<NonNullable<WaitInput["kind"]>>(["code", "link", "any"])(
+    "leaves mail without a code or a link to the person while a wait of kind %s is open",
+    async (kind) => {
+      const device = await fumiOwner();
+      const wait = await register(device, { kind });
+      const body = await request({
+        subject: "One-time password",
+        text: "Choose these pictures:\nApple\nBridge\n3",
+        signIn: { codes: [], links: [] },
+      });
+      expect(await offer(body)).toEqual(result(body, "not_applicable"));
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+      expect(fakes.runs).toEqual([]);
+      expect(await receipt(statusOf(body))).toMatchObject({ result: "not_applicable" });
+    },
+  );
+
   it("rejects a request whose body does not hash to its requestSha256", async () => {
     const device = await fumiOwner();
     const wait = await register(device);

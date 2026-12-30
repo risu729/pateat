@@ -554,6 +554,7 @@ export const ja = {
   "your birth year and month": "生年月",
   "your birth month and day": "誕生日（月日）",
   "your birth date": "生年月日",
+  "your phone number": "電話番号",
   "the last 4 digits of your phone number": "電話番号の下 4 桁",
   "the last 4 digits of your card number": "カード番号の下 4 桁",
   "your card's security code": "カードのセキュリティコード",

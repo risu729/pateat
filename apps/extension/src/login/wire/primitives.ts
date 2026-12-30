@@ -9,6 +9,7 @@ export const loginSecretKinds = [
   "hidden",
   "card-code",
   "card-number",
+  "phone-number",
   "pin",
   "detail",
   "date-part",

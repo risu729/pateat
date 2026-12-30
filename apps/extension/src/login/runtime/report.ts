@@ -857,8 +857,8 @@ export type LoginReport = (
        * select matches its part or a card's digits do not fit its boxes, and, about the
        * site's links, `detail-saved` when the popup's fill was saved after the login was
        * confirmed, `detail-forgotten` when a refused value's link was removed, and
-       * `detail-kept` when it could not be removed now. `not-shown` when a handler this
-       * login has not run yet is on the page's path but its elements did not show as it
+       * `detail-kept` when it could not be removed now, or may not, as in a private window.
+       * `not-shown` when a handler this login has not run yet is on the page's path but its elements did not show as it
        * needs when the login left the page to the person, with `why` (#1381).
        */
       outcome:
@@ -891,8 +891,8 @@ export type LoginReport = (
        */
       why?: string;
       /**
-       * With `detail-unlinked`: the kinds of detail the page asks for, each of them enough
-       * for it, which the agent of a managed browser is told (ADR 0093).
+       * With `detail-unlinked`, `detail-unfit` or a `detail` handler's `shown-again`: the kinds
+       * of detail the page asks for, each of them enough for it, which the agent of a managed browser is told (ADR 0093).
        */
       details?: SignInDetail[];
     }
@@ -913,8 +913,14 @@ export type LoginReport = (
 export const reportLeavesLog = (report: LoginReport): boolean =>
   !(report.type === "attempt" && report.ssoChild === true);
 
-/** The kinds of detail a page asks for that Pateat cannot fill, for a handler's report. */
+/** Handler outcomes that leave a detail the page asks for to the person. */
+const UNFILLED = new Set(["detail-unlinked", "detail-unfit", "shown-again"]);
+
+/**
+ * The kinds of detail a page asks for that Pateat cannot fill, for a handler's report: no field
+ * gives one, no input takes it, or the page asked again after it.
+ */
 export const unfilledDetails = (handler: LoginHandler, outcome: string) =>
-  handler.kind === "detail" && outcome === "detail-unlinked"
+  handler.kind === "detail" && UNFILLED.has(outcome)
     ? { details: handler.fields.map(({ detail }) => detail) }
     : {};

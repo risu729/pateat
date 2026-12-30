@@ -20,6 +20,7 @@ import { registerDetailLinks } from "../../test/service/settings-sync/detail-lin
 import { registerSsoMappings } from "../../test/service/settings-sync/sso-mappings";
 import { registerCodeSenders } from "../../test/service/settings-sync/code-senders";
 import { registerLinkSenders } from "../../test/service/settings-sync/link-senders";
+import { registerRefusedDetails } from "../../test/service/settings-sync/refused-details";
 import { registerCardDefaults } from "../../test/service/settings-sync/card-defaults";
 
 // Synthetic service, credential and vault references only.
@@ -812,6 +813,18 @@ describe("senders whose links always open (ADR 0092 amendment of 2026-12-24)", (
     never,
     localConnection,
     OTHER_PROFILE,
+  });
+});
+
+describe("refused values that a login sends once (ADR 0061 amendment of 2026-12-30)", () => {
+  registerRefusedDetails({
+    setup,
+    settingsOf,
+    state,
+    baseOf,
+    CONNECTION,
+    never,
+    localConnection,
   });
 });
 

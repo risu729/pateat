@@ -26,6 +26,12 @@ function truthAnswer({ expected }: JudgeCase) {
           },
         }
       : {}),
+    ...(expected.detail
+      ? {
+          details: [{ field: expected.detail.field, value: expected.detail.value }],
+          detailSubmit: expected.detail.submit,
+        }
+      : {}),
     ...(expected.code
       ? {
           code: {
@@ -98,6 +104,22 @@ describe("judge verdicts", () => {
     });
     expect(judgeVerdict(challenge, answer("c3", "email"))).toBe("correct");
     expect(judgeVerdict(challenge, answer("c1", "unknown"))).toBe("wrong-detail");
+  });
+
+  it("scores the one detail the page asks for, and none where it asks for no known fact", () => {
+    const phone = judgeCorpus.find((entry) => entry.id === "en-confirm-phone-number")!;
+    const adding = judgeCorpus.find((entry) => entry.id === "en-add-phone-number")!;
+    const answer = (value: string, detailSubmit = "c2") => ({
+      decision: "challenge" as const,
+      details: [{ field: "c1", value }],
+      detailSubmit,
+    });
+    expect(judgeVerdict(phone, answer("phone-number"))).toBe("correct");
+    expect(judgeVerdict(phone, answer("phone-last-4"))).toBe("wrong-detail");
+    expect(judgeVerdict(phone, answer("phone-number", "c3"))).toBe("wrong-detail");
+    expect(judgeVerdict(phone, { decision: "challenge" })).toBe("wrong-detail");
+    expect(judgeVerdict(adding, answer("phone-number"))).toBe("wrong-detail");
+    expect(judgeVerdict(adding, { decision: "challenge" })).toBe("correct");
   });
 
   it("counts a missing answer as failed", () => {

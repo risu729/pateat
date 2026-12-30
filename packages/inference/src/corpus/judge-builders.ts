@@ -1,4 +1,4 @@
-import type { LoginObservation, ObservedCandidate } from "@pateat/contracts";
+import type { LoginObservation, ObservedCandidate, SignInDetail } from "@pateat/contracts";
 
 /** What a careful human would answer for a judged page, in candidate IDs. */
 export type JudgeExpected = {
@@ -18,6 +18,8 @@ export type JudgeExpected = {
   destinationButton?: string | null;
   destinationChannel?: "email" | "sms";
   code?: { field: string; submit?: string; sources: string[] } | null;
+  /** The one personal detail the page asks for (ADR 0061), or null when it asks for none. */
+  detail?: { field: string; value: SignInDetail; submit: string } | null;
 };
 
 /** One synthetic judged page with its ground truth. No case holds a real site or account. */
@@ -131,6 +133,15 @@ export function withObservedIds(testCase: JudgeCase): JudgeCase {
       ...(expected.destinationChannel === undefined
         ? {}
         : { destinationChannel: expected.destinationChannel }),
+      ...(expected.detail === undefined
+        ? {}
+        : {
+            detail: expected.detail && {
+              ...expected.detail,
+              field: id(expected.detail.field),
+              submit: id(expected.detail.submit),
+            },
+          }),
       ...(expected.code === undefined
         ? {}
         : {

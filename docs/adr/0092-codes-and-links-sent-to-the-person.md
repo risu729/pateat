@@ -573,9 +573,15 @@ fumi's docs are silent; not confirmed by the owner:
   because `rejected` speaks of the request and `retryable_error` stays for an
   expired attempt. `manifest()` holds nothing of the owner's and needs no token.
 - **The manifest** reads only `channel` and matches every mail and SMS, since
-  fumi offers Pateat only sources whose `signIn` holds a code or a link; it
-  requests `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject`
-  and `text`, and no `hasAttachments` or `envelope`.
+  fumi itself offers Pateat only sources that may be for a sign-in; it requests
+  `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject` and
+  `text`, and no `hasAttachments` or `envelope`. Those were sources whose
+  `signIn` holds a code or a link. Since 2026-12-30 06:37 UTC
+  ([risu729/fumi#750](https://github.com/risu729/fumi/pull/750)) fumi also
+  offers a mail under 15 minutes old whose subject names a one-time code though
+  fumi found neither in it, as when the code is chosen from pictures. Both lists
+  are then empty, so no wait takes it: Pateat answers `not_applicable`, asks no
+  model and leaves the wait open.
 
 ## Delivery 6: the `sent-code` handler
 

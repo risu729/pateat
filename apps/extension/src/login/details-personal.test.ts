@@ -7,7 +7,15 @@ import type {
   VaultItemMetadata,
 } from "@pateat/contracts";
 import { connectionPolicy } from "../connections/__fixtures__/policy";
-import { detailCandidates, givingFields, linkedField, readsFrom, shownDetail } from "./details";
+import {
+  detailCandidates,
+  detailValue,
+  givingFields,
+  linkedField,
+  readsFrom,
+  shownDetail,
+  unlinkedDetail,
+} from "./details";
 
 // A birth date or phone number is read only from an identity, the login item or a secure
 // note, the login item's first (ADR 0061, owner 2026-11-21 10:12 and 10:23 UTC).
@@ -243,5 +251,96 @@ describe("a birth date or phone number (ADR 0061)", () => {
     expect(shownDetail("birth-date", "1990年4月1日")).toBe("1990-04-01");
     expect(shownDetail("birth-date", "not a date")).toBe(undefined);
     expect(shownDetail("card-code", "123")).toBe(undefined);
+  });
+});
+
+describe("a whole phone number (ADR 0061 amendment of 2026-12-30)", () => {
+  const reads = async (held: [VaultItemMetadata, string | undefined][]) => {
+    const connection = vault(held.map(([entry]) => entry));
+    const catalog: VaultCatalog = { connections: [connection] };
+    const listed = detailCandidates(
+      policy(connection),
+      catalog,
+      connection,
+      "phone-number",
+      page,
+      Infinity,
+    );
+    const read: string[] = [];
+    const given = await givingFields(
+      "phone-number",
+      listed,
+      async ({ itemId }) => {
+        read.push(itemId);
+        return held.find(([entry]) => entry.id === itemId)?.[1];
+      },
+      page.loginItemId,
+    );
+    return { given: given.map(({ itemId }) => itemId), read };
+  };
+
+  it("is read from the login item or an identity, never a secure note, a card or another site", () => {
+    expect(readsFrom("phone-number", login, "login")).toBe(true);
+    expect(readsFrom("phone-number", identity, "login")).toBe(true);
+    for (const other of [note, card, otherSite])
+      expect(readsFrom("phone-number", other, "login"), other.id).toBe(false);
+  });
+
+  it("comes from the login item's own field, whatever an identity holds", async () => {
+    expect(
+      await reads([
+        [identity, "080-0000-9999"],
+        [login, "090-0000-1234"],
+      ]),
+    ).toEqual({ given: ["login"], read: ["login"] });
+  });
+
+  it("comes from an identity when the login item's field holds none", async () => {
+    expect(
+      await reads([
+        [login, "  "],
+        [identity, "090-0000-1234"],
+      ]),
+    ).toEqual({ given: ["identity"], read: ["login", "identity"] });
+  });
+
+  it("is none of two identities' different numbers, and the first of two alike", async () => {
+    const second = item("second", [builtin("identity.phone", "Phone")]);
+    const held = (number: string): [VaultItemMetadata, string][] => [
+      [identity, "090-0000-1234"],
+      [second, number],
+    ];
+    expect((await reads(held("090-0000-5678"))).given).toEqual([]);
+    expect((await reads(held("+81 90 0000 1234"))).given).toHaveLength(2);
+  });
+
+  it.each([
+    ["090-0000-1234", "+819000001234"],
+    ["０９０－００００－１２３４", "+819000001234"],
+    ["+81 (0)90-0000-1234", "+819000001234"],
+    ["03-0000-1234 (2024-05-10)", "+81300001234"],
+    ["+1 202-555-0123", "+12025550123"],
+  ])("is written with its country's code: %s", (written, number) => {
+    expect(detailValue("phone-number", undefined, written)).toBe(number);
+  });
+
+  it.each(["1234", "0000-1234", "090-0000-1234 / 080-0000-5678", "2024-05-10", "", "none"])(
+    "is none of %j",
+    (written) => {
+      expect(detailValue("phone-number", undefined, written)).toBeUndefined();
+    },
+  );
+
+  it("is nothing to send for a field that holds the last four digits, as its name says", () => {
+    expect(unlinkedDetail("phone-number", "1234", "電話番号下4桁")).toBe("none");
+    expect(unlinkedDetail("phone-number", "1234", "電話番号")).toBe("unclear");
+    expect(unlinkedDetail("phone-number", "090-0000-1234", "電話番号")).toEqual({
+      gives: "+819000001234",
+    });
+  });
+
+  it("is shown in the popup as a person writes it", () => {
+    expect(shownDetail("phone-number", "+81 90-0000-1234")).toBe("09000001234");
+    expect(shownDetail("phone-number", "+1 202-555-0123")).toBe("+12025550123");
   });
 });

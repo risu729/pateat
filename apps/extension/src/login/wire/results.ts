@@ -171,7 +171,8 @@ export const executionResultSchema = v.strictObject({
    * typing ran in the document (`code-unwatched`), the person typed into the code's inputs
    * or its input holds a value (`code-typed`, also between its characters), or the page's
    * words no longer say the code was sent (`code-not-sent`), or the code holds a letter
-   * and its input takes digits only (`code-letters`). With `codeStart`, a code is not typed,
+   * and its input takes digits only (`code-letters`). A whole phone number is not typed where
+   * nothing the page shows says how it goes in (`phone-country`, ADR 0061). With `codeStart`, a code is not typed,
    * or its button not pressed, on a page that also asks for something else, shows an amount
    * or says the code approves something other than a sign-in (`code-page`), nor typed from
    * an authenticator app where the page's words no longer name one (`code-unnamed`), or, on a
@@ -227,6 +228,7 @@ export const executionResultSchema = v.strictObject({
       "code-unnamed",
       "code-page",
       "not-sign-in",
+      "phone-country",
     ]),
   ),
   /** Zero-based index in the fill step's fields, when a field rejected the fill. */

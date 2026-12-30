@@ -67,7 +67,7 @@ function noteRefused(rt: Runtime, { metadata, live }: Execution): void {
  * a handler it entered since, while the login itself goes on being watched
  * (ADR 0029 amendment of 2026-12-25). The tab and the origin's other tabs ask for an
  * account instead of submitting again, and the page that showed it is never filled again
- * (ADR 0021 D). The links of the details it typed are not used again (ADR 0061), and
+ * (ADR 0021 D). The value of a detail it sent last is not used again (ADR 0061), and
  * nothing it fills is saved once the person finishes it, who may do so with another account
  * or value: `remember`, `settleBindingReview` and `change` check the mark for that. A login
  * in a frame asks in its frame (ADR 0086).
@@ -82,7 +82,7 @@ export async function markFailure(rt: Runtime, run: Execution): Promise<void> {
   await quietly(rt, () => saveSession(rt));
   // The tab asks by now, so the next page of it never waits for this.
   noteRefused(rt, run);
-  // The refused values first, while the tab still keeps what this login filled without a
+  // The refused value first, while the tab still keeps what this login filled without a
   // link, so that field is not filled unasked again.
   await forgetDetail(rt, run);
   await settleDetails(rt, run, false);

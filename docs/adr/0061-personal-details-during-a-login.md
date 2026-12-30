@@ -85,6 +85,13 @@ link, a login reads the fields named as a birth date or phone number, strictly,
 to find the one that gives it
 ([amendment](#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail)).
 
+Amended on 2026-12-30 by the owner (06:04 UTC, on
+[#2558](https://github.com/risu729/pateat/issues/2558) and
+[#2560](https://github.com/risu729/pateat/issues/2560)): a login fills and sends
+a secret question's answer and the account's whole phone number without a
+confirmed link, each value once
+([amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
+
 Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
 (owner, 03:57 UTC, implemented): a login whose site shows a failure no longer
@@ -206,6 +213,7 @@ to make each value. A page that asks for anything else stays `challenge`.
 | --- | --- | --- | --- |
 | `birth-date` | a Text or Hidden custom field of the login item, an identity or a secure note named as one (below) | the date in the input's `format` | a text, tel or number input; a part also a select |
 | `phone-last-4` | `identity.phone`, or a Text or Hidden custom field of the login item, an identity or a secure note named as one (below) | its last four digits | a text, tel or number input |
+| `phone-number` (since 2026-12-30) | `identity.phone`, or a Text or Hidden custom field of the login item or an identity named as one, never a secure note's | the whole number, with or without its country's code ([amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)) | a text or tel input |
 | `card-last-4` | `card.number` | its last four digits | a text, tel or number input |
 | `card-code` | `card.code` | as it is, 3 or 4 digits | a password input, or a text or tel input with `maxlength` 3 or 4 |
 | `card-number` | `card.number` | all its digits, 12 to 19 | a password, text, tel or number input whose `maxlength`, when set, holds it |
@@ -231,9 +239,9 @@ the PIN, is no value, and so are fewer or more digits than the table allows. An
 expiry month is 1 to 12, and a two-digit year is 20yy. No value is unreadable
 (`detail-unreadable`). A format written with `/` or `-` never goes into a number
 input, which takes digits only. The value is made in the service worker right
-after the vault read: a whole phone number never reaches the page's content
-script, and a whole card number reaches it only for a `card-number` input's
-fill. A value split over several inputs reaches it only as its parts
+after the vault read: a whole phone number or card number reaches the page's
+content script only for the fill of a `phone-number` or `card-number` input. A
+value split over several inputs reaches it only as its parts
 ([below](#values-split-over-several-inputs)).
 
 ### Card numbers, expiry dates and PINs
@@ -371,8 +379,10 @@ Security notes:
 An agent added both on the recipe-schema plan's §2.6 (its option b); decided 6
 and 8 keep them. Bitwarden keeps neither in a fixed field, so both are read only
 from custom fields of the login item itself, never another item, and only after
-the owner confirmed the field in the popup once (as every link). A Hidden field
-may fill a visible input here too, an exception to
+the owner confirmed the field in the popup once (as every link; since 2026-12-30
+an answer's field named as the page's whole question needs no link,
+[amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
+A Hidden field may fill a visible input here too, an exception to
 [ADR 0013](0013-service-held-recipes-and-settings.md)'s Hidden-field rule like
 the birth date's.
 
@@ -550,7 +560,9 @@ On a `challenge` page the judge may also answer:
 ```
 
 Its instructions say what each value is, that a page asking for anything else (a
-whole phone number, a password or a code sent to the person) has no `details`,
+password, a code sent to the person or, until 2026-12-30, a whole phone number,
+[amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link))
+has no `details`,
 that a birth date written in a form no `format` matches (a two-digit or era
 year, a separator it lacks) is none either, that a PIN is never the account's
 password, and that a card's security code is a detail, never a `code`. A value
@@ -795,7 +807,10 @@ memory only, by login, so after a worker restart the window asks again.
 ### Refused values
 
 A link whose fill the site refuses (the login ends `rejected`, or the handler's
-page shows again after its fill) is removed from the owner's settings, so the
+page shows again after its fill, and since 2026-12-30 only while that fill's
+press is the last the login sent, and never in a private window,
+[amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link))
+is removed from the owner's settings, so the
 next login asks again instead of submitting the same value on a site that may
 lock the account. The removal is written at once with the cause
 `detail-refused`, also while another login is in progress: a revision of only
@@ -830,7 +845,8 @@ the login ends `challenge`, watched as above. About links it gains
 `detail-saved` (a link filled from the popup was saved after the login was
 confirmed), `detail-not-saved` (it could not be written, as while another tab's
 login runs; it is dropped), `detail-forgotten` (a refused value's link was
-removed) and `detail-kept` (that removal could not be written now). The judge's
+removed) and `detail-kept` (that removal could not be written now, or
+was refused in a private window). The judge's
 log keeps `details` with each ID that is not a candidate replaced by `?`, and a
 pairing's slot index (`-1` for one not sent) and question. Never a value or an
 item name.
@@ -982,6 +998,9 @@ ADR's check of the question.
   from a note in brackets at its end and the ending 「は」, 「は何ですか」 or
   「は何でしょうか」. The text of a link or button is no question, and a field
   named only 「秘密の質問」 or "Security question" is never sent with its name.
+  Since 2026-12-30 it must also be the question of that input, not any text
+  block near it
+  ([amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
 - Three words count as the same however they are written in such a whole
   question: 「初めて」, 「始めて」 and 「はじめて」; 「一番」 and 「いちばん」;
   「子供」, 「子ども」 and 「こども」. moppy asks 「初めて飼ったペットの名前」
@@ -1119,7 +1138,215 @@ reads no other field, and it takes the last four digits of the linked value as
 before, whatever else the text holds, because the person chose the field. The
 popup shows and fills the same digits. On a page that takes one of several
 details, another detail without a link may still be read to choose its field.
-Every other detail is unchanged: a secret question's answer, a member ID, a PIN
-and a card's details are filled only from a confirmed link. The agent of a
-managed browser learns which detail Pateat cannot fill
+Every other detail is unchanged: a member ID, a PIN and a card's details are
+filled only from a confirmed link. A secret question's answer was too, until the
+[next amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link).
+The agent of a managed browser learns which detail Pateat cannot fill
 ([ADR 0093](0093-recludat-managed-vault.md#amendment-the-agent-learns-which-detail-is-missing-2026-12-30)).
+
+## Amendment 2026-12-30: a secret answer and a whole phone number without a link
+
+Two logins stopped at a question the vault could answer. A site asked a secret
+question whose answer the login item holds
+([#2558](https://github.com/risu729/pateat/issues/2558)), and another asked for
+the account's whole phone number between the account's name and its password,
+which was no detail Pateat knew
+([#2560](https://github.com/risu729/pateat/issues/2560)). Both waited for a
+person who was not there.
+
+Decided by the owner (2026-12-30 06:04 UTC, on a card that asked whether Pateat
+may fill and send these without asking): "Use the personal details item too".
+The value of the login's own item is sent once: the field named as the question
+on the page, or its phone field. Where the login item has no phone field, the
+number of the personal details item is sent too. The owner accepts that a site
+may then be given another number than the registered one. The last four digits
+keep the
+[rule above](#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail).
+
+The rest was chosen by an agent.
+
+**A secret question's answer.**
+
+- Without a link, the login fills the login item's own Text or Hidden custom
+  field whose name is the page's whole question, compared as a verification page
+  compares it
+  ([amendment](#amendment-2026-12-25-a-hidden-field-as-the-answer-on-a-verification-page)):
+  whole names only, with the same few spellings read alike. A name that is part
+  of the question, or a label such as 「秘密の質問」, answers nothing. The popup
+  offers a field named in another of those spellings too.
+- The question is what labels the answer's input (`aria-labelledby`, `<label>`
+  or `aria-label`), else the text block right before the input or its
+  placeholder. The answer's own label (「回答」, "Your answer") and a note on
+  how to type are passed over on the way there, as is a hint that holds nothing
+  but words for characters and lengths (「全角20文字以内」). A note that quotes
+  something else than the answer's label or a button to press is not passed
+  over, as it may quote the question. Brackets around a question
+  (「母親の旧姓は？」) are left out of the comparison. Any other block is no
+  question. Counting every block of the form, as the first version did, took a
+  heading 「メールアドレス」 above another question for the question, and the
+  item's field of that name would have gone in as the answer. A question that
+  stands elsewhere, or is worded otherwise, leaves the page to the person. This
+  holds for a verification page too.
+- Exactly one field must be named so. A second one, also one that may not be
+  used, leaves the page to the person, as the two may hold different answers.
+- A link the person confirmed comes first. A field linked to a stored question
+  answers that question alone. An answer never comes from an identity or a
+  secure note.
+
+**A whole phone number (`phone-number`).**
+
+- The judge names it for the number the account already has, asked to confirm
+  who signs in, never for one to add, change or send a code to.
+- The login item's own phone fields are read first. When they give a number, no
+  other item is read, as that is the number the site is most likely to know.
+  Without one, the identities are read by the rule above: all of them must give
+  the same number, and none may be unclear. A field that holds the last four
+  digits, as its name says, gives no whole number. Secure notes are left out,
+  since the owner named the login item and the personal details item only.
+- The number must be complete by the same strict reading as above, also from a
+  linked field, because a part of a number is no whole one.
+
+**The number's country.** The worker gives the page the number with its
+country's code, and the page's own document decides how it goes in, as only it
+sees what stands beside the input:
+
+- A select of calling codes that no other field parts from the input, or one of
+  country names in one small box with it: the login chooses the number's country
+  when exactly one option says it, then types the number without its code, with
+  the leading 0 in Japan. The press of the button checks that the select still
+  shows it. When something beside the input still names another country after
+  the choice, nothing is typed. A code is read with its `+`, and a country by
+  its name or flag, when most options have one. A code without the `+` (`81`,
+  `0081`, `JP 81`) and an ISO 3166-1 code (`JP`, `JPN`) are read in the text or
+  the value only when every option is one, since the same letters and numbers
+  mean other things elsewhere. Numbers alone must all be calling codes in use,
+  and hold `81`, or `1` beside a code that is no round number, so amounts, days
+  and kinds of phone are none. A list named as a country code's, by its label,
+  its `name` or `id`, or the text or a `+` right before it, needs only most
+  options to be codes; when it can't be read, it counts as another country's
+  sign. An option that is blank or only a line (`-----`) is left out of the
+  count in every list, and says nothing when shown. So is a single option for
+  the others (「その他」, "Other"), but when shown it counts as a country Pateat
+  can't tell, whatever number is its value. A list of names in a row of its own,
+  or labelled as the person's nationality or residence, may be another answer
+  about the person, so Pateat chooses nothing in it and only reads the country
+  it shows.
+- Otherwise every sign of a country counts: a calling code or a country's name
+  or flag in the input's label and description, in the text of its row and of
+  the boxes around it, before or after the input; a code in another input of the
+  form, also a locked one, or an empty input for a code; a button or list that
+  opens countries; and a select of the form that shows another country. A `+`
+  counts together with the digits that follow it in another element. A `+` right
+  before the number's own input counts as a country Pateat can't tell. The
+  browser's own country names are used, in English, Japanese and the page's
+  language. The number goes in without its code only when all signs say its own
+  country (`+81`, 「日本」). Pateat does not open a list that is no select.
+- No sign at all: a number of Japan goes in without its code only on a Japanese
+  page, or where the example in the input is such a number.
+- Everywhere else, as with another country's sign, with two that differ, or with
+  a list whose country Pateat can't surely choose, the number goes in with its
+  code (`+81…`), if the input's length, pattern and keyboard allow it. Otherwise
+  nothing is filled (`detail-unfit`, with `phone-country` as the cause).
+
+Signs are read in the number's own form and in a bounded block around it:
+
+- In the form: every element that no other writable input parts from the
+  number's input, and all its text inputs and selects. A code by itself, with a
+  country's name, flag or letters at most, counts anywhere there. A code or
+  country within other text counts in the form's own text, in the boxes around
+  the input, and in elements within three boxes of it.
+- Beside the form: the up to three boxes around it that are below `<body>`. The
+  reading of these stops before a box that holds another shown form. In the
+  nearest box that shows anything but the form, all the signs above count. In
+  the boxes further out only a code by itself, a code in an input and a select
+  of calling codes do, as a site's header may name countries.
+- In `<body>` itself, which is none of the three: always, however many boxes lie
+  between it and the form and whatever forms these hold, but only the one text
+  or element right before and the one right after the part of the page that
+  holds the form, each only when it shows at most 40 characters and holds no
+  form. They count as in a box further out, or as in the nearest box when no box
+  between shows anything, whether or not that box is read.
+- `<nav>`, `<footer>` and elements with their roles are left out when they stand
+  directly in one of the boxes or in `<body>`.
+- A whole phone number beside the form is the site's own and says nothing. A
+  select beside the form is only read, never changed, as the form may not send
+  it.
+- Without a form, or for an input that stands outside the form it names, the
+  whole page is read as a form is.
+
+So a field with `+1` in that block, or with a country there that the page does
+not say plainly, never gets a number of Japan without its code: it would be
+another person's number. A code further away is not seen. A sign that has
+nothing to do with the number, as a foreign support number in the same row,
+costs a fill at most.
+
+**Sent once.** A value the site refused is not sent again without the person:
+
+- A refusal is what
+  [Refused values](#refused-values) calls one: the page asks again, or the login
+  is rejected. A login that ends without either sign says nothing about the
+  value.
+- Only the detail whose press was the last thing the login sent is refused
+  (`lastPressed`). A site that went on to the next step took the value: a wrong
+  password after an accepted phone number refuses the password alone. Refusing
+  every detail of the login, as before, would have stopped each later login at
+  the phone number, on every device. This holds for every detail, linked or not.
+- A value sent without a link is refused too when its page still stands after
+  its press, once that press is waited for no more (two minutes). The page may
+  have asked again in place, where no new document tells. A press left to the
+  person under a CAPTCHA may have sent nothing, so it refuses nothing.
+- What a login answered is kept across its documents, so a second question on
+  the next page is a new question and no refusal of the first answer. For an
+  answer sent for a field's whole name, the page's question is compared with
+  whole names first, then with questions the person confirmed, and with nothing
+  else. A link's answer compares confirmed questions first, then whole names; a
+  name merely contained in the text counts only once the linked one is gone from
+  it. Taking contained names first let a field 「メールアドレス」, named as the
+  page's heading, pass for a new question, and the refused answer was sent again
+  by the next login.
+- The refusal is kept in the owner's settings (`refusedDetailValues`), written
+  with the cause `detail-refused`. They sync, so a browser that starts empty for
+  each task knows of it too. A recipe could not hold it: recipes are shared and
+  hold nothing about an account.
+- An entry holds the site's origin, the vault account and login item, the kind
+  of detail, the item and field that gave the value, that item's revision date,
+  and when it was refused. It holds no value, no hash of one and no question. A
+  custom field is named by its place in the item, not by its name, because the
+  name is the question.
+- Nothing refused in a private window is written to the settings, as they sync:
+  neither the value's entry nor the removal of a link. The browser session keeps
+  it instead, so no login sends the value again until the browser closes.
+- It counts while the item is unchanged. Saving the item in Bitwarden lifts it,
+  as the field may hold another value then. So does a link to the field that the
+  person confirms from the popup. At most 50 entries are kept, the newest.
+- A version that does not know `refusedDetailValues` or a `phone-number` link
+  refuses the whole settings response that holds one (0.9.4 does), so its
+  settings stop syncing. There is no fallback for it, as nothing is kept
+  compatible before 1.0
+  ([compatibility before 1.0](../development.md#compatibility-before-10)): all
+  devices, and the managed browser's build, must be updated together.
+- While the settings cannot be written, the browser session keeps the refusal,
+  and the write is tried again when a login ends.
+- The field is not saved as a link. Nobody chose it, and a phone field added to
+  the login item later must win over an identity.
+- A confirmed link that the site refuses is removed as before, and its value is
+  kept as refused too. Without that, the field's name would send it once more.
+
+**Nothing to send.** The page is left to the person at once, as before. The
+agent of a managed browser is told which detail is missing, also when a value
+was refused or fits no input
+([ADR 0093](0093-recludat-managed-vault.md#amendment-the-agent-learns-which-detail-is-missing-2026-12-30)),
+and does not wait out the login. The login stays watched, so it still sees a
+person's answer, in the owner's Chrome as in a managed browser.
+
+**The step after it.** A detail's page may come before a step of the recipe, as
+the phone number before the password. When both are on one path, the login goes
+on once the next step's fields appear that were not usable before the press, as
+it does after a recipe's own advance.
+
+**Limits.** A phone number split over several inputs is no detail: Pateat fills
+none of them and leaves the page to the person. A country list that is no select
+is not opened, so its input gets the number with the code. A country said only
+by a picture without a name, or in a language other than English, Japanese and
+the page's own, is not read. The judge's new wording has not been measured with
+a paid run.

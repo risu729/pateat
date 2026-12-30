@@ -38,6 +38,8 @@ function admitsDetail(
       ((field.role === "text" || field.role === "tel") &&
         (field.maxLength === 3 || field.maxLength === 4))
     );
+  // Written with the country's code where the page needs it, which starts with a plus sign.
+  if (detail === "phone-number") return field.role === "text" || field.role === "tel";
   if (detail === "secret-answer") return field.role === "text" || field.role === "password";
   if (detail === "card-brand") return field.role === "select" || field.role === "radio-group";
   if (detail === "card-name") return field.role === "text";
@@ -51,7 +53,8 @@ function admitsDetail(
  * `entry` and the button that submits it (ADR 0061), for the log, or undefined when they
  * may. The field must be an input the detail's fill rule admits (`not-input`): a text,
  * tel or number input for a birth date, the last four digits, a card's expiry date or a
- * member ID, but no number input for a format with `/` or `-`; a password input, or a
+ * member ID, but no number input for a format with `/` or `-`; a text or tel input for a
+ * whole phone number; a password input, or a
  * text or tel input limited to 3 or 4 characters, for a card's security code; a password,
  * text, tel or number input for a whole card number or a PIN; a text or password input
  * for a secret question's answer. No other detail takes a password input, so a second

@@ -298,10 +298,8 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         expect.objectContaining({ type: "handler", kind: "detail", outcome: "detail-unlinked" }),
       );
     });
-    it("still offers a field named as the question with no pairing and no question stored", async () => {
-      const { h } = await stoppedAtQuestion(undefined, [
-        { name: "母親の旧姓は？", kind: "hidden" },
-      ]);
+    it("still offers a field named in the question with no pairing and no question stored", async () => {
+      const { h } = await stoppedAtQuestion(undefined, [{ name: "母親の旧姓", kind: "hidden" }]);
       const answer = await detailOf(h);
       expect(answer).toMatchObject({
         offer: { details: [{ detail: "secret-answer", candidates: [{ fieldId: answerField }] }] },
@@ -311,7 +309,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       expect(answerFills()).toEqual([
         expect.objectContaining({
           type: "login.detail.fill",
-          fields: [expect.objectContaining({ question: { name: "母親の旧姓は？" } })],
+          fields: [expect.objectContaining({ question: { name: "母親の旧姓" } })],
         }),
       ]);
     });

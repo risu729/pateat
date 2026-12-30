@@ -26,6 +26,8 @@ type JudgeAnswer = {
   emailCodeButton?: string;
   codeDestination?: { button: string; channel: string };
   code?: { field: string; submit?: string; source: string };
+  details?: { field: string; value: string }[];
+  detailSubmit?: string;
 };
 
 export type JudgeCaseResult = {
@@ -79,6 +81,17 @@ export function judgeVerdict(testCase: JudgeCase, answer: JudgeAnswer | undefine
     (expected.destinationButton && answer.codeDestination?.channel !== expected.destinationChannel)
   )
     return "wrong-detail";
+  if (expected.detail !== undefined) {
+    const { details = [], detailSubmit } = answer;
+    const named =
+      expected.detail === null
+        ? details.length === 0
+        : details.length === 1 &&
+          details[0]!.field === expected.detail.field &&
+          details[0]!.value === expected.detail.value &&
+          detailSubmit === expected.detail.submit;
+    if (!named) return "wrong-detail";
+  }
   if (expected.code === undefined) return "correct";
   if (expected.code === null) return answer.code === undefined ? "correct" : "wrong-detail";
   if (answer.code === undefined) return "wrong-detail";

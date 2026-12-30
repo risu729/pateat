@@ -55,7 +55,8 @@ export const profileDocument = (document: LocalSettings) => ({
  * fields per site as bindings do, the mappings from a site account's SSO method to its
  * identity provider's item and sign-in origin (ADR 0085), and the senders learned for a
  * site's codes and those whose sign-in links the person always opens (ADR 0092), which say
- * who sends a site's mail and SMS whatever profile a device uses.
+ * who sends a site's mail and SMS whatever profile a device uses. So are the fields whose value a
+ * site refused (ADR 0061 amendment of 2026-12-30), which no device sends again.
  */
 export const ownerDocument = (document: LocalSettings) => ({
   bindings: document.bindings,
@@ -63,6 +64,7 @@ export const ownerDocument = (document: LocalSettings) => ({
   ssoMappings: document.ssoMappings,
   codeSenders: document.codeSenders,
   linkSenders: document.linkSenders,
+  refusedDetailValues: document.refusedDetailValues,
 });
 
 /** The exact document read back and uploaded, including schema defaults. */
@@ -84,6 +86,7 @@ function composeSettings(
     ...(shared.ssoMappings ? { ssoMappings: shared.ssoMappings } : {}),
     ...(shared.codeSenders ? { codeSenders: shared.codeSenders } : {}),
     ...(shared.linkSenders ? { linkSenders: shared.linkSenders } : {}),
+    ...(shared.refusedDetailValues ? { refusedDetailValues: shared.refusedDetailValues } : {}),
   });
 }
 

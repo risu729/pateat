@@ -757,7 +757,7 @@ export async function enterHandler(
       answered !== undefined &&
       refusal(entry) === "shown-again" &&
       // eslint-disable-next-line no-await-in-loop
-      (await asksAnotherQuestion(rt, run, entry.handler, answered))
+      (await asksAnotherQuestion(rt, run, entry.handler, entry.index, answered))
     )
       newQuestion.add(entry.index);
     if (!current(rt, run)) return true;

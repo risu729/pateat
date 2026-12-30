@@ -15,6 +15,8 @@ describe("how the popup names a personal detail (ADR 0061)", () => {
 
   it("names the other details", () => {
     expect(detailName("phone-last-4", en)).toBe("the last 4 digits of your phone number");
+    expect(detailName("phone-number", en)).toBe("your phone number");
+    expect(detailName("phone-number", ja)).toBe("電話番号");
     expect(detailName("card-last-4", en)).toBe("the last 4 digits of your card number");
     expect(detailName("card-code", en)).toBe("your card's security code");
     expect(detailName("card-number", en)).toBe("your card number");

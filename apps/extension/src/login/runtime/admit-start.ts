@@ -24,6 +24,7 @@ import { recipeInUse, choicesSaved } from "./generation";
 import { tabAttempt, recordFor, heldForLogin, showHeld } from "./hold";
 import { endManual, manualAuthorizationCurrent } from "./manual-scope";
 import { terminal } from "./attempt-state";
+import { keepAnswers } from "./detail-once";
 import { addAskFill, reloginLimited } from "./relogin";
 import { itemRevision, passwordRefused } from "./refused-passwords";
 import { registrableSite } from "@pateat/contracts/site";
@@ -443,6 +444,8 @@ export async function admitStart(rt: Runtime, ctx: AdmitStartContext): Promise<R
     before.siblingsInPlace.operationId === metadata.operationId
   )
     run.siblingsInPlace = before.siblingsInPlace;
+
+  keepAnswers(rt, run, before);
 
   if (!manualCurrent()) {
     rt.begunIn.delete(metadata.id);
