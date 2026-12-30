@@ -69,6 +69,7 @@ describe("an error page the site answers the submission with", () => {
     fake.state.signs = quiet;
     fake.state.loaded = true;
     fake.state.errorStatus = undefined;
+    fake.state.refusedStatus = undefined;
     fake.state.pageUrl = `${origin}/signin`;
     fake.state.observedPath = "/signin";
     fake.state.present = new Set(["password", "login"]);
@@ -76,6 +77,7 @@ describe("an error page the site answers the submission with", () => {
   afterEach(() => {
     vi.useRealTimers();
     fake.state.errorStatus = undefined;
+    fake.state.refusedStatus = undefined;
     for (const listener of fake.state.removed.splice(0)) listener(1);
   });
 
@@ -89,6 +91,8 @@ describe("an error page the site answers the submission with", () => {
       afterMs?: number;
       described?: boolean;
       signs?: typeof quiet;
+      /** The page stays, with these signs. */
+      stays?: typeof quiet;
       verdict?: Awaited<ReturnType<LoginGeneration["judge"]>>;
     } = {},
   ) {
@@ -118,6 +122,10 @@ describe("an error page the site answers the submission with", () => {
     h.recipes.recipe.mockResolvedValue(generated);
     fake.state.onExecute = async (message) => {
       if ((message["operation"] as { step: LoginStep }).step.kind !== "click") return;
+      if (options.stays) {
+        fake.state.signs = options.stays;
+        return;
+      }
       setTimeout(() => {
         fake.state.gone.add("synthetic-document");
         fake.state.pageUrl = `${origin}/action`;
@@ -186,11 +194,45 @@ describe("an error page the site answers the submission with", () => {
       fake.state.pageUrl = `${origin}/home`;
       fake.state.observedPath = "/home";
       fake.state.errorStatus = undefined;
+      fake.state.refusedStatus = undefined;
       await h.hello({ documentId: "document-home" }, false);
       await vi.advanceTimersByTimeAsync(20_000);
       expect(await shown()).not.toHaveProperty("login.errorPage");
     },
   );
+
+  // As UNIQLO's login page on 2026-12-30 (#2590): its script's request came back with 429,
+  // and the page kept its form beside a message that no rule reads as a failure.
+  describe("a request of the page's own that the site refuses", () => {
+    const form = { ...quiet, password: true };
+    const refused = async (signs: typeof quiet) => {
+      const login = await answered(undefined, { stays: signs });
+      fake.state.refusedStatus = 429;
+      await until(() => status()?.[0]?.["settled"] === true, 200_000);
+      await vi.advanceTimersByTimeAsync(1000);
+      return login;
+    };
+
+    it("is named while the form still shows, and the login stays unknown", async () => {
+      const { judge, states, shown } = await refused(form);
+      expect(status()).toMatchObject([{ outcome: "unknown-submit", submissions: 1 }]);
+      expect(status()![0]).not.toHaveProperty("failureShown");
+      expect(states().at(-1)).toMatchObject({ s1: true, errorStatus: 429 });
+      expect(judge).not.toHaveBeenCalled();
+      expect(await shown()).toMatchObject({ login: { errorPage: 429, formShown: true } });
+      const followed = fake.state.messages.filter((entry) => "responses" in entry);
+      expect(followed).toMatchObject([
+        { responses: "login.example", operation: { step: { kind: "click", purpose: "submit" } } },
+      ]);
+    });
+
+    it("is not named beside a failure that the page shows", async () => {
+      const { states } = await answered(undefined, { stays: { ...form, alert: true } });
+      fake.state.refusedStatus = 429;
+      await until(() => status()?.[0]?.["failureShown"] === true, 200_000);
+      expect(states().at(-1)).not.toHaveProperty("errorStatus");
+    });
+  });
 
   it("completes when the judge finds the page signed in, whatever its status", async () => {
     // Some sites serve every page of a single-page app with a 404.

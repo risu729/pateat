@@ -497,6 +497,11 @@ export const stateResultSchema = v.variant("ok", [
      * document shows something (ADR 0029 amendment of 2026-12-25, an error page).
      */
     errorStatus: v.optional(v.pipe(v.number(), v.integer(), v.minValue(400), v.maxValue(599))),
+    /**
+     * The HTTP status, 429 or 500 to 599, that the site answered a request of the page's
+     * scripts with since Pateat's press there (ADR 0029 amendment of 2026-12-30).
+     */
+    refusedStatus: v.optional(v.pipe(v.number(), v.integer(), v.minValue(429), v.maxValue(599))),
   }),
   v.strictObject({ ok: v.literal(false) }),
 ]);

@@ -235,6 +235,12 @@ that is only a robot check in place of the site's page is not read as the page
 after a step; the login waits for the site's page. See
 [the amendment below](#amendment-a-robot-check-in-place-of-the-page-2026-12-30).
 
+Amended on 2026-12-30 (an agent's choice, not confirmed by the owner, for
+[#2590](https://github.com/risu729/pateat/issues/2590); implemented): the status
+of a refusal that the page's own sign-in request came back with is told like
+that of an error page; see
+[the last section](#amendment-a-sign-in-request-that-the-site-refuses-2026-12-30).
+
 Date: 2026-10-12
 
 ## Context
@@ -2958,3 +2964,40 @@ the tab to right after the check is not read as a failure. A check that never
 passes keeps the login as an unsolved CAPTCHA does. A check inside a frame that
 holds the login counts as the first document after the step. Tested on synthetic
 pages; not checked on OpenAI yet.
+
+## Amendment: a sign-in request that the site refuses (2026-12-30)
+
+Status: chosen by an agent for
+[#2590](https://github.com/risu729/pateat/issues/2590), not confirmed by the
+owner; implemented.
+
+**Problem.** In Lustret on 2026-12-30, UNIQLO's login page sent the sign-in with
+a script. The site answered that request with HTTP 429, and the page kept its
+form under a message that it should be tried again later. The login settled as
+unknown, the agent of the managed browser was told `sign-in-shown`, and nothing
+told a site that takes no attempt from a wrong password.
+
+**Decision.** Pateat follows the answers to the page's own requests from the
+press that sends the password on, as it does for a passkey button
+([ADR 0034](0034-answer-page-passkey-requests.md)). It keeps the status of the
+last one that says nothing of what was typed: 429, or 500 to 599. While the page
+still shows the sign-in form alone, that status is told as that of
+[an error page](#amendment-the-status-of-an-http-error-page-2026-12-25) is: by
+the popup, by `login.state` in the local log (`errorStatus`), and to the agent
+of a managed browser as `error-page:429`. It changes no result, and the service
+does not get it.
+
+- A request counts when a script of the page made it, after the press, to the
+  page's registrable site. No URL is kept.
+- 401 and 403 are not told. Some sites answer a wrong password so, and the
+  caller would take the password for a good one. Such an answer that comes after
+  a 429 or 5xx, as to a new try of the person's, takes its place.
+- A failure that the page shows says more, so then it is told alone.
+
+**Limits.** A request that has nothing to do with the sign-in, as one for
+statistics, counts too when its server fails at that moment. A request to
+another site that shares no status is not seen. Nor is one that is answered
+after the login settled as unknown, some 3 seconds after the press, as a slow
+504 may be. Pateat does nothing to pass a site's bot protection, so a sign-in
+that a site refuses to a managed browser stays with the person. Tested on
+synthetic pages only.

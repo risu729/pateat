@@ -283,7 +283,9 @@ export async function readSignInState(
       formShown: boolean;
       /**
        * The HTTP status of an error, 400 to 599, of the first new document after this
-       * attempt's submission, when it shows no sign and no evidence of a sign-in.
+       * attempt's submission, when it shows no sign and no evidence of a sign-in. Or that of
+       * a refusal the page's own request came back with after the press, while the page still
+       * shows the sign-in form alone (amendment of 2026-12-30).
        */
       errorPage?: number;
       /** The path the reading was taken on. */
@@ -455,14 +457,19 @@ export async function readSignInState(
         ? { alertMiss: page.alertMiss }
         : {};
   const decision = decideSignInState(signs);
+  const formShown = onlyForm(parsed.output.ownCode ? { ...signs, s3: false } : signs);
+  const errorPage =
+    decision === "judge" && reshownMiss === undefined
+      ? parsed.output.errorStatus
+      : formShown
+        ? parsed.output.refusedStatus
+        : undefined;
   return {
     signs,
     decision,
-    ...(decision === "judge" && reshownMiss === undefined && parsed.output.errorStatus !== undefined
-      ? { errorPage: parsed.output.errorStatus }
-      : {}),
+    ...(errorPage === undefined ? {} : { errorPage }),
     loaded: parsed.output.loaded,
-    formShown: onlyForm(parsed.output.ownCode ? { ...signs, s3: false } : signs),
+    formShown,
     path: observed.path,
     misses,
     captchaUnsolved: page.captchaUnsolved === true,

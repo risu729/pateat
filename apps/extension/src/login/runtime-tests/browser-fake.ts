@@ -134,6 +134,8 @@ export function createBrowserFake() {
     pageChanges: undefined as undefined | (() => unknown),
     /** The HTTP status of an error page the document says it is, with its signs. */
     errorStatus: undefined as number | undefined,
+    /** The status that the page's own request came back with after the press (ADR 0029). */
+    refusedStatus: undefined as number | undefined,
     /** `chrome.storage.session`. */
     session: {} as Record<string, unknown>,
     /** Present elements that are hidden or disabled, for an observation that asks. */
@@ -631,6 +633,9 @@ export function createBrowserFake() {
                 loaded: state.loaded,
                 ...(state.modal && message["own"] ? { modal: true } : {}),
                 ...(state.errorStatus === undefined ? {} : { errorStatus: state.errorStatus }),
+                ...(state.refusedStatus === undefined
+                  ? {}
+                  : { refusedStatus: state.refusedStatus }),
               }
             : { ok: false };
         if (message["type"] === "login.extract")
