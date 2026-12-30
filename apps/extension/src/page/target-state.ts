@@ -116,6 +116,13 @@ export function otherKind(
 export function keyable(element: Element | undefined): element is HTMLInputElement {
   return textInput(element) && visible(element) && !element.matches(":disabled");
 }
+/** A control the page keeps disabled, natively or by `aria-disabled`. */
+export function disabledControl(element: Element | undefined): element is HTMLElement {
+  return (
+    element instanceof HTMLElement &&
+    (element.matches(":disabled") || element.getAttribute("aria-disabled") === "true")
+  );
+}
 /**
  * A {@link clickable} element a route step's click may press: a click layer only while it
  * shows the step's `shows`, and anything else only for a step without it (ADR 0090).

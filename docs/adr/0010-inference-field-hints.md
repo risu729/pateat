@@ -25,7 +25,9 @@ owner's 03:45 UTC separator-insertion decision, implemented below. Amended on
 2026-12-09 for a form the page sets up once it has loaded (an agent's fix of
 [issue 1962](https://github.com/risu729/pateat/issues/1962), below). Amended on
 2026-12-24 for a password the page encodes as its field is left (owner's
-decision, implemented below).
+decision, implemented below). Amended on 2026-12-30 for a button that is enabled
+only while the filled input has focus (an agent's fix of
+[issue 2554](https://github.com/risu729/pateat/issues/2554), below).
 
 Date: 2026-10-10
 
@@ -384,3 +386,86 @@ input. A destination change puts back the value from before the fill, and
 names no site ([ADR 0033](0033-no-site-specific-features.md)). A field that
 already holds its value gets the page's existing pause twice, as the typing's
 own checks do.
+
+## Amendment 2026-12-30: a button enabled only while the input has focus
+
+[Issue 2554](https://github.com/risu729/pateat/issues/2554): after a fill of
+Apple Account's sign-in page, its "Continue" button stayed disabled and the
+login ended with the button never pressed. The page's script waits 50 ms after a
+change of the account input and then acts only if the input still has focus. The
+fill leaves the input about 25 ms after its last character. Measured on that
+page with a synthetic address: without a blur the button was enabled; with one 0
+or 30 ms after the last character it was still disabled 9 s later, also when the
+input only got focus again; with one after 100, 300 or 700 ms it was enabled.
+Typing again with the focus kept enabled it.
+
+The rule, for every site
+([ADR 0033](0033-no-site-specific-features.md)): when the wait for a click step
+finds its one button shown but disabled (`:disabled`, or `aria-disabled` on a
+control that is no native button) after a fill in the same document, the content
+script focuses the last input that fill typed into, deletes its last character
+and types it again with the events of any typed character, and keeps the focus
+there. A native button with `aria-disabled` alone counts as clickable, as
+before, and gets no typing. The wait goes on as before and ends at the page's
+change that enables the button
+([ADR 0082](0082-waits-on-signals.md)). After 1.5 s
+with the button still disabled, the input is left with a `change`, unless the
+page shows a sign of a submission by then, and a blur, and the wait runs on to
+its own bound of 10 s.
+
+It happens once per fill, and only while the input holds exactly the value the
+fill gave it and no other element has focus. An input that has focus, that one
+too, is one the person uses. It never happens for a secret, a one-time code,
+whole or split, an identifier as long as its input's `maxlength` or split over
+several inputs, a personal detail, a value pressed on a page's keypad, a value
+the page rewrote, a sign-in fill on page load, a confirmation page's fill or a
+press of Enter ([ADR 0064](0064-enter-in-a-form-without-a-button.md)). Nor does
+it happen while the page shows a sign, since the typing began, that it submits
+the value by itself: those the watch of a code reads without its button
+([ADR 0027](0027-per-account-login-routes.md)), which are a submit event
+of the form, a navigation, and a busy form or a new busy indicator in it.
+
+The typing stops when, after one of its pauses, the login was cancelled, the
+path or the input's form changed, the input is gone or no longer writable, the
+page shows such a sign, or the person pressed a key or the pointer. When the
+last character is deleted by then, it is put back, with one `input` event, only
+if the input is still in its form on the same path, holds the rest of the value
+alone and the page shows no sign of a submission. An input the page emptied or
+took to another path gets nothing. After 1.5 s the input is left only if it
+still holds the typed value and the person did nothing meanwhile.
+
+These choices are the agent's, not confirmed by the owner:
+
+- The fill still leaves each input as before, instead of keeping the focus in
+  the last one until its button is enabled. The fill does not know the next
+  step's button, its own check after 500 ms reads errors a page shows only once
+  an input is left, and a password the page encodes then (amendment of
+  2026-12-24) must be encoded before that check. Pages whose button is enabled
+  by then, on input or on blur, see no difference.
+- Secrets and values that fill their `maxlength` are left out. A page that
+  submits by itself once its value is complete, and keeps its button disabled
+  meanwhile, looks the same as one that waits for the focus, and would be sent
+  the password twice. The cost is that a password page with a handler such as
+  Apple's stays unfixed. An identifier may still be sent twice by a page that
+  submits it with a script alone and shows nothing but the disabled button.
+- The last character is deleted first. An `input` event without a changed value
+  is ignored by a framework that tracks the value, such as React. A page that
+  empties the input on focus, or keeps the deletion or the character out, gets
+  the whole value put back with one `input` event, after the page's pause.
+- The 1.5 s bound. A page that asks its server about the value once the input is
+  left, and is still waiting for the answer when the click's wait begins, may
+  drop that check at the retyped character and start one only at the next
+  `change` or blur. With the focus kept for the whole wait its button would
+  never be enabled; now it is enabled up to 1.5 s later than before. The bound
+  is longer than the second by which Chrome delays the timers of a hidden page.
+- The second `change`. Without it a page that checks at `change` alone would
+  keep its button disabled, where it was enabled before this amendment. The cost
+  is that a page that sends the identifier at `change`, and shows nothing of it
+  but the disabled button, gets it twice.
+- The identifier is kept in the content script from just before it is typed
+  until the click's wait ends, the next fill or click begins, or the login ends,
+  is cancelled or is left to the person. A fill that fails keeps nothing, and a
+  secret is never kept.
+
+Checked with synthetic pages in Chromium; not yet on Apple's page with this
+change.

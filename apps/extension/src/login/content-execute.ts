@@ -11,6 +11,7 @@ import { nativeStep } from "./content-native-step";
 import { fillStep } from "./content-fill";
 import { clickStep } from "./content-click";
 import { pressEnter } from "./content-press-enter";
+import { forgetTyped } from "./content-retype";
 
 /**
  * Ends a step of a sign-in page whose field is marked `new-password` (ADR 0018 amendment of
@@ -67,6 +68,7 @@ export function executeNative(context: ContentSession, command: ExecuteCommand, 
       context.forgetAttempt();
       context.filledAttempt = operation.attemptId;
     }
+    if (step.kind === "fill" || step.kind === "click") forgetTyped(context);
     // What the person asked for before this step was another page's code.
     if (step.kind !== "click" || !step.codeField) context.codeAsked = false;
     if (step.kind === "fill") return onSignInPage(native, step, () => fillStep(native, step));

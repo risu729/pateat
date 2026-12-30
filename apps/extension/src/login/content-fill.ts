@@ -41,6 +41,7 @@ import type { NativeStep } from "./content-native-step";
 import { answerValue, fillForm, fillShape, type FillStep } from "./content-fill-form";
 import { typeField, typeKeypad, typeSplitCode } from "./content-fill-typing";
 import { settleCode, settleFill } from "./content-fill-settle";
+import { forgetTyped, noteTyped } from "./content-retype";
 
 /** Runs a fill step: its checks, its typing, and the page's answer to the values. */
 export async function fillStep(native: NativeStep, step: FillStep) {
@@ -264,6 +265,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   const taken = (input: Control, stopped: string) =>
     codeIn &&
     (stopped !== "refused" || !input.isConnected || !writable(input) || input.value === "");
+  let retypable = false;
   try {
     if (passive) {
       const stop = await passiveRecheck(authorize, passiveCurrent);
@@ -325,6 +327,21 @@ export async function fillStep(native: NativeStep, step: FillStep) {
           (other) => other.type === "password" && writable(other),
         ),
       );
+      // Only an identifier is ever typed again, and only one the page can't take as complete
+      // by its length: a page may submit a whole value by itself (`retypeForButton`).
+      if (
+        index === step.fields.length - 1 &&
+        step.effect === "prepare" &&
+        !passive &&
+        !command.code &&
+        !sentCode &&
+        !value.secret &&
+        !own &&
+        !group &&
+        input instanceof HTMLInputElement &&
+        !(input.maxLength >= 0 && value.value.length >= input.maxLength)
+      )
+        noteTyped(context, input, value.value);
       const typing = { field, index, input, value, sentCode, typed, taken, code };
       let failed: ReturnType<typeof fail> | undefined;
       if (split) {
@@ -360,9 +377,11 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       if (step.signInPage && !readsSignIn(inputs[0], step.signInPage))
         return fail("structural-mismatch", "not-sign-in");
     }
+    retypable = !effects.keyPressed;
     // Only a confirmation fill reads `mutation` on success (confirm-fill.ts).
     return { ok: true, mutation: effects.mutated ? "possible" : "none" };
   } finally {
     code?.stop();
+    if (!retypable) forgetTyped(context);
   }
 }

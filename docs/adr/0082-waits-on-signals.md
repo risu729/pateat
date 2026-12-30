@@ -13,7 +13,12 @@ undefined custom elements).
 Amended on 2026-12-11 by
 [ADR 0035](0035-page-kinds-per-site.md#implementation-of-the-triggers-and-the-kept-judgements)
 (the agent's choice, not confirmed by the owner): the card hint watch reads a
-page at most once per 500 ms (decision 3).
+page at most once per 500 ms (decision 3). Amended on 2026-12-30 by
+[ADR 0010](0010-inference-field-hints.md#amendment-2026-12-30-a-button-enabled-only-while-the-input-has-focus)
+(the agent's choice, not confirmed by the owner): a click step's wait may type
+the last character of a filled identifier again when its button is disabled, and
+keeps the focus there until the button is enabled, for at most 1.5 s (decision
+2).
 
 Date: 2026-11-03
 

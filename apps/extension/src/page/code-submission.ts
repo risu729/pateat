@@ -161,6 +161,75 @@ const mayOnlyCheck = ({ submitter }: SubmitEvent) =>
 const onlyChecked = ({ defaultPrevented, submitter }: SubmitEvent) =>
   defaultPrevented && submitter?.isConnected === false;
 
+/** Whether `form` is busy, or shows a busy indicator other than those of `before`. */
+const busyForm = (form: HTMLFormElement, before: ReadonlySet<Element>) =>
+  // Through the prototypes, as the form's named controls hide its own members.
+  Element.prototype.getAttribute.call(form, "aria-busy") === "true" ||
+  Element.prototype.getAttribute.call(form, "aria-disabled") === "true" ||
+  queryAll(form, busySelector).some(
+    (element) =>
+      !before.has(element) &&
+      isHtmlElement(element) &&
+      element.checkVisibility({ visibilityProperty: true }),
+  );
+
+/**
+ * Listens until `signal` is aborted for a submit event of `input`'s form, unless the page only
+ * checked its field with it ({@link mayOnlyCheck}), and for the document starting to unload or
+ * navigate. Answers whether one came.
+ */
+function watchSubmitEvents(input: HTMLInputElement, signal: AbortSignal): () => boolean {
+  const page = input.ownerDocument;
+  const form = formOf(input);
+  let event = false;
+  const mark = () => {
+    event = true;
+  };
+  /** Submit events of the form that are signs unless they turn out as {@link onlyChecked}. */
+  const checks: SubmitEvent[] = [];
+  const readChecks = () => {
+    if (!checks.splice(0).every(onlyChecked)) event = true;
+  };
+  const onSubmit = (submitted: Event) => {
+    const { target } = submitted;
+    if (target !== form && !(isNode(target) && containsAcross(target, input))) return;
+    if (submitted instanceof SubmitEvent && mayOnlyCheck(submitted)) {
+      checks.push(submitted);
+      // Once the page's own code that sent it is done, and before it renders anything later.
+      queueMicrotask(readChecks);
+    } else event = true;
+  };
+  const navigation = (page.defaultView as { navigation?: EventTarget } | null)?.navigation;
+  page.addEventListener("submit", onSubmit, { capture: true, signal });
+  // A form in a shadow tree submits there only, as `submit` does not cross its boundary.
+  const inputTree = treeOf(input);
+  if (isShadowRoot(inputTree))
+    inputTree.addEventListener("submit", onSubmit, { capture: true, signal });
+  page.defaultView?.addEventListener("beforeunload", mark, { capture: true, signal });
+  page.defaultView?.addEventListener("pagehide", mark, { capture: true, signal });
+  navigation?.addEventListener("navigate", mark, { signal });
+  return () => {
+    readChecks();
+    return event;
+  };
+}
+
+/**
+ * Watches from now until `signal` is aborted for signs that the page submits the value typed
+ * into `input` by itself, where its button is not known: those of {@link watchCodeSubmission}
+ * that need no button. Answers whether one showed, at this look or an earlier one.
+ */
+export function watchSubmission(input: HTMLInputElement, signal: AbortSignal): () => boolean {
+  const form = formOf(input);
+  const before = new Set(form ? queryAll(form, busySelector) : []);
+  const sent = watchSubmitEvents(input, signal);
+  let busy = false;
+  return () => {
+    busy ||= form !== null && busyForm(form, before);
+    return sent() || busy;
+  };
+}
+
 /**
  * Watches the page for signs that it submits a code by itself, from before the code is
  * typed (ADR 0027): a submit event of the field's form, unless the page only checked its field
@@ -257,35 +326,8 @@ export function watchCodeSubmission(
   if (isShadowRoot(buttonTree)) observer.observe(buttonTree, watchOptions);
   let checked = false;
   const busyBefore = new Set(form ? queryAll(form, busySelector) : []);
-  let event = false;
-  const mark = () => {
-    event = true;
-  };
-  /** Submit events of the form that are signs unless they turn out as {@link onlyChecked}. */
-  const checks: SubmitEvent[] = [];
-  const readChecks = () => {
-    if (!checks.splice(0).every(onlyChecked)) event = true;
-  };
-  const onSubmit = (submitted: Event) => {
-    const { target } = submitted;
-    if (target !== form && !(isNode(target) && containsAcross(target, input))) return;
-    if (submitted instanceof SubmitEvent && mayOnlyCheck(submitted)) {
-      checks.push(submitted);
-      // Once the page's own code that sent it is done, and before it renders anything later.
-      queueMicrotask(readChecks);
-    } else event = true;
-  };
-  const navigation = (page.defaultView as { navigation?: EventTarget } | null)?.navigation;
   const controller = new AbortController();
-  const { signal } = controller;
-  page.addEventListener("submit", onSubmit, { capture: true, signal });
-  // A form in a shadow tree submits there only, as `submit` does not cross its boundary.
-  const inputTree = treeOf(input);
-  if (isShadowRoot(inputTree))
-    inputTree.addEventListener("submit", onSubmit, { capture: true, signal });
-  page.defaultView?.addEventListener("beforeunload", mark, { capture: true, signal });
-  page.defaultView?.addEventListener("pagehide", mark, { capture: true, signal });
-  navigation?.addEventListener("navigate", mark, { signal });
+  const sent = watchSubmitEvents(input, controller.signal);
   return {
     typed: () => {
       if (typedAt !== undefined) return;
@@ -306,9 +348,8 @@ export function watchCodeSubmission(
       const typed = typedAt ?? at;
       const first = !checked;
       checked = true;
-      readChecks();
       // `path` is a step's, as observations carry it (ADR 0039).
-      if (event || observedPath(page.location.pathname) !== path) return true;
+      if (sent() || observedPath(page.location.pathname) !== path) return true;
       const fields = matches(field);
       if (fields.length !== 1 || fields[0] !== input || !input.isConnected) return true;
       if (input.matches(":disabled") || input.readOnly || closestAcross(input, "[inert]"))
@@ -316,16 +357,8 @@ export function watchCodeSubmission(
       if (input.value === "") return true;
       if (
         form &&
-        // Through the prototypes, as the form's named controls hide its own members.
-        (!nodeProperty(form, "isConnected") ||
-          Element.prototype.getAttribute.call(form, "aria-busy") === "true" ||
-          Element.prototype.getAttribute.call(form, "aria-disabled") === "true" ||
-          queryAll(form, busySelector).some(
-            (element) =>
-              !busyBefore.has(element) &&
-              isHtmlElement(element) &&
-              element.checkVisibility({ visibilityProperty: true }),
-          ))
+        // Through the prototype, as the form's named controls hide its own members.
+        (!nodeProperty(form, "isConnected") || busyForm(form, busyBefore))
       )
         return true;
       const buttons = matches(submit);

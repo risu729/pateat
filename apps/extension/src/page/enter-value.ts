@@ -176,6 +176,59 @@ function watchLeaving(input: HTMLInputElement, value: string, current: () => str
   };
 }
 
+type Setter = (this: HTMLInputElement, value: string) => void;
+
+/** What `input` holds, read past anything the page put on the element itself. */
+const heldValue = (input: HTMLInputElement): string =>
+  valueProperty?.get ? valueProperty.get.call(input) : input.value;
+
+/** Deletes text from `input`, leaving `rest`, unless the page cancels it; whether it did. */
+function deleteText(input: HTMLInputElement, setter: Setter, rest: string): boolean {
+  const deletion = { bubbles: true, composed: true, inputType: "deleteContentBackward" };
+  if (!input.dispatchEvent(new InputEvent("beforeinput", { ...deletion, cancelable: true })))
+    return false;
+  setter.call(input, rest);
+  input.dispatchEvent(new InputEvent("input", deletion));
+  return true;
+}
+
+/**
+ * Sends `character` as a keyboard does, its value put in by `insert` just before the `input`
+ * event, or `keptOut` called when the page cancelled it, and `follow` after each of the page's
+ * turns (see {@link followFocus}). Whether the page let the `keydown` through.
+ */
+function sendCharacter(
+  input: HTMLInputElement,
+  character: string,
+  { insert, keptOut, follow }: Record<"insert" | "keptOut" | "follow", () => void>,
+): boolean {
+  const key = keyOf(character);
+  const codePoint = character.codePointAt(0)!;
+  const control = codePoint < 0x20 || codePoint === 0x7f;
+  const text = { bubbles: true, composed: true, inputType: "insertText", data: character };
+  const down = input.dispatchEvent(new KeyboardEvent("keydown", key));
+  const inserted =
+    down &&
+    (control ||
+      input.dispatchEvent(
+        new KeyboardEvent("keypress", {
+          ...key,
+          charCode: codePoint,
+          keyCode: codePoint,
+          which: codePoint,
+        }),
+      )) &&
+    input.dispatchEvent(new InputEvent("beforeinput", { ...text, cancelable: true }));
+  if (inserted) {
+    insert();
+    input.dispatchEvent(new InputEvent("input", text));
+    follow();
+  } else keptOut();
+  input.dispatchEvent(new KeyboardEvent("keyup", key));
+  follow();
+  return down;
+}
+
 /** What a caller of {@link typeValue} may add to it. */
 interface TypingOptions<Cause extends string> {
   beforeInput?: (() => void) | undefined;
@@ -252,10 +305,10 @@ interface TypingOptions<Cause extends string> {
 export async function typeValue<Cause extends string>(
   input: HTMLInputElement,
   value: string,
-  setter: (this: HTMLInputElement, value: string) => void,
+  setter: Setter,
   options: TypingOptions<Cause> = {},
 ): Promise<Cause | "refused" | undefined> {
-  const current = () => (valueProperty?.get ? valueProperty.get.call(input) : input.value);
+  const current = () => heldValue(input);
   const leaving =
     options.mayEncodeOnLeave && input.type === "password"
       ? watchLeaving(input, value, current)
@@ -271,7 +324,7 @@ export async function typeValue<Cause extends string>(
 async function typeWatched<Cause extends string>(
   input: HTMLInputElement,
   value: string,
-  setter: (this: HTMLInputElement, value: string) => void,
+  setter: Setter,
   { beforeInput, between, keysCancelled }: TypingOptions<Cause>,
   current: () => string,
   leaving: ReturnType<typeof watchLeaving> | undefined,
@@ -353,12 +406,8 @@ async function typeWatched<Cause extends string>(
     }
   }
   if (current() !== "") {
-    const clear = { bubbles: true, composed: true, inputType: "deleteContentBackward" };
-    if (input.dispatchEvent(new InputEvent("beforeinput", { ...clear, cancelable: true }))) {
-      setter.call(input, "");
-      input.dispatchEvent(new InputEvent("input", clear));
-      follow();
-    } else {
+    if (deleteText(input, setter, "")) follow();
+    else {
       // The page may clear the field itself, as a framework does once its handlers ran.
       await gap();
       follow();
@@ -380,53 +429,22 @@ async function typeWatched<Cause extends string>(
       if (cause) return cause;
     }
     const last = index === characters.length - 1;
-    const key = keyOf(character);
-    const codePoint = character.codePointAt(0)!;
-    const control = codePoint < 0x20 || codePoint === 0x7f;
-    const down = input.dispatchEvent(new KeyboardEvent("keydown", key));
+    const down = sendCharacter(input, character, {
+      insert: () => {
+        typed += character;
+        setter.call(input, input.type === "number" ? typed : current() + character);
+        if (last) {
+          leaving?.arm();
+          announce();
+        }
+      },
+      keptOut: () => {
+        refused = true;
+        if (last) announce();
+      },
+      follow,
+    });
     if (!down) cancelled++;
-    const inserted =
-      down &&
-      (control ||
-        input.dispatchEvent(
-          new KeyboardEvent("keypress", {
-            ...key,
-            charCode: codePoint,
-            keyCode: codePoint,
-            which: codePoint,
-          }),
-        )) &&
-      input.dispatchEvent(
-        new InputEvent("beforeinput", {
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-          inputType: "insertText",
-          data: character,
-        }),
-      );
-    if (inserted) {
-      typed += character;
-      setter.call(input, input.type === "number" ? typed : current() + character);
-      if (last) {
-        leaving?.arm();
-        announce();
-      }
-      input.dispatchEvent(
-        new InputEvent("input", {
-          bubbles: true,
-          composed: true,
-          inputType: "insertText",
-          data: character,
-        }),
-      );
-      follow();
-    } else {
-      refused = true;
-      if (last) announce();
-    }
-    input.dispatchEvent(new KeyboardEvent("keyup", key));
-    follow();
   }
   // A page that types a cancelled key itself, as a framework does, may write it only once
   // its handlers' microtasks and short timers ran, and one that strips a character it does
@@ -440,4 +458,67 @@ async function typeWatched<Cause extends string>(
   input.dispatchEvent(new Event("change", { bubbles: true }));
   follow();
   return leave();
+}
+
+/** What a caller of {@link retypeLastCharacter} checks as the page and the person act. */
+interface RetypeChecks {
+  /** Whether the typing may go on, asked after each of the page's turns. */
+  goes: () => boolean;
+  /** Whether `input` is still the one that was typed into, for putting its value back. */
+  same: () => boolean;
+}
+
+/**
+ * Focuses `input`, which still holds the `value` typed into it, and types its last character
+ * again, keeping the focus there, for a page that takes a value only while its input has focus
+ * (ADR 0010 amendment of 2026-12-30). The character is deleted first, as with Backspace: an
+ * `input` event without a changed value tells a framework such as React nothing. The input ends
+ * with `value` again: when the page emptied it on focus or kept the deletion or the character
+ * out, `value` is put back with one `input` event, once the page had its pause to write it
+ * itself. Whether it was typed: not when the input took no focus, which is left as it is, nor
+ * once `goes` says no. Nothing is written then but the deleted character, and that only into
+ * the same input (`same`) while it holds the rest of the value alone.
+ */
+export async function retypeLastCharacter(
+  input: HTMLInputElement,
+  value: string,
+  setter: Setter,
+  { goes, same }: RetypeChecks,
+): Promise<boolean> {
+  if (!focusElement(input)) return false;
+  const follow = followFocus();
+  const last = [...value].at(-1)!;
+  const rest = value.slice(0, -last.length);
+  const putBack = () => {
+    setter.call(input, value);
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true }));
+    follow();
+  };
+  let deleted = false;
+  const stopped = () => {
+    if (goes()) return false;
+    if (deleted && same() && heldValue(input) === rest) putBack();
+    return true;
+  };
+  if (stopped()) return false;
+  if (heldValue(input) === value && deleteText(input, setter, rest)) {
+    deleted = true;
+    follow();
+    await nextTask();
+    follow();
+    if (stopped()) return false;
+    if (heldValue(input) === rest)
+      sendCharacter(input, last, {
+        insert: () => setter.call(input, value),
+        keptOut: () => undefined,
+        follow,
+      });
+  }
+  if (heldValue(input) !== value) {
+    await gap();
+    follow();
+    if (stopped()) return false;
+    if (heldValue(input) !== value) putBack();
+  }
+  return true;
 }
