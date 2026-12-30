@@ -2314,7 +2314,9 @@ unknown and the popup said only that the result was not known yet. Neither the
 popup nor the log told such a page from a slow one.
 
 Decision (an agent's choice, not the owner's): the status is told, and changes
-no result.
+no result. (Since 2026-12-30 it does for a page of another origin that the
+login's tab moved to:
+[ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-30-a-page-that-speaks-against-the-sign-in).)
 
 - **What is read.** The content script reports the HTTP status of its document's
   own load (`PerformanceNavigationTiming.responseStatus`, as

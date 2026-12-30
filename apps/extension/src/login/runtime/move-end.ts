@@ -73,6 +73,7 @@ export async function storeEnd(
   countRelogin(rt, before, ended, incognito);
   if (signedInNow(rt, before, ended)) void endPickedPause(rt, ended, run?.live);
   if (run) run.metadata = ended;
+  rt.moveJudgements.delete(ended.id);
   if (rt.movedCodes.get(tabId)?.attemptId === ended.id) rt.movedCodes.delete(tabId);
   reportAttempt(rt, ended, run?.recipe, undefined, flags);
   try {

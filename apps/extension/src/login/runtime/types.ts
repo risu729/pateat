@@ -234,6 +234,8 @@ export type LiveDocument = {
    * (ADR 0022), did not find the sign-in complete, for the log.
    */
   moveMiss?: MoveMiss;
+  /** The HTTP error status this page was answered with, as that check read it (ADR 0029). */
+  errorStatus?: number | undefined;
   /**
    * With `moveMiss` `sign-in-shown`: the page showed a code input, and neither a password
    * input nor a CAPTCHA (ADR 0022 amendment of 2026-12-25).
