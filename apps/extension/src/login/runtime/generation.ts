@@ -62,6 +62,8 @@ export function skipGeneration(
   /** For `username-too-long`: both lengths, for the popup. */
   tooLong?: UsernameTooLong,
 ): void {
+  if (detail) live.generationSkipDetail = detail;
+  else delete live.generationSkipDetail;
   if (live.generationSkip === reason) return;
   live.generationSkip = reason;
   report(rt, live.document, {
@@ -75,6 +77,14 @@ export function skipGeneration(
     ...(tooLong ? { usernameTooLong: tooLong } : {}),
   });
 }
+
+/** Why the document was last not sent for generation (`skipGeneration`), as one code. */
+export const skipCode = ({
+  generationSkip,
+  generationSkipDetail,
+}: LiveDocument): string | undefined =>
+  generationSkip &&
+  logCode(generationSkipDetail ? `${generationSkip}:${generationSkipDetail}` : generationSkip);
 
 /** Whether a login of the recipe runs, or is watched, in any tab (ADR 0058 A). */
 export function recipeInUse(rt: Runtime, recipeId: string): boolean {

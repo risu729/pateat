@@ -64,7 +64,12 @@ export function nextLive(
       : {}),
     // A document announcing again on the same path logs each generation skip once.
     ...(sameDocument && oldLive.path === path && oldLive.generationSkip
-      ? { generationSkip: oldLive.generationSkip }
+      ? {
+          generationSkip: oldLive.generationSkip,
+          ...(oldLive.generationSkipDetail
+            ? { generationSkipDetail: oldLive.generationSkipDetail }
+            : {}),
+        }
       : {}),
     ...(sameDocument && oldLive.path === path && oldLive.notStarted
       ? { notStarted: oldLive.notStarted }

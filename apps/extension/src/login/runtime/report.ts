@@ -244,6 +244,11 @@ export type LoginReport = (
        * showed on a form that also asks for one (`StartMiss.identifier`, ADR 0049).
        */
       startMiss?: "identifier";
+      /**
+       * For `not-started` with `no-recipe-on-path`: why the page was not sent for generation,
+       * the reason and detail of its skipped `recipe.generate` or an {@link OfferMiss}.
+       */
+      unsent?: string;
       /** The same reason was already logged for this page (ADR 0019). */
       repeat?: true;
       /**

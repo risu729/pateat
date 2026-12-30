@@ -57,6 +57,7 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
             laterPartial: report.laterPartial,
             laterMiss: report.laterMiss,
             startMiss: report.startMiss,
+            unsent: report.unsent,
             frame: report.frame,
           },
           {

@@ -39,7 +39,7 @@ export type AdmitContext = {
     unrelated?: boolean,
     candidates?: number,
   ) => Promise<Readiness>;
-  notStarted: (detail: string, visit?: ConfirmVisit) => void;
+  notStarted: (detail: string, visit?: ConfirmVisit, unsent?: string) => void;
   recorded: LoginAttemptMetadata | undefined;
   /**
    * This admission released a finished login of the tab that never proved it signed in,

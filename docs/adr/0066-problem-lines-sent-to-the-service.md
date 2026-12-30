@@ -51,6 +51,11 @@ a `login.moved-code` line with outcome `refused` or `unanswered`, a code page on
 another origin of the login's site that got no code or did not go on after it,
 is a did-nothing line and goes to the service, without its path.
 
+Amended on 2026-12-30: a `no-recipe-on-path` line also says why the page was not
+sent for a recipe, as
+[the dated amendment](#amendment-why-a-page-without-a-recipe-was-not-sent-2026-12-30)
+records.
+
 Date: 2026-10-23
 
 ## Context
@@ -359,3 +364,51 @@ service made. The service refuses such a line too. The popup's card fill
 the same reason.
 
 Not confirmed by the owner (the agent's choice): keeping these lines local.
+
+## Amendment: why a page without a recipe was not sent (2026-12-30)
+
+**Problem** ([#2546](https://github.com/risu729/pateat/issues/2546)). A page of
+`direct.smbc.co.jp` under `/servlet/` showed a sign-in form and was neither
+filled nor sent for a recipe. The only line the service got was `login.refused`
+`not-started` `no-recipe-on-path`, which says that no recipe starts on the path
+but not why none was asked for. The reason was lost: a page that no vault item
+matches, one that offered nothing and three other reasons are logged at debug
+level, as every page of ordinary browsing has one (ADR 0019), and debug lines
+are not sent. A page that is never offered, as when its recipes could not be
+read, logged nothing at all.
+
+**Decision**. The owner was asked whether the reason may go to the service's log
+too, only on a site with a recipe, as a short code without the names or values
+of an item: send it, leave out the reasons about the vault, or do not send it.
+The answer was "Send it" (06:10 UTC). The `no-recipe-on-path` line therefore
+carries one more code, `unsent`. The codes and where they are read are an
+agent's choice, not confirmed by the owner:
+
+- the reason of the document's last skipped `recipe.generate` on its path, with
+  its detail after a colon, such as `no-vault-match:no-item`;
+- `recipes-unread`, `code-page`, `path-start`, `path-entry`, `path-confirm` or
+  `no-offer` when the page is not offered in the first place, which goes before
+  an older reason;
+- `nothing-offered` when the page may be sent and offered nothing until then.
+
+The line is logged only on an origin with a recipe, for a page that shows a
+sign-in input for ten seconds, once per document and path, so ordinary browsing
+adds nothing. The code is one the log has already, or one of the fixed ones
+above: never a text, URL or item name. It does tell the owner's service that no
+vault item matches such a page.
+
+The agent of a managed browser gets the same code after `no-recipe-on-path`
+([ADR 0093](0093-recludat-managed-vault.md#amendment-the-agent-learns-how-a-login-ended-2026-12-26)).
+Its host, Lustret, holds no list of these codes: `signInReason` in its
+`mcp/tools.mjs` takes any text of up to 100 characters that starts with a small
+letter and has only small letters, digits, `:`, `.` and `-` (read on
+2026-12-30). Pateat checks the same rule and leaves `unsent` out of a reason
+that would break it.
+
+Not chosen: raising the skipped lines themselves to info, which would send one
+for most pages of ordinary browsing; and putting the code into `detail`, which
+the agent's status compares as a whole.
+
+**Known limit.** The service refuses a batch with a field its contract does not
+know, so lines sent by a build that reaches a device before the service was
+deployed are lost.

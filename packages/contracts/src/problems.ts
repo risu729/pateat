@@ -315,6 +315,7 @@ export const PROBLEM_EVENT_FIELDS = {
     laterPartial: "count",
     laterMiss: "code",
     startMiss: "code",
+    unsent: "code",
     frame: "flag",
     url: "path",
   },

@@ -423,6 +423,9 @@ export const LOG_EVENTS = {
       // For `first-step-missing`: `identifier` when a first step that types a password and
       // no identifier showed on a form that also asks for one (ADR 0049).
       startMiss: "code",
+      // For `no-recipe-on-path`: why the page was not sent for generation (ADR 0066
+      // amendment of 2026-12-30).
+      unsent: "code",
       frame: "flag",
       url: "url",
     },
