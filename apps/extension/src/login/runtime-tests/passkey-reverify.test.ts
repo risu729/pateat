@@ -246,6 +246,21 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     await show(h, "details", "/details", none);
     expect(await ask(h)).toMatchObject({ kind: "assertion" });
   });
+  it("is answered after a home page that names what the site offers, but not on it or after a transfer", async () => {
+    const h = start();
+    await signIn(h);
+    const offers: MoneySigns = { ...none, offers: [wordDigest("らくらく積立")] };
+    await show(h, "home", "/home", offers);
+    expect(await ask(h, { documentId: "home", path: "/home", signs: offers })).toEqual(
+      handedOn("confirm-money"),
+    );
+    await show(h, "details", "/details", none);
+    expect(await ask(h)).toMatchObject({ kind: "assertion" });
+    await show(h, "transfer", "/transfer", order);
+    await show(h, "home-again", "/home", offers);
+    await show(h, "details-again", "/details", none);
+    expect(await ask(h, { documentId: "details-again" })).toEqual(handedOn("confirm-money-before"));
+  });
   it("is not answered after a page it does not know", async () => {
     const h = start();
     await signIn(h);
@@ -316,6 +331,8 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
       amount: "none",
       titles: [wordDigest("〇〇ネット取引")],
       words: [wordDigest("〇〇ネット取引")],
+      offers: [],
+      controls: true,
     };
     const signInPage = "synthetic-document";
     /** The sign-in page says what it shows before the login's button is pressed. */

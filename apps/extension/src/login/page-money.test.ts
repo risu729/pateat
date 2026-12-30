@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noMoneySigns, wordDigest, type MoneySigns } from "../page/money-signs";
+import { mergeSigns, noMoneySigns, wordDigest, type MoneySigns } from "../page/money-signs";
 import { createPageMoney } from "./page-money";
 
 // The last pages of a tab with a login, and whether they may move money (ADR 0035 amendment of
@@ -16,8 +16,10 @@ const memory = () => {
 const none = noMoneySigns;
 const says = (...words: string[]): MoneySigns => ({ ...none, words: words.map(wordDigest) });
 const titled = (...titles: string[]): MoneySigns => ({ ...none, titles: titles.map(wordDigest) });
+const offering = (...offers: string[]): MoneySigns => ({ ...none, offers: offers.map(wordDigest) });
 const amount = (kind: "shown" | "asked"): MoneySigns => ({ ...none, amount: kind });
 const order = says("振込");
+const savings = offering("らくらく積立");
 
 const page = (documentId: string, path = `/${documentId}`) => ({ documentId, path });
 const [menu, info, transfer, next] = ["menu", "info", "transfer", "next"].map((id) => page(id));
@@ -155,6 +157,101 @@ describe("the pages of a tab that may move money", () => {
   });
 });
 
+// As the home page of #2561, whose headings name the services: it may be such a page, or a step
+// of a transfer that began on the page before.
+describe("a page whose headings only name what the site offers", () => {
+  const home = page("home");
+  /** The tab shows pages that say what is given, one after another, and then one that asks. */
+  async function after(...signs: (MoneySigns | undefined)[]) {
+    const session = memory();
+    const store = createPageMoney(session);
+    for (const [at, said] of signs.entries())
+      // oxlint-disable-next-line no-await-in-loop -- one page after another
+      await visit(store, page(`page-${at}`), said);
+    await visit(store, info!, none, false);
+    const told = await store.around(1, info!);
+    // The worker may restart on the page, and reads the same again.
+    expect(await createPageMoney(session).around(1, info!)).toBe(told);
+    return told;
+  }
+
+  it("does not count as the page before", async () => {
+    expect(await after(none, savings)).toBe("none");
+    expect(await after(none, { ...savings, amount: "asked" })).toBe("before");
+    expect(await after(none, { ...savings, titles: order.words })).toBe("before");
+    expect(await after(none, { ...savings, words: order.words })).toBe("before");
+  });
+  it("counts where it asks itself, also once it no longer shows them", async () => {
+    const store = createPageMoney(memory());
+    await visit(store, menu!, none);
+    expect(await store.around(1, home, savings)).toBe("here");
+    await visit(store, home, savings);
+    await store.reported(1, { ...home, signs: none });
+    expect(await store.around(1, home)).toBe("here");
+  });
+  it("leaves a transfer before it, pressed or not, until a page without any is pressed", async () => {
+    expect(await after(order, savings)).toBe("before");
+    expect(await after(amount("asked"), savings)).toBe("before");
+    expect(await after(order, none, savings)).toBe("none");
+    expect(await after(order, savings, none)).toBe("none");
+    const store = createPageMoney(memory());
+    await visit(store, transfer!, order);
+    await visit(store, home, savings, false);
+    await visit(store, info!, none);
+    expect(await store.around(1, info!)).toBe("before");
+  });
+  it("keeps a transfer before it once that page is dropped", async () => {
+    expect(await after(order, savings, savings, savings)).toBe("before");
+    expect(await after(none, order, savings, savings, savings, savings)).toBe("before");
+    expect(await after(none, savings, savings, savings, savings)).toBe("none");
+  });
+  it("leaves a transfer before it also where a page between them was not read", async () => {
+    expect(await after(order, undefined, savings)).toBe("before");
+    // Also once those pages are dropped.
+    expect(await after(order, undefined, savings, savings)).toBe("before");
+    expect(await after(order, undefined, undefined, savings, savings)).toBe("before");
+    expect(await after(order, none, undefined, savings)).toBe("none");
+    expect(await after(order, none, undefined)).toBe("unknown");
+  });
+  it("is known itself where the page before it is not", async () => {
+    expect(await after(undefined, savings)).toBe("none");
+    // Also once that page is dropped.
+    expect(await after(undefined, savings, savings, savings)).toBe("none");
+    expect(await after(undefined, none)).toBe("none");
+    // One left without a press says nothing of its own.
+    const store = createPageMoney(memory());
+    await visit(store, menu!);
+    await visit(store, home, savings, false);
+    await visit(store, info!, none);
+    expect(await store.around(1, info!)).toBe("unknown");
+  });
+  it("counts as a page that moves money once it shows a form with them", async () => {
+    const store = createPageMoney(memory());
+    await visit(store, home, savings);
+    await store.reported(1, { ...home, signs: says("らくらく積立") });
+    await visit(store, info!, none);
+    expect(await store.around(1, info!)).toBe("before");
+  });
+  it.each([
+    ["a form", { ...none, controls: true }],
+    ["an amount", amount("shown")],
+  ])("counts as a page that moves money once it had %s without them", async (_name, earlier) => {
+    const store = createPageMoney(memory());
+    await visit(store, home, earlier, false);
+    await visit(store, home, savings);
+    await visit(store, info!, none);
+    expect(await store.around(1, info!)).toBe("before");
+  });
+  it("has its words merged as one that moves money, in either order", () => {
+    const [savingsWord, fundWord] = [wordDigest("らくらく積立"), wordDigest("投資信託の購入")];
+    const both = offering("らくらく積立", "投資信託の購入");
+    const merged = { ...none, words: [savingsWord], offers: [fundWord] };
+    expect(mergeSigns(both, says("らくらく積立"))).toEqual(merged);
+    expect(mergeSigns(says("らくらく積立"), both)).toEqual(merged);
+    expect(mergeSigns(savings, both)).toEqual({ ...none, offers: [savingsWord, fundWord] });
+  });
+});
+
 describe("what the login's own page says of money", () => {
   const signIn = page("sign-in");
   const brand: MoneySigns = { ...titled("〇〇ネット取引"), words: [wordDigest("取引をはじめる")] };
@@ -177,6 +274,26 @@ describe("what the login's own page says of money", () => {
     await visit(store, next!, says("取引をはじめる"));
     expect(await store.around(1, next!)).toBe("here");
   });
+  it("names the site where it only names what the site offers", async () => {
+    const store = await signedIn(savings);
+    // The page itself, as one that signs in in place, for what it did not say before. What came
+    // before it is not known.
+    expect(await store.around(1, signIn, savings)).toBe("unknown");
+    expect(await store.around(1, signIn, says("らくらく積立"))).toBe("unknown");
+    expect(await store.around(1, signIn, offering("投資信託の購入"))).toBe("here");
+    // Another page's heading may name that page's work, as one of `words` may.
+    expect(await store.around(1, menu!, savings)).toBe("here");
+    // The title of the sign-in page names the site on every page.
+    const named = await signedIn(titled("〇〇ネット取引"));
+    expect(await named.around(1, menu!, offering("〇〇ネット取引"))).toBe("none");
+  });
+  it("leaves a transfer before it where it then only says that one is done", async () => {
+    const store = await signedIn();
+    await visit(store, transfer!, order);
+    await store.reported(1, { ...signIn, signs: offering("振込完了"), pressed: true });
+    await visit(store, info!, none, false);
+    expect(await store.around(1, info!)).toBe("before");
+  });
   it("starts the visit, so nothing of it is carried to the next page", async () => {
     const store = await signedIn({ ...brand, amount: "asked" });
     expect(await store.around(1, menu!)).toBe("none");
@@ -184,6 +301,12 @@ describe("what the login's own page says of money", () => {
     await store.reported(1, { ...signIn, signs: order });
     expect(await store.around(1, menu!)).toBe("before");
   });
+  /** The tab signed in on a page that says `signs`, and its menu page was pressed. */
+  async function pressedMenu(signs: MoneySigns) {
+    const store = await signedIn(signs);
+    await visit(store, menu!, none);
+    return store;
+  }
   const left = (store: Store, at: Id, signs = order, login = "login") =>
     store.leftLogin(1, login, at, signs);
   it("takes a page the site itself led to for its second factor, whatever it shows", async () => {
@@ -215,6 +338,16 @@ describe("what the login's own page says of money", () => {
     // Also by what the page reported before it asked.
     await visit(store, transfer!, order, false);
     expect(await left(store, transfer!, none)).toBe(true);
+  });
+  it("tells a page opened with a press by its offers too, but not by the sign-in page's", async () => {
+    const store = await signedIn(savings);
+    // The site itself led there.
+    expect(await left(store, transfer!, offering("投資信託の購入"))).toBe(false);
+    await visit(store, menu!, none);
+    expect(await left(store, transfer!, offering("投資信託の購入"))).toBe(true);
+    expect(await left(store, transfer!, savings)).toBe(false);
+    expect(await left(store, transfer!, says("らくらく積立"))).toBe(false);
+    expect(await left(await pressedMenu(says("らくらく積立")), transfer!, savings)).toBe(false);
   });
   it("still knows the press after pages that only forwarded, however many", async () => {
     const store = await signedIn();

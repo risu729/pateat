@@ -6276,9 +6276,11 @@ Pateat's, the answer to `login.document.ready` says `pageMoney`, and the top
 document then reports the same of each path it shows, and whether something was
 pressed on it (`login.document.page-money`, `login/content-page-money.ts`), to
 the store in `login/page-money.ts`. A page left without a press passes on what
-came before it. As the login does a step, the store keeps what its page says
-(`loginActed`): such words name the site, not a transfer. The path, the
-login and the store are read again after the signature.
+came before it. So does one whose headings have such a word while it shows no
+amount and nothing to send or press (`offers`), as a home page. As the login
+does a step, the store keeps what its page says (`loginActed`): such words name
+the site, not a transfer. The path, the login and the store are read again after
+the signature.
 
 Once a login sent a credential, while it runs and for its second factor right
 after it, `leftLogin` hands on a request from another page than the one it last

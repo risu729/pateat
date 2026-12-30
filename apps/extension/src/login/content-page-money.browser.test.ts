@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { observedPath } from "../observation/path";
-import { wordDigest } from "../page/money-signs";
+import { noMoneySigns as none, wordDigest } from "../page/money-signs";
 import { createPageMoneyWatch } from "./content-page-money";
 
 // What a top document of a tab with a login says of its pages: what they show of money (ADR 0035 amendment of 2026-12-30). Synthetic pages only.
@@ -25,8 +25,9 @@ afterEach(() => {
   sent.length = 0;
 });
 const said = () => sent.map(({ version: _version, type: _type, ...rest }) => rest);
-const none = { amount: "none", titles: [], words: [] };
-const words = (...texts: string[]) => ({ ...none, words: texts.map(wordDigest) });
+/** Nothing of money beside something to press. */
+const pressable = { ...none, controls: true };
+const words = (...texts: string[]) => ({ ...pressable, words: texts.map(wordDigest) });
 const here = () => observedPath(location.pathname);
 const shown = () => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
 /** Long enough for a look to follow the change before it. */
@@ -41,35 +42,45 @@ function install(html: string, asked = true, top = true) {
 describe("a document that says what its pages show of money", () => {
   it("says so once for each path, and again when more shows", async () => {
     install(menu);
-    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), signs: none }]));
+    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), signs: pressable }]));
     document.body.insertAdjacentHTML("beforeend", "<p>ようこそ</p>");
     await settle();
     expect(sent).toHaveLength(1);
     document.body.insertAdjacentHTML("beforeend", "<p>口座残高 1,000円</p>");
     await vi.waitFor(() =>
-      expect(said().at(-1)).toEqual({ path: here(), signs: { ...none, amount: "shown" } }),
+      expect(said().at(-1)).toEqual({ path: here(), signs: { ...pressable, amount: "shown" } }),
     );
     document.body.innerHTML = menu;
     await settle();
     expect(sent).toHaveLength(2);
-    document.body.innerHTML = "<h1>振込</h1>";
+    document.body.innerHTML = "<h1>振込</h1><button>次へ</button>";
     // What it showed before still counts.
     await vi.waitFor(() =>
       expect(said().at(-1)).toEqual({ path: here(), signs: { ...words("振込"), amount: "shown" } }),
     );
   });
+  it("says so again once a page whose headings only named an offer shows a form", async () => {
+    install("<h1>積立</h1>");
+    const offers = { ...none, offers: [wordDigest("積立")] };
+    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), signs: offers }]));
+    document.body.insertAdjacentHTML("beforeend", "<form><button>次へ</button></form>");
+    await vi.waitFor(() => expect(said().at(-1)).toEqual({ path: here(), signs: words("積立") }));
+    document.body.querySelector("form")!.remove();
+    await settle();
+    expect(sent).toHaveLength(2);
+  });
   it("follows a page that changes in place, also back to a path it showed before", async () => {
-    install("<h1>振込</h1>");
+    install("<h1>振込</h1><button>次へ</button>");
     await vi.waitFor(() => expect(said()).toEqual([{ path: here(), signs: words("振込") }]));
     const first = location.href;
     document.body.innerHTML = menu;
     await settle();
     history.pushState(null, "", "/synthetic/details");
     await vi.waitFor(() =>
-      expect(said().at(-1)).toEqual({ path: "/synthetic/details", signs: none }),
+      expect(said().at(-1)).toEqual({ path: "/synthetic/details", signs: pressable }),
     );
     history.pushState(null, "", first);
-    await vi.waitFor(() => expect(said().at(-1)).toEqual({ path: here(), signs: none }));
+    await vi.waitFor(() => expect(said().at(-1)).toEqual({ path: here(), signs: pressable }));
     expect(sent).toHaveLength(3);
   });
   it("says once for each path that something was pressed, but not when a script did", async () => {
@@ -86,14 +97,14 @@ describe("a document that says what its pages show of money", () => {
     await userEvent.click(button());
     await vi.waitFor(() =>
       expect(said().slice(1)).toEqual([
-        { path: observedPath(new URL(home).pathname), signs: none, pressed: true },
-        { path: "/synthetic/next", signs: none },
+        { path: observedPath(new URL(home).pathname), signs: pressable, pressed: true },
+        { path: "/synthetic/next", signs: pressable },
       ]),
     );
     await userEvent.keyboard("a");
     await userEvent.click(button());
     await settle();
-    expect(said().slice(3)).toEqual([{ path: "/synthetic/next", signs: none, pressed: true }]);
+    expect(said().slice(3)).toEqual([{ path: "/synthetic/next", signs: pressable, pressed: true }]);
   });
   it("sends no text of the page", async () => {
     install("<h1>振込</h1><p>1,000円</p>");
@@ -102,7 +113,7 @@ describe("a document that says what its pages show of money", () => {
       version: 1,
       type: "login.document.page-money",
       path: here(),
-      signs: { ...words("振込"), amount: "shown" },
+      signs: { ...words("振込"), amount: "shown", controls: false },
     });
     expect(JSON.stringify(sent)).not.toMatch(/振込|1,000/u);
   });
@@ -111,7 +122,7 @@ describe("a document that says what its pages show of money", () => {
     await settle();
     expect(sent).toEqual([]);
     shown();
-    expect(said()).toEqual([{ path: here(), signs: none, back: true }]);
+    expect(said()).toEqual([{ path: here(), signs: pressable, back: true }]);
     watch?.stop();
     sent.length = 0;
     install(menu, true, false);

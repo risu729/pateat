@@ -4142,8 +4142,11 @@ pages are judged once more.
 
 ## Amendment 2026-12-30: a passkey asked again after the login
 
-Implemented. Tested in Chromium on synthetic pages, in the managed build too;
-not yet checked on a real site, in the owner's Chrome or in Lustret.
+Implemented. Tested in Chromium on synthetic pages, in the managed build too. On
+the real site of the issue, version 0.11.0 refused the request in Lustret on
+2026-12-30, because a heading of the home page names a savings plan. Headings
+that only name an offer do not count since then (below). No real site has been
+answered yet, in Lustret or in the owner's Chrome.
 
 A site asked for the passkey again when a signed-in person opened their own
 details ([issue 2561](https://github.com/risu729/pateat/issues/2561)). Pateat
@@ -4189,6 +4192,21 @@ an amount only where it is asked for: in an input, or in a form with a button.
 The owner's words are a transfer or order page, and a home page that shows a
 balance is none.
 
+- Headings with such a word do not count where the page shows no amount and has
+  nothing to send or press: no form, and no shown field, button or frame outside
+  its header, footer and navigation. A home page names there what the site
+  offers. A person presses a link on it. On the page that asks they count as
+  before. So do a script link and a part of the title with such a word on any
+  page. A script link without one is no such button, as home pages have them.
+- Such a page can also be a step of a transfer, as one that says it is done. So
+  it leaves what came before it, also when it was pressed: a transfer page, then
+  a page that says "transfer done", then the details page is refused, also when
+  a page between them was left before it was read. What it ever showed still
+  counts. Once it had an amount, a form, a field or a button, its headings count
+  as before.
+- If the page before such a page is not known, it leaves nothing, as any page
+  that was pressed does. A redirect page between the login and the home page is
+  often left before it is read, and would refuse every request.
 - A document that changes its path in place shows a new page, also when it goes
   back to a path it showed before.
 - A page that was left without a press leaves what came before it. A page that
@@ -4288,6 +4306,11 @@ Known limits:
 - An agent that opens each page by its address presses nothing, so the pages in
   between do not count. After a transfer, requests are answered again only once
   something was pressed on a page without money and another page opened.
+- A step of a transfer that shows no amount and only links, as a list of payees
+  to choose from, looks the same as a home page. A passkey asked for on the page
+  after it is answered, unless its title names the transfer, that page itself
+  names money, or a page before it did. The same holds for a page that says a
+  transfer is done, where the transfer's own page was left before it was read.
 - Text inside frames is not read, so an amount shown only in a frame is missed.
   A page that names money only in plain text without an amount is missed too.
 - A page on which Pateat has no content script, such as a browser error page, is
