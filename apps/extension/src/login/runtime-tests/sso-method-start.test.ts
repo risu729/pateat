@@ -469,6 +469,26 @@ describe("a tab that still holds an earlier login's pick", () => {
     expect(h.rt.picked.get(7)).toMatchObject({ attemptId: h.rt.sso.flows.get(7)!.id });
   });
 });
+describe("a frame's login that began while the page chose its method (ADR 0022)", () => {
+  const framed = (state: string, pageOrigin = rp) =>
+    ({
+      id: "framed-login",
+      state,
+      pageOrigin,
+      document: { origin: idp, tabId: 7, frameId: 3, documentId: "frame" },
+      account: { origin: idp, connectionId: "idp-vault", itemId: idpItem },
+    }) as never;
+  it.each([
+    ["starts no SSO while it runs", framed("executing"), "tab-busy"],
+    ["starts SSO once it ended", framed("blocked"), "sso-in-progress"],
+    ["starts SSO when it ran on a site the tab left", framed("executing", idp), "sso-in-progress"],
+  ])("%s", async (_name, login, reason) => {
+    const h = await generationStart("bracket", "Alternative provider");
+    h.rt.persisted.set("7 " + idp, login);
+    expect(await h.start()).toEqual({ ok: false, reason });
+    expect(h.rt.sso.flows.has(7)).toBe(reason !== "tab-busy");
+  });
+});
 describe("an entry chosen by its label alone (ADR 0085, amended 2026-11-18)", () => {
   it.each([true, false])(
     "marks the flow's pressed entry as labeled: %s, so only a seen IdP completes it",

@@ -25,7 +25,7 @@ import type {
 import { leaveConfirm } from "./markers";
 import { noteNotStarted } from "./not-started";
 import { noteUnadmitted, note, loginRelated } from "./generation";
-import { tabAttempt, recordFor } from "./hold";
+import { tabAttempt, tabLogins, recordFor } from "./hold";
 import { terminal } from "./attempt-state";
 import { dropReprompt } from "./master-password";
 import { noteSeenMarkers } from "./seen-markers";
@@ -196,6 +196,7 @@ export async function admit(
   if ("answer" in settled) return settled.answer;
   if (!current()) return { ok: false, reason: "stale-document" };
   const { newPage, owner, frameMoved } = settled;
+  const loginsBefore = tabLogins(rt, document.tabId);
 
   // The site the tab shows now. A login on another site's page, in the page or in one of
   // its frames, never holds a document of this site, and a top-level one still running ends
@@ -448,10 +449,11 @@ export async function admit(
     return { ok: false, reason: "duplicate-document" };
   }
 
-  if (busy)
-    return quiet && !ctx.start && (!ctx.signIn || ctx.signIn.passkey)
+  const refuseBusy = (): Readiness | Promise<Readiness> =>
+    quiet && !ctx.start && (!ctx.signIn || ctx.signIn.passkey)
       ? { ok: false, reason: "tab-busy" }
       : ctx.refuse("tab-busy");
+  if (busy) return refuseBusy();
 
   if (!rt.vars.storageHealthy)
     return ctx.refuse(
@@ -493,12 +495,29 @@ export async function admit(
       void leaveTimedOut(rt, ctx.live).catch(() => undefined);
     const offeredSso = ctx.ssoAsksAgain ? undefined : await offerSso(rt, ctx);
     if (offeredSso) return offeredSso;
+    // Nor did an SSO sign-in of the page begin meanwhile, which a frame has no part in.
+    if (document.frameId !== 0 && rt.sso.flows.has(document.tabId)) return refuseBusy();
   }
   const moved = await endMovedLogin(rt, ctx, frameMoved, current);
   if (moved) return moved;
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
 
   if (pressed) return pressed;
+  // Another frame of the tab may have begun a login since `busy` was read, as a read of a
+  // managed browser's vault takes seconds. This document is of the same page, so it would
+  // only take that login over and end it (ADR 0022, amended 2026-12-30).
+  const begun = tabAttempt(rt, document.tabId);
+  if (
+    begun &&
+    !loginsBefore.has(begun.id) &&
+    heldByOtherFrame(begun, {
+      frameId: document.frameId,
+      siteOrigin,
+      newPage: false,
+      frameMoved: false,
+    })
+  )
+    return refuseBusy();
   const answer = await admitRecord(rt, ctx);
   // A page that starts no login may show the site's signed-in marker to anyone (ADR 0029
   // amendment of 2026-12-30). Not awaited: the page's answer does not depend on it.
