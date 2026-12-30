@@ -540,18 +540,21 @@ describe("vault timeout and lock (ADR 0075)", () => {
       const h = await batch(2);
       const [kept, excluded] = h.items as [string, string];
       let changes = 0;
-      h.host.resolveField.mockImplementation(async (...[, , grant]) => {
+      h.host.resolveField.mockImplementation(async () => {
+        const { revision } = h.snapshot;
         // One save during each of the first two reads; the second excludes an item.
         if (changes < 2 && (changes += 1) === 2)
           excludeItem(h.snapshot.settings, h.catalog.connections[0]!, excluded);
         h.snapshot.revision = 3 + changes;
-        return { ok: true, data: { kind: "text", value: grant.allowedFieldIds.join() } };
+        return { ok: true, data: { kind: "text", value: `read under ${revision}` } };
       });
       const answer = h.get.getMockImplementation()!;
       h.get.mockImplementation(async () => structuredClone(await answer()));
       const resolved = await h.runtime.resolveFields([h.field(kept), h.field(excluded)]);
-      expect(resolved.map((result) => result.ok)).toEqual([true, false]);
-      expect(resolved[1]).toEqual(denied);
+      expect(resolved).toEqual([
+        { ok: true, data: { kind: "text", value: "read under 5" } },
+        denied,
+      ]);
     });
 
     it("refuses a field the catalog read after the reads no longer allows", async () => {

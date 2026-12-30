@@ -3930,8 +3930,8 @@ confirmed by the owner).
   for each document, to offer itself again when the settings or the vault
   changed since its items were matched. It is then matched anew. This covers an
   item or an account that was turned off, and a vault that a sync replaced. It
-  holds for a sign-in page, a list of accounts and a sign-in entry. A repair, a
-  confirmation page and a request from the popup are not repeated.
+  holds for every page sent for a recipe of its own. A repair, a confirmation
+  page and a request from the popup are not repeated.
 
 A passkey request is left as it was. It holds the settings in which its passkey
 was found, and a change of them during the signature still ends it. The judge of
