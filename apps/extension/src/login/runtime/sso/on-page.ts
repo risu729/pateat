@@ -168,6 +168,34 @@ async function storedPasskey(rt: Runtime, live: LiveDocument): Promise<boolean> 
   return page.success && page.output.targets.includes("unique");
 }
 
+/** Whether the page shows a passkey button among its `controls`, or asks for a passkey. */
+const offersPasskey = async (
+  rt: Runtime,
+  live: LiveDocument,
+  controls: readonly SsoControl[],
+): Promise<boolean> =>
+  parkedFor(rt, live.document) !== undefined ||
+  controls.some((control) =>
+    names(control).some((text) =>
+      signsInWithPasskey({
+        role: control.role,
+        label: text,
+        target: { by: "text", value: text },
+      }),
+    ),
+  ) ||
+  (await headingPasskey(rt, live)) ||
+  (await storedPasskey(rt, live));
+
+/**
+ * Whether the page offers a passkey now, by the same rules as for an item with SSO methods. A
+ * page that cannot be read in full, or shows no button or link, counts as offering one.
+ */
+export async function passkeyOnPage(rt: Runtime, live: LiveDocument): Promise<boolean> {
+  const page = await readControls(rt, live);
+  return !page?.complete || !page.controls.length || offersPasskey(rt, live, page.controls);
+}
+
 /** What of the ways the page's `controls` lack. */
 async function lacking(
   rt: Runtime,
@@ -191,20 +219,7 @@ async function lacking(
   const namesNone =
     signsIn && !ways.unread.length && absent.size + stored.length === ways.methods.length;
   const nameless = !namesNone ? [] : stored.length ? stored : [...absent];
-  const passkeyAbsent =
-    ways.passkey &&
-    !parkedFor(rt, live.document) &&
-    !controls.some((control) =>
-      names(control).some((text) =>
-        signsInWithPasskey({
-          role: control.role,
-          label: text,
-          target: { by: "text", value: text },
-        }),
-      ),
-    ) &&
-    !(await headingPasskey(rt, live)) &&
-    !(await storedPasskey(rt, live));
+  const passkeyAbsent = ways.passkey && !(await offersPasskey(rt, live, controls));
   return {
     shown: new Set([...ways.unread, ...seen]),
     seen: signsIn ? seen : new Set(),

@@ -98,6 +98,12 @@ Amended on 2026-12-26 by an agent, not confirmed by the owner
 a passkey request the page made by itself, answered while the login stands at
 the page's passkey button, counts as that button's press.
 
+Amended on 2026-12-30 by an agent under the owner's rule of 2026-12-25 (03:43
+UTC), its details not confirmed by the owner
+([the amendment below](#amendment-a-page-that-shows-no-passkey-button-2026-12-30)):
+a login that waited for its recipe's passkey button on a page that shows none
+goes on to the password.
+
 Date: 2026-10-12
 
 ## Context
@@ -753,3 +759,84 @@ themselves and stay as they were.
 
 Checked with local tests, one of them in Chromium with pages built like
 Amazon's; not yet on the real site.
+
+## Amendment: a page that shows no passkey button (2026-12-30)
+
+**Problem** ([#2555](https://github.com/risu729/pateat/issues/2555)). The recipe
+of `accounts.qantas.com` holds a passkey button beside a password form. The page
+asks the browser whether it can verify the person itself
+(`PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()`) and
+shows "SIGN IN WITH PASSKEY" only when it can. In a browser that answers no, the
+form showed without the button. The login had taken the `passkey` route from the
+recipe and the item, before it could know what the page shows, waited for the
+button on each of its tries and ended `retry-limit`, with the item's password
+unused.
+
+The owner's rule of 2026-12-25 (03:43 UTC,
+[ADR 0085](0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-the-next-method-when-the-page-lacks-one))
+is that the next way to sign in follows when the one before it is not found on
+the login page, never because a sign-in with it failed. Until now it was carried
+out for items with an SSO method only.
+
+**Decision** (by an agent within that rule; the details are not confirmed by the
+owner):
+
+1. **When.** The wait for the button's click ran out once
+   (`LOGIN_STEP_WAIT_MS`, ten seconds), and the button is not on the page or not
+   rendered. One that shows disabled, one that matches several elements and one
+   on another path are there, and stay as they were. No new wait is added, and
+   the step's other tries are not used up first, as each only waits for the same
+   button again.
+2. **No other passkey button.** The page is then read once by the rules an item
+   with SSO methods uses (`passkeyOnPage`): a button whose own words name a
+   sign-in with a passkey, a plain button such as "Continue" under a heading
+   that names one, and the passkey buttons of the origin's stored recipes. A
+   page that shows any of them, as after the site renamed its button, or that
+   cannot be read in full, offers a passkey, so nothing is typed. A link does
+   not count.
+3. **Where to.** To the `password` variant the login recorded, from its first
+   step, while the page shows that step. A login whose passkey the SSO method
+   chooser picked by itself goes back to that chooser. One the person picked for
+   an item with SSO methods records no variant, so it is not replaced. A
+   password that the chooser or the person picked is kept on a recipe with a
+   passkey button: until now the plan took the passkey again, and a page that
+   showed neither that button nor the provider's was refused `no-route`
+   (`passkey-unresolved`).
+4. **Never after a request.** Only a login that did nothing on the page yet, in
+   the document it began in, and only while that document never asked for a
+   passkey: a conditional request, one the browser got unread and one that was
+   answered count too. A request that may show a prompt and comes later in that
+   document stops the login before its next step, as rule 6 of the
+   [amendment of 2026-12-25](#amendment-a-button-that-leads-to-no-request-2026-12-25)
+   says.
+5. **Logs.** The route change is `button-missing`. A login that then signs in
+   with the password still logs `login.route`, with the reason
+   `no-passkey-route`, since the page may have hidden the button for a reason
+   Pateat can change.
+
+What Pateat answers to
+`isUserVerifyingPlatformAuthenticatorAvailable` is a separate decision and stays
+as it was.
+
+Not chosen: reading the page before the route is chosen, which would need a
+second wait for a button drawn late on every login with a passkey; and going on
+only after the last try, which types the same password 20 seconds later.
+
+Known limits:
+
+- A button drawn more than ten seconds after the form is passed over.
+- A login whose page was loaded again, or whose worker restarted, before
+  anything was typed keeps waiting for the button and ends `retry-limit` as
+  before, since its earlier requests are not known.
+- Requests are remembered in memory only. When the page asked for a passkey, the
+  worker restarted and only then the login began in that document, the request
+  is not known, so the login may go on to the password after it.
+- A password the SSO method chooser picks by itself (rule 3) is held back only
+  by a request still waiting, not by an earlier one the browser got.
+- A page whose only way to a passkey is a link that no stored recipe holds
+  counts as one that shows none, so the password is typed. Links are left out
+  since one that names a passkey often leads to help about it.
+- A page that makes a conditional request for its autofill and shows no button
+  gets no password.
+
+Checked with local tests only, not on the real site yet.

@@ -394,7 +394,7 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
    * none can tell (ADR 0034 amendment of 2026-12-25). `prompts` is false for a conditional
    * request alone; one left unread may be either. Never changes the answer.
    */
-  asked?: (tabId: number, origin: string, prompts: boolean) => void;
+  asked?: (tabId: number, origin: string, prompts: boolean, documentId: string | undefined) => void;
   /**
    * Told once Pateat no longer works on a request that `requested` or a conditional one named,
    * whether it was answered, handed on or cancelled. Never changes the answer.

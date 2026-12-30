@@ -225,8 +225,8 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       documentId?: string,
       named?: boolean,
     ) => passkeyReverification(rt, tabId, siteOrigin, documentId, named),
-    passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean) =>
-      passkeyAsked(rt, tabId, siteOrigin, prompts),
+    passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean, documentId?: string) =>
+      passkeyAsked(rt, tabId, siteOrigin, prompts, documentId),
     passkeyRequested: (tabId: number, siteOrigin: string) =>
       passkeyRequested(rt, tabId, siteOrigin),
     passkeyAnswered: (

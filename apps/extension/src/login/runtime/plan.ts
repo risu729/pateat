@@ -729,7 +729,9 @@ export async function planFor(
           unfit: "passkey" as const,
         };
   }
-  const password = await passwordPlan();
+  // A password the method chooser or the person picked is not given up for the passkey, whose
+  // button may be missing (ADR 0034 amendment of 2026-12-30).
+  const password = await passwordPlan(explicitMethod === "password" ? buttonless : routeRecipe);
   // Last, the `sent` route, for an item with a username and neither a password nor any
   // passkey, on a page the person opened (ADR 0092), never on a site whose passkey requests
   // go to the browser (ADR 0007); or why it was not taken, in place of the refusal.
@@ -795,7 +797,7 @@ export async function planFor(
    * earlier one could be filled; only when none fits are its gaps filled (ADR 0027,
    * amended 2026-10-19).
    */
-  async function passwordPlan(chosenOn = routeRecipe) {
+  async function passwordPlan(chosenOn: LoginRecipe) {
     let gapped = false;
     const exact = await variantPlan(chosenOn, false, () => {
       gapped = true;
@@ -805,7 +807,7 @@ export async function planFor(
   /**
    * The first password variant that fits, with or without filling a saved binding.
    * `chosenOn` is the recipe the route is chosen on: without its passkey button for the
-   * variant a `passkey` login keeps to go on with.
+   * variant a `passkey` login keeps to go on with, and for a picked password.
    */
   async function variantPlan(chosenOn: LoginRecipe, fillGaps: boolean, gap?: () => void) {
     const routes: LoginRouteChoice[] = passwordVariants(recipe).map((_, variant) => ({

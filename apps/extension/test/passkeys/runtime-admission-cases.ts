@@ -63,9 +63,9 @@ export function registerSenderBindingCases({
       sender(),
     );
     expect(asked.mock.calls).toEqual([
-      [7, origin, true],
-      [7, origin, true],
-      [7, origin, false],
+      [7, origin, true, sender().documentId],
+      [7, origin, true, sender().documentId],
+      [7, origin, false, sender().documentId],
     ]);
     expect(requested).toHaveBeenCalledOnce();
   });

@@ -181,6 +181,12 @@ describe("a passkey the SSO method chooser picked that did not sign in (ADR 0085
     h.rt.sso.native.delete(7);
     expect(mayGoUnasked(h.rt, h.run, 0)).toBe(false);
   });
+  it("lets no login go on from a passkey the person picked for an item with SSO methods", () => {
+    const h = harness();
+    const { automatic: _automatic, ...manual } = h.rt.sso.native.get(7)!;
+    h.rt.sso.native.set(7, manual);
+    expect(mayGoUnasked(h.rt, h.run, 0)).toBe(false);
+  });
   it("leaves a passkey login the chooser did not pick to the password fallback", async () => {
     const h = harness();
     h.rt.sso.native.delete(7);

@@ -362,11 +362,12 @@ export type Execution = {
   /** The site's sign-in entry was read beside the login's form (`metadata.captcha`). */
   entryRead?: true;
   /**
-   * When the page's passkey button was pressed that led to no passkey request, once the
-   * login went on to its password from there (ADR 0034 amendment of 2026-12-25). Kept in
-   * memory: a request that still comes in this document stops the login.
+   * When the page's passkey button was pressed that led to no passkey request, or was found
+   * missing, and in which document, once the login went on to its password from there (ADR
+   * 0034 amendments of 2026-12-25 and 2026-12-30). Kept in memory: a request that still comes
+   * in that document stops the login.
    */
-  unaskedSince?: number;
+  unasked?: { since: number; documentId: string };
   /**
    * The stay-signed-in press sent to the document, and how far the document's
    * authorization of its phases went: `spent` once its click was authorized.

@@ -543,7 +543,7 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         command.request.mediation === "conditional";
       try {
         // senderOrigin() accepted only a sender with a tab.
-        options.asked?.(sender.tab!.id!, origin, !conditional);
+        options.asked?.(sender.tab!.id!, origin, !conditional, sender.documentId);
       } catch {
         // Never changes the answer.
       }
