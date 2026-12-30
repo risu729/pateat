@@ -2061,6 +2061,17 @@ move focus, and run the page's blur and focus checks, at every character; one
 task apart, a field's characters take a few milliseconds, so typing the fields
 in turn costs little (owner, 2026-10-13).
 
+When the wait for the next click then finds its button shown but disabled, the
+last input of that fill, if it took an identifier, gets focus again and its last
+character is deleted and typed again, once per fill, for a page that takes a
+value only while its input keeps the focus, as Apple Account's sign-in does
+([#2554](https://github.com/risu729/pateat/issues/2554)). A secret, a value that
+fills its `maxlength` and one the page shows signs of submitting by itself are
+never typed again. The input keeps the focus until the button is enabled, or for
+at most 1.5 s, and is then left with a `change` and a blur, unless the person
+used the page meanwhile (`src/login/content-retype.ts`,
+[ADR 0010 amendment](adr/0010-inference-field-hints.md#amendment-2026-12-30-a-button-enabled-only-while-the-input-has-focus)).
+
 An identifier split over several inputs
 ([ADR 0089](adr/0089-identifiers-split-over-several-inputs.md), owner,
 2026-11-21 19:00 UTC), as a customer number in three boxes, is one fill field

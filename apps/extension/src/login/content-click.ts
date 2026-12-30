@@ -3,6 +3,7 @@ import { signInDialogs } from "../page/sign-in-layer";
 import { pressElement } from "../page/script-url-click";
 import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
 import {
+  disabledControl,
   keyable,
   passwordChoice,
   pressable,
@@ -78,8 +79,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     const disabled =
       !pressed &&
       other === undefined &&
-      only instanceof HTMLElement &&
-      (only.matches(":disabled") || only.getAttribute("aria-disabled") === "true") &&
+      disabledControl(only) &&
       targetCheck(document, step.target, "clickable") === "not-clickable" &&
       showsCaptcha(document) &&
       !passedCaptcha(document);

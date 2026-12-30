@@ -81,6 +81,7 @@ import {
 import { executeNative } from "./content-execute";
 import { stateWait } from "./content-state-wait";
 import { codeGone } from "./content-code-gone";
+import { forgetTyped, retypeForButton, type KeptFocus } from "./content-retype";
 import { clickLogout } from "./content-logout-click";
 import { lookTimedOut, pressTimedOut } from "./content-timed-out";
 import { stopSentCodeWatch, watchSentCode } from "./content-sent-code";
@@ -224,7 +225,11 @@ export function createContentListener(context: ContentSession) {
     const parsed = v.safeParse(commandSchema, message);
     if (!parsed.success || parsed.output.token !== context.token) return false;
     const command = parsed.output;
-    if (ssoBridged(command)) return context.sso.handle(command, respond);
+    if (ssoBridged(command)) {
+      const later = context.sso.handle(command, respond);
+      if (context.sso.cancelled(context.filledAttempt ?? "")) forgetTyped(context);
+      return later;
+    }
     if (command.type === "login.detail.question") {
       const found = context.cancelled || pagePath() !== command.path ? [] : matches(command.target);
       const input = found.length === 1 ? found[0] : undefined;
@@ -450,7 +455,7 @@ export function createContentListener(context: ContentSession) {
     }
     if (command.type === "login.await") {
       // Checks the current DOM serially, again at each change of the page, until the step's
-      // elements are ready; never mutates.
+      // elements are ready; changes nothing but for a disabled button (`retypeForButton`).
       void (async () => {
         const until = Date.now() + command.timeoutMs;
         // The password typed before the page of its button changed is not left there, whatever
@@ -459,8 +464,14 @@ export function createContentListener(context: ContentSession) {
         const leave = () => {
           if (signInPage && needs === "clickable") clearOffSignIn(signInPage, context.filled);
         };
+        let kept: KeptFocus | undefined;
         // Cancellation is set by the independent background message listener.
         while (!context.cancelled && !ready(command.readiness)) {
+          if (kept && Date.now() >= Math.min(kept.until, until)) {
+            kept.leave();
+            kept = undefined;
+            continue;
+          }
           if (command.readiness.revealed && readingPage(() => revealsPassword(command.readiness)))
             return { ok: false, reason: "revealed" };
           if (Date.now() >= until) {
@@ -468,13 +479,21 @@ export function createContentListener(context: ContentSession) {
             leave();
             return { ok: false, reason: "timeout", ...(miss ? { miss } : {}) };
           }
+          const retyping = retypeForButton(context, command.readiness);
+          if (retyping) {
+            // eslint-disable-next-line no-await-in-loop
+            kept = await retyping;
+            continue;
+          }
           // eslint-disable-next-line no-await-in-loop
-          await pageChange(document, until, context.waits.signal);
+          await pageChange(document, Math.min(kept?.until ?? until, until), context.waits.signal);
         }
         if (!context.cancelled) return { ok: true };
         leave();
         return { ok: false, reason: "cancelled" };
-      })().then(respond, () => respond({ ok: false, reason: "cancelled" }));
+      })()
+        .finally(() => command.readiness.require === "clickable" && forgetTyped(context))
+        .then(respond, () => respond({ ok: false, reason: "cancelled" }));
       return true;
     }
     if (command.type === "login.status") {
@@ -495,6 +514,7 @@ export function createContentListener(context: ContentSession) {
       context.carrying = !["denied", "generating", "authenticated", "blocked"].includes(
         command.state,
       );
+      if (!context.carrying || command.state === "watching") forgetTyped(context);
       // A finished login keeps watching: its first step showing again logs in again.
       // A new login in this document, as after a pick, watches for its own end.
       if (command.state === "executing") context.ended = false;
