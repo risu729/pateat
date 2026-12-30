@@ -24,6 +24,7 @@ import { askMoveJudge } from "./move-judge";
 import { attemptRecipe, moveUsername } from "./moves";
 import { personPick } from "./page-permission";
 import { keep, noteOpenedJudged, quietly } from "./session-store";
+import { markersSay } from "./seen-markers";
 import type { Runtime } from "./state";
 import { markerProof } from "./steps";
 import type { LiveDocument, Readiness } from "./types";
@@ -317,10 +318,10 @@ async function readPage(
     const { signs, loaded } = state.output;
     const states = markers?.targets ?? [];
     let offset = 0;
-    const proved = proofs.map((proof) => {
-      const at = offset;
+    const says = proofs.map((proof) => {
+      const shown = { path: form.path, targets: states.slice(offset) };
       offset += proof.targets.length;
-      return proof.proves(states, at);
+      return markersSay(rt, { metadata: record, live }, proof, shown);
     });
     const effect = rt.effects.get(record.document.tabId);
     const since = effect?.attemptId === record.id ? effect.at : 0;
@@ -334,7 +335,8 @@ async function readPage(
         s5: requested !== undefined && requested >= since,
         f1: signs.invalid,
         f2: signs.alert,
-        e1: proved.includes(true),
+        e1: says.includes("proved"),
+        ...(says.includes("seen") ? { e1Seen: true as const } : {}),
         e2: named && signs.username === true,
         e3: false,
       }),

@@ -57,6 +57,11 @@ type SignInReading = {
    */
   formShown?: true;
   /**
+   * Its only evidence is a signed-in marker that the page showed before the watched login
+   * began, which proves nothing (ADR 0029 amendment of 2026-12-30).
+   */
+  markerSeen?: true;
+  /**
    * The HTTP status of an error page the site answered the login's submission with, which
    * shows no sign and no evidence of a sign-in (ADR 0029 amendment of 2026-12-25).
    */

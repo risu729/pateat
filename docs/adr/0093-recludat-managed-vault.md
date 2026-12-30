@@ -406,6 +406,13 @@ An agent chose these details:
   another answer. It counts before it says that a form shows, as it says so
   after 10 seconds or, on a site without any recipe, never. Only a request of
   the same service worker counts, as nobody tells the answer to an earlier one.
+- Another page withdraws `failed`. On one that showed the site's signed-in
+  marker before the login, a login that is still watched tells it again about 3
+  seconds later (2026-12-30,
+  [issue 2564](https://github.com/risu729/pateat/issues/2564)): some sites show
+  their sign-out link to everyone, so nothing says that the login went through.
+  `failure-shown` is told again at once, on any page. The rule is in
+  [ADR 0029](0029-local-sign-in-state.md#amendment-a-marker-the-page-showed-before-the-login-2026-12-30).
 
 ### Amendment: Reads of several tabs take turns (2026-12-26)
 

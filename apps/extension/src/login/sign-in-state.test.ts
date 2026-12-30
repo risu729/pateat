@@ -28,6 +28,14 @@ describe("decideSignInState", () => {
       expect(decideSignInState({ ...none, [evidence]: true })).toBe("signed-in");
     expect(decideSignInState(none)).toBe("judge");
   });
+  it("takes a marker the page showed before the login for no evidence, and asks no judge", () => {
+    const seen = { ...none, e1Seen: true } as const;
+    expect(decideSignInState(seen)).toBe("unknown");
+    // Other evidence and another sign-in step still count.
+    expect(decideSignInState({ ...seen, e2: true })).toBe("signed-in");
+    expect(decideSignInState({ ...seen, e3: true })).toBe("signed-in");
+    expect(decideSignInState({ ...seen, s3: true })).toBe("continuing");
+  });
   it("reads a failure next to the sign-in form shown again in a new document, also with a CAPTCHA", () => {
     const reshown = { ...none, s1: true, reshown: true } as const;
     expect(decideSignInState({ ...reshown, f1: true })).toBe("rejected");

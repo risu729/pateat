@@ -151,6 +151,15 @@ export function registerEventReportCases() {
       decision: "unknown",
       alertMiss: "other-form",
     });
+    // A marker the page showed before the login (ADR 0029, amended 2026-12-30).
+    log.login({
+      type: "state",
+      ...page,
+      route: "password",
+      ...{ ...signs, s1: false, s2: false, f2: false, e1: false, e2: false, e3: false },
+      e1Seen: true,
+      decision: "unknown",
+    });
     // A result that settled while the sign-in form still showed says so.
     log.login({
       type: "attempt",
@@ -224,14 +233,14 @@ export function registerEventReportCases() {
       reason: "incomplete-observation",
       detail: "unlocated-button",
     });
-    await vi.waitFor(async () => expect(await log.logger.entries()).toHaveLength(24));
+    await vi.waitFor(async () => expect(await log.logger.entries()).toHaveLength(25));
     const entries = (await log.logger.entries()).filter((entry) => entry.event !== "log.debug");
     // Every entry the page caused names its tab; those the worker caused name none.
     expect(entries.map((entry) => entry.fields["tab"])).toEqual([
       undefined,
       undefined,
       undefined,
-      ...Array.from({ length: 20 }, () => 3),
+      ...Array.from({ length: 21 }, () => 3),
     ]);
     expect(
       entries.map(({ event, level, fields: { tab: _tab, ...fields } }) => [event, level, fields]),
@@ -404,6 +413,18 @@ export function registerEventReportCases() {
           s1: true,
           reshown: true,
           alertMiss: "other-form",
+        },
+      ],
+      [
+        "login.state",
+        "info",
+        {
+          origin: recipeOrigin,
+          recipe: expect.any(String),
+          recipeRevision: 1,
+          route: "password",
+          decision: "unknown",
+          e1Seen: true,
         },
       ],
       [

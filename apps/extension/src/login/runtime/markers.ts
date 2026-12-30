@@ -360,12 +360,19 @@ export async function returnMarkerProofs(rt: Runtime, rpOrigin: string, pageOrig
 }
 
 /** Whether the document shows one of `proofs`' markers (E1); one that cannot be read does not. */
-export async function showsMarkers(
+export const showsMarkers = async (
   rt: Runtime,
   live: LiveDocument,
   proofs: readonly ReturnType<typeof markerProof>[],
-): Promise<boolean> {
-  if (!proofs.length) return false;
+): Promise<boolean> => (await shownMarkers(rt, live, proofs)) !== undefined;
+
+/** Which of `proofs`' markers the document shows, and on what path; `undefined` for none. */
+export async function shownMarkers(
+  rt: Runtime,
+  live: LiveDocument,
+  proofs: readonly ReturnType<typeof markerProof>[],
+): Promise<{ path: string; markers: string[] } | undefined> {
+  if (!proofs.length) return undefined;
   const parsed = v.safeParse(
     observationSchema,
     await send(rt, live, {
@@ -377,12 +384,15 @@ export async function showsMarkers(
       hidden: proofs.flatMap((proof) => proof.hidden),
     }).catch(() => undefined),
   );
+  if (!parsed.success) return undefined;
+  const { path, targets } = parsed.output;
   let offset = 0;
-  for (const proof of proofs) {
-    if (parsed.success && proof.proves(parsed.output.targets, offset)) return true;
+  const markers = proofs.flatMap((proof) => {
+    const from = offset;
     offset += proof.targets.length;
-  }
-  return false;
+    return proof.shownIn(targets, from);
+  });
+  return markers.length ? { path, markers } : undefined;
 }
 
 /**

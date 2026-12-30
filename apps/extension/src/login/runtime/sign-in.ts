@@ -49,6 +49,7 @@ import { renewHeldWait } from "./sent-code-register";
 import { wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
 import { leftCaptcha, noteCaptcha, readEntry, type StartShown } from "./captcha-left";
+import { markersSay } from "./seen-markers";
 import type { Runtime } from "./state";
 
 /**
@@ -83,6 +84,7 @@ export async function signInState(
     ...(reading.signs.reshown ? { reshown: true as const } : {}),
     ...(formAgain(reading.signs) ? { formAgain: true as const } : {}),
     ...(reading.formShown ? { formShown: true as const } : {}),
+    ...(reading.decision === "unknown" && !reading.signs.s1 ? { markerSeen: true as const } : {}),
     ...(reading.errorPage === undefined ? {} : { errorPage: reading.errorPage }),
     ...(reading.signs.s2 && !reading.signs.s4 ? { asksPassword: true as const } : {}),
     ...(reading.signs.s3 && !reading.signs.s4 ? { asksCode: true as const } : {}),
@@ -176,16 +178,18 @@ export function passkeyButton(_rt: Runtime, run: Execution, target: LoginTarget)
  */
 /**
  * Whether a signed-in marker of another layout of the login's recipe shows (ADR 0060),
- * read as the login's own markers are; `undefined` when the page could not be read.
+ * read as the login's own markers are (`markersSay`), or `none`; `undefined` when the page
+ * could not be read.
  */
 export async function otherLayoutsMarked(
   rt: Runtime,
   run: Execution,
-): Promise<boolean | undefined> {
+): Promise<ReturnType<typeof markersSay> | "none"> {
   const { recipe } = run;
   const layouts = await Promise.resolve(rt.recipes.layoutsOf?.(recipe.origin, recipe.id)).catch(
     () => undefined,
   );
+  let seen = false;
   /* eslint-disable no-await-in-loop */
   for (const other of layouts ?? []) {
     if (other.layout === recipe.layout && sameMarkers(other, recipe)) continue;
@@ -196,10 +200,12 @@ export async function otherLayoutsMarked(
       hidden: proof.hidden,
     });
     if (!marked) return undefined;
-    if (proof.proves(marked.targets)) return true;
+    const say = markersSay(rt, run, proof, marked);
+    if (say === "proved") return say;
+    if (say) seen = true;
   }
   /* eslint-enable no-await-in-loop */
-  return false;
+  return seen ? "seen" : "none";
 }
 
 /** The username each run read for E2, kept only as long as the run is. */
@@ -346,6 +352,7 @@ export async function readSignInState(
       if (!current(rt, run)) return undefined;
     }
   }
+  const says = [marked && markersSay(rt, run, proof, marked), otherMarked];
   const s1 = observed.targets.slice(0, fills.length).some((state) => state === "unique");
   const { tabId, origin: pageOrigin } = run.live.document;
   const effect = rt.effects.get(tabId);
@@ -406,7 +413,8 @@ export async function readSignInState(
     // A failure counts only next to the sign-in fields.
     f1: s1 && page.invalid,
     f2: s1 && page.alert,
-    e1: (marked !== undefined && proof.proves(marked.targets)) || otherMarked,
+    e1: says.includes("proved"),
+    ...(says.includes("seen") ? { e1Seen: true as const } : {}),
     e2: page.username === true,
     // The document's path now, which follows a route change of a single-page site.
     e3:
@@ -773,7 +781,8 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
  * authenticator app's code, and the code sent where the person chose (`watchedCode`, ADR
  * 0027 amendment of 2026-11-17, ADR 0092 amendment of 2026-12-24). The login completes on a
  * signed-in marker or on a `signed-in` reading of the loaded document, each as soon as the page shows it (ADR
- * 0029 amendment of 2026-11-03), and once `WATCH_SETTLE_MS` ran out without either, on a
+ * 0029 amendment of 2026-11-03), except a marker the page showed before the login began
+ * (`markersSay`), and once `WATCH_SETTLE_MS` ran out without either, on a
  * confirmed sign-in state (ADR 0029: E1 to E3). A page with no sign of a sign-in going on
  * and no evidence is judged, from the watch's own pages: `signed-in` completes and
  * `rejected` marks a failure shown, and that or any other answer, a refusal or a spent
@@ -800,7 +809,7 @@ export async function watchPage(rt: Runtime, run: Execution, routed = false): Pr
         hidden: proof.hidden,
       });
       if (!observed || !watching()) return;
-      if (proof.proves(observed.targets)) {
+      if (markersSay(rt, run, proof, observed) === "proved") {
         await authenticated();
         return;
       }

@@ -129,6 +129,28 @@ describe("a login that ends in a tab its own tab opened", () => {
     expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
   });
 
+  it("does not complete a watched login on a page that showed its marker before it", async () => {
+    // Its sign-out link shows to anyone (ADR 0029 amendment of 2026-12-30).
+    const late: Page = { ...board, shows: ["orders"] };
+    const w = judging(() => {
+      late.shows = board.shows!;
+      return { verdict: "signed-in" };
+    });
+    w.h.recipes.routes.mockResolvedValue([recipe]);
+    await open(w, board, { tabId: OTHER, documentId: "before", opener: null });
+    await pressed(w);
+    await until(() => expect(login()).toHaveProperty("watch"));
+    await open(w, board);
+    undecided();
+    expect(w.judge).not.toHaveBeenCalled();
+    // Nor when it shows only while the page is judged.
+    await open(w, late, { documentId: "late" });
+    expect(w.judge).toHaveBeenCalledTimes(1);
+    undecided();
+    await open(w, { ...board, path: "/orders" }, { documentId: "orders" });
+    expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+  });
+
   it("follows the login's own tab when the browser replaced it", async () => {
     const w = worker();
     await pressed(w);
