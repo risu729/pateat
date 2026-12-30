@@ -410,3 +410,13 @@ for as long as it was open.
   or left out of the allowed sites, **Log in now** was gone once the worker had
   stopped, though it works there. The announcement is admitted as the page's
   first was and starts nothing by itself.
+
+## Amendment 2026-12-30: a page that announced itself again
+
+Decided by an agent as a fix, not confirmed by the owner. The offer answers
+`page-changed` for a page that announces itself anew while the offer is made, as
+one that is still loading can, and for one whose address changed since. The
+popup said to reload the page and kept that for as long as it was open, even
+when a later answer would have listed the accounts. A browser test in CI showed
+this once, on a page opened just before. The popup now asks again a second after
+such an answer too.

@@ -307,6 +307,7 @@ export function ManualLogin({
           answer.reason === "origin-busy" ||
           answer.reason === "page-pending" ||
           answer.reason === "document-gone" ||
+          answer.reason === "page-changed" ||
           answer.reason === "login-running")
         ? 1000
         : false;

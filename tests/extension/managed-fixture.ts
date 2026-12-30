@@ -248,7 +248,8 @@ export async function startHost(service: SyncService) {
       method: String(headers["pateat-method"]),
       ...(body ? { body: JSON.parse(body) } : {}),
     });
-    response.writeHead(answer.status).end(await answer.text());
+    const text = await answer.text();
+    response.writeHead(answer.status).end(text);
   }
   const server = createServer((request, response) => {
     respond(request, response).catch(() => response.writeHead(500).end());
