@@ -1,4 +1,4 @@
-import { namesNewAccount } from "@pateat/contracts";
+import { namesSignInOnly } from "@pateat/contracts";
 import { choosingRadio } from "../page/choice-radio";
 import { closestAcross, composedParent, containsAcross, formOf, queryAll } from "../page/shadow";
 import { renderedText } from "../page/text";
@@ -12,20 +12,62 @@ const elementOf = (entry: Found) =>
 const isRadio = (element: Element): element is HTMLInputElement =>
   element instanceof HTMLInputElement && element.type === "radio";
 
-/** What a person who has an account answers. An answer that says none of these is unknown. */
-const existingWording =
-  /会員|ログイン|サインイン|登録(?:が|は|を)?お?済|アカウント|お持ち|\b(?:members?|existing|returning|registered|accounts?|log ?in|sign ?in)\b/iu;
-/** What says that the person has none, or stays without: 「非会員」, 「登録済みでない方」. */
-const withoutWording =
-  /[非未初新]|はじめて|ない|なし|ません|まだ|せず|たず|以外|なりたい|ゲスト|\b(?:not?|non|never|without|guest|first|new|become|need|request)\b|n['\u2019]t\b/iu;
-/** 「会員登録がお済みの方」 speaks of registering, though it has been done. */
-const registered = /(?:会員)?ご?登録(?:が|は|を)?お?済み?/gu;
+/** What says that the person has no account, wants one or stays without. */
+const denied =
+  /[非未初新無]|はじめて|ない|なし|まだ|せず|たず|以外|ゲスト|なりたい|になる|になって/u;
+/** Whom an answer speaks of, and what leads there, at its end. */
+const who = "(?:の?(?:方|かた|人|お客様|お客さま|場合))?(?:は|こちら|はこちら)?";
+/** 「(site) 会員」, 「会員登録がお済みの方」, 「アカウントをお持ちの方」, 「ログインする」. */
+const existingJa = new RegExp(
+  `^(.{0,30}?)(?:会員|(?:会員)?ご?登録(?:が|は|を)?お?済み?|(?:会員(?:ID|番号)?|アカウント|ID)[をが]?お持ち|(?:ログイン|サインイン)(?:する)?)${who}$`,
+  "u",
+);
+const existingEn =
+  /^(?:(?:(?:i am|i'm|i have|already) )?(?:already )?(?:an? )?(?:(?:existing|returning|registered|current) )?(?:member|customer|user|account)s?(?: (?:log ?in|sign ?in))?|(?:log|sign) ?in|i already have an account)$/u;
+/**
+ * 「新規会員登録」, 「初めての方」, 「非会員」, 「ゲスト購入」, 「会員登録する」,
+ * 「会員登録がお済みでない方」, 「アカウントをお持ちでない方」. Not 「会員番号をお持ちでない方」,
+ * who may sign in by another identifier.
+ */
+const noneJa = [
+  /^(?!.*(?:ログイン|サインイン))(?:新規|初めて|はじめて|初回|非会員|未会員|未登録|ゲスト).{0,20}$/u,
+  new RegExp(
+    `^(?:まだ)?(?:会員(?:では?ない|以外)|(?:(?:会員)?ご?登録|アカウント)[がをは]?(?:お済みで(?:は)?ない|お持ちで(?:は)?ない|(?:持って|されて|して)?いない|ない))${who}$`,
+    "u",
+  ),
+  new RegExp(
+    `^(?:無料)?(?:(?:会員|ユーザー|アカウント)登録|アカウントを?作成|会員にな(?:る|りたい))(?:を?(?:する|ご?希望))?${who}$`,
+    "u",
+  ),
+];
+const noneEn =
+  /^(?:(?:(?:i am|i'm) )?(?:an? )?(?:new|first[ -]time)(?: (?:here|customer|member|user|visitor|shopper|account|registration)s?)?|(?:(?:continue|check ?out|shop|order|buy) )?(?:as )?(?:a )?guest(?: checkout)?|(?:create|open) (?:an?|my|a new|new)?(?: ?account)|register|sign up|i (?:don't|do not) have an account(?: yet)?|(?:(?:i am|i'm) )?not (?:yet )?(?:registered|(?:an? )?(?:member|customer|user))(?: yet)?|non-?members?)$/u;
 
-/** Whether an answer is that of a person without an account, who makes one or stays a guest. */
-const hasNone = (said: string) =>
-  withoutWording.test(said) || namesNewAccount(said.replaceAll(registered, " "));
-/** Whether an answer is that of a person who signs in to an account they have. */
-const signsIn = (said: string) => existingWording.test(said) && !hasNone(said);
+/** One answer in the form the wordings are written in: punctuation and extra spaces go. */
+function plain(said: string): string {
+  const text = said
+    .normalize("NFKC")
+    .replaceAll("\u2019", "'")
+    .replaceAll(/[\s・,.、。!?:()[\]「」【】*]+/gu, " ")
+    .trim();
+  // Japanese has no spaces between words, so one there is layout.
+  return /[\u3040-\u30ff\u4e00-\u9fff]/u.test(text) ? text.replaceAll(" ", "") : text.toLowerCase();
+}
+/**
+ * Whether an answer is that of a person without an account, who makes one or stays a guest.
+ * The whole answer must be a wording known for that: one that only denies something, as
+ * 「保持しない」 or "Non-business account", says nothing of an account.
+ */
+function hasNone(said: string): boolean {
+  const text = plain(said);
+  return noneEn.test(text) || noneJa.some((wording) => wording.test(text));
+}
+/** Whether an answer is, as a whole, that of a person who signs in to an account they have. */
+function signsIn(said: string): boolean {
+  const text = plain(said);
+  const named = existingJa.exec(text);
+  return named ? !denied.test(named[1]!) : existingEn.test(text);
+}
 
 /**
  * What the answer `radio` reads as: its own label or the text right after it
@@ -72,14 +114,42 @@ function partOf(radio: HTMLInputElement, group: readonly HTMLInputElement[]): El
 }
 
 /**
+ * Whether the text right before the group's first button is an answer itself. The answers
+ * then stand before their buttons, and each button would read as the next one's. A label
+ * says whose it is, wherever it stands.
+ */
+function answersBefore(group: readonly HTMLInputElement[]): boolean {
+  const first = group[0]!;
+  if ((first.labels?.length ?? 0) > 0) return false;
+  let common = composedParent(first);
+  while (common && !group.every((one) => containsAcross(common!, one)))
+    common = composedParent(common);
+  if (!common) return false;
+  const texts = first.ownerDocument.createTreeWalker(common, NodeFilter.SHOW_TEXT);
+  let before = "";
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    if (!(node.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+    before = node.textContent?.trim() || before;
+  }
+  return hasNone(before) || signsIn(before);
+}
+
+/** Whether a button reads as the one that signs in. */
+const signInButton = (element: Element) =>
+  namesSignInOnly(
+    element instanceof HTMLInputElement ? element.value : (renderedText(element, rawLimit) ?? ""),
+  );
+
+/**
  * The controls of `form` that a choice the page has already made leaves nothing to do with
  * (ADR 0016 amendment of 2026-12-30): the radio buttons of each group whose chosen answer
  * is that of a person who signs in while every other is that of one without an account, as
  * Yodobashi's 会員 beside 新規会員登録, and every control in the part of the page of such
  * another answer (`partOf`). Empty for a group with none chosen or with any other answer, as
  * one that says which identifier the field takes, and when what is left out holds a
- * password field, every field or every button, or a field goes with another answer without
- * such a part (`choosingRadio`): its buttons stay controls the sign-in may need.
+ * password field, every other field, every button or one that signs in, or a field goes with
+ * another answer without such a part (`choosingRadio`): its buttons stay controls the
+ * sign-in may need.
  */
 export function settledChoice(
   found: readonly Found[],
@@ -88,6 +158,8 @@ export function settledChoice(
   const entries = found.filter((entry) => entry.form === form);
   const elements: readonly Element[] = entries.map(elementOf);
   const fields = elements.filter((element) => element.matches(typedFields));
+  const isPassword = (field: Element) =>
+    field instanceof HTMLInputElement && field.type === "password";
   const buttons: readonly Element[] = entries.flatMap((entry) =>
     entry.kind === "candidate" && entry.draft.role === "button" ? [entry.draft.element] : [],
   );
@@ -103,7 +175,8 @@ export function settledChoice(
       !chosen ||
       rest.length === 0 ||
       !signsIn(answerText(chosen)) ||
-      !rest.every((one) => hasNone(answerText(one)))
+      !rest.every((one) => hasNone(answerText(one))) ||
+      answersBefore(group)
     )
       continue;
     const parts = rest.map((one) => partOf(one, group));
@@ -118,9 +191,10 @@ export function settledChoice(
       return answer !== undefined && answer !== chosen && group.includes(answer);
     };
     if (
-      everyOne(fields) ||
+      everyOne(fields.filter((field) => !isPassword(field))) ||
       everyOne(buttons) ||
-      others.some((field) => field instanceof HTMLInputElement && field.type === "password") ||
+      others.some((element) => isPassword(element)) ||
+      buttons.some((button) => others.includes(button) && signInButton(button)) ||
       fields.some(goesWithOther)
     )
       continue;

@@ -769,15 +769,18 @@ button that holds no other button of the group. The group is the browser's own:
 the same `name`, form and tree. Pateat never presses such a button.
 
 An answer is the button's label, or the text right after it, or the next table
-cell's where the button is alone in its own. The chosen one must name an account
-the person has (会員, 登録済み, ログイン, "member", "account", ...) and nothing
-that denies it or makes a new one; every other one must do the latter (新規,
-初めて, 非会員, "guest", "new", `namesNewAccount`). A wording that is not known
-leaves the page as it was.
+cell's where the button is alone in its own. The whole answer must be a wording
+known for one of the two: a person who has an account (会員 after the site's
+name, 登録済みの方, アカウントをお持ちの方, ログイン, "returning customer") or
+one who has none (新規会員登録, 初めての方, 非会員, "guest", "create an
+account"). A word inside the answer is not enough, as 会員番号をお持ちでない方
+or "non-business account" may still sign in. A wording that is not known leaves
+the page as it was.
 
 The page stays incomplete, as before, when no button of the group is chosen, the
-radio button has no name, an answer says anything else or cannot be read, or
-when what would be left out holds a password field, every field or every button.
+radio button has no name, an answer says anything else or cannot be read, the
+answers stand before their buttons, or when what would be left out holds a
+password field, every other field, every button or the button that signs in.
 So it does when a field goes with another answer that has no part of its own
 (`choosingRadio`,
 [ADR 0061](0061-personal-details-during-a-login.md#choice-radios)).

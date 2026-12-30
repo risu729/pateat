@@ -412,7 +412,19 @@ export function registerLoginVisibility({
       `<form><input type="radio" name="t"><span>New customer</span><input type="radio" name="t" checked><span>Member</span>${fields}</form>`,
       `<form>${radio("会員登録がお済みの方", "checked")}${radio("初めての方")}${fields}</form>`,
       `<form>${radio("すでに会員の方", "checked")}${radio("ゲスト")}${fields}</form>`,
-      `<form>${radio("I have an account", "checked")}${radio("Guest")}${fields}</form>`,
+      ...[
+        ["I have an account", "Guest"],
+        ["Returning customer", "I\u2019m a new customer"],
+        ["Sign in", "Create an account"],
+        ["アカウントをお持ちの方", "アカウントをお持ちでない方"],
+        ["会員ログイン", "会員登録がお済みでない方はこちら"],
+        ["会員の方", "会員以外の方"],
+        ["登録済みの方", "非会員の方（ゲスト購入）"],
+        ["ログインする", "会員登録する"],
+        ["会員 の方", "はじめてご利用の方"],
+      ].map(
+        ([chosen, other]) => `<form>${radio(chosen!, "checked")}${radio(other!)}${fields}</form>`,
+      ),
       // All that is in the part of another answer goes with it.
       `<form><div>${member}</div><div>${radio("新規")}<input id="mail"><input type="checkbox" required><button id="new">Register</button></div>${fields}</form>`,
     ])
@@ -446,6 +458,11 @@ export function registerLoginVisibility({
         "新会員",
         "Become a member",
         "I need an account",
+        "アカウント無し",
+        "会員では無い方",
+        "会員になって購入",
+        "会員希望",
+        "Apply for an account",
       ].map((answer) => `${radio("新規登録")}${radio(answer, "checked")}${fields}`),
       // Another answer has an account too: which one, or which identifier the field takes.
       ...[
@@ -453,12 +470,21 @@ export function registerLoginVisibility({
         ["Member ID", "Email"],
         ["個人会員", "法人会員"],
         ["Personal account", "Business account"],
+        // One that only denies something may still be a person who signs in.
+        ["会員番号をお持ちの方", "会員番号をお持ちでない方"],
+        ["会員番号でログイン", "会員番号以外でログイン"],
+        ["本会員", "非常勤会員"],
+        ["Account", "Non-business account"],
+        ["ログイン", "ログイン状態を保持しない"],
       ].map(([chosen, other]) => `${radio(chosen!, "checked")}${radio(other!)}${fields}`),
       `${member}${radio("新規")}${radio("法人会員")}${fields}`,
       // The only answer there is.
       `${member}${fields}`,
       // The answers stand before their buttons.
       `新規会員登録 <input type="radio" name="t" checked> 会員 <input type="radio" name="t">${fields}`,
+      `新規会員登録 <input type="radio" name="t" checked> 会員 <input type="radio" name="t"> <p>初めての方はこちら</p>${fields}`,
+      `<table><tbody><tr><td>新規会員登録</td><td><input type="radio" name="t" checked></td><td>会員</td>
+        <td><input type="radio" name="t"></td><td>初めての方</td></tr></tbody></table>${fields}`,
       `<input type="radio" name="t"> Member <input type="radio" name="t" checked> New customer ${fields}`,
       // The chosen answer cannot be read, or stands before its button.
       `<input type="radio" name="t" checked>${fields}<input type="radio" name="t">`,
@@ -475,6 +501,9 @@ export function registerLoginVisibility({
       // is in the part of one.
       `${member}<input id="u">${radio("新規")}<input id="corp"><input id="p" type="password">${go}`,
       `<div>${member}<input id="u"><input id="p" type="password"></div><div>${radio("新規")}${go}</div>`,
+      // The button that signs in, or the only field but the password, is in that part.
+      `<div>${member}<input id="u"><input id="p" type="password"><button id="back" type="button">戻る</button></div><div>${radio("新規")}${go}</div>`,
+      `<div>${member}</div><div>${radio("新規")}<input id="u"></div><input id="p" type="password">${go}`,
     ])
       expect(read(`<form>${open}</form>`)[0], open).toBe(flawed);
     // A choice beside a search box, outside every form as the sign-in is.
