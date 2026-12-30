@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.9.3](https://github.com/risu729/pateat/compare/v0.9.2...v0.9.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ai to v7.1.22 ([#2579](https://github.com/risu729/pateat/issues/2579)) ([bffe0d3](https://github.com/risu729/pateat/commit/bffe0d378a7dc284d5e1fc43dd59270b3971a4be))
+* **deps:** update recludat to v1.26.3 ([#2567](https://github.com/risu729/pateat/issues/2567)) ([60c23e8](https://github.com/risu729/pateat/commit/60c23e8e1326102d23fd4a13d0633b38c99c40a8))
+* **deps:** update recludat to v1.27.0 ([#2571](https://github.com/risu729/pateat/issues/2571)) ([49f1715](https://github.com/risu729/pateat/commit/49f1715c4327a987feeec16e73fdb78cd81937f9))
+* don't take a page's fixed sign-out link for a sign-in ([#2574](https://github.com/risu729/pateat/issues/2574)) ([b0ebc95](https://github.com/risu729/pateat/commit/b0ebc957a16046c8c7279d81cd2a8772147a8a6a)), refs [#2564](https://github.com/risu729/pateat/issues/2564)
+* end a refused login when its tab moves to another site ([#2578](https://github.com/risu729/pateat/issues/2578)) ([800a2d5](https://github.com/risu729/pateat/commit/800a2d52ac10d4fa74028d03476b64ce165feb1b)), refs [#2576](https://github.com/risu729/pateat/issues/2576)
+* **extension:** go on with the password when a page shows no passkey button ([#2575](https://github.com/risu729/pateat/issues/2575)) ([6242790](https://github.com/risu729/pateat/commit/624279048c377ff9f31c78224b0ab0b00c53028f)), refs [#2555](https://github.com/risu729/pateat/issues/2555)
+* **extension:** leave a picture's characters and the button to the person ([#2577](https://github.com/risu729/pateat/issues/2577)) ([d5ca5d9](https://github.com/risu729/pateat/commit/d5ca5d96ebebee75a694f3e834c3833b0c474f9f)), refs [#2556](https://github.com/risu729/pateat/issues/2556)
+* **extension:** press the page's passkey button before the identifier ([#2569](https://github.com/risu729/pateat/issues/2569)) ([a069951](https://github.com/risu729/pateat/commit/a069951aa073fdf34d20534113d2bc38eb3b7c1b)), refs [#2557](https://github.com/risu729/pateat/issues/2557)
+* **extension:** type the last character again for a button that stays disabled ([#2572](https://github.com/risu729/pateat/issues/2572)) ([ff55199](https://github.com/risu729/pateat/commit/ff5519998c03ae815edd4d6703fe1f1474b74bd7)), refs [#2554](https://github.com/risu729/pateat/issues/2554)
+* **extension:** wait out a page that is only a robot check ([#2580](https://github.com/risu729/pateat/issues/2580)) ([77d4adc](https://github.com/risu729/pateat/commit/77d4adc42d1bdcd066c6118542f4534832df601e)), refs [#2559](https://github.com/risu729/pateat/issues/2559)
+* fill pages after the login from a managed vault ([#2570](https://github.com/risu729/pateat/issues/2570)) ([419de57](https://github.com/risu729/pateat/commit/419de57fb4664b5d0cc76166c78ff9ae61491171)), refs [#2562](https://github.com/risu729/pateat/issues/2562)
+* fill the phone number's last digits past memos ([#2573](https://github.com/risu729/pateat/issues/2573)) ([96e338a](https://github.com/risu729/pateat/commit/96e338afd2a8090aed0e46da1fd13dc49b360616)), refs [#2545](https://github.com/risu729/pateat/issues/2545)
+
 ## [0.9.2](https://github.com/risu729/pateat/compare/v0.9.1...v0.9.2) (2026-12-29)
 
 
