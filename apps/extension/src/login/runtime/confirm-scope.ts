@@ -4,6 +4,7 @@ import {
   itemAsksForMasterPassword,
   runsLogin,
   type LoginRecipe,
+  type SettingsResponse,
   type SettingsSnapshot,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
@@ -11,6 +12,7 @@ import { recordFor, tabAttempt, switchingElsewhere } from "./hold";
 import { frameKey, siteOf } from "./steps";
 import { terminal } from "./attempt-state";
 import { liveScope, topScope, bindingFor } from "./plan";
+import { heldSettings } from "./plan-2";
 import { routesOf } from "./generation-scope";
 import { pauseOf } from "./pause";
 import { pagePermission } from "./page-permission";
@@ -96,7 +98,11 @@ export function confirmCurrent(rt: Runtime, work: ConfirmWork): boolean {
   );
 }
 
-async function snapshotFor(rt: Runtime, work: ConfirmWork) {
+type ReadSettings = (rt: Runtime) => Promise<SettingsResponse>;
+const freshSettings: ReadSettings = (rt) =>
+  rt.settings.handle({ version: 1, type: "settings.get" });
+
+async function snapshotFor(rt: Runtime, work: ConfirmWork, read: ReadSettings) {
   if (!confirmCurrent(rt, work)) return;
   const { live } = work;
   const tab = await browser.tabs.get(live.document.tabId).catch(() => undefined);
@@ -115,7 +121,7 @@ async function snapshotFor(rt: Runtime, work: ConfirmWork) {
   // account pick does (ADR 0062); automatic filling does not.
   if (!work.pick && (await pauseOf(rt, live))) return;
   if (!confirmCurrent(rt, work)) return;
-  const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
+  const snapshot = await read(rt);
   if (!snapshot.ok || !confirmCurrent(rt, work)) return;
   const permission = pagePermission(snapshot.snapshot.settings, live.url, "confirm");
   // Only automatic classification goes on under `off`; a press is never offered there.
@@ -133,9 +139,17 @@ async function snapshotFor(rt: Runtime, work: ConfirmWork) {
  * with **Fill**; never by a default or another popup choice. The page's only matching
  * account (amended 2026-12-10) is that no longer once the settings or a vault's snapshot
  * changed since it was found (`confirmScopeKey`), as a sync may have added another.
+ *
+ * `read` gives the settings with the vault's metadata. In a managed browser each fresh read
+ * takes seconds, so the check of the same authority at the end uses the metadata of the last
+ * read (`heldSettings`, ADR 0093 amendment of 2026-12-30).
  */
-export async function confirmAccount(rt: Runtime, work: ConfirmWork) {
-  const snapshot = await snapshotFor(rt, work);
+export async function confirmAccount(
+  rt: Runtime,
+  work: ConfirmWork,
+  read: ReadSettings = freshSettings,
+) {
+  const snapshot = await snapshotFor(rt, work, read);
   if (!snapshot) return;
   if (work.shown === "only" && work.onlyScope !== confirmScopeKey(snapshot)) return;
   const { account } = work;
@@ -165,7 +179,7 @@ export async function confirmAccount(rt: Runtime, work: ConfirmWork) {
   const scope = await rt.options.bindingScope?.(snapshot.snapshot).catch(() => undefined);
   if (rt.options.bindingScope && scope === undefined) return;
   if (work.scopeMark !== undefined && scope !== work.scopeMark) return;
-  const latest = await snapshotFor(rt, work);
+  const latest = await snapshotFor(rt, work, heldSettings);
   if (!latest || !sameAuthority({ snapshot }, { snapshot: latest }) || !confirmCurrent(rt, work))
     return;
   return { snapshot, catalog: scoped.catalog, connection, item, eligible, scope };
@@ -179,19 +193,21 @@ const PLAN_READS = 3;
  * sync writes the recipe cache or the pairing record even when it brings nothing new, as
  * the one a login's saved account starts does. A check it interrupts is made again from the
  * start once that sync ended, so only a recipe that changed or is gone stops the fill.
+ * `read` is as for `confirmAccount`: a check just after a fresh one may use what that read.
  */
 export async function confirmPlan(
   rt: Runtime,
   work: ConfirmWork,
   recipe: LoginRecipe,
   slots: readonly string[],
+  read: ReadSettings = freshSettings,
 ) {
   // Each read must end before the next may start.
   /* eslint-disable no-await-in-loop */
-  for (let read = 1; read <= PLAN_READS; read += 1) {
-    const plan = await planOnce(rt, work, recipe, slots);
+  for (let round = 1; round <= PLAN_READS; round += 1) {
+    const plan = await planOnce(rt, work, recipe, slots, read);
     if (plan !== "recipes-written") return plan;
-    if (read === PLAN_READS) return;
+    if (round === PLAN_READS) return;
     // This also waits, for a few seconds at most, for the running sync to end.
     if (await rt.recipes.withdrawn?.(recipe.origin, recipe.id, recipe.layout).catch(() => true))
       return;
@@ -207,10 +223,11 @@ async function planOnce(
   work: ConfirmWork,
   recipe: LoginRecipe,
   slots: readonly string[],
+  read: ReadSettings,
 ) {
   const recipeCurrent = await rt.recipes.fence?.(recipe).catch(() => undefined);
   if (!recipeCurrent) return "recipes-written" as const;
-  const found = await confirmAccount(rt, work);
+  const found = await confirmAccount(rt, work, read);
   if (!found) return;
   const snapshotCurrent = () =>
     found.connection.provider !== "bitwarden" ||
@@ -241,7 +258,7 @@ async function planOnce(
     !bound.binding.slots.every((field) => found.eligible.fieldIds.includes(field.fieldId))
   )
     return;
-  const latest = await confirmAccount(rt, work);
+  const latest = await confirmAccount(rt, work, heldSettings);
   if (!latest || !sameAuthority(found, latest) || !confirmCurrent(rt, work) || !snapshotCurrent())
     return;
   if (!recipeCurrent()) return "recipes-written" as const;

@@ -19,8 +19,13 @@ export type LoginFieldRequest = {
    */
   code?: true;
 };
-/** The page of a running login, as the worker knows it at the moment it is asked. */
+/** The page a value is read for, as the worker knows it at the moment it is asked. */
 export type LoginFieldPage = {
+  /**
+   * What the value is for: a running login's ID, or the attempt ID of a fill of a page after
+   * the login (ADR 0035), which is a constant for some of them. It must stay the same during
+   * the read, and no remote service is given it.
+   */
   attemptId: string;
   document: LoginDocument;
   topDocumentId: string;
@@ -29,13 +34,13 @@ export type LoginFieldPage = {
   incognito: boolean;
 };
 /**
- * What a running login lets a remote source check around one read. The local source needs
- * none of it, and its host has its own time limit.
+ * What a login, or a fill of a page after it, lets a remote source check around one read. The
+ * local source needs none of it, and its host has its own time limit.
  */
 export type LoginFieldScope =
   | {
       detail?: false;
-      /** `undefined` once the login or its page is gone, which ends the read. */
+      /** `undefined` once that work or its page is gone, which ends the read. */
       page(): LoginFieldPage | undefined;
     }
   | {
@@ -48,9 +53,9 @@ export type LoginFieldScope =
       page(): Omit<LoginFieldPage, "attemptId"> | undefined;
     };
 /**
- * Resolve one bound field for an immediate fill. Values are never cached or persisted. Only
- * a running login's own steps and a card's fill pass a `scope`; a remote source refuses a
- * read without one.
+ * Resolve one bound field for an immediate fill. Values are never cached or persisted. A
+ * running login's own steps, the fills of a page after the login and a card's fill pass a
+ * `scope`; a remote source refuses a read without one.
  */
 export type LoginFieldSource = (
   request: LoginFieldRequest,

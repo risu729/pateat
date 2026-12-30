@@ -21,6 +21,7 @@ const {
   quiet,
   recipe,
   uriMatch,
+  readsWithPage,
 } = confirmCodeFixture(fake);
 const { CODE_PAGES_KEY } = await import("../runtime/code-pages");
 const stays = `sent-code ${code}`;
@@ -224,6 +225,51 @@ describe("a code a page asks for after the login: whose it is", () => {
     await vi.waitFor(() => expect(waitReports(reports).at(-1)).toBe(`ended ${reason}`));
     expect(typed()).toEqual([]);
     expect(await status(h)).toMatchObject({ codeNotice: { reason } });
+  });
+
+  it("reads the username for the page it types on, which a managed vault asks for", async () => {
+    const { h, come } = await signedIn();
+    const pages = readsWithPage(h, { "login.username": "holder@mail.example" });
+    const verify = page(h, "verify", "/verify");
+    await verify.announce();
+    await verify.field();
+    await come();
+    await vi.waitFor(() =>
+      expect(typed()).toEqual([{ kind: "fill", path: "/verify", values: [stays], asked: "auto" }]),
+    );
+    expect(pages).toEqual([
+      [
+        "login.username",
+        {
+          attemptId: expect.stringMatching(/^confirm:code:/u),
+          document: { tabId: 1, frameId: 0, documentId: "verify", origin },
+          topDocumentId: "verify",
+          url: `${origin}/verify`,
+          topUrl: `${origin}/verify`,
+          incognito: false,
+        },
+      ],
+    ]);
+  });
+
+  it("types nothing when the field goes away while the username is read", async () => {
+    const { h, come } = await signedIn();
+    const held = Promise.withResolvers<string>();
+    let scope: Parameters<typeof h.fields>[1];
+    h.fields.mockImplementation(async (_request, given) => {
+      scope = given;
+      return held.promise;
+    });
+    const verify = page(h, "verify", "/verify");
+    await verify.announce();
+    await verify.field();
+    await come();
+    await vi.waitFor(() => expect(scope?.page()).toMatchObject({ url: `${origin}/verify` }));
+    await verify.gone();
+    expect(scope!.page()).toBeUndefined();
+    held.resolve("holder@mail.example");
+    await quiet();
+    expect(typed()).toEqual([]);
   });
 });
 

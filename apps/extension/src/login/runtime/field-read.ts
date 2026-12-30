@@ -27,6 +27,23 @@ export function pageOf(rt: Runtime, live: LiveDocument): Page | undefined {
 }
 
 /**
+ * The scope of a read that a remote source checks: the page of `shown`, asked for each time,
+ * for the fill `attemptId`. `shown` gives the document while the work the value is for still
+ * holds and the tab still shows it, and nothing once it does not, which ends the read.
+ */
+export const pageScope = (
+  rt: Runtime,
+  attemptId: string,
+  shown: () => LiveDocument | undefined,
+) => ({
+  page(): LoginFieldPage | undefined {
+    const live = shown();
+    const page = live && pageOf(rt, live);
+    return page && { ...page, attemptId };
+  },
+});
+
+/**
  * Reads one field of a running login's own item, or with `detail` of another item that gives
  * its page a detail (ADR 0061), with the page a remote source checks.
  */
@@ -36,13 +53,28 @@ export function readField(
   request: LoginFieldRequest,
   detail = false,
 ): Promise<string | undefined> {
-  return rt.fields(request, {
-    detail,
-    page() {
-      const page = current(rt, run) ? pageOf(rt, run.live) : undefined;
-      return page && { ...page, attemptId: run.metadata.id };
-    },
-  });
+  const shown = () => (current(rt, run) ? run.live : undefined);
+  return rt.fields(request, { detail, ...pageScope(rt, run.metadata.id, shown) });
+}
+
+/**
+ * Reads one field for a page after the login (ADR 0035), where no step can be tried again:
+ * the page is filled once at most. A remote read that ran out of time gave nothing to the
+ * page, so it is made once more. The source refuses that read when `shown` gives no document.
+ */
+export async function readAfterLogin(
+  rt: Runtime,
+  request: LoginFieldRequest,
+  attemptId: string,
+  shown: () => LiveDocument | undefined,
+): Promise<string | undefined> {
+  const read = () => rt.fields(request, pageScope(rt, attemptId, shown));
+  try {
+    return await read();
+  } catch (error) {
+    if (!(error instanceof RemoteReadError && error.expired)) throw error;
+    return read();
+  }
 }
 
 /**

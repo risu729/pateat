@@ -767,22 +767,27 @@ set to the ordinary login runtime. It supplies what the local vault does:
   a login step, before its intent, use it, and so do the checks before a login
   reads its page. The checks after the intent, before the step's values are read
   and again before it goes to the page, always read the vault. So does the scope
-  check of a sign-in through an identity provider, at each of the four. The card
-  judgement and a card's fill use it too. Each value of the card is then read
-  with that catalog, and Recludat refuses it once the vault has changed.
+  check of a sign-in through an identity provider, at each of the four. The fill
+  of a page after the login ([ADR 0035](adr/0035-page-kinds-per-site.md)) reads
+  the vault before its values are read, before they go to the page and each time
+  the page asks whether they may go in, and repeats each check with this answer.
+  The card judgement and a card's fill use it too. Each value of the card is
+  then read with that catalog, and Recludat refuses it once the vault has
+  changed.
 - `uris` matches the items of that same snapshot against the page. The
   runtime then applies its usual rules, saved site defaults and "Ask every
   time".
-- `fields` reads one value for a step of a running login. The runtime passes the
-  login's page with the request, and the source checks it again before and after
-  the exchange. A detail (ADR 0035, ADR 0061) comes from another item: a card,
-  an identity, or the login item of a bank whose account number a card
-  verification form asks for. The runtime chose that item by its own rules, so
-  the source does not match it with the page, and a card's fill passes the page
-  without a running login. The source gives no login's password, username or
-  code as a detail. Requests from anywhere else get no value yet. Examples are
-  the popup's fills, which the managed build does not have, and the shape of a
-  custom field that is offered for a new recipe.
+- `fields` reads one value for a step of a running login or for a page after it:
+  a verification page's fill, or the username that a code's recipient is
+  compared with. The runtime passes the page with the request, and the source
+  checks it again before and after the exchange. A detail (ADR 0035, ADR 0061)
+  comes from another item: a card, an identity, or the login item of a bank
+  whose account number a card verification form asks for. The runtime chose that
+  item by its own rules, so the source does not match it with the page, and a
+  card's fill passes the page without a running login. The source gives no
+  login's password, username or code as a detail. Requests from anywhere else
+  get no value yet. Examples are the popup's fills, which the managed build does
+  not have, and the shape of a custom field that is offered for a new recipe.
 - [`sso`](../apps/extension/src/vault/recludat-sso.ts) reads the `SSO` fields
   and usernames that a sign-in through an identity provider compares. These
   reads have no page to check.
@@ -818,12 +823,14 @@ for its own.
 
 A managed read that gives no value fails instead of returning nothing
 (`RemoteReadError`). Nothing was typed, so an expired one lets a fill be tried
-again. Any other step ends the login. An item without that value, or whose
-settings exclude it, still answers with nothing. The login also needs the
-username to compare it with the account that the page shows and with the
-recipient of a sent code or link. Without it, the login does not type the
-password or the code, or open the link. The local vault keeps its behavior: its
-host has its own time limit, and a username that cannot be read is not compared.
+again. A page after the login is filled at most once, so there the read itself
+is made once more while the page stays. Any other step ends the login. An item
+without that value, or whose settings exclude it, still answers with nothing.
+The login also needs the username to compare it with the account that the page
+shows and with the recipient of a sent code or link. Without it, the login does
+not type the password or the code, or open the link. The local vault keeps its
+behavior: its host has its own time limit, and a username that cannot be read is
+not compared.
 
 [Tests](../apps/extension/src/login/runtime-tests/managed-vault.test.ts) run
 the real login runtime against synthetic hosts with two accounts.

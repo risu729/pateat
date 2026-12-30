@@ -22,7 +22,9 @@ answers the two kinds of passkey request that were left to the browser. The
 [cards amendment](#amendment-cards-and-identities-2026-12-26) adds cards and
 identities to its vault. The
 [turns amendment](#amendment-reads-of-several-tabs-take-turns-2026-12-26) lets
-several tabs sign in at the same time. This amends
+several tabs sign in at the same time. The
+[verification pages amendment](#amendment-pages-after-the-login-2026-12-30)
+fills the pages that a site shows after the login. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -450,6 +452,49 @@ whether the step still holds, so reads that take more than about five seconds
 each can still end a login. Recludat could answer several waiting requests from
 one read of the vault. That changes what a request proves, so it is left for its
 own decision.
+
+### Amendment: Pages after the login (2026-12-30)
+
+A page that asks for a password again after the login
+([ADR 0035](0035-page-kinds-per-site.md)) was never filled in Lustret's browser
+([issue 2562](https://github.com/risu729/pateat/issues/2562)). The vault source
+answers only a read that names its page, and only the steps of a running login,
+a code on another origin of its site and a card's fill did. The username that a
+sent code's recipient is compared with after the login was refused in the same
+way, so such a code was not typed either. The owner's choice of 2026-12-23, that
+both browsers do the same, covers these pages. An agent chose these details:
+
+- Both reads name the page that is filled. It counts only while the fill still
+  holds and the tab still shows the same document. For a sent code, that is
+  while the page still shows the code's field. The source checks this as for a
+  login, and also that the item matches the page and the settings allow the
+  field. A read without a page is still refused.
+- A login's read carries the login's ID. Here it carries the attempt ID that the
+  fill's operation has. That one is a constant for a fill in a tab without
+  Pateat's login, for the account that the page shows or for its only matching
+  account. The source only checks that it stays the same during the read, which
+  is bound to the page. Recludat never gets it.
+- A verification page's fill read the vault anew at each check of its settings,
+  page and account: nine times before the first value, four times after the last
+  one, and eight times whenever the page asked whether it may go on. The page
+  asks twice, on receipt and just before it types, so 16 times. With two seconds
+  for each, the fill's 15 seconds were over before the page had its first
+  answer. Now it reads the vault six times: for the announcement, for its
+  account, before the values, after them and at each of the page's two
+  questions. A check right after one of these reads uses the metadata that it
+  returned, with the current settings, as in the
+  [reads amendment](#amendment-fewer-reads-for-one-login-2026-12-25). A form
+  that submits to another origin costs one more, as the page also asks about
+  that destination.
+- The fill's 15 seconds start when its values go to the page and no longer when
+  the first one is asked for, as for a login's step. This holds in every build.
+- A page is filled at most once, and that is recorded before its values are
+  read. A read that runs out of time would leave the page empty for good.
+  Nothing went to the page yet, so the fill makes that read once more while the
+  page stays. A second one that runs out of time, or a read that fails, still
+  ends the fill.
+- The shape of a custom field that is offered for a new recipe is still not
+  read. The recipe is asked for without it.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

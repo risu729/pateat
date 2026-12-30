@@ -8,6 +8,7 @@ import {
   type LoginRecipe,
 } from "@pateat/contracts";
 import type { LoginReport } from "../runtime/report";
+import { RemoteReadError, type LoginFieldPage } from "../vault";
 import { createRuntimeTestHarness } from "./harness";
 import type { createBrowserFake } from "./browser-fake";
 
@@ -118,6 +119,20 @@ export function confirmationFixture(fake: ReturnType<typeof createBrowserFake>) 
   async function settled(h: H) {
     await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
   }
+  /**
+   * Has the vault refuse a read without the page it is for, as a managed one does (ADR 0093).
+   * Returns the pages the reads were for, as `[field, page]`.
+   */
+  function readsWithPage(h: H, values: Record<string, string> = {}) {
+    const pages: [string, LoginFieldPage][] = [];
+    h.fields.mockImplementation(async ({ fieldId }, scope) => {
+      const page = scope?.page();
+      if (!page) throw new RemoteReadError(false);
+      pages.push([fieldId, page as LoginFieldPage]);
+      return values[fieldId] ?? "synthetic-secret";
+    });
+    return pages;
+  }
   /** Holds every confirmation delivery until `release` is called. */
   function holdDelivery() {
     const held = Promise.withResolvers<void>();
@@ -141,6 +156,7 @@ export function confirmationFixture(fake: ReturnType<typeof createBrowserFake>) 
     configure,
     announce,
     settled,
+    readsWithPage,
     holdDelivery,
   };
 }

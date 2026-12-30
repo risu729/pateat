@@ -295,8 +295,9 @@ export function createRecludatLogin({
           topUrl: page.topUrl,
           destination: page.document.origin,
           settings: live,
-          // A login has its account already, a comparison of usernames chooses none here, and
-          // the passkey runtime hands on a request of such a site before it asks for one.
+          // A login or a page after it has its account already, a comparison of usernames
+          // chooses none here, and the passkey runtime hands on a request of such a site
+          // before it asks for one.
           askEveryTime: false,
           connections: connections.map((registered) => ({
             ...registered,
@@ -307,8 +308,8 @@ export function createRecludatLogin({
     });
   }
 
-  // A read without the page it is for, as one outside a running login's step or a card's
-  // fill, gets nothing.
+  // A read without the page it is for gets nothing. A running login's step, a fill of a page
+  // after the login and a card's fill name theirs.
   async function readField(
     request: LoginFieldRequest,
     scope: LoginFieldScope | undefined,
