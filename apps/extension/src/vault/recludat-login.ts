@@ -233,9 +233,12 @@ export function createRecludatLogin({
   });
 
   /** `catalog` from the last answers, without asking the hosts again. `undefined` when one is
-   * missing or older than `HELD_MS`, or the launch may read none. For checks that release
-   * nothing themselves. */
-  async function heldCatalog(snapshot: SettingsSnapshot): Promise<VaultCatalog | undefined> {
+   * missing, older than `HELD_MS` or read before `since`, or the launch may read none. For
+   * checks that release nothing themselves. */
+  async function heldCatalog(
+    snapshot: SettingsSnapshot,
+    since = 0,
+  ): Promise<VaultCatalog | undefined> {
     const { ready, connections } = await launch();
     if (!ready) return undefined;
     const known = await Promise.all(
@@ -248,7 +251,8 @@ export function createRecludatLogin({
           if (
             !source ||
             live?.snapshotId !== source.snapshot.snapshotId ||
-            nowMs() - heldSince.get(connectionId)! >= HELD_MS
+            nowMs() - heldSince.get(connectionId)! >= HELD_MS ||
+            heldSince.get(connectionId)! < since
           )
             throw new Error("unavailable");
           return source;

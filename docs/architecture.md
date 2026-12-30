@@ -778,15 +778,18 @@ set to the ordinary login runtime. It supplies what the local vault does:
   It returns none before the first read, after a failed one, 30 seconds after
   the last one began, or while the launch may not read. The first two checks of
   a login step, before its intent, use it, and so do the checks before a login
-  reads its page. The checks after the intent, before the step's values are read
-  and again before it goes to the page, always read the vault. So does the scope
-  check of a sign-in through an identity provider, at each of the four. The fill
-  of a page after the login ([ADR 0035](adr/0035-page-kinds-per-site.md)) reads
-  the vault before its values are read, before they go to the page and each time
-  the page asks whether they may go in, and repeats each check with this answer.
-  The card judgement and a card's fill use it too. Each value of the card is
-  then read with that catalog, and Recludat refuses it once the vault has
-  changed.
+  reads its page. A page that is admitted looks up three things in it: whether
+  its account signs in without an identity provider, whether the page may ask
+  for a code, and whether the item holds a passkey for the site. The first two
+  take only an answer whose read began after the page announced itself. The
+  checks after the intent, before the step's values are read and again before it
+  goes to the page, always read the vault. So does the scope check of a sign-in
+  through an identity provider, at each of the four. The fill of a page after
+  the login ([ADR 0035](adr/0035-page-kinds-per-site.md)) reads the vault before
+  its values are read, before they go to the page and each time the page asks
+  whether they may go in, and repeats each check with this answer. The card
+  judgement and a card's fill use it too. Each value of the card is then read
+  with that catalog, and Recludat refuses it once the vault has changed.
 - `uris` matches the items of that same snapshot against the page. The
   runtime then applies its usual rules, saved site defaults and "Ask every
   time".

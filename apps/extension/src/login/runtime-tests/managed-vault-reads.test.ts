@@ -24,23 +24,33 @@ const loginItem = (changes: Partial<RecludatItem> = {}) =>
     ...changes,
   });
 
-/** The one connection of Lustret's browser. Each request to it reads the whole vault anew. */
-function fixture(items = [loginItem()]) {
+type Live = NonNullable<Parameters<typeof harness>[1]>;
+
+/**
+ * The one connection of Lustret's browser. Each request to it reads the whole vault anew.
+ * `live` adds options of the login runtime.
+ */
+function fixture(
+  items = [loginItem()],
+  live: Live = {},
+  settings: NonNullable<Parameters<typeof harness>[0]> = {},
+) {
   const vault = registered({ connectionId, userId }, items);
   const { server } = vault.host;
   const registration = { connectionId, server, userId, keyGeneration };
   const launch = { ready: true, connections: [registration] };
-  const heldSettings = vi.fn(async (): Promise<SettingsResponse | undefined> => {
+  const heldSettings = vi.fn(async (since?: number): Promise<SettingsResponse | undefined> => {
     const snapshot = await stored.read();
-    const catalog = await managed.heldCatalog(snapshot);
+    const catalog = await managed.heldCatalog(snapshot, since);
     return catalog && { version: 1, ok: true, snapshot, catalog };
   });
   const h = harness(
-    { accountPolicies: [liveAccountPolicy()] },
+    { accountPolicies: [liveAccountPolicy()], ...settings },
     {
       uris: (...args) => managed.uris(...args),
       usernames: (...args) => managed.usernames(...args),
-      heldSettings: () => heldSettings(),
+      heldSettings: (since) => heldSettings(since),
+      ...live,
     },
   );
   const managed = createRecludatLogin({
@@ -65,8 +75,8 @@ function fixture(items = [loginItem()]) {
   /** Runs `event` right after the check before the wait for the step's elements. */
   const afterCheck = (event: () => void) => {
     const read = heldSettings.getMockImplementation()!;
-    heldSettings.mockImplementationOnce(async () => {
-      const held = await read();
+    heldSettings.mockImplementationOnce(async (since) => {
+      const held = await read(since);
       event();
       return held;
     });
@@ -459,5 +469,137 @@ describe("the reads of a managed vault in one login", () => {
     h.vault.change([]);
     expect(await read()).toMatchObject({ connections: [{ items: [] }] });
     expect(await held()).toMatchObject({ connections: [{ items: [] }] });
+  });
+
+  describe("before a login's first fill, with SSO and code waits on", () => {
+    const sso = { name: "SSO", type: 0 as const, linkedId: null, code: false };
+    const popup = {
+      id: "synthetic-extension",
+      url: "chrome-extension://synthetic-extension/popup.html",
+    } as never;
+    const offered = { connectionId, itemId, origin };
+    const secondId = "80000000-0000-4000-8000-000000000002";
+    const thirdId = "80000000-0000-4000-8000-000000000003";
+    /** Time for a read to begin after an announcement, and an announcement after a read. */
+    const later = () => new Promise((resolve) => setTimeout(resolve, 1_000));
+
+    /** `held` off: a login runtime that is told of no held metadata. */
+    function services(items = [loginItem()], { held = true, asks = false } = {}) {
+      const describeSso = vi.fn<NonNullable<Live["sso"]>["describe"]>(async () => ({
+        ok: false,
+        reason: "sso-metadata-invalid",
+      }));
+      const registerCodeWait = vi.fn<NonNullable<Live["codeWaits"]>["registerCodeWait"]>(
+        async () => ({ kind: "unavailable", reason: "no-site" }),
+      );
+      const h = fixture(
+        items,
+        {
+          sso: { describe: describeSso, candidates: vi.fn(), validate: vi.fn() },
+          codeWaits: {
+            registerCodeWait,
+            awaitCodeWait: vi.fn(),
+            ackCodeWait: vi.fn(),
+            removeCodeWait: vi.fn(async () => false),
+            removeLeftoverCodeWaits: vi.fn(async () => []),
+          },
+          ...(held ? {} : { heldSettings: async () => undefined }),
+        },
+        asks ? { siteDefaults: [], bindings: [] } : {},
+      );
+      const scans = () => h.vault.scan.mock.calls.length;
+      /** The reads of the metadata before the first value was read. */
+      const before: number[] = [];
+      const answer = h.vault.field.getMockImplementation()!;
+      h.vault.field.mockImplementation(async (...args) => {
+        before.push(scans());
+        return answer(...args);
+      });
+      const choice = () =>
+        h.login.handle({ version: 1, type: "login.choice.get", tabId: 1 }, popup);
+      return { ...h, describeSso, registerCodeWait, scans, before, choice };
+    }
+    const signedIn = () =>
+      vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+
+    it.each([
+      // The offer of SSO, the start, and the check of the fill's intent; then those after the
+      // values and around the press.
+      ["with held metadata", true, 3, 6],
+      ["without any", false, 5, 12],
+    ])("counts the reads of a login of an item without SSO %s", async (_n, held, first, all) => {
+      const h = services(undefined, { held });
+      expect(await h.hello()).toEqual({ ok: true });
+      await signedIn();
+      expect(h.before[0]).toBe(first);
+      expect(h.scans()).toBe(all);
+      expect(h.registerCodeWait).toHaveBeenCalled();
+      expect(h.describeSso).not.toHaveBeenCalled();
+    });
+
+    it("looks a document up once, however often it announces itself", async () => {
+      const h = services();
+      expect(await h.hello({}, false)).toMatchObject({ reason: "form-not-ready", codes: {} });
+      expect(h.scans()).toBe(1);
+      await later();
+      expect(await h.hello({}, false)).toMatchObject({ reason: "form-not-ready", codes: {} });
+      expect(h.scans()).toBe(1);
+      await later();
+      // Its form is ready now: only the start reads the vault, and the fill's own check.
+      expect(await h.hello()).toEqual({ ok: true });
+      expect(h.scans()).toBe(2);
+      await signedIn();
+      expect(h.before[0]).toBe(3);
+    });
+
+    it("looks a new document up in a vault that was edited since the last read", async () => {
+      const h = services();
+      await h.hello({}, false);
+      await later();
+      h.vault.change([loginItem({ fields: [sso] })]);
+      const answer = await h.hello({ documentId: "next-document" }, false);
+      expect(answer).toMatchObject({ ok: false, reason: "sso-metadata-invalid" });
+      expect(h.describeSso.mock.calls).toEqual([[offered]]);
+      expect(h.scans()).toBe(2);
+    });
+
+    it("asks for an item's SSO methods only by a new read of the vault", async () => {
+      const h = services([loginItem({ fields: [sso] })]);
+      expect(await h.hello({}, false)).toMatchObject({ reason: "sso-metadata-invalid" });
+      expect(h.describeSso).toHaveBeenCalledTimes(1);
+      const scans = h.scans();
+      await later();
+      expect(await h.hello({}, false)).toMatchObject({ reason: "sso-metadata-invalid" });
+      expect(h.describeSso).toHaveBeenCalledTimes(2);
+      expect(h.scans()).toBe(scans + 1);
+      // The held metadata still has the SSO method that the vault has no more.
+      h.vault.change([loginItem()]);
+      await later();
+      expect(await h.hello({}, false)).toMatchObject({ reason: "form-not-ready" });
+      expect(h.describeSso).toHaveBeenCalledTimes(2);
+      expect(h.scans()).toBe(scans + 2);
+    });
+
+    it("lists the accounts of a page only from a new read of the vault", async () => {
+      const several = (...ids: string[]) =>
+        ids.map((id) => loginItem({ id, name: `Synthetic ${id}`, fields: [sso] }));
+      const listed = (...ids: string[]) => ({
+        ok: true,
+        candidates: ids.map((id) => expect.objectContaining({ itemId: id })),
+      });
+      const h = services(several(itemId, secondId), { asks: true });
+      await h.hello({}, false);
+      expect(await h.choice()).toMatchObject(listed(itemId, secondId));
+      await later();
+      h.vault.change(several(itemId, secondId, thirdId));
+      await h.hello({}, false);
+      expect(await h.choice()).toMatchObject(listed(itemId, secondId, thirdId));
+      await later();
+      // Only one is left, so there is nothing to choose and its own methods are asked for.
+      expect(h.describeSso).not.toHaveBeenCalled();
+      h.vault.change(several(secondId));
+      await h.hello({}, false);
+      expect(h.describeSso.mock.calls).toEqual([[{ ...offered, itemId: secondId }]]);
+    });
   });
 });

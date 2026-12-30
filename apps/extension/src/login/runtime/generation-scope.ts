@@ -10,6 +10,7 @@ import {
   type LoginRecipe,
   type LoginRoute,
   type SemanticSlot,
+  type SettingsResponse,
   type ValueShape,
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
@@ -197,9 +198,12 @@ export async function generationSlotsFor(
   miss: (reason: GenerationMiss, detail?: string) => void = () => undefined,
   passkeyOnly: false | "some" | "every" = false,
   selected?: { connectionId: string; itemId: string },
+  /** Another read than a new one of the vault, for a caller that sends and fills nothing. */
+  read: () => Promise<SettingsResponse> = () =>
+    rt.settings.handle({ version: 1, type: "settings.get" }),
 ): Promise<GenerationScope | undefined> {
   if (!rt.uris) return undefined;
-  const snapshot = await rt.settings.handle({ version: 1, type: "settings.get" });
+  const snapshot = await read();
   if (!snapshot.ok) {
     miss("vault-unavailable", "settings");
     return undefined;

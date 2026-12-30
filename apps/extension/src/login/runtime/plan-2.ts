@@ -8,7 +8,7 @@ import {
   handlerSlots,
   type SettingsResponse,
 } from "@pateat/contracts";
-import { type Execution, type Authorized } from "./types";
+import { type Execution, type Authorized, type LiveDocument } from "./types";
 import { current, change } from "./attempt";
 import { planFor } from "./plan";
 import { personPick, signInPermission } from "./page-permission";
@@ -63,11 +63,21 @@ async function hopScope(rt: Runtime, run: Execution): Promise<boolean> {
   return false;
 }
 
-/** The stored settings with the vault metadata a managed browser holds, where it has any. */
-export async function heldSettings(rt: Runtime): Promise<SettingsResponse> {
-  const held = await rt.options.heldSettings?.().catch(() => undefined);
+/**
+ * The stored settings with the vault metadata a managed browser holds, where it has any that
+ * was read after `since`.
+ */
+export async function heldSettings(rt: Runtime, since?: number): Promise<SettingsResponse> {
+  const held = await rt.options.heldSettings?.(since).catch(() => undefined);
   return held ?? rt.settings.handle({ version: 1, type: "settings.get" });
 }
+
+/**
+ * The same for a document that is admitted: the metadata counts from the document's own
+ * time, so a page opened after a vault edit is looked up in the vault as it is now.
+ */
+export const documentSettings = (rt: Runtime, live: LiveDocument): Promise<SettingsResponse> =>
+  heldSettings(rt, live.timing.since);
 
 /**
  * Whether a login may read its page or wait there: as `allowed`, but in a managed browser with

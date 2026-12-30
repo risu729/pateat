@@ -7,6 +7,7 @@ import {
   sameLoginTarget,
   type LoginObservation,
   type LoginTarget,
+  type SettingsResponse,
 } from "@pateat/contracts";
 import { newId } from "@pateat/contracts/ids";
 import type { Aside } from "../../../observation/extract-types";
@@ -171,6 +172,32 @@ export async function inspectSsoTarget(rt: Runtime, live: LiveDocument, target: 
     ? inspected.output
     : undefined;
 }
+/** The account the page would sign in with by these settings, or why none is looked for. */
+async function chosenAccount(
+  rt: Runtime,
+  ctx: AdmitContext,
+  saved: SettingsResponse,
+): Promise<
+  { answer: Readiness | undefined } | { saved: Saved; chosen: Awaited<ReturnType<typeof choose>> }
+> {
+  // The document announced itself again meanwhile, and that announcement decides.
+  if (rt.documents.get(ctx.key) !== ctx.live)
+    return { answer: { ok: false, reason: "stale-document" } };
+  if (!saved.ok) return { answer: await ctx.refuse("settings-unavailable") };
+  if (
+    !ctx.manual &&
+    resolvePagePermission(saved.snapshot.settings, ctx.live.url, "sign-in")?.permission !== "auto"
+  )
+    return { answer: undefined };
+  const asking =
+    askFor(rt, ctx.document.tabId, ctx.document.origin) ||
+    reloginLimited(rt, ctx.document.origin, ctx.incognito === true) ||
+    (await asksEveryTime(rt, ctx.document.origin, ctx.incognito === true, saved));
+  return {
+    saved,
+    chosen: await choose(rt, saved, ctx.live, asking ? "account-asked" : undefined),
+  };
+}
 /**
  * Account selection precedes method selection. A method is passed over only when the page
  * does not offer it (`waysOnPage`), or the service found no button for it (`noEntry`);
@@ -223,20 +250,24 @@ export async function offerSso(
     return undefined;
   // A confirmed tab's page that is classified first offers no SSO (ADR 0035 delivery 3).
   if (existing?.state === "authenticated" && (await confirmClassifies(rt, ctx))) return undefined;
-  const saved = await rt.settings.handle({ version: 1, type: "settings.get" });
-  // The document announced itself again meanwhile, and that announcement decides.
-  if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-  if (!saved.ok) return ctx.refuse("settings-unavailable");
+  // What a managed browser read of its vault since the document announced tells of most items
+  // that they sign in without SSO; anything else is read anew (ADR 0093).
+  const held = await rt.options.heldSettings?.(ctx.live.timing.since).catch(() => undefined);
+  let looked = held && (await chosenAccount(rt, ctx, held));
   if (
-    !ctx.manual &&
-    resolvePagePermission(saved.snapshot.settings, ctx.live.url, "sign-in")?.permission !== "auto"
+    !looked ||
+    ("chosen" in looked &&
+      ("reason" in looked.chosen ||
+        ssoItem(looked.saved, looked.chosen.connectionId, looked.chosen.itemId)))
   )
-    return undefined;
-  const asking =
-    askFor(rt, ctx.document.tabId, ctx.document.origin) ||
-    reloginLimited(rt, ctx.document.origin, ctx.incognito === true) ||
-    (await asksEveryTime(rt, ctx.document.origin, ctx.incognito === true, saved));
-  let chosen = await choose(rt, saved, ctx.live, asking ? "account-asked" : undefined);
+    looked = await chosenAccount(
+      rt,
+      ctx,
+      await rt.settings.handle({ version: 1, type: "settings.get" }),
+    );
+  if ("answer" in looked) return looked.answer;
+  const { saved } = looked;
+  let { chosen } = looked;
   // Several accounts for the agent of a managed browser to choose from (ADR 0093), on a page
   // that shows no form: whether it shows an identity provider's button is told below, with
   // the first of them that has an SSO method.

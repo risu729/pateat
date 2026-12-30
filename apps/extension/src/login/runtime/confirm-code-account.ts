@@ -20,6 +20,7 @@ import { pauseOf } from "./pause";
 import { liveScope } from "./plan";
 import { frameKey, siteOf } from "./steps";
 import type { Runtime } from "./state";
+import { documentSettings } from "./plan-2";
 import type { LiveDocument } from "./types";
 
 // Whose code a page after the login takes, and whether Pateat may type one there at all
@@ -101,6 +102,8 @@ async function pageAt(
   live: LiveDocument,
   url: URL,
   mayRun: () => boolean,
+  read: () => Promise<SettingsResponse> = () =>
+    rt.settings.handle({ version: 1, type: "settings.get" }),
 ): Promise<ConfirmCodePage | undefined> {
   const now: LiveDocument =
     url.href === live.url ? live : { ...live, url: url.href, path: observedPath(url.pathname) };
@@ -109,9 +112,7 @@ async function pageAt(
     (probeMode && url.origin === rt.vars.origin) ||
     (await rt.sites?.admission(url).catch(() => "settings-unavailable")) === "admitted";
   if (!admitted || (await pauseOf(rt, now))) return undefined;
-  const snapshot = await rt.settings
-    .handle({ version: 1, type: "settings.get" })
-    .catch(() => undefined);
+  const snapshot = await read().catch(() => undefined);
   if (!snapshot?.ok || !mayRun()) return undefined;
   return pagePermission(snapshot.snapshot.settings, now.url, "confirm").permission === "fill"
     ? { live: now, snapshot }
@@ -133,20 +134,25 @@ export async function confirmPageNow(
   rt: Runtime,
   live: LiveDocument,
   mayRun: () => boolean = () => shownStill(rt, live)() !== undefined,
+  read?: () => Promise<SettingsResponse>,
 ): Promise<ConfirmCodePage | undefined> {
   const url = await urlOf(live.document.tabId);
   if (!url || url.origin !== live.document.origin) return undefined;
-  return pageAt(rt, live, url, mayRun);
+  return pageAt(rt, live, url, mayRun, read);
 }
 
-/** The same, when Pateat may type a code there: nothing else of it works in the tab. */
+/**
+ * The same, when Pateat may type a code there: nothing else of it works in the tab. `read`
+ * replaces the new read of the settings and the vault, for a caller that types nothing.
+ */
 export async function confirmCodePage(
   rt: Runtime,
   live: LiveDocument,
+  read?: () => Promise<SettingsResponse>,
 ): Promise<ConfirmCodePage | undefined> {
   if (!confirmCodeMayRun(rt, live)) return undefined;
   await rt.confirmFill.loaded;
-  return confirmPageNow(rt, live, () => confirmCodeMayRun(rt, live));
+  return confirmPageNow(rt, live, () => confirmCodeMayRun(rt, live), read);
 }
 
 /** The tab's top document as the worker knows it, or `live` while it knows none. */
@@ -276,12 +282,18 @@ export async function confirmCodeAccount(
   return (await eligibleItem(rt, page, shown.account)) ? shown : undefined;
 }
 
-/** Whether a page may have such an account, without asking the page or the vault for one. */
+/**
+ * Whether a page may have such an account, without asking the page or the vault for one. In a
+ * managed browser this uses the metadata read since the document announced (ADR 0093): the
+ * account is found anew before a code is asked for or typed.
+ */
 export async function mayHaveCodeAccount(rt: Runtime, page: ConfirmCodePage): Promise<boolean> {
   const { live } = page;
   if (provenLogins(rt, live).length) return true;
   if (recordFor(rt, live.document.tabId, live.document.origin)) return false;
-  const scope = await generationSlotsFor(rt, live).catch(() => undefined);
+  const scope = await generationSlotsFor(rt, live, undefined, false, undefined, () =>
+    documentSettings(rt, live),
+  ).catch(() => undefined);
   return scope !== undefined && scope.items.length > 0;
 }
 

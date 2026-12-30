@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultSettings, type SettingsSnapshot } from "@pateat/contracts";
-import { connection, itemId, keyGeneration, login, snapshotId, url } from "./__fixtures__/recludat";
+import {
+  connection,
+  itemId,
+  keyGeneration,
+  login,
+  origin,
+  rpId,
+  snapshotId,
+  url,
+} from "./__fixtures__/recludat";
 import { setAccountPolicy } from "./__fixtures__/policy";
 import { createManagedVault, heldSettings } from "./managed";
 import type { RecludatHost } from "./recludat-session";
@@ -124,5 +133,62 @@ describe("the vault of a managed browser", () => {
     state.ready = false;
     expect(await held.handle(get)).toBe(answer);
     expect(handle).toHaveBeenCalledTimes(3);
+  });
+
+  it("answers from no read that began before the time the caller names", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { managed } = vault(async () => host);
+      const handle = vi.fn(async () => ({}) as never);
+      const held = heldSettings({ read: async () => snapshot, handle }, managed);
+      const began = Date.now();
+      // The read ends a second after it began, and its beginning counts.
+      scan.mockImplementationOnce(async (...args) => {
+        vi.advanceTimersByTime(1_000);
+        return scan.getMockImplementation()!(...args);
+      });
+      const catalog = await managed.catalog(snapshot);
+      expect(Date.now()).toBe(began + 1_000);
+      const answer = { version: 1, ok: true, snapshot, catalog };
+      for (const since of [undefined, began - 1, began]) {
+        // eslint-disable-next-line no-await-in-loop
+        expect(await managed.heldCatalog(snapshot, since)).toEqual(catalog);
+        // eslint-disable-next-line no-await-in-loop
+        expect(await held.get(since)).toEqual(answer);
+      }
+      for (const since of [began + 1, began + 1_000, began + 2_000]) {
+        // eslint-disable-next-line no-await-in-loop
+        expect(await managed.heldCatalog(snapshot, since)).toBeUndefined();
+        // eslint-disable-next-line no-await-in-loop
+        expect(await held.get(since)).toBeUndefined();
+      }
+      // A new read answers again.
+      vi.advanceTimersByTime(1_000);
+      await managed.catalog(snapshot);
+      expect(await held.get(began + 2_000)).toEqual(answer);
+      expect(handle).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("looks up an item's passkeys without asking the host, once it read the vault", async () => {
+    const { managed } = vault(async () => host);
+    const handle = vi.fn(async () => ({
+      version: 1 as const,
+      ok: true as const,
+      snapshot,
+      catalog: await managed.catalog(snapshot),
+    }));
+    const { passkeys } = heldSettings({ read: async () => snapshot, handle }, managed);
+    const signal = new AbortController().signal;
+    const find = () => passkeys.candidates(origin, rpId, signal, { connectionId, itemId });
+    // Nothing was read yet.
+    expect(await find()).toMatchObject({ candidates: [{ itemId }], complete: true });
+    expect(handle).toHaveBeenCalledOnce();
+    scan.mockClear();
+    expect(await find()).toMatchObject({ candidates: [{ itemId }], complete: true });
+    expect(handle).toHaveBeenCalledOnce();
+    expect(scan).not.toHaveBeenCalled();
   });
 });

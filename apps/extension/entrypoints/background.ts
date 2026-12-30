@@ -609,7 +609,8 @@ export default defineBackground(() => {
     repairs: createRecipeRepairs(createBrowserRecipeRepairStorage()),
     // ADR 0027: a passkey handler runs only for an item Pateat can sign with.
     // ADR 0084: also a passkey of another site's RP ID that lists the page's origin.
-    passkeys: (account) => itemPasskeyFacts(vaultPasskeys, account, relatedOrigins),
+    passkeys: (account) =>
+      itemPasskeyFacts(held?.passkeys ?? vaultPasskeys, account, relatedOrigins),
     // ADR 0034: a popup choice keeps the page's request only when an item holds a passkey.
     passkeyItems: (origin) => originPasskeyItems(vaultPasskeys, origin),
     // ADR 0007: a hostname chosen "Always" counts as listed while its write waits.
