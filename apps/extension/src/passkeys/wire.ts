@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { moneySignsSchema } from "../page/money-signs";
 
 /** Window message channel between the MAIN-world wrapper and the isolated relay. */
 export const PAGE_CHANNEL = "pateat.passkey.v1";
@@ -36,7 +37,7 @@ export const PAGE_CREATE_MAX_WAIT_MS = PAGE_TIMEOUT_MS;
  * names is about 110,000 characters; a larger one is handed on.
  */
 export const MAX_REQUEST_CHARACTERS = 131_072;
-/** Upper bound on a conditional request's path; a longer one is not relayed. */
+/** Upper bound on a request's path; a longer one is not relayed. */
 export const MAX_PATH_CHARACTERS = 2_048;
 /** Upper bound on the address a page shows (an email address is at most 320). */
 export const MAX_ACCOUNT_CHARACTERS = 320;
@@ -141,6 +142,18 @@ export const runtimeMessageSchema = v.variant("type", [
      * field; the login runtime checks it is a path (ADR 0034 amendment of 2026-11-17).
      */
     path: v.optional(v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS))),
+    /**
+     * What the isolated world read of the top page as a request outside conditional
+     * mediation came: its path, and what it says of money (`moneySigns`). They help decide
+     * whether a passkey asked again after the login is answered, or one asked while the login
+     * still answers, on a page after a press (ADR 0035 amendment of 2026-12-30).
+     */
+    page: v.optional(
+      v.strictObject({
+        path: v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS)),
+        signs: moneySignsSchema,
+      }),
+    ),
     /**
      * The one unmasked email address the top page's form and headings showed as the
      * person clicked, the document's first one found, sent again with its later clicks;

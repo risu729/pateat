@@ -28,6 +28,7 @@ import {
   abortable,
   type PasskeyRuntimeOptions,
   type Operation,
+  type PageRead,
 } from "./runtime-shared";
 export {
   type Sender,
@@ -48,7 +49,9 @@ export {
  * except a chooser window left unanswered until the request's wait ran out, which fails, and a
  * conditional request withheld after a login of its page signed in (ADR 0034). A request of a
  * hostname whose requests go to the browser is handed on, and nothing is signed, chosen or
- * waited for by a login before the list is known (ADR 0007).
+ * waited for by a login before the list is known (ADR 0007). In a managed browser, whose own
+ * dialog nobody answers, a request that would be handed on is refused instead, unless it is
+ * conditional (`refuseUnanswered`, ADR 0093).
  */
 export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
   source: PasskeySource<TCandidate>,
@@ -134,9 +137,10 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       focused: boolean;
       path?: string | undefined;
       account?: string | undefined;
+      page?: PageRead | undefined;
     },
     origin: string,
-    context: {
+    sent: {
       documentId: string;
       tabId: number;
       incognito: boolean;
@@ -146,7 +150,8 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
     detail: ReportDetail,
     after: After<TCandidate>,
   ): Promise<RuntimeResult> {
-    const { documentId } = context;
+    const { documentId } = sent;
+    let context: typeof sent & { reverification?: true } = sent;
     const { path } = message;
     if (operations.has(message.operationId) || reading.has(message.operationId))
       return { kind: "delegate", reason: "busy" };
@@ -187,15 +192,28 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       // no await between that check and registering the operation.
       if (admission.kind !== "delegate") {
         const request = admission.request;
-        permissionRefusal = await Promise.try(() =>
-          options.pagePermission?.({
+        // A re-verification after Pateat's login in the tab, a `confirm` page (ADR 0035). A
+        // conditional request belongs to a sign-in field and is left to its login (ADR 0034).
+        permissionRefusal = await Promise.try(async () => {
+          if (
+            request.conditional !== true &&
+            request.allowCredentialIds.length > 0 &&
+            (await options.reverification?.(sent.tabId, origin, documentId).catch(() => {
+              detail.cause = "account-lookup";
+              throw new Error("reverification-unknown");
+            }))
+          ) {
+            context = { ...sent, reverification: true };
+            detail.reverification = true;
+          }
+          return options.pagePermission?.({
             ...context,
             origin,
             conditional: request.conditional === true,
             userActivation: message.userActivation,
             allowCredentials: request.allowCredentialIds.length > 0,
-          }),
-        ).catch(() => "settings-unavailable");
+          });
+        }).catch(() => (detail.cause ? "assertion-failed" : "settings-unavailable"));
       }
     } finally {
       reading.delete(message.operationId);
@@ -411,20 +429,36 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         return { kind: "delegate", reason: "page-moved" };
       return result;
     };
+    /**
+     * A re-verification: answering it completes the verification as a press would, so it is
+     * answered only right after a press on its page, with the item of the tab's login and never
+     * where money may move; the page and the login are read again once it signed. Any other
+     * goes to the browser or Bitwarden (ADR 0035 amendment of 2026-12-30).
+     */
+    const answerReverification = async (signal: AbortSignal): Promise<RuntimeResult> => {
+      if (!options.decideReverification) return { kind: "delegate", reason: "confirm-fill" };
+      const { userActivation, page } = message;
+      const decision = await abortable(
+        options.decideReverification({ ...context, origin, userActivation, page }),
+        signal,
+      );
+      if ("reason" in decision) return { kind: "delegate", reason: decision.reason };
+      await hold(signal);
+      const result = await answer(decision.item, signal, false, true);
+      if (
+        result.kind === "assertion" &&
+        !(await abortable(
+          Promise.try(decision.still).catch(() => false),
+          signal,
+        ))
+      )
+        return { kind: "delegate", reason: "page-moved" };
+      return result;
+    };
     /** Finds the answer: a re-verification, a login's wait, or the vault's passkeys. */
     const lookUp = async (signal: AbortSignal): Promise<RuntimeResult> => {
       step = conditional ? "login-wait" : "account-lookup";
-      // A re-verification after Pateat's login in the tab: answering it completes the
-      // verification as a press would, so it goes to the browser or Bitwarden, as
-      // `confirm-fill` under the default setting for `confirm` pages (ADR 0035). A
-      // conditional request belongs to a sign-in field and is left to its login (ADR 0034).
-      if (
-        !conditional &&
-        admission.request.allowCredentialIds.length > 0 &&
-        options.reverification &&
-        (await abortable(options.reverification(context.tabId, origin, context.documentId), signal))
-      )
-        return { kind: "delegate", reason: "confirm-fill" };
+      if (context.reverification) return await answerReverification(signal);
       if (conditional) return await waitForLogin(signal);
       await hold(signal);
       // A failed lookup fails closed: the catch below delegates.
@@ -432,6 +466,17 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         Promise.try(() => options.loginAccount?.(context.tabId, origin, context.documentId)),
         signal,
       );
+      const { page } = message;
+      if (
+        login &&
+        page &&
+        options.leftLogin &&
+        (await abortable(
+          options.leftLogin(context.tabId, origin, context.documentId, page),
+          signal,
+        ))
+      )
+        return { kind: "delegate", reason: "confirm-money" };
       if (login) return await answer(login, signal);
       const moved = await movedItem(signal);
       return await answer(moved, signal, moved !== undefined);
@@ -564,7 +609,7 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
           }
         const detail: ReportDetail = {};
         const after: After<TCandidate> = {};
-        const result = await get(
+        const found = await get(
           command,
           origin,
           {
@@ -578,6 +623,15 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
           detail,
           after,
         );
+        const reason = found.kind === "delegate" ? found.reason : undefined;
+        // One the page itself cancelled waits for nothing more.
+        const result: RuntimeResult =
+          options.refuseUnanswered &&
+          !conditional &&
+          (reason !== undefined ||
+            (found.kind === "cancelled" && detail.cause !== "page-cancelled"))
+            ? { kind: "not-allowed" }
+            : found;
         if (result.kind === "assertion" && detail.rpId !== undefined && after.signed)
           try {
             options.answered?.(sender.tab!.id!, origin, detail.rpId, after.signed, {
@@ -611,16 +665,16 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
               tabId: sender.tab!.id!,
               origin,
               outcome: result.kind,
-              ...(result.kind === "delegate" ? { reason: result.reason } : {}),
+              ...(reason === undefined ? {} : { reason }),
               ...(login ? { duringLogin: true } : {}),
             });
           } catch {
             // A report must never change the answer.
           }
         };
-        // A delegated request is reported once the login read as it came in is known, after
-        // the reply is on its way.
-        if (result.kind === "delegate") void loginAtEntry.then(report);
+        // A request that is not answered is reported once the login read as it came in is
+        // known, after the reply is on its way.
+        if (reason !== undefined) void loginAtEntry.then(report);
         else report();
         return result;
       } finally {

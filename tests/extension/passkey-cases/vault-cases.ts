@@ -426,7 +426,9 @@ export function registerPasskeyVaultCases({
         document.write("<!doctype html>");
         document.close();
         const types: unknown[] = [];
-        addEventListener("message", ({ data }) => types.push(data.type));
+        addEventListener("message", ({ data, origin }) => {
+          if (origin === location.origin) types.push(data.type);
+        });
         return [
           await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
           ...types,

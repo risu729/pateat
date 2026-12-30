@@ -1,7 +1,7 @@
 import { codePart } from "../observation/extract-near-text";
 import { codePurposeTexts } from "./code-source";
 import { containsAcross, formOf, queryAll } from "./shadow";
-import { renderedText, shown } from "./text";
+import { isButton, renderedText, shown } from "./text";
 
 /** How much of a form's, and of a whole page's, text is read for an amount. */
 const amountReadLimit = 4000;
@@ -66,6 +66,30 @@ export function showsAnyAmount(element: Element): boolean {
  */
 export const pageShowsAmount = (document: Document): boolean =>
   areaShowsAmount(document.body, () => true);
+
+/**
+ * Where the page shows an amount: nowhere, somewhere as a balance does (`shown`), or in an
+ * input or a form with a button to submit it (`asked`), as a transfer's does (ADR 0035 amendment
+ * of 2026-12-30).
+ */
+export function pageAmount(document: Document): "none" | "shown" | "asked" {
+  if (!pageShowsAmount(document)) return "none";
+  const typed = queryAll<HTMLInputElement | HTMLTextAreaElement>(
+    document,
+    "input:not([type='hidden' i], [type='password' i]), textarea",
+  ).some((control) => shown(control) && amountIn(control.value));
+  if (typed) return "asked";
+  // One form may hold a whole page, so each is read once.
+  const forms = new Set(
+    queryAll(document, "button, input").flatMap((button) => {
+      const form = isButton(button) && shown(button) ? formOf(button) : null;
+      return form ? [form] : [];
+    }),
+  );
+  return [...forms].some((form) => areaShowsAmount(form, (control) => formOf(control) === form))
+    ? "asked"
+    : "shown";
+}
 
 /**
  * {@link pageShowsAmount} of the code `field`'s own form or, without one, its own part of the

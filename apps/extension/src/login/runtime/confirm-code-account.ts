@@ -56,21 +56,37 @@ export type ConfirmCodePage = {
  */
 export function confirmCodeTabFree(rt: Runtime, live: LiveDocument): boolean {
   const { tabId, frameId, origin } = live.document;
-  const running = tabAttempt(rt, tabId);
-  const flow = rt.sso.flows.get(tabId);
   return (
     rt.codeWaits !== undefined &&
     frameId === 0 &&
     live.topUrl === undefined &&
     rt.confirmFill.healthy &&
     rt.vars.storageHealthy &&
-    (!running || terminal(running)) &&
-    (!flow || flow.ended === true) &&
     !manualPending(rt, live) &&
-    !rt.manualStarts.get(tabId)?.pick &&
-    !rt.switchesRunning.has(tabId) &&
-    !switchingElsewhere(rt, tabId, siteOf(origin)) &&
-    !rt.accountPicks.switchingHere(tabId, siteOf(origin), live.incognito)
+    !tabWorksOnLogin(rt, tabId, origin, live.incognito)
+  );
+}
+
+/**
+ * Whether a login, an SSO flow, a pick from the popup or an account switch is at work in the
+ * tab or on the site of `origin`, so the account of the tab's last login may not stay its own.
+ */
+export function tabWorksOnLogin(
+  rt: Runtime,
+  tabId: number,
+  origin: string,
+  incognito: boolean | undefined,
+): boolean {
+  const running = tabAttempt(rt, tabId);
+  const flow = rt.sso.flows.get(tabId);
+  const site = siteOf(origin);
+  return (
+    (running !== undefined && !terminal(running)) ||
+    (flow !== undefined && flow.ended !== true) ||
+    rt.manualStarts.get(tabId)?.pick !== undefined ||
+    rt.switchesRunning.has(tabId) ||
+    switchingElsewhere(rt, tabId, site) ||
+    rt.accountPicks.switchingHere(tabId, site, incognito)
   );
 }
 

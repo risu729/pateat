@@ -89,8 +89,11 @@ import {
   passkeyAnswered,
   conditionalRequest,
 } from "./passkey";
+import { decideReverification, leftLogin } from "./passkey-reverify";
+import { installPageMoney } from "./page-money";
 import { passkeyAnsweredStep } from "./passkey-answered-step";
 import { openedElsewhere } from "./passkey-unasked";
+import type { PageRead, ReverificationPage } from "../../passkeys/runtime-shared";
 import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
 import { createRuntimeState } from "./state";
@@ -137,6 +140,8 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       conditional: boolean;
       userActivation: boolean;
       allowCredentials: boolean;
+      /** The bridge decides the request as a re-verification itself (`decideReverification`). */
+      reverification?: true;
     }): Promise<string | undefined> {
       await rt.vars.loaded;
       await rt.vars.sessionLoaded;
@@ -156,12 +161,14 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       const snapshot = await settings.handle({ version: 1, type: "settings.get" });
       if (!snapshot.ok) return "settings-unavailable";
       if (
-        input.allowCredentials &&
-        !input.conditional &&
-        (await passkeyReverification(rt, input.tabId, input.origin, input.documentId))
+        input.reverification ||
+        (input.allowCredentials &&
+          !input.conditional &&
+          (await passkeyReverification(rt, input.tabId, input.origin, input.documentId)))
       ) {
         const confirm = pagePermission(snapshot.snapshot.settings, input.origin, "confirm");
-        return confirm.permission !== "fill" ? "confirm-off" : "confirm-fill";
+        if (confirm.permission !== "fill") return "confirm-off";
+        return input.reverification ? undefined : "confirm-fill";
       }
       if (input.userActivation && !input.conditional) return undefined;
       if (explicitlyPicked(rt, input)) return undefined;
@@ -228,6 +235,11 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
       documentId?: string,
       named?: boolean,
     ) => passkeyReverification(rt, tabId, siteOrigin, documentId, named),
+    /** Whose passkey answers a re-verification, or why none does (ADR 0035, 2026-12-30). */
+    decideReverification: (page: ReverificationPage) => decideReverification(rt, page),
+    /** Whether a login's request comes from where money may move, after a press since the login. */
+    leftLogin: (tabId: number, siteOrigin: string, documentId: string, page: PageRead) =>
+      leftLogin(rt, tabId, siteOrigin, documentId, page),
     passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean, documentId?: string) =>
       passkeyAsked(rt, tabId, siteOrigin, prompts, documentId),
     passkeyRequested: (tabId: number, siteOrigin: string) =>
@@ -575,6 +587,7 @@ function startRuntime(rt: Runtime) {
 
   installSsoLifecycle(rt);
   installLoginWindows(rt);
+  installPageMoney(rt);
   browser.tabs.onRemoved.addListener((tabId) => forgetTab(rt, tabId, true));
   // A tab or popup window opened meanwhile may ask for the passkey itself (ADR 0034). Chrome
   // names no opener for a popup window, so one counts for each tab with a login.

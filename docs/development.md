@@ -1502,12 +1502,13 @@ line for each entry written while it is open: turn on **Developer mode** in
 passkey request on the site. Each entry holds:
 
 - `origin`, `outcome` (`assertion`, `delegate`, `cancelled`, `not-allowed` when
-  the chooser window was still open as the wait ran out, or `withheld` for a
-  conditional request kept unanswered after a Pateat login of its page signed
-  in, or after four minutes of waiting for that login or for a pick while its
-  tab asks for an account) and the delegate `reason`. Any request of a hostname
-  listed under "Sites whose passkey requests go to the browser" on the settings
-  page is handed on first, as `browser-site`
+  the chooser window was still open as the wait ran out or, with a `reason`,
+  when a managed browser refused a request that ordinary Chrome would get, or
+  `withheld` for a conditional request kept unanswered after a Pateat login of
+  its page signed in, or after four minutes of waiting for that login or for a
+  pick while its tab asks for an account) and the delegate `reason`. Any request
+  of a hostname listed under "Sites whose passkey requests go to the browser" on
+  the settings page is handed on first, as `browser-site`
   ([ADR 0007](adr/0007-existing-passkey-assertions.md), amended 2026-10-23). A
   conditional request is handed on as `no-recipe` (no recipe for the site),
   `no-login` (no login of its page started), `login-ended` (the login did not
@@ -1522,11 +1523,21 @@ passkey request on the site. Each entry holds:
   ([ADR 0034](adr/0034-answer-page-passkey-requests.md)). A request outside
   conditional mediation that names its credentials, in a tab whose Pateat login
   of the origin signed in with no logout detected since, is a re-verification
-  while signed in and is handed on as `confirm-fill`
-  ([ADR 0035](adr/0035-page-kinds-per-site.md#passkey-re-verification)), except
-  one of the document that login completed in, within 30 seconds, which is its
-  second factor
-  ([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17));
+  while signed in (`reverification`). It is answered right after a press on the
+  page. It is handed on as `confirm-off` (the site's setting), `confirm-fill`
+  (no press), `confirm-account` (another login of the tab is under way, or this
+  one is no longer confirmed), `paused`, `confirm-money` (the page may move
+  money), `confirm-money-before` (the page before it may),
+  `confirm-page-unknown` (the page before it is not known), `no-credential` or
+  `ambiguous-credential` (the login's item has none or several passkeys for it),
+  or `page-moved`
+  ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)),
+  except one of the document that login completed in, within 30 seconds, which
+  is its second factor
+  ([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17)).
+  Such a second factor, and any request while the login runs, is handed on as
+  `confirm-money` too, without `reverification`, from a page that may move money
+  once something was pressed on a page after the login's last step;
 - once the request is admitted, `rpId` and `allowCredentials` (how many
   credential IDs the site listed);
 - once the vault was searched, `stored` (eligible stored passkeys with that RP
@@ -1587,6 +1598,8 @@ passkey request on the site. Each entry holds:
   `page-moved` and the like); not one handed on before its path was read, as
   `paused` or `one-time-pick` at its first check
   ([ADR 0034 amendment of 2026-11-17](adr/0034-answer-page-passkey-requests.md#amendment-a-request-that-names-its-credentials-2026-11-17));
+- `reverification` when the request asked for a passkey again after the tab's
+  login, whatever the outcome; an `assertion` without it is a sign-in's answer;
 - `pageAccount` `other` when the page showed another matching account than the
   site default, so the chooser asked with that account first; where the window
   could not open, the reason is `page-account`

@@ -180,9 +180,10 @@ part with its implementation.
 - The bug report ends with recent log lines built by the service worker: the
   last update (`runtime.updated`), the newest 10 warnings and errors of 24
   hours, and passkey delegations of 24 hours counted by reason (passkey requests
-  are `info`, so only their counts are copied). Sites and recipes in these lines
-  are numbered as `site-N` and `recipe-N` separately from a log download, and
-  the page says so.
+  are `info`, so only their counts are copied; since 2026-12-30 with those that
+  a managed browser refused instead). Sites and recipes in these lines are
+  numbered as `site-N` and `recipe-N` separately from a log download, and the
+  page says so.
 - A new `vault.sync` event records each settings-page Sync: `info` for a result,
   `warn` for a failure, with the outcome code and, for an account mismatch, the
   check. (2026-11-11: on `crypto-failed` also the check that refused a received

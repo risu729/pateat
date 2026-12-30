@@ -358,3 +358,150 @@ test("a login goes on where its page asked for the passkey before the button was
     await rm(profile, { recursive: true, force: true });
   }
 });
+
+// The login's own second factor is a page of its own that asks as it loads, and speaks of trades
+// and fees as banks and brokers do (ADR 0035 amendment of 2026-12-30).
+test("a managed browser answers the second factor of a login on a page that speaks of trades", async () => {
+  await managed(async (context) => {
+    const fee = "<p>国内株式手数料0円</p>";
+    const pages: Record<string, string> = {
+      "/login": `${fee}<form method="post" action="/two-factor">
+        <input id="account" name="account" autocomplete="username">
+        <input id="password" name="password" type="password">
+        <button id="login">Sign in</button>
+      </form>`,
+      "/two-factor": `<h2>不正取引防止のため、パスキーで認証してください</h2>
+        <form>${fee}<button type="button">お取引を中止する</button></form>
+        <output id="answer"></output><script>
+        const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
+        navigator.credentials.get({ publicKey: {
+          challenge: new Uint8Array(32).fill(7),
+          rpId: location.hostname,
+          userVerification: "required",
+          allowCredentials: [{ type: "public-key", id }],
+        } }).then((found) => JSON.stringify(found.toJSON()), (error) => error.name)
+          .then((said) => { document.querySelector("#answer").textContent = said; });
+      </script>`,
+    };
+    await context.route(`${site}/**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="ja"><meta charset="utf-8"><title>Synthetic</title>${pages[new URL(route.request().url()).pathname] ?? ""}</html>`,
+      }),
+    );
+    const tab = await context.newPage();
+    await tab.goto(`${site}/login`);
+    const answer = tab.locator("#answer");
+    await expect(answer).not.toBeEmpty({ timeout: 15_000 });
+    await expect(answer).toContainText(credentialId);
+    checkSigned(await answer.textContent(), site);
+  });
+});
+
+// A page after the login that asks for the passkey again (#2561, ADR 0035 amendment of
+// 2026-12-30): opened from a menu page, with one button.
+test("a managed browser answers a passkey asked again after the login, but not after a transfer page", async () => {
+  await managed(async (context) => {
+    // As on the site of #2561: every page has the same title and a side menu in plain elements,
+    // which names withdrawals and has a script link that opens a part of it.
+    const side = `<div id="side"><ul>
+      <li><a href="/menu">ホーム</a></li>
+      <li><a href="" onclick="return false">出金・振替</a><ul>
+        <li><a href="/withdraw">出金</a></li><li><a href="/move">振替</a></li></ul></li>
+      <li><a href="/details">お客様情報</a></li></ul></div>`;
+    const asks = `<form method="post"><input type="button" id="verify" value="認証"></form>
+      <output id="answer"></output><script>
+      const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
+      const ask = async () => {
+        const publicKey = {
+          challenge: new Uint8Array(32).fill(7),
+          rpId: location.hostname,
+          userVerification: "required",
+          allowCredentials: [{ type: "public-key", id }],
+        };
+        document.querySelector("#answer").textContent = await navigator.credentials
+          .get({ publicKey })
+          .then((found) => JSON.stringify(found.toJSON()), (error) => error.name);
+      };
+      document.querySelector("#verify").onclick = ask;
+      if (location.search === "?load") void ask();
+    </script>`;
+    const pages: Record<string, string> = {
+      "/login": `<form method="post" action="/home">
+        <input id="account" name="account" autocomplete="username">
+        <input id="password" name="password" type="password">
+        <button id="login">Sign in</button>
+      </form>`,
+      "/home": '<p id="authenticated">ようこそ</p>',
+      "/menu": `${side}<h2>登録情報・変更</h2>`,
+      "/details": `${side}<h2>お客様情報</h2><p>パスキー認証</p>${asks}`,
+      // Goes on by itself once the test says so, as a page that forwards does.
+      "/working": `<p>処理中です</p><script>
+        addEventListener("message", () => location.assign("/details"));
+      </script>`,
+      "/transfer": `<h1>振込内容の確認</h1><p>1,000円</p>${asks}`,
+    };
+    await context.route(`${site}/**`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="ja"><meta charset="utf-8"><title>マイページ</title>${pages[new URL(route.request().url()).pathname] ?? ""}</html>`,
+      }),
+    );
+    const tab = await context.newPage();
+    await tab.goto(`${site}/login`);
+    await expect(tab.locator("#authenticated")).toBeVisible();
+    const worker = context.serviceWorkers()[0]!;
+    /** What the worker keeps in session storage under `key`. */
+    const kept = (key: string) =>
+      worker.evaluate(async (name) => {
+        const { chrome } = globalThis as unknown as {
+          chrome: { storage: { session: { get(key: string): Promise<Record<string, any>> } } };
+        };
+        return (await chrome.storage.session.get(name))[name];
+      }, key);
+    // Until its result is confirmed, the login itself answers the tab's requests.
+    await expect
+      .poll(async () => (await kept("pateat.confirm-fills.v1"))?.proofs.length, { timeout: 15_000 })
+      .toBe(1);
+    /** Waits until the worker knows what the page the tab shows says of money. */
+    const known = (path: string) =>
+      expect
+        .poll(async () => {
+          const last = (await kept("pateat.page-money.v1"))?.[0]?.pages.at(-1);
+          return last?.signs === undefined ? undefined : last.path;
+        })
+        .toBe(path);
+    const open = async (path: string) => {
+      await tab.goto(`${site}${path}`);
+      await known(path.split("?")[0]!);
+    };
+    const answer = tab.locator("#answer");
+    await open("/menu");
+    await open("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toContainText(credentialId, { timeout: 15_000 });
+    checkSigned(await answer.textContent(), site);
+    // Without a press the page is told at once, as no dialog of this browser would be answered.
+    await open("/details?load");
+    await expect(answer).toHaveText("NotAllowedError");
+    await open("/transfer");
+    await tab.locator("#verify").click();
+    await expect(answer).toHaveText("NotAllowedError");
+    await open("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toHaveText("NotAllowedError");
+    // Nor after one that a page without a press forwards from.
+    await open("/transfer");
+    await open("/working");
+    await tab.evaluate(() => postMessage("go", location.origin));
+    await tab.waitForURL(`${site}/details`);
+    await known("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toHaveText("NotAllowedError");
+    await open("/menu");
+    await tab.locator("#side a", { hasText: "お客様情報" }).click();
+    await known("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toContainText(credentialId, { timeout: 15_000 });
+  });
+});

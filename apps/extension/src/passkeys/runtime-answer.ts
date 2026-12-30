@@ -56,6 +56,7 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
     incognito: boolean;
     active: boolean;
     url: string;
+    reverification?: true;
   };
   message: {
     request: unknown;
@@ -77,9 +78,11 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
     /** `login` moved to the page from another origin (ADR 0036 amendment of 2026-11-17). */
     moved = false,
     /**
-     * A conditional request that names its credentials, with no login of its page (ADR
-     * 0034 amendment of 2026-11-17): only the one passkey of the vault the request names
-     * signs, without a choice; anything else hands it on.
+     * Only the one passkey the request names signs, without a choice; anything else hands it
+     * on: a conditional request that names its credentials, with no login of its page, among
+     * the whole vault's passkeys (ADR 0034 amendment of 2026-11-17), and a re-verification,
+     * among those of `login`, the item the tab's login signed in with (ADR 0035 amendment of
+     * 2026-12-30).
      */
     named = false,
   ): Promise<RuntimeResult> => {
@@ -300,8 +303,8 @@ export function createPasskeyAnswer<TCandidate extends PasskeyCandidate>({
       credential = only!;
       // Pateat signed in by itself, as for any answer without a login or a choice: an
       // autofill request is no press, whatever the page's activation, so the relogin guard
-      // counts it.
-      after.silent = true;
+      // counts it. A re-verification follows a press and signs nobody in.
+      if (!login) after.silent = true;
     } else if (selection.kind === "credential" && !reprompt && !pageOther) {
       credential = selection.credential;
       // Signed with no login of the tab, no choice and no click of the person: a sign-in

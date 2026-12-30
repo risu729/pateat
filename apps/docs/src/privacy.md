@@ -55,7 +55,11 @@ cannot read it, and removing the extension deletes it.
 - **Login progress**: for each tab and site, how far a login went, which account
   you picked, the sites you paused for 10 minutes or an hour, and when Pateat
   last logged in to each site, kept so that a login is not repeated or resumed
-  by mistake.
+  by mistake. For the page it logged in on and the last three pages of that tab,
+  it also keeps the path, whether an amount of money shows, hashes of the words
+  that name a transfer, an order or the like, and whether something was pressed,
+  until the browser closes, so that it does not answer a passkey request where
+  money may move.
 - **Pages that led to a code**: the address of up to 100 pages after a login
   that led to a page asking for a code sent to you, without the query string and
   with parts of the path that look like IDs, tokens or email addresses replaced

@@ -366,7 +366,10 @@ export type RecentLog = {
   problems: string[];
   /** The last update this log saw, from any time it still holds. */
   updated?: { time: number; from: string };
-  /** Passkey requests left to the browser in the last 24 hours, by reason. */
+  /**
+   * Passkey requests left to the browser, or refused in a managed one, in the last 24 hours,
+   * by reason.
+   */
   passkeyDelegations: { reason: string; count: number }[];
   /**
    * Pages that looked like a verification but were not sent for generation in the last 24
@@ -413,7 +416,11 @@ export function recentLog(entries: readonly LogEntry[], now: number): RecentLog 
       !v.is(KIND_SCHEMAS.code, reason)
     )
       continue;
-    if (entry.event === "passkey.request" && entry.fields["outcome"] === "delegate")
+    // A managed browser refuses what another hands on, and only then gives a reason (ADR 0093).
+    if (
+      entry.event === "passkey.request" &&
+      (entry.fields["outcome"] === "delegate" || entry.fields["outcome"] === "not-allowed")
+    )
       delegations.set(reason, (delegations.get(reason) ?? 0) + 1);
     if (
       entry.event === "recipe.generate" &&

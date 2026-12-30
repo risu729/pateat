@@ -62,7 +62,7 @@ export function installLoginContent(options: LoginContentOptions = {}): () => vo
     context.lateWatch?.();
     context.unwatch();
     context.inTab.stop();
-    context.confirmCode.stop();
+    context.pageWatches.stop();
     context.registration.stop();
     context.followConfirmPath(undefined);
     document.removeEventListener("submit", context.onSubmit, true);

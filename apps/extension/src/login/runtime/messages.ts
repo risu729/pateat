@@ -67,7 +67,6 @@ import { probeMode } from "./constants";
 import { type Sender, type Execution } from "./types";
 import { change, send, current, saveSession, report, inProgress, unsubmitted } from "./attempt";
 import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
-import { codeAskedMessage } from "./code-asked";
 import { stopSentCode } from "./sent-code-shown";
 import { openLinkOffer } from "./link-offer";
 import {
@@ -77,12 +76,11 @@ import {
 } from "../code-wait-wire";
 import {
   approveConfirmCode,
-  confirmCodeMessage,
-  confirmCodesHere,
   confirmCodeTyped,
   forgetConfirmCodes,
   recheckConfirmCodes,
 } from "./confirm-code";
+import { watchesHere, watchMessage } from "./page-watches";
 import { forgetAgentTab } from "./agent-account";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
 import {
@@ -334,8 +332,8 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       visit.submitted = true;
     return undefined;
   }
-  const codes = confirmCodeMessage(rt, message, sender) ?? codeAskedMessage(rt, message, sender);
-  if (codes) return codes;
+  const watched = watchMessage(rt, message, sender);
+  if (watched) return watched;
   const step = v.safeParse(personStepSchema, message);
   if (step.success) {
     // The person's own sign-in step in the tab's top document (ADR 0034 amendment of
@@ -458,7 +456,7 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       hello.output.switched,
     ).then(async (result) => ({
       ...result,
-      ...(await confirmCodesHere(rt, sender, hello.output.token).catch(() => undefined)),
+      ...(await watchesHere(rt, sender, hello.output.token)),
     }));
     const tabId = sender.tab?.id;
     const { announced } = rt.options;

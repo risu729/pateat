@@ -44,6 +44,7 @@ function runtime(
   } = {},
 ) {
   return {
+    options: {},
     vars: { loaded: Promise.resolve(), sessionLoaded: Promise.resolve() },
     attempts: new Map(),
     pending: new Map(),

@@ -680,6 +680,7 @@ export const LOG_EVENTS = {
       uiMode: "code",
       duringLogin: "flag",
       movedLogin: "flag",
+      reverification: "flag",
       namedCredential: "flag",
       pageAccount: "code",
       paused: "flag",

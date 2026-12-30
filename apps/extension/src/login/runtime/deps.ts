@@ -35,6 +35,7 @@ import { type LoginReadiness } from "../wire";
 import { type LiveUriMatcher } from "../../vault/site-candidates";
 import { type LoginPauses } from "../pause";
 import { type RecipeRepairs } from "../repair";
+import type { PageMoney } from "../page-money";
 import type { LoginSites } from "../sites";
 import type { PasskeyItem } from "../../passkeys/runtime";
 import { type LoginFieldSource, type PageUsernameSource } from "../vault";
@@ -369,6 +370,11 @@ export type LoginRuntimeOptions = {
     | "removeCodeWait"
     | "removeLeftoverCodeWaits"
   >;
+  /**
+   * Whether the pages of a tab with a login may move money, which a passkey asked again after
+   * the login needs to know (ADR 0035 amendment of 2026-12-30); without it none is answered.
+   */
+  pageMoney?: PageMoney;
   /**
    * Codes that came for a wait and were not typed, which the popup says once (ADR 0092);
    * without them they are kept in `storage.session` under `CODE_NOTICES_KEY`.

@@ -29,8 +29,10 @@ fills the pages that a site shows after the login. The
 names a detail that Pateat cannot fill from the vault. The
 [platform authenticator amendment](#amendment-a-platform-authenticator-for-sites-that-ask-for-one-2026-12-30)
 says when a managed browser tells sites that it has one, as every build does
-since [ADR 0007](0007-existing-passkey-assertions.md) was amended that day. This
-amends [ADR 0001](0001-local-login-boundary.md),
+since [ADR 0007](0007-existing-passkey-assertions.md) was amended that day. The
+[refusal amendment](#amendment-a-passkey-request-that-is-not-answered-2026-12-30)
+tells a page at once that its passkey request is not answered. This amends
+[ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
 only. Amended by [ADR 0094](0094-recludat-packages.md) on 2026-12-20.
@@ -556,9 +558,34 @@ An agent chose what differs in the managed build, not confirmed by the owner:
 - A managed browser has no chooser to ask with, so the browser's answer stays on
   every paused or excluded site. After repeated logins (the relogin guard) and
   on a site that asks for the account every time, the answer is true, although a
-  press outside a login then goes to the browser.
+  press outside a login is then refused at once
+  ([below](#amendment-a-passkey-request-that-is-not-answered-2026-12-30)).
 - When a site offers to create a passkey, the browser has no authenticator for
   it, so an agent has to decline the offer. A site that insists stops there.
+
+### Amendment: A passkey request that is not answered (2026-12-30)
+
+A request that Pateat does not answer went to the browser. A managed browser has
+no passkey and nobody at its dialog, so the page waited for good
+([issue 2561](https://github.com/risu729/pateat/issues/2561)). The owner decided
+on 2026-12-30 when a passkey asked again after the login is answered
+([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)).
+For the others an agent chose:
+
+- The page gets `NotAllowedError` at once, as when a person closes the dialog.
+  Sites handle that error, and the agent sees the page's own next step, such as
+  another way to sign in.
+- It covers every request outside conditional mediation that the bridge reads,
+  also one to sign in and one ended by a changed setting. None of them could be
+  answered later.
+- A request that never reaches Pateat's passkey runtime still goes to the
+  browser: one from a frame, one made through
+  `CredentialsContainer.prototype.get`, and one the bridge cannot read, such as
+  one that is too large. Its page can still wait for good.
+- A `conditional` request still goes to the browser. It waits for a choice in a
+  field and holds nothing up, and some sites show an error when it fails.
+- The log keeps the reason beside the outcome `not-allowed`. The page never
+  learns it.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

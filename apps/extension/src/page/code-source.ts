@@ -301,7 +301,11 @@ export const codePurposeTexts = (field: HTMLElement): string[] => [
  * `pageShowsAmount`'s. Only this flag leaves the function.
  */
 export function codeMovesMoney(field: HTMLElement, button?: Element): boolean {
-  return [...purposeTexts(field, button), ...statementTexts(field)].some(
-    (text) => moneyActions.test(text) || saleWords.test(text) || exchangeWords.test(text),
-  );
+  return [...purposeTexts(field, button), ...statementTexts(field)].some(namesMoneyMove);
+}
+
+/** Whether a text names one of the money's moves {@link codeMovesMoney} lists. */
+export function namesMoneyMove(text: string): boolean {
+  const said = folded(text);
+  return moneyActions.test(said) || saleWords.test(said) || exchangeWords.test(said);
 }

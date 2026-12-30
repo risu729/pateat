@@ -213,17 +213,28 @@ pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 **Off** leaves the page alone. Pateat fills only ordinary empty, untouched
 fields; buttons, authenticator app codes, software keyboards and fields that
 advance or submit as you type stay with you. Review the form and press its
-button yourself. Passkey re-verification stays with the browser in either mode.
+button yourself.
 An item that asks for the master password asks again for each verification page,
 and fills that page once you enter it. If a master password window for another
 account is already open, Pateat asks for this account after it closes. If you
 close the window, Pateat leaves that page to you.
 
-When such a page asks for a code sent to you by email or SMS and Pateat is
-paired with a service that receives your messages, Pateat types the code in once
-it arrives and presses nothing: check the page and send the code yourself. The
-popup shows that Pateat waits for the code, and **Stop waiting** leaves it to
-you. If the page shows an amount, or its words name a transfer, a payment, a
+When a site asks for your passkey again after that login, Pateat under
+**Fill only** answers with the same account's passkey, but only right after a
+click or key press anywhere on the page, by you or by an agent. It leaves the
+request to the browser on a page that shows an amount of money or names a
+transfer, payment, order, withdrawal or sale, on the page right after a transfer
+or order page, and when it does not know which page came before. A page that
+only forwards you, with no click or key press on it, does not count as a page in
+between. **Off** always leaves it to the browser. In a tab where you logged in
+yourself, Pateat cannot tell such a request from a sign-in and treats it as one,
+also on a transfer page.
+
+When a verification page asks for a code sent to you by email or SMS and Pateat
+is paired with a service that receives your messages, Pateat types the code in
+once it arrives and presses nothing: check the page and send the code yourself.
+The popup shows that Pateat waits for the code, and **Stop waiting** leaves it
+to you. If the page shows an amount, or its words name a transfer, a payment, a
 deposit, a withdrawal, an order, a purchase, an application or a sale, Pateat
 fills in the code only when you press **Fill the code** in the popup. Pateat can
 miss such words, for example in a picture or in another language, so always read
