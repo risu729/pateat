@@ -1276,7 +1276,10 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   `capabilities` `["offer"]` and `match`
   `channel == "mail" || channel == "sms"`. Its match reads only `channel`, so
   fumi evaluates it for SMS too, and it takes every source, as fumi offers
-  Pateat only mail and SMS whose `signIn` holds a code or a link.
+  Pateat only mail and SMS whose `signIn` holds a code or a link, and a mail
+  under 15 minutes old whose subject names a one-time code though fumi found
+  neither. For that one, whose lists are both empty, the answer is
+  `not_applicable`.
 
 The model check of `FumiOffer` asks whether the sender is the waiting page's
 site. The question holds the wait's site and title, the channel, the sender, and

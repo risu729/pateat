@@ -155,7 +155,7 @@ export type WaitInput = {
   site?: string;
   title?: string;
   channel?: "email" | "sms" | "any";
-  kind?: "code" | "link";
+  kind?: "code" | "link" | "any";
   codeLength?: number;
   senders?: unknown;
 };

@@ -11,9 +11,11 @@ export const FUMI_PLUGIN_ID = "pateat";
 
 /**
  * The manifest. `channel` is its only match input, so fumi evaluates it for SMS too (fumi
- * ADR 0014), and it matches every mail and SMS: fumi offers Pateat a source only when
- * `signIn` holds a code or a link. The offer fields are the ones the match reads, nothing
- * more: `channel`; `signIn`, the code and links; `authenticatedDomain`, the mail's verified
+ * ADR 0014), and it matches every mail and SMS. fumi offers Pateat a source whose `signIn`
+ * holds a code or a link and, since 2026-12-30 (risu729/fumi#750), also a mail under 15
+ * minutes old whose subject names a one-time code though fumi found neither: both lists are
+ * then empty, no wait takes it, and the answer is `not_applicable`. The offer fields are the
+ * ones the match reads, nothing more: `channel`; `signIn`, the code and links; `authenticatedDomain`, the mail's verified
  * domain; `to`, the recipient the device compares with the item; `from`, an SMS's sender;
  * `subject` and `text`, which the SMS check and the model check read.
  */
