@@ -16,7 +16,7 @@ import type { RecludatHost } from "./recludat-session";
 import { connectRecludat } from "./recludat-transport";
 import type { LiveUriMatcher } from "./site-candidates";
 
-/** Budget of a passkey request. Each check asks the browser's host, about four times in all. */
+/** Budget of a passkey request. Its look-ups and its signature each ask the browser's host. */
 export const MANAGED_PASSKEY_MS = 30_000;
 
 async function connectToHost(): Promise<RecludatHost> {

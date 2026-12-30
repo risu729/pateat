@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe } from "@pateat/contracts";
+import { passkey } from "../../vault/__fixtures__/recludat";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 const { createRecludatLogin, HELD_MS } = await import("../../vault/recludat-login");
@@ -323,6 +324,77 @@ describe("the reads of a managed vault in one login", () => {
       await running;
       expect(h.vault.usernames).not.toHaveBeenCalled();
       await get(h);
+    });
+  });
+
+  describe("when it answers its page's own passkey request", () => {
+    /** A login on the `passkey` route, and what its page's request is told. */
+    function asked() {
+      const h = fixture(
+        [loginItem({ credentials: [{ ...passkey, rpId: new URL(origin).hostname }] })],
+        {
+          passkeys: async () => ({ passkey: true, discoverable: true }),
+        },
+      );
+      const request = h.login.conditionalRequest({
+        tabId: 1,
+        origin,
+        documentId: "synthetic-document",
+        signal: new AbortController().signal,
+      });
+      return { ...h, request };
+    }
+    /** Whether the answer's intent is not recorded yet, though its login has started. */
+    const beforeIntent = () => recorded()[0]?.["state"] === "ready";
+
+    it("reads the vault for the request, at the start and once before the answer", async () => {
+      const h = asked();
+      const checked = vi.fn();
+      h.afterCheck(() => checked(h.vault.scan.mock.calls.length), beforeIntent);
+      expect(await h.hello()).toEqual({ ok: true });
+      const decision = await h.request;
+      expect(decision).toMatchObject({ kind: "answer", item: { connectionId, itemId } });
+      expect(recorded()).toMatchObject([
+        { route: "passkey", state: "submit-intent", submissions: 1 },
+      ]);
+      // The check before the intent uses the start's read; the one after it reads anew.
+      expect(checked.mock.calls).toEqual([[2]]);
+      expect(h.vault.scan).toHaveBeenCalledTimes(3);
+      fake.state.present = new Set(["authenticated"]);
+      if (decision.kind === "answer") decision.answered(true);
+      await vi.waitFor(() => expect(recorded()).toMatchObject([{ state: "authenticated" }]));
+      expect(sent()).toEqual([]);
+    });
+
+    it("reads no vault for whether the site asks every time while metadata is held", async () => {
+      const h = fixture();
+      await h.stored.handle({ version: 1, type: "settings.get" });
+      const scans = h.vault.scan.mock.calls.length;
+      const controller = new AbortController();
+      const request = h.login.conditionalRequest({
+        tabId: 1,
+        origin,
+        documentId: "synthetic-document",
+        signal: controller.signal,
+      });
+      // The request then waits for the login of its page, which never starts here.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      controller.abort();
+      await request;
+      expect(h.heldSettings).toHaveBeenCalled();
+      expect(h.vault.scan).toHaveBeenCalledTimes(scans);
+    });
+
+    it("stops without an answer when its item was deleted between the two checks", async () => {
+      const h = asked();
+      const deleted = vi.fn(() => h.vault.change([]));
+      h.afterCheck(deleted, beforeIntent);
+      await h.hello();
+      expect(await h.request).toMatchObject({ kind: "delegate" });
+      expect(deleted).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(recorded()).toMatchObject([{ outcome: "policy-changed" }]));
+      expect(h.vault.scan).toHaveBeenCalledTimes(3);
+      expect(sent()).toEqual([]);
     });
   });
 

@@ -616,7 +616,9 @@ details, which follow the
   after a change of the vault is thus looked up in the changed vault.
 - Whether the item holds a passkey for the site is looked up in the metadata of
   the last read, right after the admission's own. Signing still reads the vault
-  before and after.
+  before and after, which
+  [a later amendment](#amendment-one-read-for-a-passkey-signature-2026-12-30)
+  changed.
 - Registering a wait for a code needs only the settings, so it reads no vault
   while metadata is held.
 - The login's start still reads the vault, and so do the two checks of each step
@@ -678,6 +680,35 @@ retry at most.
 In the test of a password page with one press, a login used to read the vault's
 metadata seven times: at its start and three times for each of the two steps. It
 now reads it three times. The requests for the two values stay as they were.
+
+### Amendment: One read for a passkey signature (2026-12-30)
+
+After the amendment above, a MyJCB login with a passkey still took 25 seconds in
+Lustret's browser and read the vault 12 times beside the signature
+([issue 2593](https://github.com/risu729/pateat/issues/2593)). The extension
+read it just before and just after Recludat signed. The request for a signature
+names the revision that the passkey was chosen from. Recludat reads the vault
+for it, refuses when the vault has changed, and checks once more before it
+answers that the account is still enrolled with that revision. An agent chose
+these details:
+
+- The checks around a signature, and the one before the usernames of passkeys
+  are read, use the metadata of the last read, at most 30 seconds old, with the
+  current settings.
+- The passkeys that fit a request are still looked up in a new read.
+- A login that answers its page's own request checks once with a new read
+  before the answer, after its intent. The check before the intent uses the
+  metadata of the last read, as for any other step.
+- Whether the site asks for an account every time depends on the settings and on
+  the accounts picked in this browser session, not on the vault, so this check
+  reads no vault while metadata is held.
+
+When the vault changes between the look-up and Recludat's read, Recludat refuses
+the signature. As with the refused check before, that request gets no signature
+and is not tried again. The next request reads the vault anew. A change in the
+second or so after Recludat's read no longer withdraws the signature. The
+removed read after the signature could still see it. An account revoked at
+Recludat meanwhile still gets none.
 
 ### Amendment: Catalog reuse (2026-12-20)
 

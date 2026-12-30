@@ -41,7 +41,7 @@ import { startsFor } from "./generation-scope";
 import { askFor } from "./choice";
 import { choiceWaits } from "./choice-save";
 import { change, current } from "./attempt";
-import { allowed } from "./plan-2";
+import { allowed, mayRead } from "./plan-2";
 import { reconcileBounded } from "./sign-in";
 import { methodRouteChanged, methodUsed } from "./methods";
 import { planFor, itemMatchesUrl } from "./plan";
@@ -811,7 +811,7 @@ export async function answerRequest(rt: Runtime, run: Execution): Promise<void> 
     await fallBack(rt, run, "request-missing");
     return;
   }
-  if (!(await allowed(rt, run))) return;
+  if (!(await mayRead(rt, run))) return;
   const operation = nextLoginOperation(run.metadata, run.recipe, run.live.document, newId());
   if (!operation) {
     await change(
