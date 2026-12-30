@@ -363,7 +363,15 @@ test("a login goes on where its page asked for the passkey before the button was
 // 2026-12-30): opened from a menu page, with one button.
 test("a managed browser answers a passkey asked again after the login, but not after a transfer page", async () => {
   await managed(async (context) => {
-    const asks = `<button id="verify">認証</button><output id="answer"></output><script>
+    // As on the site of #2561: every page has the same title and a side menu in plain elements,
+    // which names withdrawals and has a script link that opens a part of it.
+    const side = `<div id="side"><ul>
+      <li><a href="/menu">ホーム</a></li>
+      <li><a href="" onclick="return false">出金・振替</a><ul>
+        <li><a href="/withdraw">出金</a></li><li><a href="/move">振替</a></li></ul></li>
+      <li><a href="/details">お客様情報</a></li></ul></div>`;
+    const asks = `<form method="post"><input type="button" id="verify" value="認証"></form>
+      <output id="answer"></output><script>
       const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
       const ask = async () => {
         const publicKey = {
@@ -386,14 +394,18 @@ test("a managed browser answers a passkey asked again after the login, but not a
         <button id="login">Sign in</button>
       </form>`,
       "/home": '<p id="authenticated">ようこそ</p>',
-      "/menu": '<h1>登録情報・変更</h1><a href="/details">お客様情報</a>',
-      "/details": `<h1>お客様情報</h1><p>パスキー認証を行ってください。</p>${asks}`,
+      "/menu": `${side}<h2>登録情報・変更</h2>`,
+      "/details": `${side}<h2>お客様情報</h2><p>パスキー認証</p>${asks}`,
+      // Goes on by itself once the test says so, as a page that forwards does.
+      "/working": `<p>処理中です</p><script>
+        addEventListener("message", () => location.assign("/details"));
+      </script>`,
       "/transfer": `<h1>振込内容の確認</h1><p>1,000円</p>${asks}`,
     };
     await context.route(`${site}/**`, (route) =>
       route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><html lang="ja"><meta charset="utf-8"><title>Synthetic</title>${pages[new URL(route.request().url()).pathname] ?? ""}</html>`,
+        body: `<!doctype html><html lang="ja"><meta charset="utf-8"><title>マイページ</title>${pages[new URL(route.request().url()).pathname] ?? ""}</html>`,
       }),
     );
     const tab = await context.newPage();
@@ -412,15 +424,17 @@ test("a managed browser answers a passkey asked again after the login, but not a
     await expect
       .poll(async () => (await kept("pateat.confirm-fills.v1"))?.proofs.length, { timeout: 15_000 })
       .toBe(1);
-    /** Opens a page and waits until the worker knows whether it may move money. */
-    const open = async (path: string) => {
-      await tab.goto(`${site}${path}`);
-      await expect
+    /** Waits until the worker knows what the page the tab shows says of money. */
+    const known = (path: string) =>
+      expect
         .poll(async () => {
           const last = (await kept("pateat.page-money.v1"))?.[0]?.pages.at(-1);
-          return last?.money === undefined ? undefined : last.path;
+          return last?.signs === undefined ? undefined : last.path;
         })
-        .toBe(path.split("?")[0]);
+        .toBe(path);
+    const open = async (path: string) => {
+      await tab.goto(`${site}${path}`);
+      await known(path.split("?")[0]!);
     };
     const answer = tab.locator("#answer");
     await open("/menu");
@@ -437,8 +451,17 @@ test("a managed browser answers a passkey asked again after the login, but not a
     await open("/details");
     await tab.locator("#verify").click();
     await expect(answer).toHaveText("NotAllowedError");
+    // Nor after one that a page without a press forwards from.
+    await open("/transfer");
+    await open("/working");
+    await tab.evaluate(() => postMessage("go", location.origin));
+    await tab.waitForURL(`${site}/details`);
+    await known("/details");
+    await tab.locator("#verify").click();
+    await expect(answer).toHaveText("NotAllowedError");
     await open("/menu");
-    await open("/details");
+    await tab.locator("#side a", { hasText: "お客様情報" }).click();
+    await known("/details");
     await tab.locator("#verify").click();
     await expect(answer).toContainText(credentialId, { timeout: 15_000 });
   });

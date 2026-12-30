@@ -249,7 +249,9 @@ document and path), and a re-verification on the login page's own URL keeps its
 Since the
 [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login),
 such a request is answered right after a press on its page. The rules below say
-which requests these are, and still hold for one without a press.
+which requests these are, and still hold for one without a press. A request of
+the login itself is no longer answered on a page that the login did not lead to
+and that may move money.
 
 A passkey request that names its credentials, from a tab whose Pateat login of
 the origin finished with no logout detected since, is `confirm` (owner, 21:29
@@ -427,7 +429,8 @@ PRs), with these readings of the text:
   forgets that record; a control that logs out clicked on the RP ID's site in
   the tab also counts as one. A conditional request is left to ADR 0034, since
   it belongs to a sign-in field. The request is handed on as `confirm-fill`, the
-  default setting for `confirm` pages.
+  default setting for `confirm` pages; since 2026-12-30 only
+  [without a press](#amendment-2026-12-30-a-passkey-asked-again-after-the-login).
 - The benchmark report counts the kind each plan answered (`pageKinds`); every
   corpus page was a sign-in page until the
   [amendment of 2026-11-19](#amendment-2026-11-19-forms-that-save-changes-with-the-current-password)
@@ -502,7 +505,9 @@ sent followed the same day, all local, with these readings:
 - A browser or site can use Pateat as autofill only.
 - Once delivery 1 lands, pages generated as `confirm` are no longer filled and
   submitted as logins, and passkey re-verification after Pateat's login in the
-  tab is no longer answered. A re-verification form shaped like a `sign-in`
+  tab is no longer answered (until the
+  [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)).
+  A re-verification form shaped like a `sign-in`
   recipe's first step is still taken as a login or a logout, as in ADR 0021's
   known gaps.
 - Every generated page costs a slightly longer answer; a page set to `off` still
@@ -575,9 +580,11 @@ implementation choices within it, not additional owner decisions:
   default. A prefilled password is kept, as Bitwarden's page-load autofill fills
   only empty fields.
 - `confirm: off` reports `page-off`; `confirm: fill` remains unsupported for
-  filling. The UI says this explicitly. Both leave passkey re-verification after
-  Pateat's own login to the browser. Personal-detail choices are stored for
-  delivery 4; they do not enable filling arbitrary non-login forms.
+  filling. The UI says this explicitly. Both left passkey re-verification after
+  Pateat's own login to the browser, until the
+  [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login).
+  Personal-detail choices are stored for delivery 4; they do not enable filling
+  arbitrary non-login forms.
 
 Verification here is synthetic. It does not close real-site, installed-Chrome or
 provider-account acceptance gates in the roadmap.
@@ -642,8 +649,10 @@ decisions:
   [amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login),
   which no recipe takes part in. Confirmation
   filling neither judges, learns handlers, detects a logout, starts a login nor
-  saves an account or binding. Passkey re-verification is still delegated in
-  both modes.
+  saves an account or binding. Passkey re-verification was still delegated
+  in both modes; since the
+  [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)
+  `fill` answers it right after a press.
 - A missing recipe can be generated before the authenticated record's normal
   `logged-in` return, with slots restricted to that account and the usual
   redaction, inference and retry limits. A recognised text-answer page can be
@@ -4147,13 +4156,11 @@ item that logged in. It does not answer on a transfer or order page, nor on the
 page after one." It holds in ordinary Chrome and in the managed build. The
 details below were chosen by an agent.
 
-**Which request.** One that is a
-[re-verification](#passkey-re-verification): it names its credentials, is not
-`conditional`, and comes from a tab whose Pateat login of the origin is
-confirmed. The login's own second factor within 30 seconds is answered as
-before. A request that names no credentials also stays as it was: it looks the
-same as a sign-in after a logout that Pateat did not notice. So does a request
-on another origin of the login's site.
+**Which request.** One that is a [re-verification](#passkey-re-verification): it
+names its credentials, is not `conditional`, and comes from a tab whose Pateat
+login of the origin is confirmed. A request that names no credentials also stays
+as it was: it looks the same as a sign-in after a logout that Pateat did not
+notice. So does a request on another origin of the login's site.
 
 **The press.** The page's isolated world reads the browser's own
 `navigator.userActivation` when the request arrives. The page cannot set it, and
@@ -4168,29 +4175,74 @@ counter or a vault that was not read in full hands the request on. So does a tab
 in which another login, an account switch or an identity provider's sign-in is
 under way, as the account may be about to change (`confirm-account`).
 
-**Where money may move.** A page counts when it shows an amount anywhere
-(`pageShowsAmount`), or when its title, a shown heading or a shown button has a
-word for a transfer, payment, order, withdrawal, sale or the like
+**Where money may move.** The page that asks counts when it shows an amount
+anywhere (`pageShowsAmount`), or when its title, a shown heading or a shown
+button has a word for a transfer, payment, order, withdrawal, sale or the like
 (`namesMoneyMove`, the words that hold back a
 [sent code](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)).
-It is read behind an open dialog too (`apps/extension/src/page/money.ts`).
+It is read behind an open dialog too (`apps/extension/src/page/money.ts`). A
+page that showed money once counts until its path changes, since a confirmation
+step may hide the amount.
 
-- Links, headings inside the navigation, and buttons of the header or navigation
-  are not read. A bank's menu names transfers on every page, so reading them
-  would refuse every request there.
-- A page that showed money once counts until its path changes, since a
-  confirmation step may hide the amount.
-- The page before counts in the same way (`confirm-money-before`). A page that
-  changes its path without loading a new document counts as a new page.
+**The page before** (`confirm-money-before`) counts for such a word too, but for
+an amount only where it is asked for: in an input, or in a form with a button.
+The owner's words are a transfer or order page, and a home page that shows a
+balance is none.
+
+- A document that changes its path in place shows a new page, also when it goes
+  back to a path it showed before.
+- A page that was left without a press leaves what came before it. A page that
+  says "processing" and goes on by itself so does not hide the transfer before
+  it. Any trusted click or key press on the page counts as a press.
 - **A page before that Pateat does not know is treated as one that moves money**
   (`confirm-page-unknown`). To know it in the ordinary case, the login content
   script reports each page of a tab in which Pateat signed in, starting with the
-  page the login ended on. So a menu page followed by the details page is
+  page the login ran on. So a menu page followed by the details page is
   answered, also after the service worker restarted.
-- Only the document's ID, its path as observed
-  ([ADR 0039](0039-redacted-token-path-segments.md)) and the flag are kept, for
-  the last three pages of at most 64 tabs, in session storage. No text, amount
-  or value leaves the page.
+
+**What only names the site.** A broker or a payment service has such words in
+its own name, and a bank's menu names transfers on every page. Reading those
+would refuse every request on the site. These are not read:
+
+- Links, and everything in the navigation, the page's header and its footer. The
+  `<header>` of a part of the page, as of `<main>`, is read.
+- A logo: a heading that is only a link to a site's root.
+- A script link that opens a part of a menu. It stands among two or more links
+  that lead somewhere, in a list without an amount or in a group that holds
+  nothing but links. A script link alone, as one that places an order, is read.
+- The name the site gives itself, in its `og:site_name` or `application-name`
+  metadata or on a link to its root.
+- A part of the title that the title of the login's own page has too, also where
+  it stands as a heading. A sign-in page moves no money, so such a word names
+  the site. A title is split at `|`, `:`, `;`, `>`, dashes and the like, and
+  each other part counts. Comparing with any other page of the tab was
+  not chosen: the two pages of one transfer often share a title.
+
+To compare them without keeping a page's text, the page gives a short digest of
+each text that names a money's move. It cannot be read back, but a guessed text
+can be checked against it. Only the document's ID, its path as observed
+([ADR 0039](0039-redacted-token-path-segments.md)), those digests, how an amount
+shows and whether something was pressed are kept: for the last three pages of at
+most 64 tabs and the login's own page, in session storage. No text, amount or
+value leaves the page.
+
+**While the login itself still answers.** Until its result is confirmed, and for
+30 seconds after it in the document it completed in
+([ADR 0029](0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17)),
+a login answers its tab's requests with its own item, also without a press. The
+person can open a transfer in that time. So a request is handed on as
+`confirm-money` when the login has sent a credential and both of these hold
+(`leftLogin`):
+
+- It comes from another page than the one the login last did a step on: another
+  document, or another path in the same one.
+- That page asks for an amount, or a heading or button on it has such a word
+  that no page the login did a step on had.
+
+A site's second factor often is such another page. It must keep working, so a
+word in the title alone and an amount that only stands on the page, as in an
+advert, do not count here. A login none of whose pages said what it shows before
+the credential went out is answered as before.
 
 **Checks that stay.** The site's `confirm` setting, browser-only sites, user
 verification, the checks that the page did not move, and the signing limits
@@ -4207,15 +4259,24 @@ an `assertion` with it is an answer after the login and one without it is not.
 
 Known limits:
 
-- These rules start once the login's result is confirmed. Until it is confirmed
-  or settles as unknown, the login still runs. It then answers any request of
-  its tab with its own item, as before this amendment, also without a press and
-  on a page that may move money. A tab that leaves the signed-in page at once
-  can be in this state. Once a result has settled as unknown, a request is
-  answered as in a tab without a login, also as before.
-- An amount alone counts, also on the page before. Where a home page shows a
-  balance or points as an amount, the details page opened from it is not
-  answered. Opening it through a page without an amount is.
+- **A tab in which Pateat never logged in keeps the behaviour it had**: after a
+  login by hand, in another tab or before a browser restart, a request that
+  names its credentials is answered as a sign-in's is, also on a transfer page.
+  So is one of a tab whose login's result settled as unknown.
+- While the login still answers, a page of the sign-in page's own document and
+  path, as on a site that signs in in place, counts as the login's. So does a
+  page that names money only in its title or beside an amount. A tab that the
+  login moved to another origin
+  ([ADR 0036](0036-passkey-after-the-identifier.md)) is not held to these rules,
+  as that origin's words cannot be told from the sign-in page's.
+- A second factor's page that names the site with such a word in a heading
+  outside its header is not answered where neither the sign-in page nor the
+  site's own name has that word.
+- After the login, a site whose name has such a word, but whose sign-in page and
+  metadata do not say it, is not answered.
+- An agent that opens each page by its address presses nothing, so the pages in
+  between do not count. After a transfer, requests are answered again only once
+  something was pressed on a page without money and another page opened.
 - Text inside frames is not read, so an amount shown only in a frame is missed.
   A page that names money only in plain text without an amount is missed too.
 - A page on which Pateat has no content script, such as a browser error page, is

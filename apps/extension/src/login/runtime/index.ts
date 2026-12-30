@@ -89,11 +89,11 @@ import {
   passkeyAnswered,
   conditionalRequest,
 } from "./passkey";
-import { decideReverification } from "./passkey-reverify";
+import { decideReverification, leftLogin } from "./passkey-reverify";
 import { installPageMoney } from "./page-money";
 import { passkeyAnsweredStep } from "./passkey-answered-step";
 import { openedElsewhere } from "./passkey-unasked";
-import type { ReverificationPage } from "../../passkeys/runtime-shared";
+import type { PageRead, ReverificationPage } from "../../passkeys/runtime-shared";
 import type { Runtime } from "./state";
 import { explicitlyPicked, pagePermission, signInPermission } from "./page-permission";
 import { createRuntimeState } from "./state";
@@ -237,6 +237,9 @@ export function createLoginRuntime(settings: SettingsRuntime, options: LoginRunt
     ) => passkeyReverification(rt, tabId, siteOrigin, documentId, named),
     /** Whose passkey answers a re-verification, or why none does (ADR 0035, 2026-12-30). */
     decideReverification: (page: ReverificationPage) => decideReverification(rt, page),
+    /** Whether a login's request comes from a page it did not lead to, where money may move. */
+    leftLogin: (tabId: number, siteOrigin: string, documentId: string, page: PageRead) =>
+      leftLogin(rt, tabId, siteOrigin, documentId, page),
     passkeyAsked: (tabId: number, siteOrigin: string, prompts: boolean, documentId?: string) =>
       passkeyAsked(rt, tabId, siteOrigin, prompts, documentId),
     passkeyRequested: (tabId: number, siteOrigin: string) =>

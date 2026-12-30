@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { moneySignsSchema } from "../page/money-signs";
 
 /** Window message channel between the MAIN-world wrapper and the isolated relay. */
 export const PAGE_CHANNEL = "pateat.passkey.v1";
@@ -142,14 +143,15 @@ export const runtimeMessageSchema = v.variant("type", [
      */
     path: v.optional(v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS))),
     /**
-     * What the isolated world read of the top page as a click's request that names its
-     * credentials came: its path, and whether the page may move money (`pageMovesMoney`). A
-     * passkey asked again after the login is answered by it (ADR 0035 amendment of 2026-12-30).
+     * What the isolated world read of the top page as a request outside conditional
+     * mediation came: its path, and what it says of money (`moneySigns`). A passkey asked again
+     * after the login, or on a page a running login did not lead to, is answered by it (ADR
+     * 0035 amendment of 2026-12-30).
      */
     page: v.optional(
       v.strictObject({
         path: v.pipe(v.string(), v.maxLength(MAX_PATH_CHARACTERS)),
-        money: v.boolean(),
+        signs: moneySignsSchema,
       }),
     ),
     /**

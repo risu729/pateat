@@ -575,8 +575,13 @@ For the others an agent chose:
 - The page gets `NotAllowedError` at once, as when a person closes the dialog.
   Sites handle that error, and the agent sees the page's own next step, such as
   another way to sign in.
-- It covers every request outside conditional mediation, also one to sign in and
-  one ended by a changed setting. None of them could be answered later.
+- It covers every request outside conditional mediation that the bridge reads,
+  also one to sign in and one ended by a changed setting. None of them could be
+  answered later.
+- A request that never reaches Pateat's passkey runtime still goes to the
+  browser: one from a frame, one made through
+  `CredentialsContainer.prototype.get`, and one the bridge cannot read, such as
+  one that is too large. Its page can still wait for good.
 - A `conditional` request still goes to the browser. It waits for a choice in a
   field and holds nothing up, and some sites show an error when it fails.
 - The log keeps the reason beside the outcome `not-allowed`. The page never

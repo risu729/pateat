@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { observedPath } from "../observation/path";
+import { wordDigest } from "../page/money-signs";
 import { createPageMoneyWatch } from "./content-page-money";
 
-// What a top document of a tab with a login says of its pages: whether they may move money
-// (ADR 0035 amendment of 2026-12-30). Synthetic pages only.
+// What a top document of a tab with a login says of its pages: what they show of money (ADR 0035 amendment of 2026-12-30). Synthetic pages only.
 const { sent } = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[] }));
 vi.mock("wxt/browser", () => ({ browser: { runtime: { id: "synthetic-extension" } } }));
 vi.mock("../messaging/protocol", () => ({
@@ -23,8 +24,9 @@ afterEach(() => {
   document.body.innerHTML = "";
   sent.length = 0;
 });
-const said = () =>
-  sent.map(({ path, money, back }) => ({ path, money, ...(back ? { back } : {}) }));
+const said = () => sent.map(({ version: _version, type: _type, ...rest }) => rest);
+const none = { amount: "none", titles: [], words: [] };
+const words = (...texts: string[]) => ({ ...none, words: texts.map(wordDigest) });
 const here = () => observedPath(location.pathname);
 const shown = () => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
 /** Long enough for a look to follow the change before it. */
@@ -36,28 +38,62 @@ function install(html: string, asked = true, top = true) {
   watch.answered(asked || undefined);
 }
 
-describe("a document that says whether its pages may move money", () => {
-  it("says so once for each path, and once more when money shows after all", async () => {
+describe("a document that says what its pages show of money", () => {
+  it("says so once for each path, and again when more shows", async () => {
     install(menu);
-    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), money: false }]));
+    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), signs: none }]));
     document.body.insertAdjacentHTML("beforeend", "<p>ようこそ</p>");
     await settle();
     expect(sent).toHaveLength(1);
     document.body.insertAdjacentHTML("beforeend", "<p>口座残高 1,000円</p>");
-    await vi.waitFor(() => expect(said().at(-1)).toEqual({ path: here(), money: true }));
+    await vi.waitFor(() =>
+      expect(said().at(-1)).toEqual({ path: here(), signs: { ...none, amount: "shown" } }),
+    );
     document.body.innerHTML = menu;
     await settle();
     expect(sent).toHaveLength(2);
+    document.body.innerHTML = "<h1>振込</h1>";
+    // What it showed before still counts.
+    await vi.waitFor(() =>
+      expect(said().at(-1)).toEqual({ path: here(), signs: { ...words("振込"), amount: "shown" } }),
+    );
   });
-  it("follows a page that changes in place, also without a change of its elements", async () => {
+  it("follows a page that changes in place, also back to a path it showed before", async () => {
     install("<h1>振込</h1>");
-    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), money: true }]));
+    await vi.waitFor(() => expect(said()).toEqual([{ path: here(), signs: words("振込") }]));
+    const first = location.href;
     document.body.innerHTML = menu;
     await settle();
     history.pushState(null, "", "/synthetic/details");
     await vi.waitFor(() =>
-      expect(said().at(-1)).toEqual({ path: "/synthetic/details", money: false }),
+      expect(said().at(-1)).toEqual({ path: "/synthetic/details", signs: none }),
     );
+    history.pushState(null, "", first);
+    await vi.waitFor(() => expect(said().at(-1)).toEqual({ path: here(), signs: none }));
+    expect(sent).toHaveLength(3);
+  });
+  it("says once for each path that something was pressed, but not when a script did", async () => {
+    install(menu);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const button = () => document.querySelector("button")!;
+    button().click();
+    await settle();
+    expect(sent).toHaveLength(1);
+    // Before the page acts on it, so that a page it leaves at once has said so.
+    button().addEventListener("click", () => history.pushState(null, "", "/synthetic/next"), {
+      once: true,
+    });
+    await userEvent.click(button());
+    await vi.waitFor(() =>
+      expect(said().slice(1)).toEqual([
+        { path: observedPath(new URL(home).pathname), signs: none, pressed: true },
+        { path: "/synthetic/next", signs: none },
+      ]),
+    );
+    await userEvent.keyboard("a");
+    await userEvent.click(button());
+    await settle();
+    expect(said().slice(3)).toEqual([{ path: "/synthetic/next", signs: none, pressed: true }]);
   });
   it("sends no text of the page", async () => {
     install("<h1>振込</h1><p>1,000円</p>");
@@ -66,15 +102,16 @@ describe("a document that says whether its pages may move money", () => {
       version: 1,
       type: "login.document.page-money",
       path: here(),
-      money: true,
+      signs: { ...words("振込"), amount: "shown" },
     });
+    expect(JSON.stringify(sent)).not.toMatch(/振込|1,000/u);
   });
   it("says nothing unasked but that the browser shows it again, and nothing in a frame", async () => {
     install(menu, false);
     await settle();
     expect(sent).toEqual([]);
     shown();
-    expect(said()).toEqual([{ path: here(), money: false, back: true }]);
+    expect(said()).toEqual([{ path: here(), signs: none, back: true }]);
     watch?.stop();
     sent.length = 0;
     install(menu, true, false);

@@ -1,4 +1,8 @@
-import type { ReverificationDecision, ReverificationPage } from "../../passkeys/runtime-shared";
+import type {
+  PageRead,
+  ReverificationDecision,
+  ReverificationPage,
+} from "../../passkeys/runtime-shared";
 import { browser } from "wxt/browser";
 import { observedPath } from "../../observation/path";
 import { tabWorksOnLogin } from "./confirm-code-account";
@@ -39,11 +43,11 @@ export async function decideReverification(
   // As for any request the person makes, automatic login being off in private windows is no pause.
   if (await pauseOf(rt, { url: origin, incognito }, { private: false }))
     return { reason: "paused" };
-  if (!page || page.money || !rt.options.pageMoney)
-    return { reason: page?.money ? "confirm-money" : "confirm-page-unknown" };
+  const { pageMoney } = rt.options;
+  if (!page || !pageMoney) return { reason: "confirm-page-unknown" };
   const path = observedPath(page.path);
   const money = async () => {
-    const around = await rt.options.pageMoney!.around(tabId, { documentId, path });
+    const around = await pageMoney.around(tabId, { documentId, path }, page.signs);
     return around === "here"
       ? "confirm-money"
       : around === "before"
@@ -68,4 +72,25 @@ export async function decideReverification(
       );
     },
   };
+}
+
+/**
+ * Whether a request answered as the tab's login, while its result is not confirmed or as the
+ * second factor right after (`secondFactorAfterCompletion`), comes from a page that is none of
+ * that login's own and may move money (`PageMoney.leftLogin`, ADR 0035 amendment of
+ * 2026-12-30). The person can leave the signed-in page for a transfer before the login's
+ * result is read. A login whose pages did not say what they show is answered as ever.
+ */
+export async function leftLogin(
+  rt: Runtime,
+  tabId: number,
+  origin: string,
+  documentId: string,
+  { path, signs }: PageRead,
+): Promise<boolean> {
+  await rt.vars.loaded;
+  const record = recordFor(rt, tabId, origin);
+  if (!record || !rt.options.pageMoney) return false;
+  const page = { documentId, path: observedPath(path) };
+  return rt.options.pageMoney.leftLogin(tabId, record.id, page, signs);
 }

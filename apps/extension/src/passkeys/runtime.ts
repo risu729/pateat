@@ -28,6 +28,7 @@ import {
   abortable,
   type PasskeyRuntimeOptions,
   type Operation,
+  type PageRead,
 } from "./runtime-shared";
 export {
   type Sender,
@@ -136,7 +137,7 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
       focused: boolean;
       path?: string | undefined;
       account?: string | undefined;
-      page?: { path: string; money: boolean } | undefined;
+      page?: PageRead | undefined;
     },
     origin: string,
     sent: {
@@ -465,6 +466,17 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
         Promise.try(() => options.loginAccount?.(context.tabId, origin, context.documentId)),
         signal,
       );
+      const { page } = message;
+      if (
+        login &&
+        page &&
+        options.leftLogin &&
+        (await abortable(
+          options.leftLogin(context.tabId, origin, context.documentId, page),
+          signal,
+        ))
+      )
+        return { kind: "delegate", reason: "confirm-money" };
       if (login) return await answer(login, signal);
       const moved = await movedItem(signal);
       return await answer(moved, signal, moved !== undefined);
@@ -660,8 +672,8 @@ export function createPasskeyRuntime<TCandidate extends PasskeyCandidate>(
             // A report must never change the answer.
           }
         };
-        // A request that is not answered is reported once the login read as it came in is known, after
-        // the reply is on its way.
+        // A request that is not answered is reported once the login read as it came in is
+        // known, after the reply is on its way.
         if (reason !== undefined) void loginAtEntry.then(report);
         else report();
         return result;

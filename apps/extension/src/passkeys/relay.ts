@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import type { MoneySigns } from "../page/money-signs";
 import {
   MAX_ACCOUNT_CHARACTERS,
   MAX_PATH_CHARACTERS,
@@ -55,15 +56,16 @@ function withinBound(request: unknown): boolean {
  * person closed, the next click is held to the same address, and the page can never offer
  * another one to compare.
  *
- * `movesMoney` reads whether the page may move money, for such a request that names its
- * credentials: it goes with the path this world sees, for a passkey asked again after the
- * login (ADR 0035 amendment of 2026-12-30). A page that cannot be read goes without.
+ * `readMoney` reads what the page says of money, for each request outside conditional
+ * mediation: it goes with the path this world sees, for a passkey asked for after the login
+ * or on a page that is not the login's (ADR 0035 amendment of 2026-12-30). A page that cannot
+ * be read goes without.
  */
 export function installPasskeyRelay(
   send: Send,
   alive: () => boolean = () => true,
   readAccount?: () => string | undefined,
-  movesMoney?: () => boolean,
+  readMoney?: () => MoneySigns,
 ): () => void {
   let accountFound: string | undefined;
   // A synchronous throw, such as from an invalidated extension context, still settles.
@@ -88,13 +90,11 @@ export function installPasskeyRelay(
       location.origin,
     );
   };
-  const pageRead = (request: unknown) => {
-    const named = (request as { allowCredentials?: unknown } | null)?.allowCredentials;
+  const pageRead = () => {
     const path = location.pathname;
-    if (!movesMoney || !Array.isArray(named) || !named.length || path.length > MAX_PATH_CHARACTERS)
-      return {};
+    if (!readMoney || path.length > MAX_PATH_CHARACTERS) return {};
     try {
-      return { page: { path, money: movesMoney() } };
+      return { page: { path, signs: readMoney() } };
     } catch {
       return {};
     }
@@ -183,7 +183,7 @@ export function installPasskeyRelay(
       focused,
       ...relayed,
       ...(account === undefined ? {} : { account }),
-      ...(userActivation && mediation !== "conditional" ? pageRead(message.request) : {}),
+      ...(mediation === "conditional" ? {} : pageRead()),
     }).then(
       (response) => {
         const result = v.safeParse(runtimeResultSchema, response);

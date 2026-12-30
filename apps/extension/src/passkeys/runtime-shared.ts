@@ -1,5 +1,6 @@
 import { type PasskeyPolicy } from "@risu729/recludat-provider/webauthn";
 import { senderDocumentOrigin } from "../messaging/sender";
+import type { MoneySigns } from "../page/money-signs";
 
 import { type RelatedOrigins } from "./related-origins";
 import { type PasskeyCandidate, type PasskeyCandidates, type PasskeyDisplay } from "./select";
@@ -99,6 +100,9 @@ export type After<TCandidate> = {
   browserSite?: true;
 };
 
+/** What the relay read of a request's page as it came. */
+export type PageRead = { readonly path: string; readonly signs: MoneySigns };
+
 /** A passkey request that names its credentials after the login of its tab (ADR 0035). */
 export type ReverificationPage = {
   readonly tabId: number;
@@ -108,7 +112,7 @@ export type ReverificationPage = {
   /** The person or their agent pressed something on the page just before. */
   readonly userActivation: boolean;
   /** What the isolated world read as the request came; absent when it could not. */
-  readonly page?: { readonly path: string; readonly money: boolean } | undefined;
+  readonly page?: PageRead | undefined;
 };
 /**
  * What the login runtime decides for it (ADR 0035 amendment of 2026-12-30): the item of the
@@ -399,6 +403,17 @@ export type PasskeyRuntimeOptions<TCandidate extends PasskeyCandidate> = {
     origin: string,
     documentId?: string,
   ) => Promise<PasskeyItem | undefined> | PasskeyItem | undefined;
+  /**
+   * Whether a request `loginAccount` names the item of comes from a page the login did not
+   * lead to, which may move money: it is handed on as `confirm-money`, as after the login (ADR
+   * 0035 amendment of 2026-12-30).
+   */
+  leftLogin?: (
+    tabId: number,
+    origin: string,
+    documentId: string,
+    page: PageRead,
+  ) => Promise<boolean>;
   /**
    * The running login of the tab whose page moved to `origin`, another origin, at most 30
    * seconds after the login's last step (ADR 0036 amendment of 2026-11-17, the owner's

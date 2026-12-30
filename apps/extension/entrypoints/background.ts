@@ -746,6 +746,8 @@ export default defineBackground(() => {
     addBrowserSite,
     // ADR 0027: a running login's passkey request is answered with its own item.
     loginAccount: login.loginAccount,
+    // ADR 0035: unless it comes from another page than the login's, where money may move.
+    leftLogin: login.leftLogin,
     // ADR 0036 amendment of 2026-11-17: so is one of a login that moved to the page.
     movedLogin: login.movedLogin,
     // ADR 0029: the login logs whether the page asked for a passkey after a step.

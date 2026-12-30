@@ -1302,6 +1302,9 @@ Decision:
   ADR 0035). The rule is `secondFactorAfterCompletion` in
   `apps/extension/src/login/runtime/passkey.ts`. Without a matching passkey in
   that item it is handed on as a running login's would be (`login-item-…`).
+  Since 2026-12-30 it is also handed on from another path of that document that
+  may move money
+  ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)).
 - The time of the completion is the stored record's last change, as for the
   correction; "the same document" is the record's document, as for the
   correction. A request of another document, or after the 30 seconds, is a

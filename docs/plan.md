@@ -541,7 +541,9 @@ files rather than in this repository.
   [ADR 0035](adr/0035-page-kinds-per-site.md) delivery 1. Generation answers
   each page's kind, recipes generated as `confirm` neither run nor count as
   logouts, a passkey re-verification after Pateat's login in the tab is handed
-  on, and the logs for judging whether `confirm` can be split are kept. The
+  on (answered right after a press since the
+  [amendment of 2026-12-30](adr/0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)),
+  and the logs for judging whether `confirm` can be split are kept. The
   request log's recipe ID and revision landed ahead of it, and every row is kept
   one year (owner, 2026-10-18 06:08 UTC,
   [ADR 0012](adr/0012-inference-request-log.md#amendment-2026-10-18-rows-for-a-real-page-corpus)),

@@ -539,18 +539,19 @@ The details are the agent's choices, not confirmed by the owner:
   signs without a person, so none opens a chooser.
 - **Re-verification.** After Pateat's login in the tab signed in and no logout
   was seen (ADR 0035), the request is a re-verification on a `confirm` page. It
-  is handed on as `confirm-fill`, as a click's request that names its
-  credentials is, except on the page that login completed in within 30 seconds
-  of its completion (`secondFactorAfterCompletion`, ADR 0029 amendment of
-  2026-11-17), which asks for its second factor. This extends that check to
-  `conditional` requests, for this path only. A passkey answer outside a login
-  that signed another page of the tab in, such as this path's own, counts as
-  signed in too, until a page of the tab shows a recipe's first step again, the
-  logout signal that forgets a login's record (ADR 0062). That mark is kept in
-  memory per tab and origin and is lost when the worker restarts. What keeps a
-  re-authentication page hours later from being answered silently is the
-  person's step itself: it must have been made less than a minute before the
-  request, and one answer uses it up.
+  is handed on as `confirm-fill` (a click's request that names its credentials
+  is answered since the
+  [ADR 0035 amendment of 2026-12-30](0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)),
+  except on the page that login completed in within 30 seconds of its completion
+  (`secondFactorAfterCompletion`, ADR 0029 amendment of 2026-11-17), which asks
+  for its second factor. This extends that check to `conditional` requests, for
+  this path only. A passkey answer outside a login that signed another page of
+  the tab in, such as this path's own, counts as signed in too, until a page of
+  the tab shows a recipe's first step again, the logout signal that forgets a
+  login's record (ADR 0062). That mark is kept in memory per tab and origin and
+  is lost when the worker restarts. What keeps a re-authentication page hours
+  later from being answered silently is the person's step itself: it must have
+  been made less than a minute before the request, and one answer uses it up.
 - **The page's path.** The checks of the amendment above apply: the tab's path
   is read again right before the assertion leaves, and a page that moved hands
   the request on as `page-moved`. Pateat's page script drops an assertion whose

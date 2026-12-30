@@ -56,8 +56,12 @@ export function noteCredentialSent(
   operation: LoginOperation,
   press?: Pick<KeypadPress, "stepIndex">,
 ): void {
-  const { credentialSent, signingIn } = rt.options;
-  if (!(credentialSent || signingIn) || !sendsCredential(run, operation, press)) return;
+  const { credentialSent, signingIn, pageMoney } = rt.options;
+  if (!(credentialSent || signingIn || pageMoney)) return;
+  const sends = sendsCredential(run, operation, press);
+  // The page is the login's own, so what it says of money names the site (ADR 0035).
+  void pageMoney?.loginActed(run.live.document.tabId, run.metadata.id, sends);
+  if (!sends) return;
   const { account, pageOrigin } = run.metadata;
   const origins = new Set([account.origin, pageOrigin ?? account.origin]);
   noteSigningIn(rt, run.metadata.id, origins);
@@ -87,5 +91,6 @@ export function notePersonSubmitted(rt: Runtime, document: LoginDocument): void 
   if (!run || !(run.metadata.fillOnly || run.metadata.signInFill)) return;
   if (!sameLoginDocument(run.live.document, document)) return;
   const { id, account, pageOrigin } = run.metadata;
+  void rt.options.pageMoney?.loginActed(document.tabId, id, true);
   noteSigningIn(rt, id, new Set([account.origin, pageOrigin ?? account.origin]));
 }

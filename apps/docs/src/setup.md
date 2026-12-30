@@ -221,10 +221,14 @@ close the window, Pateat leaves that page to you.
 
 When a site asks for your passkey again after that login, Pateat under
 **Fill only** answers with the same account's passkey, but only right after a
-button on the page was pressed, by you or by an agent. It leaves the request to
-the browser on a page that shows an amount of money or names a transfer,
-payment, order, withdrawal or sale, on the page right after one, and when it
-does not know which page came before. **Off** always leaves it to the browser.
+click or key press anywhere on the page, by you or by an agent. It leaves the
+request to the browser on a page that shows an amount of money or names a
+transfer, payment, order, withdrawal or sale, on the page right after a transfer
+or order page, and when it does not know which page came before. A page that
+only forwards you, with no click or key press on it, does not count as a page in
+between. **Off** always leaves it to the browser. In a tab where you logged in
+yourself, Pateat cannot tell such a request from a sign-in and treats it as one,
+also on a transfer page.
 
 When a verification page asks for a code sent to you by email or SMS and Pateat
 is paired with a service that receives your messages, Pateat types the code in

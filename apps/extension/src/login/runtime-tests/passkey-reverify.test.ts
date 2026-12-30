@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPasskeyRuntime, type PasskeySource } from "../../passkeys/runtime";
 import { createPageMoney, PAGE_MONEY_KEY } from "../page-money";
+import { noMoneySigns, wordDigest, type MoneySigns } from "../../page/money-signs";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -11,6 +12,10 @@ const { origin, connectionId, itemId, setPause, harness } = createRuntimeTestHar
 // A page after the login asks for the passkey again (ADR 0035 amendment of 2026-12-30, #2561):
 // the person opens it from a menu page and presses its one button. Wired as the background
 // wires the login and passkey runtimes; synthetic pages and values only.
+const none = noMoneySigns;
+const says = (...words: string[]): MoneySigns => ({ ...none, words: words.map(wordDigest) });
+const order = says("振込内容の確認");
+
 describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -73,6 +78,7 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
       extensionId: "synthetic-extension",
       pagePermission: h.login.passkeyPagePermission,
       loginAccount: h.login.loginAccount,
+      leftLogin: h.login.leftLogin,
       reverification: h.login.passkeyReverification,
       decideReverification: h.login.decideReverification,
       report,
@@ -92,17 +98,35 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
       origin,
       url: `${origin}${path}`,
     }) as never;
-  const says = (h: Started, documentId: string, path: string, money: boolean) =>
+  const tells = (
+    h: Started,
+    documentId: string,
+    path: string,
+    signs: MoneySigns,
+    pressed = false,
+  ) =>
     h.login.handle(
-      { version: 1, type: "login.document.page-money", path, money },
+      {
+        version: 1,
+        type: "login.document.page-money",
+        path,
+        signs,
+        ...(pressed ? { pressed } : {}),
+      },
       page(documentId, path),
     );
-  /** The tab shows a page that announces itself and, unless it left before, says what it is. */
-  async function show(h: Started, documentId: string, path: string, money?: boolean) {
+  /** The tab shows a page that announces itself and, unless it left before, is pressed. */
+  async function show(
+    h: Started,
+    documentId: string,
+    path: string,
+    signs?: MoneySigns,
+    pressed = true,
+  ) {
     fake.state.pageUrl = `${origin}${path}`;
     fake.state.tabUrls[1] = `${origin}${path}`;
     const answer = await h.hello({ documentId, url: `${origin}${path}` }, false);
-    if (money !== undefined) await says(h, documentId, path, money);
+    if (signs) await tells(h, documentId, path, signs, pressed);
     return answer;
   }
   async function signIn(h: Started) {
@@ -115,7 +139,7 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     h: Started,
     {
       click = true,
-      money = false,
+      signs = none,
       path = "/details",
       documentId = "details",
       id = "AQID",
@@ -129,7 +153,7 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
         operationId: crypto.randomUUID(),
         userActivation: click,
         focused: true,
-        ...(click ? { page: { path, money } } : {}),
+        page: { path, signs },
         request: {
           challenge: "AAECAwQFBgcICQoLDA0ODw",
           rpId: "login.example",
@@ -141,8 +165,8 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
   /** The flow of #2561 up to the page that asks. */
   async function flow(h: Started) {
     await signIn(h);
-    expect(await show(h, "menu", "/menu", false)).toMatchObject({ pageMoney: true });
-    await show(h, "details", "/details", false);
+    expect(await show(h, "menu", "/menu", none)).toMatchObject({ pageMoney: true });
+    await show(h, "details", "/details", none);
   }
   const handedOn = (reason: string) => ({ kind: "delegate", reason });
 
@@ -167,19 +191,19 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
   it("is not answered where money moves, nor on the page after, but on the one after that", async () => {
     const h = start();
     await signIn(h);
-    await show(h, "menu", "/menu", false);
-    await show(h, "transfer", "/transfer", true);
-    expect(await ask(h, { documentId: "transfer", path: "/transfer", money: true })).toEqual(
+    await show(h, "menu", "/menu", none);
+    await show(h, "transfer", "/transfer", order);
+    expect(await ask(h, { documentId: "transfer", path: "/transfer", signs: order })).toEqual(
       handedOn("confirm-money"),
     );
     // Also once the page took away what named it.
     expect(await ask(h, { documentId: "transfer", path: "/transfer" })).toEqual(
       handedOn("confirm-money"),
     );
-    await show(h, "details", "/details", false);
+    await show(h, "details", "/details", none);
     expect(await ask(h)).toEqual(handedOn("confirm-money-before"));
     expect(h.source.sign).not.toHaveBeenCalled();
-    await show(h, "next", "/next", false);
+    await show(h, "next", "/next", none);
     expect(await ask(h, { documentId: "next", path: "/next" })).toMatchObject({
       kind: "assertion",
     });
@@ -187,16 +211,47 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
   it("is not answered after a page in place that moved money", async () => {
     const h = start();
     await signIn(h);
-    await show(h, "app", "/menu", false);
-    await says(h, "app", "/transfer", true);
+    await show(h, "app", "/menu", none);
+    await tells(h, "app", "/transfer", order, true);
     expect(await ask(h, { documentId: "app" })).toEqual(handedOn("confirm-money-before"));
+  });
+  it("is not answered on a page in place right after one that moved money again", async () => {
+    const h = start();
+    await signIn(h);
+    await show(h, "app", "/transfer", order);
+    await tells(h, "app", "/menu", none, true);
+    await tells(h, "app", "/transfer", order, true);
+    await tells(h, "app", "/details", none, true);
+    expect(await ask(h, { documentId: "app" })).toEqual(handedOn("confirm-money-before"));
+    await tells(h, "app", "/next", none, true);
+    fake.state.tabUrls[1] = `${origin}/next`;
+    expect(await ask(h, { documentId: "app", path: "/next" })).toMatchObject({ kind: "assertion" });
+  });
+  it("is not answered after a transfer that a page without a press forwards from", async () => {
+    const h = start();
+    await signIn(h);
+    await show(h, "transfer", "/transfer", order);
+    await show(h, "working", "/working", none, false);
+    await show(h, "details", "/details", none);
+    expect(await ask(h)).toEqual(handedOn("confirm-money-before"));
+  });
+  it("is answered after a home page that shows a balance, but not on it", async () => {
+    const h = start();
+    await signIn(h);
+    const balance: MoneySigns = { ...none, amount: "shown" };
+    await show(h, "home", "/home", balance);
+    expect(await ask(h, { documentId: "home", path: "/home", signs: balance })).toEqual(
+      handedOn("confirm-money"),
+    );
+    await show(h, "details", "/details", none);
+    expect(await ask(h)).toMatchObject({ kind: "assertion" });
   });
   it("is not answered after a page it does not know", async () => {
     const h = start();
     await signIn(h);
-    await show(h, "menu", "/menu", false);
+    await show(h, "menu", "/menu", none);
     await show(h, "left-at-once", "/forward");
-    await show(h, "details", "/details", false);
+    await show(h, "details", "/details", none);
     expect(await ask(h)).toEqual(handedOn("confirm-page-unknown"));
   });
   it("answers no other credential, and no tab without the login", async () => {
@@ -212,7 +267,7 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
         documentId: "details",
         incognito: false,
         userActivation: true,
-        page: { path: "/details", money: false },
+        page: { path: "/details", signs: none },
       }),
     ).toEqual({ reason: "confirm-account" });
   });
@@ -242,14 +297,105 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     expect(await ask(h)).toEqual(handedOn("page-moved"));
     fake.state.tabUrls[1] = `${origin}/details`;
     h.source.sign.mockImplementationOnce(async () => {
-      await says(h, "details", "/details", true);
+      await tells(h, "details", "/details", order);
       return signed();
     });
     expect(await ask(h)).toEqual(handedOn("page-moved"));
   });
   it("asks only the pages of a tab with a login what they are", async () => {
     const h = start();
-    expect(await show(h, "menu", "/menu", false)).not.toHaveProperty("pageMoney");
+    expect(await show(h, "menu", "/menu", none)).not.toHaveProperty("pageMoney");
     expect(fake.state.session["pateat.page-money.v1"]).toBeUndefined();
+  });
+
+  // Until its result is confirmed, and for 30 seconds in the document it completed in, a login
+  // answers the tab's requests with its own item: never on a page it did not lead to where
+  // money may move.
+  describe("while the login itself still answers", () => {
+    const brand: MoneySigns = {
+      amount: "none",
+      titles: [wordDigest("〇〇ネット取引")],
+      words: [wordDigest("〇〇ネット取引")],
+    };
+    const signInPage = "synthetic-document";
+    /** The sign-in page says what it shows before the login's button is pressed. */
+    function reports(h: Started, signs: MoneySigns, hang: boolean) {
+      let pressed = false;
+      fake.state.onExecute = async (message) => {
+        const { step } = message["operation"] as { step: { kind: string } };
+        if (step.kind !== "click") return tells(h, signInPage, "/signin", signs) as Promise<void>;
+        pressed = true;
+        // Its result is not known yet.
+        return hang ? new Promise<void>(() => undefined) : undefined;
+      };
+      return () => vi.waitFor(() => expect(pressed).toBe(true));
+    }
+    async function submitted(signs = brand) {
+      const h = start();
+      const pressed = reports(h, signs, true);
+      await h.hello();
+      await pressed();
+      vi.useRealTimers();
+      expect(await h.login.loginAccount(1, origin)).toEqual({ connectionId, itemId });
+      return h;
+    }
+
+    it("answers the second factor of the sign-in page, whatever it shows", async () => {
+      const h = await submitted();
+      expect(
+        await ask(h, { click: false, documentId: signInPage, path: "/signin", signs: order }),
+      ).toMatchObject({ kind: "assertion" });
+    });
+    it("answers the second factor of a page that names money only as the site does", async () => {
+      const h = await submitted();
+      const factor = { click: false, documentId: "factor", path: "/factor" };
+      expect(await ask(h, { ...factor, signs: brand })).toMatchObject({ kind: "assertion" });
+      const advert: MoneySigns = { ...brand, amount: "shown" };
+      expect(await ask(h, { ...factor, signs: advert })).toMatchObject({ kind: "assertion" });
+    });
+    it("hands on the request of another page that may move money", async () => {
+      const h = await submitted();
+      const transfer = { documentId: "transfer", path: "/transfer", signs: order };
+      expect(await ask(h, transfer)).toEqual(handedOn("confirm-money"));
+      expect(await ask(h, { ...transfer, click: false })).toEqual(handedOn("confirm-money"));
+      // Also of the sign-in page's own document, on another path.
+      expect(await ask(h, { ...transfer, documentId: signInPage })).toEqual(
+        handedOn("confirm-money"),
+      );
+      expect(await ask(h, { ...transfer, signs: { ...none, amount: "asked" } })).toEqual(
+        handedOn("confirm-money"),
+      );
+      expect(h.source.sign).not.toHaveBeenCalled();
+      await vi.waitFor(() =>
+        expect(h.report).toHaveBeenCalledWith(
+          expect.objectContaining({ reason: "confirm-money", duringLogin: true }),
+        ),
+      );
+    });
+    it("answers as ever where the sign-in page never said what it shows", async () => {
+      const h = start();
+      fake.state.onExecute = async (message) => {
+        const { step } = message["operation"] as { step: { kind: string } };
+        if (step.kind === "click") return new Promise<void>(() => undefined);
+      };
+      await h.hello();
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "submit-intent" }]));
+      vi.useRealTimers();
+      expect(
+        await ask(h, { documentId: "transfer", path: "/transfer", signs: order }),
+      ).toMatchObject({ kind: "assertion" });
+    });
+    it("holds for the document the login just completed in too", async () => {
+      const h = start();
+      reports(h, brand, false);
+      await signIn(h);
+      const here = { documentId: signInPage, click: false };
+      expect(await ask(h, { ...here, path: "/factor", signs: brand })).toMatchObject({
+        kind: "assertion",
+      });
+      expect(await ask(h, { ...here, path: "/transfer", signs: order })).toEqual(
+        handedOn("confirm-money"),
+      );
+    });
   });
 });

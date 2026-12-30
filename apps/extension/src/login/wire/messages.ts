@@ -6,6 +6,7 @@ import {
   START_HANDLER_KINDS,
 } from "@pateat/contracts";
 import { entryMisses, otherMisses } from "../../page/account-list";
+import { moneySignsSchema } from "../../page/money-signs";
 import { id, path } from "./primitives";
 import { loginReadinessSchema, shownLaterSchema, startMissSchema } from "./readiness";
 
@@ -330,21 +331,23 @@ export const readySchema = v.strictObject({
     }),
   ),
   /**
-   * A login ran in this tab, so the document says whether each page it shows may move money
+   * A login ran in this tab, so the document says what each page it shows says of money
    * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30).
    */
   pageMoney: v.optional(v.literal(true)),
 });
 /**
- * Whether the page a top document shows on `path` may move money: it shows an amount, or its
- * title, a heading or a button names a transfer, an order or the like (ADR 0035 amendment of
- * 2026-12-30). `back` when the browser shows the document again. No text or amount is sent.
+ * What the page a top document shows on `path` says of money: whether it shows or asks for an
+ * amount, and digests of what in its title, headings and buttons names a transfer, an order or
+ * the like (ADR 0035 amendment of 2026-12-30). `pressed` once something was pressed on it,
+ * `back` when the browser shows the document again. No text or amount is sent.
  */
 export const pageMoneySchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.document.page-money"),
   path,
-  money: v.boolean(),
+  signs: moneySignsSchema,
+  pressed: v.optional(v.literal(true)),
   back: v.optional(v.literal(true)),
 });
 export const reconnectSchema = v.strictObject({

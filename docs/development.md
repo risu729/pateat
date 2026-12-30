@@ -1534,7 +1534,10 @@ passkey request on the site. Each entry holds:
   ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)),
   except one of the document that login completed in, within 30 seconds, which
   is its second factor
-  ([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17));
+  ([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17)).
+  Such a second factor, and any request while the login runs, is handed on as
+  `confirm-money` too, without `reverification`, from a page the login did not
+  lead to that may move money;
 - once the request is admitted, `rpId` and `allowCredentials` (how many
   credential IDs the site listed);
 - once the vault was searched, `stored` (eligible stored passkeys with that RP

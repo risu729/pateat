@@ -17,7 +17,7 @@ const sender = {
   origin,
   url: `${origin}/details`,
 };
-const page = { path: "/details", money: false };
+const page = { path: "/details", signs: { amount: "none", titles: [], words: [] } };
 const get = (ids: string[] = ["AAAA"], overrides: Record<string, unknown> = {}) => ({
   version: 1,
   type: "passkey.get",

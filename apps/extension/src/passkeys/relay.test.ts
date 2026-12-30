@@ -1,3 +1,4 @@
+import type { MoneySigns } from "../page/money-signs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installPasskeyRelay } from "./relay";
 import { MAX_PATH_CHARACTERS, PAGE_CHANNEL, RELAY_HEARTBEAT_MS } from "./wire";
@@ -126,12 +127,14 @@ describe("isolated passkey relay", () => {
     ]);
   });
 
-  it("reads whether the page moves money for a click's request that names its credentials (ADR 0035)", async () => {
+  it("reads what the page says of money for each request but a conditional one (ADR 0035)", async () => {
     const { scope } = fakeWindow();
     vi.stubGlobal("location", { origin, pathname: "/details" });
     const send = vi.fn(async (_message: unknown) => ({ kind: "delegate", reason: "x" }));
-    const movesMoney = vi.fn(() => false);
-    installPasskeyRelay(send, () => true, undefined, movesMoney);
+    const none: MoneySigns = { amount: "none", titles: [], words: [] };
+    const order: MoneySigns = { ...none, words: ["a1"] };
+    const readMoney = vi.fn(() => none);
+    installPasskeyRelay(send, () => true, undefined, readMoney);
     const named = { challenge: "AA", allowCredentials: [{ type: "public-key", id: "AAAA" }] };
     let count = 0;
     const ask = (request: Record<string, unknown>, click = true, more = {}) => {
@@ -144,33 +147,33 @@ describe("isolated passkey relay", () => {
         ...more,
       });
     };
-    ask(named, false);
     ask({ ...named, mediation: "conditional" });
-    ask({ challenge: "AA", allowCredentials: [] });
+    expect(readMoney).not.toHaveBeenCalled();
+    // A running login is asked for its second factor without a press, or without a name.
+    ask(named, false);
     ask({ challenge: "AA" });
-    expect(movesMoney).not.toHaveBeenCalled();
     // The path is the one this world sees, whatever the page says.
     ask(named, true, { path: "/other" });
-    movesMoney.mockReturnValueOnce(true);
+    readMoney.mockReturnValueOnce(order);
     ask(named);
-    movesMoney.mockImplementationOnce(() => {
+    readMoney.mockImplementationOnce(() => {
       throw new Error("synthetic");
     });
     ask(named);
     // A page's own word is no field of its message, so nothing of it is relayed.
-    ask(named, true, { page: { path: "/details", money: false } });
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(7));
+    ask(named, true, { page: { path: "/details", signs: none } });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(6));
     const sent = send.mock.calls.map(([message]) => message as Record<string, unknown>);
+    const read = { path: "/details", signs: none };
     expect(sent.map((message) => message["page"])).toEqual([
       undefined,
-      undefined,
-      undefined,
-      undefined,
-      { path: "/details", money: false },
-      { path: "/details", money: true },
+      read,
+      read,
+      read,
+      { path: "/details", signs: order },
       undefined,
     ]);
-    expect(sent.map((message) => message["userActivation"]).slice(0, 2)).toEqual([false, true]);
+    expect(sent.map((message) => message["userActivation"]).slice(0, 2)).toEqual([true, false]);
   });
 
   it("passes on a failure after the chooser window's wait ran out", async () => {

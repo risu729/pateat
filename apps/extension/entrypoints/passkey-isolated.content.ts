@@ -2,7 +2,7 @@ import { browser } from "wxt/browser";
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { sendMessage } from "../src/messaging/protocol";
 import { shownPasskeyAccount } from "../src/page/accounts";
-import { pageMovesMoney } from "../src/page/money";
+import { moneySigns } from "../src/page/money";
 import { installPlatformRelay } from "../src/passkeys/platform";
 import { installPasskeyRelay } from "../src/passkeys/relay";
 
@@ -22,7 +22,7 @@ export default defineContentScript({
         // ADR 0028 amendment of 2026-11-17: the account the page shows, read at a click.
         () => shownPasskeyAccount(document),
         // ADR 0035 amendment of 2026-12-30: no re-verification where money may move.
-        () => pageMovesMoney(document),
+        () => moneySigns(document),
       ),
     );
     // Kept after an extension update too: it then says at once that Pateat answers nothing,

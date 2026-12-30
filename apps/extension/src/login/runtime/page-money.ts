@@ -65,10 +65,16 @@ export function pageMoneyMessage(
   const { pageMoney } = rt.options;
   const page = pageMoney && topPage(sender);
   if (!page) return Promise.resolve();
-  const { path, money, back } = report.output;
+  const { path, signs, pressed, back } = report.output;
   return rt.vars.loaded.then(() =>
     loginSites(rt, page.tabId).size
-      ? pageMoney.reported(page.tabId, { documentId: page.documentId, path, money, back })
+      ? pageMoney.reported(page.tabId, {
+          documentId: page.documentId,
+          path,
+          signs,
+          pressed,
+          back,
+        })
       : undefined,
   );
 }
