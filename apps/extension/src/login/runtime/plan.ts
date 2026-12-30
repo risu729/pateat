@@ -20,6 +20,7 @@ import {
   passwordVariants,
   recipeHasRoute,
   resolveBindingFields,
+  sameNameTemplate,
   resolveLoginPlan,
   routeSlots,
   templateLoginBinding,
@@ -209,16 +210,15 @@ export async function topScope(
 
 /**
  * The chosen item's binding for one route's `slots` (ADR 0027): the synced binding, else
- * the automatic one for built-in slots, else one built from a template: another item's
- * saved binding of the recipe, then the slot map of a recipe generated from this device.
- * The synced binding's entries are used as they are, and its entries for other slots are
- * ignored. With `fillGaps`, the slots it holds no entry for are filled as for an item
- * without one (amended 2026-10-19, `fillLoginBinding`), and the widened binding counts as
- * unsaved, so it is saved after `authenticated`; without, such a binding refuses
- * `binding-slots-mismatch`. It is mapped to this device's field IDs by the catalog's raw
- * field names. A binding that would fill a field holding a TOTP key as text, or make the
- * code from a custom field holding none, refuses `totp-field-mismatch`
- * (`totpFieldMismatch`).
+ * the automatic one for built-in slots, else one built from a template: another item's saved
+ * binding of the recipe, this device's slot map, or on a verification page `sameNameTemplate`.
+ * The synced binding's entries are used as they are, those for other slots ignored. With
+ * `fillGaps`, the slots it holds no entry for are filled as for an item without one (amended
+ * 2026-10-19, `fillLoginBinding`), and the widened binding counts as unsaved, so it is saved
+ * after `authenticated`; without, such a binding refuses `binding-slots-mismatch`. It is
+ * mapped to this device's field IDs by the catalog's raw field names. A binding that would
+ * fill a field holding a TOTP key as text, or make the code from a custom field holding none,
+ * refuses `totp-field-mismatch` (`totpFieldMismatch`).
  */
 export async function bindingFor(
   _rt: Runtime,
@@ -265,6 +265,7 @@ export async function bindingFor(
       .map((entry) => entry.slots);
     const generated = await slotMap();
     if (generated) found.push(generated);
+    found.push(sameNameTemplate(recipe, slots, fieldNames, found.flat()));
     return found;
   };
   const saved = findLoginBinding(settingsValue.bindings, recipe, owner);

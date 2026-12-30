@@ -1090,7 +1090,9 @@ choice):
   the recipe's own name, as ANA's stored recipes have, another account of the
   page with no binding of its own takes the choice as a template before the
   generated slot map, as it takes any sibling binding; a built-in slot never
-  does, since a template always names the built-in field there.
+  does, since a template always names the built-in field there. (Since
+  2026-12-30 a slot that neither names takes the custom field of its own name:
+  [ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field).)
 - The save is the person's choice and stays when the press is refused after it,
   as when the page changed meanwhile; the fill reads the binding as it is when
   it runs.

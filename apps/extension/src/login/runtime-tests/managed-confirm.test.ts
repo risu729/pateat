@@ -2,7 +2,12 @@
 // real source over a synthetic host, whose requests take as long as a test says.
 import { isDeepStrictEqual } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LoginOperation, SavedLoginBinding, SettingsResponse } from "@pateat/contracts";
+import {
+  parseLoginRecipe,
+  type LoginOperation,
+  type SavedLoginBinding,
+  type SettingsResponse,
+} from "@pateat/contracts";
 import { login as managedItem } from "../../vault/__fixtures__/recludat";
 import { keyGeneration, registered } from "./managed-host";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
@@ -10,11 +15,12 @@ vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { heldSettings } = await import("../../vault/managed");
 const { createRecludatLogin } = await import("../../vault/recludat-login");
-const { confirmationFixture } = await import("./confirmation-fixture");
+const { pickFixture } = await import("./confirmation-pick-fixture");
 const {
   origin,
   connectionId,
   itemId,
+  otherItemId,
   uris,
   userId,
   savedBinding,
@@ -24,13 +30,29 @@ const {
   configure,
   announce,
   settled,
-} = confirmationFixture(fake);
+  cached,
+  target,
+  clicks,
+  generation,
+  start,
+  shownHello,
+  excludingLive,
+  liveEvidence,
+  liveRevisionDate,
+} = pickFixture(fake);
 const password = `synthetic ${connectionId} login.password`;
 const username = `synthetic ${connectionId} login.username`;
 
+type ManagedItem = ReturnType<typeof managedItem>;
+/** Starts the runtime of the test's tab, whose vault is a managed one once it is there. */
+type Begin = (live: NonNullable<Parameters<typeof authenticated>[0]>) => Promise<{
+  h: Awaited<ReturnType<typeof authenticated>>["h"];
+  reports: Awaited<ReturnType<typeof authenticated>>["reports"];
+}>;
+
 /**
- * A login confirmed in tab 1, whose vault is a managed one from then on, and the site's
- * verification page. The host answers one request at a time, each after `takes` ms. The page
+ * A login confirmed in tab 1, or what `begin` starts there, whose vault is a managed one from
+ * then on, and the site's verification page. The host answers one request at a time, each after `takes` ms. The page
  * asks as the content script does: whether its operation holds, whether its form may submit to
  * `destination` when that is on another origin, and just before it fills whether the operation
  * still holds.
@@ -40,18 +62,35 @@ async function verification(
   {
     destination,
     fields = [],
-  }: { destination?: string | undefined; fields?: ReturnType<typeof managedItem>["fields"] } = {},
+    ids = [itemId],
+    item = {},
+    recipe = cached(),
+    begin = authenticated,
+  }: {
+    destination?: string | undefined;
+    /** The custom fields of every item. */
+    fields?: ManagedItem["fields"];
+    /** The items that match the page. */
+    ids?: string[];
+    item?: Partial<ManagedItem>;
+    recipe?: ReturnType<typeof cached>;
+    begin?: Begin;
+  } = {},
 ) {
-  const vault = registered({ connectionId, userId }, [
-    managedItem({
-      id: itemId,
-      uris: [{ uri: `${origin}/`, match: null }],
-      fields,
-      credentials: [],
-    }),
-  ]);
+  const vault = registered(
+    { connectionId, userId },
+    ids.map((id) =>
+      managedItem({
+        id,
+        uris: [{ uri: `${origin}/`, match: null }],
+        fields,
+        credentials: [],
+        ...item,
+      }),
+    ),
+  );
   let managing = false;
-  const { h, reports } = await authenticated({
+  const { h, reports } = await begin({
     uris: (id, url) => (managing ? managed.uris(id, url) : uris(id, url)),
     usernames: (...args) => managed.usernames(...args),
     bindingSnapshotCurrent: (id, snapshot) => !managing || managed.snapshotCurrent(id, snapshot),
@@ -89,7 +128,7 @@ async function verification(
   vault.usernames.mockImplementation(slow(vault.usernames.getMockImplementation()!));
   h.store.handle.mockImplementation(settings.handle);
   h.fields.mockImplementation(managed.fields);
-  configure(h);
+  configure(h, recipe);
   const filled: unknown[] = [];
   fake.state.onExecute = async (message) => {
     const { attemptId, operationId, expiresAt } = message["operation"] as LoginOperation;
@@ -112,7 +151,7 @@ async function verification(
         : [],
     );
   const slots = () => vault.field.mock.calls.map(([, , slot]) => slot);
-  return { h, vault, managed, settings, filled, ends, slots };
+  return { h, reports, vault, managed, settings, filled, ends, slots };
 }
 /** Another origin of the page's site, which the item's URI matches too. */
 const elsewhere = "https://sibling.login.example/guarded";
@@ -298,5 +337,199 @@ describe("a page after the login with a managed vault", () => {
     });
     await settled(h);
     expect(filled).toEqual([]);
+  });
+});
+
+/** The name of the page's input, and of the item's hidden field that answers it. */
+const tradingSlot = "取引パスワード :";
+const tradingName = "取引パスワード";
+const hidden = (name: string): ManagedItem["fields"][number] => ({
+  name,
+  type: 1,
+  linkedId: null,
+  code: false,
+});
+const tradingFields = [hidden("PIN"), hidden(tradingName)];
+/** What the page is sent: the second custom field's value, never the login's password. */
+const traded = {
+  values: [
+    {
+      slot: tradingSlot,
+      value: `synthetic ${connectionId} custom.1`,
+      secret: "hidden",
+      question: { whole: tradingName },
+    },
+  ],
+  account: { username },
+};
+/** The site's verification page, whose recipe asks for the one custom slot. */
+const trading = () =>
+  parseLoginRecipe({
+    ...cached(),
+    slots: [tradingSlot],
+    steps: [
+      {
+        kind: "fill",
+        path: "/confirm",
+        fields: [{ slot: tradingSlot, target: target("password") }],
+      },
+      { kind: "click", path: "/confirm", target: target("login"), purpose: "submit" },
+    ],
+  });
+/** Settings that exclude the field, on an item whose custom fields were reviewed. */
+const reviewed = { evidence: liveEvidence, revisionDate: liveRevisionDate };
+const excluded = () => excludingLive([{ custom: tradingName, position: 1, count: 1 }]);
+const unanswered: [string, Partial<ManagedItem>, ReturnType<typeof excluded> | undefined][] = [
+  ["has no field of that name", { fields: [hidden("PIN"), hidden(`${tradingName} 2`)] }, undefined],
+  ["has a field of that name the settings exclude", reviewed, excluded()],
+];
+
+describe("a custom slot named as a field of the item, on a device that was told no slot map", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    });
+    vi.setTimerTickMode("nextTimerAsync");
+  });
+
+  /** The recipe's page of a device whose service answers no slot map. */
+  async function untold(
+    takes: number,
+    { begin = authenticated, ...rest }: Parameters<typeof verification>[1] = {},
+  ) {
+    const { service } = generation();
+    const page = await verification(takes, {
+      fields: tradingFields,
+      recipe: trading(),
+      ...rest,
+      begin: (live) => begin({ ...live, generation: service }),
+    });
+    /** The values read, each with its item. */
+    const reads = () => page.vault.field.mock.calls.map(([, id, slot]) => [id, slot]);
+    /** How the page's fill ended, once it did, and whose account it was for. */
+    const ended = async () => {
+      const outcomes = () =>
+        page.reports.flatMap((entry) =>
+          entry.type === "refused" && /^confirm-(?:filled|fill-)/.test(entry.detail ?? "")
+            ? [[entry.detail, entry.accountSource, entry.stoppedAt]]
+            : [],
+        );
+      await vi.waitFor(() => expect(outcomes()).not.toEqual([]), { timeout });
+      await settled(page.h);
+      return outcomes();
+    };
+    return { ...page, service, reads, ended };
+  }
+
+  describe("after a confirmed login", () => {
+    it.each([0, 2_800])(
+      "fills it from a vault that takes %i ms for each request",
+      async (takes) => {
+        const { h, filled, ended, reads, service } = await untold(takes);
+        await announce(h);
+        expect(await ended()).toEqual([["confirm-filled", "login", undefined]]);
+        expect(filled).toEqual([traded]);
+        expect(reads()).toEqual([
+          [itemId, "custom.1"],
+          [itemId, "login.username"],
+        ]);
+        expect(service.slotFields).toHaveBeenCalledWith("synthetic-confirm");
+        // A fill of a page after the login saves no binding.
+        expect(h.settings.settings.bindings).toEqual([savedBinding]);
+      },
+    );
+
+    it.each(unanswered)("fills nothing from an item that %s", async (_what, item, settings) => {
+      const { h, filled, ended, reads } = await untold(0, { item });
+      Object.assign(h.settings.settings, settings);
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-fill-stopped", "login", "plan"]]);
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
+  });
+
+  describe("in a tab without a login of the origin", () => {
+    /** Such a tab, on a device that has saved nothing of the site. */
+    const signedElsewhere =
+      (settings: Parameters<typeof start>[0] = {}): Begin =>
+      async (live) =>
+        start({ siteDefaults: [], bindings: [], ...settings }, live);
+    /** The page announces its form, then reports its first step shown. */
+    async function announceShown(h: Awaited<ReturnType<Begin>>["h"]) {
+      await announce(h);
+      await shownHello(h, { documentId: "confirmation-document" });
+    }
+    /** The page, which shows the username of the item `shows` when that is one. */
+    async function opened(
+      takes: number,
+      { shows, ...rest }: Parameters<typeof untold>[1] & { shows?: string } = {},
+    ) {
+      const page = await untold(takes, { begin: signedElsewhere(), ...rest });
+      // A new login's lookup takes only recipes that run a login, as the recipe cache's does.
+      page.h.recipes.recipe.mockResolvedValue(undefined);
+      fake.state.present = new Set(["password", "login", "authenticated"]);
+      fake.state.signs = (message) => ({
+        password: true,
+        code: false,
+        captcha: false,
+        invalid: false,
+        alert: false,
+        username:
+          shows !== undefined &&
+          (message["account"] as { username?: string } | undefined)?.username ===
+            `synthetic ${connectionId} ${shows}`,
+      });
+      fake.state.onReconnect = () => announceShown(page.h);
+      await announceShown(page.h);
+      return page;
+    }
+
+    it.each([
+      [0, "whose username the page shows", "shown", [itemId, otherItemId], otherItemId],
+      [2_800, "whose username the page shows", "shown", [itemId, otherItemId], otherItemId],
+      [0, "that is the only match", "only", [itemId], undefined],
+      [2_800, "that is the only match", "only", [itemId], undefined],
+    ])(
+      "fills it from a vault that takes %i ms for each request, for the item %s",
+      async (takes, _which, source, ids, shows) => {
+        const { h, filled, ended, reads, service } = await opened(takes, {
+          ids,
+          ...(shows ? { shows } : {}),
+        });
+        expect(await ended()).toEqual([["confirm-filled", source, undefined]]);
+        expect(filled).toEqual([traded]);
+        expect(reads()).toEqual([
+          [shows ?? itemId, "custom.1"],
+          [shows ?? itemId, "login.username"],
+        ]);
+        expect(confirmations().map(({ operation }) => operation.attemptId)).toEqual([
+          `confirm:${source}`,
+        ]);
+        expect(clicks()).toEqual([]);
+        expect(service.slotFields).toHaveBeenCalledWith("synthetic-confirm");
+        expect(h.settings.settings.bindings).toEqual([]);
+      },
+    );
+
+    it.each(
+      unanswered.flatMap(([what, item, settings]) => [
+        [what, "shown", item, settings] as const,
+        [what, "only", item, settings] as const,
+      ]),
+    )(
+      "fills nothing from an item that %s, found as the %s one",
+      async (_what, source, item, settings) => {
+        const { filled, ended, reads } = await opened(0, {
+          item,
+          begin: signedElsewhere(settings),
+          ...(source === "shown" ? { shows: itemId } : {}),
+        });
+        expect(await ended()).toEqual([["confirm-fill-stopped", source, "plan"]]);
+        expect(filled).toEqual([]);
+        expect(confirmations()).toEqual([]);
+        expect(reads()).toEqual([]);
+      },
+    );
   });
 });

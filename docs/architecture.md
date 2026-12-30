@@ -1524,7 +1524,7 @@ not a setting but a secret, a sign-in, this device's own data or a cache:
 | Vault connections: server, account and sign-in ([ADR 0013](adr/0013-service-held-recipes-and-settings.md)) | `connections` in `pateat.local-settings.v1` | Each device signs in to Bitwarden itself |
 | The demo vaults' policies | `accountPolicies`, `itemPolicies` and `customFieldReviews` entries of the `dummy` provider | The demo vaults exist on this device only |
 | The spend counted against this device's own Anthropic key ([ADR 0040](adr/0040-running-without-the-service.md)) | `storage.local` `pateat.device-model-spend.v1` | It counts calls made with a key only this device holds; the limits it is held to sync |
-| Generated slot maps: the vault field each custom slot of a recipe generated here names ([ADR 0027](adr/0027-per-account-login-routes.md#custom-fields-in-generation)) | `storage.local` `pateat.generated-slots.v1` | It names this device's vault fields for the recipe until a login saves a binding, which syncs; ADR 0027 accepts that other devices cannot fill those slots before that |
+| Generated slot maps: the vault field each custom slot of a recipe generated here names ([ADR 0027](adr/0027-per-account-login-routes.md#custom-fields-in-generation)) | `storage.local` `pateat.generated-slots.v1` | It names this device's vault fields for the recipe until a login saves a binding, which syncs; before that, other devices fill only a verification page's slot that has the name of one custom field of the item ([amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field)) |
 | Blocks of entry recipes this device holds as its own without a pairing ([ADR 0040](adr/0040-running-without-the-service.md), [ADR 0031](adr/0031-sign-in-entry-pages.md#amendment-2026-11-16-the-block-is-the-owners)) | `storage.local` `pateat.login-entry-blocks.v1` | Not a cache: without a pairing they are the only copy, as the recipes they block are. Once the device pairs and uploads a recipe, its block is copied to the service's revision and syncs |
 | Passwords a site refused, of items that also sign in with SSO ([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-refused-password-is-not-sent-again)) | `storage.local` `pateat.login.refused-passwords.v1` | At most 200 entries of a site's origin with an item's connection ID, ID and revision date, never a value: another device may hold the item at another revision, and at worst sends the password once itself |
 | The sites paused for 10 minutes or an hour ([ADR 0062](adr/0062-log-in-again-after-a-logout.md#amendment-2026-12-26-a-pause-outlives-the-extensions-reload)) | `storage.session` `pateat.login-pauses.v1`, and `storage.local` `pateat.login-pauses-copy.v1` for normal windows | A pause is this device's and ends with the browser. The site, the window kind, the length and the end, for at most 256 sites; the copy only brings the pauses back after the extension's reload, which clears session storage, and never holds an incognito window's site |
@@ -5590,20 +5590,23 @@ as the field names it offered, per service, device and recipe, in
 item's saved binding of the recipe, else from that map, and the binding is saved
 after `authenticated` as for built-in slots; a saved binding's custom slots that
 it does not name are filled the same way and widen it
-([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices)). When
-a start page shows several identifier sets at once (branch and account numbers,
-or a contract number), the generation role may also return up to 3 alternative
-sets, each with its own fields and submit action; they become the further
-variants of the recipe's `password` route. An element is filled under one slot
-name in every set and no two sets fill the same slots or elements; an answer
-that hedges an ambiguous mapping that way fails as invalid output. The role may
-also name the start page's passkey sign-in button, never one that registers a
-passkey; the service stores it as the recipe's `passkey` route only when its
-label or locator names a passkey or security key, and drops a button that fails
-its checks without failing the answer. A `hidden` slot is filled only into an
-input the Hidden rule of ADR 0013 accepts, or on a verification page into one
-that asks a secret answer; the decision role and the heuristic
-name custom slots the same way. Signing in to a site through Google or Microsoft
+([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices)). On a
+verification page, a slot that none of these names takes the item's custom field
+of the same name (`sameNameTemplate`;
+[amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field)).
+When a start page shows several identifier sets at once (branch and account
+numbers, or a contract number), the generation role may also return up to 3
+alternative sets, each with its own fields and submit action; they become the
+further variants of the recipe's `password` route. An element is filled under
+one slot name in every set and no two sets fill the same slots or elements; an
+answer that hedges an ambiguous mapping that way fails as invalid output. The
+role may also name the start page's passkey sign-in button, never one that
+registers a passkey; the service stores it as the recipe's `passkey` route only
+when its label or locator names a passkey or security key, and drops a button
+that fails its checks without failing the answer. A `hidden` slot is filled only
+into an input the Hidden rule of ADR 0013 accepts, or on a verification page
+into one that asks a secret answer; the decision role and the heuristic name
+custom slots the same way. Signing in to a site through Google or Microsoft
 follows the policy in [ADR 0026](adr/0026-sign-in-through-identity-providers.md)
 (scoped execution implemented; real-account verification remains). Local
 discovery and label-only generation now have separate SSO entry contracts: an

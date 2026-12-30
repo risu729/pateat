@@ -640,7 +640,9 @@ without a new owner decision:
 - **Lost response.** A device that never receives the answer (a worker restart
   during the request) or that gets a recipe another request stored has no map;
   the recipe cannot fill its custom slots on that device until a binding is
-  saved by a login on another device or written by the owner.
+  saved by a login on another device or written by the owner. (Since 2026-12-30
+  such a device takes, on a verification page, a field with the slot's own name:
+  [a slot named as a vault field](#amendment-2026-12-30-a-slot-named-as-a-vault-field).)
 - **Item lacking the field.** An item with neither template resolving stops
   before any fill with `field-missing`, `field-count-changed`, `field-ambiguous`
   or, when no template covers every slot, `binding-not-found`; a field excluded
@@ -1493,7 +1495,9 @@ which replaced its option A (fill built-in slots only), at 22:48 UTC on
   the templates (the recipe's other saved bindings of the origin, then the
   generated slot map), with the same name-match rules and the same
   `field-missing` and `field-ambiguous` refusals (`fillLoginBinding` in
-  `packages/contracts`).
+  `packages/contracts`). (Since 2026-12-30 a verification page's slots that none
+  of these names take a field of their own name:
+  [a slot named as a vault field](#amendment-2026-12-30-a-slot-named-as-a-vault-field).)
 - **Variants.** In a recipe with several `password` variants, the variants are
   first tried with the saved binding as it is; only when none fits are the gaps
   filled, again in recipe order. An item whose binding fits its second variant
@@ -3778,3 +3782,55 @@ newer:
 
 **Cost.** One more check when a mailed or texted code comes. A value that the
 vault refuses takes one more check before the login stops.
+
+## Amendment 2026-12-30: a slot named as a vault field
+
+**Problem.** On 2026-12-30 at 03:31 UTC, in Lustret on build `5c400f6`, SBI
+Securities asked for the trading password on its verification page after the
+login. The recipe's slot is `取引パスワード :`, the page's label, and the item
+has a hidden custom field `取引パスワード`. The fill still stopped
+(`confirm-fill-stopped`,
+[#2562](https://github.com/risu729/pateat/issues/2562)). The log that the
+service keeps does not say where, but the vault was not asked for a value. The
+map from a slot to a vault field is held only by the device that generated the
+recipe, until a login that authenticated saves a binding. A fill of a
+verification page saves none. So another device fills such a page only after the
+person once chose its field in the popup, and a browser in Lustret starts
+without the map each time.
+
+**Decision** (by an agent for #2562, not confirmed by the owner). On a
+verification page, a slot that is not `username`, `password` or `totp` and that
+no saved binding and no slot map of this device names takes the item's custom
+field of the same name (`sameNameTemplate` in
+`packages/contracts/src/recipes.ts`).
+
+- Names are compared in NFKC, without letter case, invisible characters and the
+  punctuation, symbols and spaces at both ends. Nothing else is left out, so
+  `新しい取引パスワード` is another name.
+- Exactly one custom field of the item and one slot must have the name. With
+  two, or none, the slot stays without a field and the plan refuses as before.
+- A slot name with a number is never compared. The service takes no label with a
+  number, but adds one to an equal or missing name
+  ([slot names from the page](#amendment-2026-10-18-slot-names-from-the-page)):
+  the slot `Password 2` is not the vault field `Password 2`.
+- A slot that a binding or the map names keeps that answer. When its field is
+  gone or its count changed, the plan refuses as before and does not guess.
+- A field already given to one slot of the page goes into no other.
+- A sign-in recipe is left as it was. A login submits what it fills and saves
+  the binding, and an earlier variant would win by its names alone over one that
+  signs in today.
+- Every other rule stays: the item must match the page and be the account of the
+  login or of the page, an excluded field, a field reserved for SSO and a TOTP
+  key are not filled, and Pateat does not press the button of a verification
+  page.
+
+**Alternative.** The map itself could sync with the settings, which hold the
+names of vault fields in bindings already. It would carry the choice the model
+made, also where the names differ. It needs a new synced record, and a recipe
+stored before gets its map only when the device that made it connects again. It
+stays open as a next step.
+
+**Limits.** A page whose label differs from the field's name, as a slot
+`transPwd` of a page without a label, still needs the map or a choice in the
+popup. And two devices can differ: one whose map names another field than the
+one with the label's name keeps its own.
