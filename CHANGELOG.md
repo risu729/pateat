@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.4](https://github.com/risu729/pateat/compare/v0.11.3...v0.11.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.27.4 ([#2616](https://github.com/risu729/pateat/issues/2616)) ([a2da612](https://github.com/risu729/pateat/commit/a2da61275fb25ba2ad2f58f811b399bfc2c7f571))
+* **extension:** read again when the settings change during a vault read ([#2614](https://github.com/risu729/pateat/issues/2614)) ([5437455](https://github.com/risu729/pateat/commit/5437455262397b8a6a770b6f96b7541f0e79a0bf))
+
 ## [0.11.3](https://github.com/risu729/pateat/compare/v0.11.2...v0.11.3) (2026-12-30)
 
 
