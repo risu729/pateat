@@ -389,9 +389,10 @@ export async function admit(
   // A sign-in input shows on this path, but the page only watches: logged once per
   // document and path, so a login that silently does not start can be told apart.
   // One that shows only controls (`opens`) shows none.
-  ctx.notStarted = (detail: string, visit?: ConfirmVisit) => {
+  ctx.notStarted = (detail: string, visit?: ConfirmVisit, unsent?: string) => {
     const reported = ctx.shown ?? visit?.shown;
-    if (!reported?.opens) noteNotStarted(rt, ctx.live, reported, detail, ctx.recipe, visit);
+    if (!reported?.opens)
+      noteNotStarted(rt, ctx.live, reported, detail, ctx.recipe, visit, undefined, { unsent });
   };
 
   // The page after a sign-in entry press is checked before anything else runs on it, and

@@ -20,7 +20,12 @@ import { findLiveSiteCandidates } from "../../vault/site-candidates";
 import { customFieldOffers, type CustomFieldOffer } from "../generation-slots";
 import type { PasskeyItem } from "../../passkeys/runtime";
 import { probeMode, MAX_CUSTOM_SHAPE_READS } from "./constants";
-import { type LiveDocument, type GenerationMiss, type GenerationScope } from "./types";
+import {
+  type LiveDocument,
+  type GenerationMiss,
+  type GenerationScope,
+  type OfferMiss,
+} from "./types";
 import { type GenerationHold } from "./report";
 import { catalogItems, generationSlots, offersGenerationField, logCode } from "./steps";
 import { listedBrowserSite, pauseOf } from "./pause";
@@ -88,33 +93,38 @@ export async function startsFor(rt: Runtime, documentOrigin: string): Promise<Lo
  * page is offered as the tab's page is (ADR 0086): its document is sent only once it shows
  * in the tab's page, which its content script tells, and for an item that matches the
  * tab's URL as well (`generationSlotsFor`). Nor is a code page the judge was asked about, so
- * that a login may start there (`learnCodeStart`): one question is enough for a page.
+ * that a login may start there (`learnCodeStart`): one question is enough for a page. `miss`
+ * hears why the answer is undefined, for the log.
  */
 export async function offersGeneration(
   rt: Runtime,
   live: LiveDocument,
+  miss: (why: OfferMiss) => void = () => undefined,
 ): Promise<true | GenerationHold | undefined> {
-  if (!rt.generation || !rt.uris) return undefined;
-  if (probeMode && live.document.origin === rt.vars.origin) return undefined;
-  if (learnsCodePage(rt, live)) return undefined;
+  const not = (why: OfferMiss) => {
+    miss(why);
+    return undefined;
+  };
+  if (!rt.generation || !rt.uris) return not("no-offer");
+  if (probeMode && live.document.origin === rt.vars.origin) return not("no-offer");
+  if (learnsCodePage(rt, live)) return not("code-page");
   const starts = await rt.recipes.starts(live.document.origin).catch(() => undefined);
-  if (starts === undefined || starts.some((start) => start.path === live.path)) return undefined;
+  if (starts === undefined) return not("recipes-unread");
+  if (starts.some((start) => start.path === live.path)) return not("path-start");
   const entries = await rt.recipes.entries(live.document.origin).catch(() => undefined);
-  if (entries === undefined) return undefined;
+  if (entries === undefined) return not("recipes-unread");
   if (entries.some((entry) => entry.entry.path === live.path) && !entryPast(rt, live))
-    return undefined;
+    return not("path-entry");
   const routes = await routesOf(rt, live.document.origin);
-  if (
-    routes === undefined ||
-    routes.some((recipe) => !runsLogin(recipe) && recipe.steps[0]?.path === live.path)
-  )
-    return undefined;
+  if (routes === undefined) return not("recipes-unread");
+  if (routes.some((recipe) => !runsLogin(recipe) && recipe.steps[0]?.path === live.path))
+    return not("path-confirm");
   const { origin } = live.document;
   return (
     manualPending(rt, live)
       ? rt.generation.available(origin, live.path, undefined, undefined, { manual: true })
       : rt.generation.available(origin, live.path)
-  ).catch(() => undefined);
+  ).catch(() => not("no-offer"));
 }
 
 /**

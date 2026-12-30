@@ -90,6 +90,7 @@ export async function continueBefore(rt: Runtime, run: Execution): Promise<boole
   const unsent = (reason: string, detail?: string) => {
     if (run.live.generationSkip === reason) return;
     run.live.generationSkip = reason;
+    delete run.live.generationSkipDetail;
     report(rt, run.live.document, {
       type: "generation",
       tabId: run.live.document.tabId,

@@ -18,9 +18,13 @@ export function noteNotStarted(
   /**
    * For a confirmation fill's end: where it stopped, or that it waits (`asked`, `claimed`),
    * and `unshown` when the page has not reported its first step shown by then, so its rows
-   * are logged without it.
+   * are logged without it. For `no-recipe-on-path`: why the page was not sent (`unsent`).
    */
-  end: { stoppedAt?: ConfirmStop | undefined; unshown?: boolean } = {},
+  end: {
+    stoppedAt?: ConfirmStop | undefined;
+    unshown?: boolean;
+    unsent?: string | undefined;
+  } = {},
 ): void {
   // A row logged without the page's report carries none of its fields, nor E1 or E2. It
   // is logged once per visit and detail, and leaves the full row to a report that follows.
@@ -46,6 +50,7 @@ export function noteNotStarted(
     ...(live.document.frameId === 0 ? {} : { frame: true as const }),
     ...(accountSource ? { accountSource } : {}),
     ...(end.stoppedAt ? { stoppedAt: end.stoppedAt } : {}),
+    ...(end.unsent ? { unsent: end.unsent } : {}),
   };
   if (!visit) {
     const later = shown?.later;

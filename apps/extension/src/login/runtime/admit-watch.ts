@@ -90,7 +90,7 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   const offered = await offerPage(rt, ctx);
   if ("answer" in offered) return offered.answer;
   if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
-  const { offer, entryPage } = offered;
+  const { offer, entryPage, unsent } = offered;
   // Only controls show where the recipe's first step is stored: one may open its form (ADR
   // 0031 amendment of 2026-12-25).
   const opening = ctx.recipe && (await openForm(rt, ctx, ctx.recipe, starts));
@@ -99,7 +99,8 @@ export async function watchPage(rt: Runtime, ctx: AdmitContext): Promise<Readine
   if (!ctx.recipe && !starts.length && !offer)
     return ctx.refuse("recipe-not-found", undefined, true);
   // Only an origin with a recipe: elsewhere every sign-in page would be logged.
-  if (starts.length) ctx.notStarted(ctx.recipe ? "first-step-missing" : "no-recipe-on-path");
+  if (ctx.recipe && starts.length) ctx.notStarted("first-step-missing");
+  else if (starts.length) ctx.notStarted("no-recipe-on-path", undefined, unsent);
   if (manualPending(rt, ctx.live)) {
     if (ctx.recipe && ctx.shown?.path === ctx.live.path && !ctx.shown.opens)
       return repairManualPage(rt, ctx, ctx.recipe);

@@ -316,6 +316,16 @@ describe("what the agent is told of a page where no login runs", () => {
     ).toEqual(notStarted("username-too-long"));
   });
 
+  it("says why a page without a recipe on its path was not sent, in the words of the log", () => {
+    const report = {
+      ...refused("not-started", "no-recipe-on-path"),
+      unsent: "no-vault-match:no-item",
+    } as LoginReport;
+    expect(nextProgress(notStarted("no-vault-match:no-item"), report)).toEqual(
+      notStarted("no-recipe-on-path:no-vault-match:no-item"),
+    );
+  });
+
   it("keeps why the model gave no recipe over the path having none", () => {
     const report = refused("not-started", "no-recipe-on-path");
     expect(nextProgress(notStarted("generation-sent"), report)).toBeUndefined();

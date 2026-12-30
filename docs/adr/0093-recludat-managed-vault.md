@@ -399,6 +399,9 @@ An agent chose these details:
   sign-in form or an error page that answers the login is one.
 - A `reason` is a code of the log. It holds no text of a page, no username and
   no item name.
+- `no-recipe-on-path` says after a colon why the page was not sent for a recipe,
+  as `no-recipe-on-path:no-vault-match:no-item` (2026-12-30,
+  [ADR 0066](0066-problem-lines-sent-to-the-service.md#amendment-why-a-page-without-a-recipe-was-not-sent-2026-12-30)).
 - A page whose address the model is already asked about counts as running
   (2026-12-29). A Slack workspace's password page was loaded again just before
   its recipe came. The agent was told `no-recipe-on-path` and left, though the

@@ -177,7 +177,7 @@ export function nextProgress(
       (before.reason === USERNAME_TOO_LONG || before.reason.startsWith("generation-")));
   return SILENT_DETAILS.has(detail ?? "") || (known && NO_RECIPE.has(detail ?? ""))
     ? undefined
-    : { state: "not_started", reason: code(detail ?? reason) };
+    : { state: "not_started", reason: code(detail ?? reason, report.unsent) };
 }
 
 /** What the page a login's result settled on shows (ADR 0029): its form again, or an error. */

@@ -430,6 +430,7 @@ export async function continueOn(
   const unsent = (reason: string, detail?: string) => {
     if (run.live.generationSkip !== reason) {
       run.live.generationSkip = reason;
+      delete run.live.generationSkipDetail;
       report(rt, run.live.document, {
         type: "generation",
         tabId: run.live.document.tabId,

@@ -261,6 +261,32 @@ describe("a login's recipe.judge line", () => {
   });
 });
 
+describe("a login's login.refused line", () => {
+  // As on `direct.smbc.co.jp` (#2546): the line that reached the service did not say why.
+  it("tells the service why a page without a recipe on its path was not sent", () => {
+    const log = vi.fn(async (..._line: unknown[]) => undefined);
+    createLoginReporter({ log })({
+      type: "refused",
+      tabId: 7,
+      origin: "https://member.example",
+      reason: "not-started",
+      detail: "no-recipe-on-path",
+      unsent: "no-vault-match:no-item",
+    } satisfies LoginReport);
+    const [event, fields, { level }] = log.mock.calls[0] as [
+      "login.refused",
+      Record<string, string>,
+      { level: "info" },
+    ];
+    const line = problemLine({ time: 1_798_276_000_000, level, event, fields });
+    expect(line?.fields).toMatchObject({
+      detail: "no-recipe-on-path",
+      unsent: "no-vault-match:no-item",
+    });
+    expect(v.is(problemEntrySchema, { seq: 1, ...line })).toBe(true);
+  });
+});
+
 describe("a login's login.windows line", () => {
   const report = {
     type: "windows",

@@ -155,6 +155,8 @@ export type LiveDocument = {
   topMatch?: { connectionId: string; itemId: string; snapshotId: string };
   /** Why generation last skipped this document, so each reason is logged once. */
   generationSkip?: string;
+  /** The code that told more of that reason, if any, for the log only. */
+  generationSkipDetail?: string;
   /**
    * The document reported a secret answer of `type="text"` on its current path (ADR 0035):
    * the popup's **Fill** may send the page once for its recipe (amended 2026-11-17).
@@ -278,6 +280,21 @@ type ConfirmVisit = {
 
 export /** Why a page offered for generation is not sent, for the log (ADR 0019). */
 type GenerationMiss = "no-vault-match" | "vault-unavailable" | "connection-disabled";
+
+export /**
+ * Why a page is not offered for generation at all, for the log only: the origin's recipes
+ * could not be read (`recipes-unread`), it is a code page that the judge is asked about
+ * (`code-page`), or a recipe is on its path already: a sign-in that was not chosen, as where
+ * several start (`path-start`), an entry (`path-entry`) or a verification (`path-confirm`);
+ * `no-offer` for anything else.
+ */
+type OfferMiss =
+  | "recipes-unread"
+  | "code-page"
+  | "path-start"
+  | "path-entry"
+  | "path-confirm"
+  | "no-offer";
 
 export /**
  * A page offered as a list of accounts (ADR 0028): its path, and without an email listed,
