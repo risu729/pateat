@@ -283,6 +283,7 @@ test("says plainly when the page has no sign-in form", async () => {
 test.each([
   ["page-pending", "Waiting for this page to respond…"],
   ["document-gone", "The page changed or is not ready. Reload it, then try again."],
+  ["page-changed", "The page changed or is not ready. Reload it, then try again."],
 ] as const)("asks again while the page is %s, and then lists its account", async (reason, text) => {
   const h = await mount({ ok: true, targets: [], reason });
   await expect.element(page.getByText(text)).toBeVisible();
