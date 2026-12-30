@@ -35,6 +35,11 @@ Amended on 2026-11-08 by
 password form" below also means the page after a submitted `one-time-code` form
 or a passkey Pateat answered.
 
+Amended on 2026-12-30 (an agent's choice, not confirmed by the owner;
+implemented): the radio buttons of
+[a choice the page has already made](#amendment-2026-12-30-a-choice-the-page-has-already-made)
+no longer make a login page's description incomplete.
+
 Amended on 2026-10-18 by [ADR 0049](0049-start-at-a-later-step.md) (owner, 01:40
 UTC, implemented): a page that shows a later step a login may start at is not
 sent; the existing recipe logs in there.
@@ -729,3 +734,57 @@ headings ask for a one-time code (`pageAsksForCode`) never counts. The words the
 sign-up forms stay out, and conditions 1, 2 and 4 still apply. Not covered: a
 number named otherwise, such as a bank's `口座番号` as its login ID, `会員No.`,
 or an ID (`ログインID`) in such an input.
+
+## Amendment 2026-12-30: a choice the page has already made
+
+Status: chosen by an agent for
+[issue 2595](https://github.com/risu729/pateat/issues/2595), not confirmed by
+the owner; implemented.
+
+Yodobashi's login form asks whether the visitor is a member, with the member's
+answer already chosen:
+
+```html
+<td><input type="radio" name="loginType" checked></td>
+<td>ヨドバシ・ドット・コム会員</td>
+<td>会員ID <input name="memberId" autocomplete="username">
+    パスワード <input name="password" type="password"></td>
+...
+<td><input type="radio" name="loginType"></td>
+<td>新規会員登録</td>
+<td>メールアドレス <input name="mailAddress"></td>
+```
+
+Each radio button made the description incomplete (`unsupported-control`), so
+the page was never sent, neither for a new recipe nor for a repair. A recipe
+learned in a browser that remembered the member ID, whose page asks for the
+password alone, could then never learn the page that asks for both.
+
+Decision: in a login form, the radio buttons of a group whose chosen answer is
+that of a person who signs in, while every other one is that of a person without
+an account, are left out of the description and no longer make it incomplete
+(`settledChoice`). So is every control in the part of the page of
+another answer, as `mailAddress` above: the largest part around that answer's
+button that holds no other button of the group. The group is the browser's own:
+the same `name`, form and tree. Pateat never presses such a button.
+
+An answer is the button's label, or the text right after it, or the next table
+cell's where the button is alone in its own. The whole answer must be a wording
+known for one of the two: a person who has an account (会員 after the site's
+name, 登録済みの方, アカウントをお持ちの方, ログイン, "returning customer") or
+one who has none (新規会員登録, 初めての方, 非会員, "guest", "create an
+account"). A word inside the answer is not enough, as 会員番号をお持ちでない方
+or "non-business account" may still sign in. A wording that is not known leaves
+the page as it was.
+
+The page stays incomplete, as before, when no button of the group is chosen, the
+radio button has no name, an answer says anything else or cannot be read, the
+answers stand before their buttons, or when what would be left out holds a
+password field, every other field, every button or the button that signs in.
+So it does when a field goes with another answer that has no part of its own
+(`choosingRadio`,
+[ADR 0061](0061-personal-details-during-a-login.md#choice-radios)).
+
+Not covered: a choice of which account or identifier the fields take, such as
+"personal" or "business", or "email" or "phone number" above one input: such a
+page still gets no recipe.

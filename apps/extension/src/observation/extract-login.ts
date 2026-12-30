@@ -38,6 +38,7 @@ import type { Aside, ObservationGap, ObservationResult, Draft, Found } from "./e
 import { withGap, observe } from "./extract-observe";
 import { signOnTexts } from "./extract-sign-on-text";
 import { withSplitParts } from "./extract-split";
+import { settledChoice } from "./extract-choice";
 import { characterSelects, withCharacterMembers } from "./extract-characters";
 import { fieldLabel } from "./extract-labels";
 import { maxCandidates, landmarks, fillTypes, presence, enabled } from "./extract-controls";
@@ -198,7 +199,8 @@ function loginFormsOf(
  * button away from the fields outside every form when another button outside every form
  * is located, or a checkbox the page does not require, which is left out) or a control
  * the executor cannot act on marks the observation incomplete when it is in a login form
- * (`loginFormsOf`); any other form with one is left out entirely. More than 48
+ * (`loginFormsOf`), but for the radio buttons of a choice the page has already made, which
+ * are left out (`settledChoice`); any other form with one is left out entirely. More than 48
  * candidates mark it incomplete too, and inference rejects an incomplete observation. An
  * incomplete result names its first cause in `loginGaps` order as `gap`, for the log
  * only. A page without a field is refused, and so is one where nothing can be located.
@@ -306,7 +308,7 @@ function readLogin(
   // A control beside or over a layer that is no modal dialog, which a person can still press,
   // stays (`pressableOver`, ADR 0072 amendment of 2026-12-27).
   const layered = modals.length > 0 && openModals(document).length === 0;
-  const found = modals.length
+  const inReach = modals.length
     ? all.filter((entry) => {
         const element = entry.kind === "candidate" ? entry.draft.element : entry.element;
         return inModal(element) || (layered && pressableOver(element));
@@ -316,7 +318,7 @@ function readLogin(
   // no field of the sign-in, so it never draws that bar's other controls into the
   // description (LeetCode, 2026-11-07).
   const fieldForms = new Set(
-    found.flatMap((entry) => {
+    inReach.flatMap((entry) => {
       const field = entry.kind === "candidate" ? entry.draft.element : entry.field;
       return ((entry.kind === "candidate" &&
         (fillTypes[entry.draft.role] || entry.draft.role === "select")) ||
@@ -327,7 +329,14 @@ function readLogin(
     }),
   );
   if (fieldForms.size === 0) return { ok: false, reason: "no-candidates" };
-  const loginForms = loginFormsOf(found, fieldForms);
+  const loginForms = loginFormsOf(inReach, fieldForms);
+  // A login form's choice that the page has already made, with the fields of its other
+  // answers, is no part of the sign-in (`settledChoice`).
+  const settled = [...loginForms].map((form) => settledChoice(inReach, form));
+  const found = inReach.filter((entry) => {
+    const element = entry.kind === "candidate" ? entry.draft.element : entry.element;
+    return !settled.some((elements) => elements.has(element));
+  });
   // Forms with a control the executor cannot act on or locate, and why. In a login form
   // that makes the observation incomplete; any other such form is left out entirely, so
   // every form the observation describes is fully described.

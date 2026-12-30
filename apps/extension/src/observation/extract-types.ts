@@ -34,7 +34,7 @@ export type ObservationRefusal = "unsupported-page" | "no-candidates" | "no-loca
  *   or disabled); on a signed-in page, only one that may be a sign-in field. A read-only
  *   field that only shows a value the page put there (`shownValue`) is left out instead.
  * - `unsupported-control`: a control the executor cannot act on in a login form, such as
- *   a select, a radio button or a text area.
+ *   a select, a text area or a radio button of a choice not made yet.
  * - `unlocated-field`, `unlocated-checkbox`, `unlocated-button`: a field, required checkbox or
  *   button of a login form without a locator that names it alone; for buttons, also an
  *   icon button in a form with no other button to submit with.

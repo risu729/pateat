@@ -367,6 +367,170 @@ export function registerLoginVisibility({
       expect(gap(html, inShadow), html).toEqual([false, expected]);
   });
 
+  it("leaves out a choice the page has already made (ADR 0016 amendment of 2026-12-30)", () => {
+    const read = (html: string) => {
+      page(html);
+      const result = extractLoginObservation();
+      if (!result.ok) throw new Error(`no observation: ${result.reason}`);
+      return [
+        result.gap,
+        ...result.observation.candidates.map(({ role, target }) => [role, target.value]),
+      ];
+    };
+    const fields = `<input id="u"><input id="p" type="password"><button id="go">Log in</button>`;
+    const radio = (label: string, rest = "") =>
+      `<label><input type="radio" name="loginType" ${rest}>${label}</label>`;
+    const sent = [undefined, ["text", "u"], ["password", "p"], ["button", "go"]];
+    const flawed = "unsupported-control";
+    const member = radio("会員", "checked");
+    // As Yodobashi's login page (#2595): each answer is in the cell after its button, the
+    // member's is chosen, and the other one shows a field of its own.
+    const row = (rest: string, answer: string, cell: string) =>
+      `<div><table><tbody><tr><td><input type="radio" name="loginType" ${rest}></td>
+        <td><strong>${answer}</strong></td><td><table><tbody>${cell}</tbody></table></td></tr></tbody></table></div>`;
+    const cell = (name: string, input: string) =>
+      `<tr><th><strong>${name}：</strong></th><td>${input}</td></tr>`;
+    const rows = (first: string, second: string) =>
+      `<form>${row(
+        first,
+        "ヨドバシ・ドット・コム会員",
+        `${cell("会員ID", `<input id="u" autocomplete="username">`)}${cell(
+          "パスワード",
+          `<input id="p" type="password"><a href="/reset">パスワードを忘れた方はこちら</a>`,
+        )}`,
+      )}${row(second, "新規会員登録", cell("メールアドレス", `<input id="mail">`))}
+      <div><a href="javascript:void(0)" id="go"><strong>ログイン</strong></a></div></form>`;
+    expect(read(rows("checked", "")).filter((entry) => entry?.[0] !== "link")).toEqual(sent);
+    expect(read(rows("", "checked"))[0]).toBe(flawed);
+    for (const settled of [
+      `<form>${member}${fields}${radio("新規会員登録")}</form>`,
+      `<form>${member}${radio("新規会員登録")}${fields}</form>`,
+      // Outside every form too, beside the fields.
+      `<div>${member}${fields}${radio("新規会員登録")}</div>`,
+      // The answer as bare text or an element after its button.
+      `<form><input type="radio" name="t" checked> Member <input type="radio" name="t"> New customer ${fields}</form>`,
+      `<form><input type="radio" name="t"><span>New customer</span><input type="radio" name="t" checked><span>Member</span>${fields}</form>`,
+      `<form>${radio("会員登録がお済みの方", "checked")}${radio("初めての方")}${fields}</form>`,
+      `<form>${radio("すでに会員の方", "checked")}${radio("ゲスト")}${fields}</form>`,
+      ...[
+        ["I have an account", "Guest"],
+        ["Returning customer", "I\u2019m a new customer"],
+        ["Sign in", "Create an account"],
+        ["アカウントをお持ちの方", "アカウントをお持ちでない方"],
+        ["会員ログイン", "会員登録がお済みでない方はこちら"],
+        ["会員の方", "会員以外の方"],
+        ["登録済みの方", "ゲストとして購入する方"],
+        ["ログインする", "会員登録する"],
+        ["会員 の方", "はじめてご利用の方"],
+      ].map(
+        ([chosen, other]) => `<form>${radio(chosen!, "checked")}${radio(other!)}${fields}</form>`,
+      ),
+      // All that is in the part of another answer goes with it.
+      `<form><div>${member}</div><div>${radio("新規")}<input id="mail"><input type="checkbox" required><button id="new">Register</button></div>${fields}</form>`,
+    ])
+      expect(read(settled), settled).toEqual(sent);
+    const go = `<button id="go">Log in</button>`;
+    for (const open of [
+      // Nothing is chosen, so the person or the site's script must still choose.
+      `${radio("会員")}${fields}${radio("新規会員登録")}`,
+      // The chosen answer names a new account, which the fields are then for, or none, or
+      // cannot be told to be of a person who has one.
+      ...[
+        "新規会員登録",
+        "新規のお客様",
+        "初めての方",
+        "はじめてご利用の方",
+        "会員登録がお済みでない方",
+        "会員IDをお持ちでない方",
+        "非会員の方",
+        "未登録の方",
+        "New customer",
+        "I don't have an account",
+        "I'm not registered",
+        "Not a member",
+        "Guest",
+        "個人",
+        "Mr.",
+        "会員以外の方",
+        "ログインせずに購入",
+        "アカウントを持たずに購入",
+        "会員になりたい方",
+        "新会員",
+        "Become a member",
+        "I need an account",
+        "アカウント無し",
+        "会員では無い方",
+        "会員になって購入",
+        "会員希望",
+        "会員登録してログイン",
+        "アカウントを作成してログイン",
+        "入会希望会員",
+        "招待IDをお持ちの方",
+        "メルマガ登録済みの方",
+        "Apply for an account",
+      ].map((answer) => `${radio("新規登録")}${radio(answer, "checked")}${fields}`),
+      // Another answer has an account too: which one, or which identifier the field takes.
+      ...[
+        ["会員番号", "メールアドレス"],
+        ["Member ID", "Email"],
+        ["個人会員", "法人会員"],
+        ["Personal account", "Business account"],
+        // One that only denies something may still be a person who signs in.
+        ["会員番号をお持ちの方", "会員番号をお持ちでない方"],
+        ["会員番号でログイン", "会員番号以外でログイン"],
+        ["本会員", "非常勤会員"],
+        ["Account", "Non-business account"],
+        ["ログイン", "ログイン状態を保持しない"],
+        ["会員", "初めての方（会員番号をお持ちの方）"],
+        ["会員", "初回パスワードをお持ちの方"],
+        ["会員", "ゲストIDをお持ちの方"],
+        ["会員", "新規・既存のお客様"],
+        ["会員", "初めてではない方"],
+      ].map(([chosen, other]) => `${radio(chosen!, "checked")}${radio(other!)}${fields}`),
+      `${member}${radio("新規")}${radio("法人会員")}${fields}`,
+      // The only answer there is.
+      `${member}${fields}`,
+      // The answers stand before their buttons.
+      `新規会員登録 <input type="radio" name="t" checked> 会員 <input type="radio" name="t">${fields}`,
+      `新規会員登録 <input type="radio" name="t" checked> 会員 <input type="radio" name="t"> <p>初めての方はこちら</p>${fields}`,
+      `<table><tbody><tr><td>新規会員登録</td><td><input type="radio" name="t" checked></td><td>会員</td>
+        <td><input type="radio" name="t"></td><td>初めての方</td></tr></tbody></table>${fields}`,
+      `<input type="radio" name="t"> Member <input type="radio" name="t" checked> New customer ${fields}`,
+      // The chosen answer cannot be read, or stands before its button.
+      `<input type="radio" name="t" checked>${fields}<input type="radio" name="t">`,
+      `<label><input type="radio" name="t" checked><img alt="新規会員登録"></label> 会員 ${fields}<input type="radio" name="t">`,
+      `<table><tbody><tr><th>新規会員登録</th><td><input type="radio" name="t" checked></td></tr>
+        <tr><th>会員</th><td><input type="radio" name="t"></td></tr></tbody></table>${fields}`,
+      // A radio without a name is in no group, and one of another name is in another.
+      `<input type="radio" checked> Member ${fields}`,
+      `${member}${fields}<input type="radio" name="other">`,
+      // The password goes with an answer that is not chosen.
+      `${radio("Log in by code", "checked")}<input id="u">${radio("Password")}<input id="p" type="password">${go}`,
+      `<div>${member}</div><div>${radio("Password")}<input id="u"><input id="p" type="password"></div>${go}`,
+      // A field goes with another answer that has no part of its own, and the only button
+      // is in the part of one.
+      `${member}<input id="u">${radio("新規")}<input id="corp"><input id="p" type="password">${go}`,
+      `<div>${member}<input id="u"><input id="p" type="password"></div><div>${radio("新規")}${go}</div>`,
+      // The button that signs in, or the only field but the password, is in that part.
+      `<div>${member}<input id="u"><input id="p" type="password"><button id="back" type="button">戻る</button></div><div>${radio("新規")}${go}</div>`,
+      `<div>${member}</div><div>${radio("新規")}<input id="u"></div><input id="p" type="password">${go}`,
+    ])
+      expect(read(`<form>${open}</form>`)[0], open).toBe(flawed);
+    // A choice beside a search box, outside every form as the sign-in is.
+    expect(
+      read(`<header role="search"><label><input type="radio" name="in" checked>会員向け</label>
+        <input id="q" name="search"><label><input type="radio" name="in">非会員向け</label></header>
+        <main><input id="u" autocomplete="username">${go}</main>`).slice(-2),
+    ).toEqual([
+      ["text", "u"],
+      ["button", "go"],
+    ]);
+    // The same name in another form is another group.
+    expect(read(`<form>${member}</form><form>${radio("新規会員登録")}${fields}</form>`)[0]).toBe(
+      flawed,
+    );
+  });
+
   it("names a login form's button by its accessible name when nothing else does (ADR 0048 amendment of 2026-10-23)", () => {
     // A submit input without a value, laid over the text that labels it (Amazon.co.jp,
     // 2026-10-23).
