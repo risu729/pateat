@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/risu729/pateat/compare/v0.10.0...v0.11.0) (2026-12-30)
+
+
+### Features
+
+* **extension:** fill a secret answer and a whole phone number during a login ([#2597](https://github.com/risu729/pateat/issues/2597)) ([27d4036](https://github.com/risu729/pateat/commit/27d40365d58bd656c3f60a70e9709b2ea91a58de))
+* **login:** choose mail where a site asks where to send its code ([#2598](https://github.com/risu729/pateat/issues/2598)) ([cc7b296](https://github.com/risu729/pateat/commit/cc7b29696b1c77480b5d5c71cc3569eb57df1752))
+* **passkeys:** answer a passkey asked again after the login ([#2594](https://github.com/risu729/pateat/issues/2594)) ([b239585](https://github.com/risu729/pateat/commit/b239585231a542ae43604b83253904353d557bf2))
+
 ## [0.10.0](https://github.com/risu729/pateat/compare/v0.9.4...v0.10.0) (2026-12-30)
 
 
