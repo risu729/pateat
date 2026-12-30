@@ -1224,13 +1224,13 @@ sees what stands beside the input:
   and kinds of phone are none. A list named as a country code's, by its label,
   its `name` or `id`, or the text or a `+` right before it, needs only most
   options to be codes; when it can't be read, it counts as another country's
-  sign. An option that is only a line (`-----`) is left out of the count in
-  every list, and says nothing when shown. So is a single option for the others
-  (「その他」, "Other"), but when shown it counts as a country Pateat can't
-  tell, whatever number is its value. A list of names in a row of its own, or
-  labelled as the person's nationality or residence, may be another answer about
-  the person, so Pateat chooses nothing in it and only reads the country it
-  shows.
+  sign. An option that is blank or only a line (`-----`) is left out of the
+  count in every list, and says nothing when shown. So is a single option for
+  the others (「その他」, "Other"), but when shown it counts as a country Pateat
+  can't tell, whatever number is its value. A list of names in a row of its own,
+  or labelled as the person's nationality or residence, may be another answer
+  about the person, so Pateat chooses nothing in it and only reads the country
+  it shows.
 - Otherwise every sign of a country counts: a calling code or a country's name
   or flag in the input's label and description, in the text of its row and of
   the boxes around it, before or after the input; a code in another input of the

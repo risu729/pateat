@@ -338,6 +338,11 @@ describe("a list of countries without names or a plus", () => {
     ["a line", line],
     ["a line with a value", `<option value="-1">──────</option>`],
     ["a line whose value is a number", `<option value="7">＝＝＝</option>`],
+    ["a line of long vowel marks", `<option disabled>ーーーーー</option>`],
+    ["a line of narrow ones", `<option disabled>ｰｰｰ</option>`],
+    ["an option of a space", `<option value="0">&nbsp;</option>`],
+    ["an option of a wide space", `<option disabled>　</option>`],
+    ["an option without a text", `<option value="0"></option>`],
     ["an option for the others", others],
     ["an English one, whose value is a calling code", options(["-- Other --", "7"])],
     ["an option for the others without a value", options(["その他の国", ""])],
@@ -373,7 +378,13 @@ describe("a list of countries without names or a plus", () => {
 
   it("takes the option for the others as another country's", () => {
     // Its value is no calling code, so a number of that code is not its either.
-    for (const other of [others, options(["Other", "7"]), options(["日本以外", ""])]) {
+    for (const other of [
+      others,
+      options(["Other", "7"]),
+      options(["日本以外", ""]),
+      options(["Other than Japan", "9"]),
+      options(["Outside Japan", ""]),
+    ]) {
       const list = options(["US", "1"], ["JP", "81"]) + other;
       const input = page(`<form><select>${list}</select><input id="phone"></form>`, "ja");
       const select = document.querySelector("select")!;

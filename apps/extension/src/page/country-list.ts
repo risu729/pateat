@@ -28,7 +28,7 @@ const BARE = /^(?!-)(\D*?)(?:00)?([1-9]\d{0,3}|1[\s-]\d{3})(\D*)$/u;
 /** What a list of numbers that are no codes is labelled with. */
 const AMOUNT = /数量|個数|人数|枚数|回数|年齢|quantity|\bqty\b|amount|\bage\b/iu;
 /** What an option says that stands for each country the list does not name. */
-const OTHER = /^\P{L}*(?:その他|そのほか|\p{L}{0,4}以外|others?(?!\p{L}))/iu;
+const OTHER = /^\P{L}*(?:その他|そのほか|\p{L}{0,4}以外|(?:others?|outside)(?!\p{L}))/iu;
 const JAPAN_VALUE = /^(?:jp|jpn)$/iu;
 
 export const folded = (text: string | null | undefined) => collapseText(widthFolded(text ?? ""));
@@ -104,17 +104,23 @@ function read(option: HTMLOptionElement): Read {
     isoIn(text, document) ??
     (/^\p{sc=Latin}{1,4}\.?$/u.test(text) ? undefined : isoIn(value.toUpperCase(), document));
   const unsaid = [signed, named, coded].every((entry) => entry === undefined);
+  // "Other than Japan" names the one country it is not.
+  const outside = signed === undefined && /^\P{L}*(?:other than|outside)(?!\p{L})/iu.test(text);
   return {
     option,
     signed,
     text: bareCode(text, document),
     // A value beside another number, as `1` of 「1日」, is no code.
     value: /\d/u.test(text) ? undefined : bareCode(value, document),
-    named,
-    coded,
-    // A picture, as a flag without a country's letters, may still be a country's.
-    line: unsaid && /^[^\p{L}\p{N}\p{RI}\p{ExtPict}]+$/u.test(text),
-    other: unsaid && OTHER.test(text),
+    named: outside ? undefined : named,
+    coded: outside ? undefined : coded,
+    // A picture, as a flag without a country's letters, may still be a country's, and so may an
+    // option with no text whose value is a code. A row of 「ー」, a letter by itself, is a line.
+    line:
+      unsaid &&
+      (text !== "" || bareCode(value, document) === undefined) &&
+      /^[^\p{L}\p{N}\p{RI}\p{ExtPict}]*$/u.test(text.replace(/ー+/gu, "")),
+    other: outside || (unsaid && OTHER.test(text)),
   };
 }
 

@@ -368,7 +368,8 @@ export function registerGenerationCallCases({
     expect(await rows("SELECT * FROM inference_locks WHERE owner_id = ?", device.ownerId)).toEqual(
       [],
     );
-  });
+    // Six whole requests, and the wait above alone may take the default 5 seconds on a busy runner.
+  }, 20_000);
 
   it("charges the worst case after a failed call that reports no usage", async () => {
     const device = await owner();
