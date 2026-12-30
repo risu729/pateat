@@ -636,14 +636,9 @@ export async function judgeCompletion(
       handlers.push({ kind: "authenticator", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.authenticator)
       keep({ kind: "authenticator", target: judgement.authenticator });
-    // A choice of a mailed code (ADR 0092 amendment of 2026-12-25) is a login's without a
-    // password, so only a `sent` login's page keeps one.
-    if (judgement.emailCode && (stop || beside || route !== "sent"))
-      handlers.push({
-        kind: "email-code",
-        kept: false,
-        reason: stop ? "stop" : beside ? "beside" : "not-sent-route",
-      });
+    // Nor a choice of a mailed code (ADR 0092 amendments of 2026-12-25 and 2026-12-30).
+    if (judgement.emailCode && (stop || beside))
+      handlers.push({ kind: "email-code", kept: false, reason: stop ? "stop" : "beside" });
     else if (judgement.emailCode) keep({ kind: "email-code", target: judgement.emailCode });
     // Nor a page that asks where to send a code (ADR 0092 amendment of 2026-12-24).
     if (judgement.codeDestination && (stop || beside))
@@ -658,7 +653,7 @@ export async function judgeCompletion(
       (recipe.handlers ?? []).flatMap((handler) =>
         handler.kind === "code-destination" && !handler.field
           ? [handler.channel]
-          : handler.kind === "email-code" && route === "sent"
+          : handler.kind === "email-code"
             ? ["email" as const]
             : [],
       ),
@@ -666,7 +661,7 @@ export async function judgeCompletion(
     if (
       judgement.totp &&
       chosen.size === 1 &&
-      codeWasSent(recipe, judgedPage.codeSource, route) &&
+      codeWasSent(recipe, judgedPage.codeSource) &&
       !stop &&
       !beside
     )
@@ -712,7 +707,7 @@ export async function judgeCompletion(
         changed = unpaired;
         if (code.kept) Object.assign(code, { kept: false, reason: "code-destination" });
       }
-    } else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource, route))
+    } else if (judgement.sentCode && !codeWasSent(recipe, judgedPage.codeSource))
       handlers.push({ kind: "sent-code", kept: false, reason: "words-unsent" });
     else if (judgement.sentCode) keep({ kind: "sent-code", ...judgement.sentCode });
     if (judgement.sentCodeDropped && !stop && !beside)

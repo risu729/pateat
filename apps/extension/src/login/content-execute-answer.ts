@@ -46,6 +46,7 @@ export function answerExecution(
       for (const entry of command.values) entry.value = "";
       for (const given of characters) given.fill("");
       if (command.account) command.account.username = "";
+      delete command.destination?.username;
       if (command.list) {
         command.list.username = "";
         command.list.others.fill("");

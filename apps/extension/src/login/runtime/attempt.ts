@@ -637,7 +637,7 @@ export async function change(
   // the person; a login completed by the code it typed learns the code's sender (ADR 0092).
   // A page that asks where to send that code, left to the person, keeps it.
   if (choice && idle(run.metadata) && !terminal(run.metadata))
-    await awaitPersonsDestination(rt, run, choice.channel);
+    await awaitPersonsDestination(rt, run);
   if (rt.sentCodes.has(run.metadata.id)) await sentCodeChanged(rt, run);
   // Refused links that another login kept from being removed are removed once one ends.
   if (

@@ -33,7 +33,12 @@ import {
   endPersonsWait,
   sentCodeSubmitted,
 } from "./sent-code";
-import { destinationWait, freshDestinationWait, registerSentCode } from "./sent-code-register";
+import {
+  choosesMail,
+  hasHandlerWait,
+  pressedSentRoute,
+  readDestinationOption,
+} from "./destination-option";
 import { codeFieldAgain, routeFieldsOn } from "./sent-code-page";
 import { watchedCodeKinds } from "./judge";
 import { rememberRefusal } from "./moved-in-place";
@@ -205,11 +210,7 @@ export async function enterHandler(
   // presses it, never one that only fills.
   // So does one without a password that pressed the `sent` route's button, whose account is
   // the one it typed there (its amendment of 2026-12-25).
-  const pressedSent =
-    run.metadata.route === "sent" &&
-    plan.some(
-      (entry, index) => index < unrun && entry.handler === undefined && entry.step.kind === "click",
-    );
+  const pressedSent = pressedSentRoute(run, unrun);
   const choosesDestination =
     (pressedSent ||
       plan.some(
@@ -308,10 +309,10 @@ export async function enterHandler(
       (passwordAhead && !passkeyInstead && handler.kind === "passkey") ||
       (!choosesPassword && handler.kind === "password") ||
       (!choosesAuthenticator && handler.kind === "authenticator") ||
-      (!choosesDestination && handler.kind === "code-destination") ||
-      // An `email-code` handler's button takes a mailed code instead of another way: only a
-      // login without a password, which the site sends one anyway, presses it.
-      (!(choosesDestination && pressedSent) && handler.kind === "email-code")
+      // So for an `email-code` handler's, which takes a mailed code instead of another way
+      // (amendment of 2026-12-30).
+      (!choosesDestination &&
+        (handler.kind === "code-destination" || handler.kind === "email-code"))
     )
       return [];
     const ran = run.metadata.handlers.some((entered) => entered.index === index);
@@ -442,8 +443,11 @@ export async function enterHandler(
                         (["authenticator-choice"] as const)
                       : handler.kind === "email-code"
                         ? // The one button of its page that takes a mailed code (ADR 0092
-                          // amendment of 2026-12-25).
-                          (["email-code-choice"] as const)
+                          // amendment of 2026-12-25), the only way beside a phone after a
+                          // password (of 2026-12-30).
+                          ([
+                            pressedSent ? "email-code-choice" : "email-code-choice-strict",
+                          ] as const)
                         : handler.kind === "code-destination"
                           ? // On a page that asks where to send a code and offers one address
                             // or number (ADR 0092 amendment of 2026-12-24), or takes the
@@ -556,6 +560,12 @@ export async function enterHandler(
     notShown(() => "moved", observed.path);
     return false;
   }
+  // The option it would choose, whose address must not be another's where it is a choice
+  // (amendment of 2026-12-30).
+  const chosenChannel = await readDestinationOption(rt, run, observable, observed, {
+    pressedSent,
+  });
+  if (!current(rt, run)) return true;
   // A page may refuse the sent code beside another input than the one that took it.
   let codeAt = 0;
   for (const { handler, targets } of observable) {
@@ -609,7 +619,7 @@ export async function enterHandler(
   if (!shown.length) {
     for (const { index, handler } of observable) {
       const check = observed.checks?.[offsets.get(index) ?? 0];
-      if (check === "code-destinations")
+      if (check === "code-destinations" || check === "code-recipient")
         run.destinationMiss = { documentId: run.live.document.documentId, path, handler: index };
       // The person typed on the code's page, or chose an authenticator app there.
       if (handler.kind === "sent-code" && (check === "code-typed" || check === "code-not-sent"))
@@ -820,21 +830,8 @@ export async function enterHandler(
       ).catch(() => undefined);
     return true;
   }
-  // A sent code needs the login's wait (ADR 0092): one registered before the click that led
-  // here, or now, on the login's first such page, once the judge named it. Without one the
-  // code is the person's, and so is the choice of where it goes: Pateat makes the site send
-  // no code it could not type (amendment of 2026-12-24). A page that shows its input beside
-  // the button gets a new wait, so an earlier code is never typed there (of 2026-12-25).
-  if (
-    (fresh.handler.kind === "sent-code" && !(await registerSentCode(rt, run))) ||
-    (fresh.handler.kind === "code-destination" &&
-      !(await (fresh.handler.field ? freshDestinationWait : destinationWait)(
-        rt,
-        run,
-        fresh.handler.channel,
-      ))) ||
-    (fresh.handler.kind === "email-code" && !(await destinationWait(rt, run, "email")))
-  ) {
+  // A sent code needs the login's wait (ADR 0092).
+  if (!(await hasHandlerWait(rt, run, fresh.handler, chosenChannel))) {
     if (!current(rt, run)) return true;
     reportHandler(fresh, "no-code-wait");
     await challenge();
@@ -892,6 +889,7 @@ export async function enterHandler(
       (passwordAhead || shown.some((entry) => entry.handler.kind === "password")))
       ? { instead: true as const }
       : {}),
+    ...(choosesMail(fresh.handler, chosenChannel) ? { codeBy: "email" as const } : {}),
   };
   // At a stop the attempt stays ready either way: only an entered handler counts.
   const entered = transitionLoginAttempt(run.metadata, event);

@@ -3,6 +3,7 @@ import { parseLoginRecipe, type LoginRecipe } from "@pateat/contracts";
 import type { CodeWaits } from "../../service/code-waits";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
+import { RemoteReadError } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -36,6 +37,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     fake.state.codeSent = new Set();
     fake.state.appCode = new Set();
     fake.state.destinations = new Set(["next"]);
+    fake.state.destinationOption = { ok: true, recipient: "unknown" };
     fake.state.signs = undefined;
     fake.state.disabled = new Set();
     fake.state.awaited = { ok: true };
@@ -135,16 +137,16 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     const clicksAtRegister: string[][] = [];
     return {
       clicksAtRegister,
-      registerCodeWait: vi.fn<CodeWaits["registerCodeWait"]>(async () => {
+      registerCodeWait: vi.fn<CodeWaits["registerCodeWait"]>(async ({ channel, kind }) => {
         clicksAtRegister.push(clicks());
         return {
           kind: "registered",
           handle: {
-            id: "synthetic-wait",
+            id: `synthetic-wait-${clicksAtRegister.length}`,
             expires: Date.now() + 10 * 60_000,
             site: "login.example",
-            channel: "any",
-            kind: "code",
+            channel,
+            kind,
           },
         };
       }),
@@ -168,6 +170,8 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     /** The item also holds an authenticator app's key. */
     totp?: boolean;
     judge?: LoginGeneration["judge"];
+    /** The item has a username, which the vault reads so. */
+    username?: () => Promise<string>;
     /** The person stops the wait in the popup before the page after the password is read. */
     early?: true;
   }
@@ -179,7 +183,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
   /** Runs the login until it is in `state`, with the pages its clicks lead to. */
   async function begin(
     state: string,
-    { waits, after = pages, learned = bank, totp = false, judge, early }: Options = {},
+    { waits, after = pages, learned = bank, totp = false, judge, early, username }: Options = {},
   ) {
     const report = vi.fn<(report: LoginReport) => void>();
     fake.state.onExecute = async (message) => {
@@ -193,6 +197,7 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       {
         passkeys: vi.fn(async () => ({ passkey: false, discoverable: false })),
         report,
+        ...(username ? { username: true } : {}),
         ...(waits ? { codeWaits: waits } : {}),
         ...(judge
           ? {
@@ -225,6 +230,10 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
         fieldId === "login.totp-code" ? "012345" : "synthetic-secret",
       );
     }
+    if (username)
+      h.fields.mockImplementation(async ({ fieldId }) =>
+        fieldId === "login.username" ? username() : "synthetic-secret",
+      );
     expect(await h.hello()).toEqual({ ok: true });
     const status = () =>
       (fake.state.storage["pateat.login-attempts.v5"] as { state: string }[] | undefined)?.[0];
@@ -378,6 +387,288 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
     },
   );
 
+  // The page offers an address beside a phone, and the login chooses the address (amendment of
+  // 2026-12-30).
+  describe("the option of a page that offers an address or a phone", () => {
+    const asked = () =>
+      fake.state.messages.filter((entry) => entry.type === "login.destination.option");
+    it("chooses it once its address can be the item's username", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "fits" };
+      const waits = codeWaits();
+      expect(
+        await run("authenticated", { waits, username: async () => "person@example.com" }),
+      ).toEqual([
+        ["code-destination", "entered"],
+        ["sent-code", "entered"],
+      ]);
+      expect(clicks()).toEqual(["login", "next", "confirm"]);
+      const option = { path: "/address", target: target("next") };
+      expect(asked()).toEqual([
+        expect.objectContaining(option),
+        expect.objectContaining({ ...option, username: "person@example.com" }),
+      ]);
+      expect(asked()[0]).not.toHaveProperty("username");
+      // The page compares it again in the task of the press.
+      expect(
+        fake.state.messages.flatMap((entry) =>
+          entry.type === "login.execute" ? [(entry as { destination?: object }).destination] : [],
+        ),
+      ).toEqual([
+        undefined,
+        undefined,
+        { username: "person@example.com", channel: "email" },
+        undefined,
+        undefined,
+      ]);
+    });
+
+    // The sender of a mail can be verified, that of a text message cannot, so the code of a
+    // login that chose the mail is taken from a mail alone.
+    describe("and takes the code from a mail alone", () => {
+      const channels = (waits: ReturnType<typeof codeWaits>) =>
+        waits.registerCodeWait.mock.calls.map(([wait]) => wait.channel);
+      const typed = () =>
+        fake.state.messages.flatMap((entry) =>
+          ((entry as { values?: { slot: string; value: string }[] }).values ?? []).flatMap(
+            ({ slot, value }) => (slot === "sent-code" ? [value] : []),
+          ),
+        );
+      beforeEach(() => {
+        fake.state.destinationOption = { ok: true, channel: "email", recipient: "unknown" };
+      });
+
+      it("replaces the wait for either channel before the press, and types no code of it", async () => {
+        const waits = codeWaits();
+        const brings = waits.awaitCodeWait.getMockImplementation()!;
+        // The first holds a mail from before the choice.
+        waits.awaitCodeWait.mockImplementation(async (handle, options) => ({
+          ...(await brings(handle, options)),
+          ...(handle.id === "synthetic-wait-1" ? { value: "111111" } : {}),
+        }));
+        const { status } = await begin("authenticated", { waits });
+        expect(channels(waits)).toEqual(["any", "email"]);
+        expect(waits.clicksAtRegister).toEqual([[], ["login"]]);
+        expect(waits.removeCodeWait.mock.calls.map(([{ id }]) => id)).toEqual(["synthetic-wait-1"]);
+        expect(waits.awaitCodeWait.mock.calls.map(([{ id }]) => id)).toEqual(["synthetic-wait-2"]);
+        expect(typed()).toEqual(["482913"]);
+        expect(status()).toMatchObject({ codeBy: "email" });
+      });
+
+      it("presses nothing when that wait cannot be registered", async () => {
+        const waits = codeWaits();
+        const register = waits.registerCodeWait.getMockImplementation()!;
+        waits.registerCodeWait.mockImplementation(async (request) =>
+          request.channel === "email" ? { kind: "failed", error: "refused" } : register(request),
+        );
+        const { handlers, status } = await begin("watching", { waits });
+        expect(clicks()).toEqual(["login"]);
+        expect(handlers()).toEqual([["code-destination", "no-code-wait"]]);
+        expect(status()).not.toHaveProperty("codeBy");
+      });
+
+      it("does so on a first login, whose code page the judge learns after the choice", async () => {
+        const waits = codeWaits();
+        const { handlers: _handlers, ...none } = bank;
+        const chosen = parseLoginRecipe({ ...none, revision: 2, handlers: [destination] });
+        const judge: LoginGeneration["judge"] = async (...args) => {
+          args[4]?.();
+          const { path } = args[3] as { path: string };
+          if (path !== "/address")
+            return { verdict: "challenge", recipe: parseLoginRecipe({ ...bank, revision: 3 }) };
+          const executes = fake.state.onExecute!;
+          fake.state.onExecute = async (message, tabId) => {
+            await executes(message, tabId);
+            if (clicks().at(-1) === "next") describeCodePage();
+          };
+          return { verdict: "challenge", recipe: chosen };
+        };
+        describeAddressPage();
+        const learned = parseLoginRecipe({ ...none, revision: 1 });
+        await begin("authenticated", { waits, judge, learned });
+        expect(channels(waits)).toEqual(["any", "email"]);
+        expect(clicks()).toEqual(["login", "next", "confirm"]);
+      });
+
+      it.each(["sms", "email"] as const)(
+        "takes either where the site sent the code without a choice (%s)",
+        async (came) => {
+          fake.state.codeSent = new Set(["code"]);
+          const waits = codeWaits(came);
+          const after = { ...pages, login: pages["next"]! };
+          await begin("authenticated", { waits, after });
+          expect(channels(waits)).toEqual(["any"]);
+          expect(clicks()).toEqual(["login", "confirm"]);
+        },
+      );
+    });
+
+    it("gives the page no username that is no address", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "differs" };
+      await run("authenticated", { waits: codeWaits(), username: async () => "synthetic-id" });
+      expect(asked()).toHaveLength(1);
+      expect(asked()[0]).not.toHaveProperty("username");
+      expect(clicks()).toEqual(["login", "next", "confirm"]);
+    });
+
+    it("leaves an address that is not the item's username to the person, and keeps the wait", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "differs" };
+      const waits = codeWaits();
+      const { handlers, report } = await begin("reconciling", {
+        waits,
+        username: async () => "person@example.com",
+      });
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.removeCodeWait).not.toHaveBeenCalled();
+      expect(handlers()).not.toContainEqual(["code-destination", "entered"]);
+      expect(
+        report.mock.calls.flatMap(([value]) =>
+          value.type === "handler" && value.outcome === "not-shown" ? [value.why] : [],
+        ),
+      ).toContain("code-recipient");
+    });
+
+    // An address the page draws only later is compared in the task of the press.
+    it("gives the press the username on a page that compares, though it shows no address yet", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "uncompared" };
+      const username = async () => "person@example.com";
+      await run("authenticated", { waits: codeWaits(), username });
+      expect(clicks()).toEqual(["login", "next", "confirm"]);
+      expect(
+        fake.state.messages.flatMap((entry) =>
+          entry.type === "login.execute"
+            ? ((entry as { destination?: object }).destination ?? [])
+            : [],
+        ),
+      ).toEqual([{ username: "person@example.com", channel: "email" }]);
+    });
+
+    // The password's fill, which compares the account too, had it.
+    const lost = async () => {
+      if (clicks().length > 0) throw new RemoteReadError(true);
+      return "person@example.com";
+    };
+    it("reads no username for a page that compares none", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "unknown" };
+      // The code that comes is still held to the username.
+      await begin("watching", { waits: codeWaits(), username: lost });
+      expect(asked()).toHaveLength(1);
+      expect(clicks()).toEqual(["login", "next"]);
+    });
+
+    it("leaves the page to the person when a remote vault did not give the username", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "fits" };
+      const { handlers } = await begin("reconciling", { waits: codeWaits(), username: lost });
+      expect(asked().filter((entry) => "username" in entry)).toEqual([]);
+      expect(handlers()).not.toContainEqual(["code-destination", "entered"]);
+      expect(clicks()).toEqual(["login"]);
+    });
+
+    it("presses nothing on a page that offers no such option any more", async () => {
+      fake.state.destinationOption = { ok: false };
+      await begin("reconciling", { waits: codeWaits() });
+      expect(clicks()).toEqual(["login"]);
+    });
+
+    // The judge read the page as one of phone numbers alone, and no code page is known yet.
+    it("waits for a mail where the recipe names the other channel", async () => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "unknown" };
+      const waits = codeWaits();
+      await begin("reconciling", {
+        waits,
+        learned: parseLoginRecipe({ ...bank, handlers: [{ ...destination, channel: "sms" }] }),
+      });
+      expect(clicks()).toEqual(["login", "next"]);
+      expect(waits.registerCodeWait.mock.calls.map(([wait]) => wait.channel)).toEqual([
+        "sms",
+        "email",
+      ]);
+    });
+  });
+
+  // A page whose buttons are the ways to confirm the sign-in (amendment of 2026-12-30).
+  describe("the button of a mailed code after a password", () => {
+    const mail = { kind: "email-code" as const, path: "/address", target: target("next") };
+    const app = { kind: "authenticator" as const, path: "/address", target: target("app") };
+    const known = (...handlers: object[]) => parseLoginRecipe({ ...bank, handlers });
+    const channels = (waits: ReturnType<typeof codeWaits>) =>
+      waits.registerCodeWait.mock.calls.map(([wait]) => wait.channel);
+    beforeEach(() => {
+      fake.state.destinationOption = { ok: true, channel: "email", recipient: "fits" };
+    });
+
+    it("is pressed for a mail alone, and its code typed", async () => {
+      const waits = codeWaits();
+      const username = async () => "person@example.com";
+      expect(
+        await run("authenticated", { waits, learned: known(mail, sentCode), username }),
+      ).toEqual([
+        ["email-code", "entered"],
+        ["sent-code", "entered"],
+      ]);
+      expect(clicks()).toEqual(["login", "next", "confirm"]);
+      expect(channels(waits)).toEqual(["any", "email"]);
+      expect(waits.clicksAtRegister).toEqual([[], ["login"]]);
+      const press = fake.state.messages.find(
+        (entry) => entry.type === "login.execute" && "emailCodeChoice" in entry,
+      );
+      expect(press).toMatchObject({
+        emailCodeStrict: true,
+        destination: { username: "person@example.com", channel: "email" },
+      });
+      expect(
+        fake.state.messages.findLast((entry) => entry.type === "login.destination.option"),
+      ).toMatchObject({ emailCodeChoice: true, username: "person@example.com" });
+    });
+
+    // The page shows more ways than one mail and one phone, or another's address.
+    it.each<[string, () => void, string]>([
+      ["other ways", () => (fake.state.unusable = new Set(["next"])), "code-destinations"],
+      [
+        "another address",
+        () => (fake.state.destinationOption = { ok: true, channel: "email", recipient: "differs" }),
+        "code-recipient",
+      ],
+    ])("is the person's beside %s, whose code is typed either way", async (_, change, why) => {
+      change();
+      const waits = codeWaits("sms");
+      const { h, reach, report } = await begin("reconciling", {
+        waits,
+        learned: known(mail, sentCode),
+        username: async () => "person@example.com",
+      });
+      expect(clicks()).toEqual(["login"]);
+      expect(waits.removeCodeWait).not.toHaveBeenCalled();
+      expect(
+        report.mock.calls.flatMap(([value]) =>
+          value.type === "handler" && value.outcome === "not-shown" ? [value.why] : [],
+        ),
+      ).toContain(why);
+      show(pages["next"]);
+      await h.hello({ documentId: "verify" }, false);
+      await reach("authenticated");
+      expect(channels(waits)).toEqual(["any"]);
+      expect(clicks()).toEqual(["login", "confirm"]);
+    });
+
+    it("gives way to an authenticator app's button for an item that has its code", async () => {
+      const shown = { ...pages, login: { path: "/address", present: ["next", "app"] } };
+      await run("reconciling", {
+        waits: codeWaits(),
+        learned: known(mail, app, sentCode),
+        totp: true,
+        after: { ...shown, app: { path: "/app", present: ["unknown"] } },
+      });
+      expect(clicks()).toEqual(["login", "app"]);
+    });
+
+    it("is not pressed without a wait for the mail", async () => {
+      expect(await run("watching", { learned: known(mail, sentCode) })).toEqual([
+        ["email-code", "no-code-wait"],
+      ]);
+      expect(clicks()).toEqual(["login"]);
+    });
+  });
+
   // Two addresses or more: the choice is the person's, and the code after it is still typed
   // (owner, 2026-12-24).
   describe("after the person chose where the code goes", () => {
@@ -412,6 +703,23 @@ describe("choosing where a sign-in's code goes (ADR 0092)", () => {
       expect(executed().flatMap((entry) => entry.codeChosen ?? [])).toEqual(["person", "person"]);
       expect(waits.registerCodeWait).toHaveBeenCalledOnce();
       expect(waits.ackCodeWait).toHaveBeenCalledOnce();
+    });
+
+    it("types a text message's code where the recipe only knows a page that mails it", async () => {
+      const waits = codeWaits("sms");
+      const learned = parseLoginRecipe({ ...bank, handlers: [destination] });
+      const known = parseLoginRecipe({ ...bank, revision: learned.revision + 1 });
+      const { h, reach } = await begin("watching", { waits, judge: challenge, learned });
+      // The one for a mail alone, from before the password, gave way before the person chose.
+      expect(waits.registerCodeWait.mock.calls.map(([wait]) => wait.channel)).toEqual([
+        "email",
+        "any",
+      ]);
+      expect(waits.removeCodeWait.mock.calls.map(([{ id }]) => id)).toEqual(["synthetic-wait-1"]);
+      h.recipes.recipe.mockResolvedValue(known);
+      await personChooses(h);
+      await reach("authenticated");
+      expect(clicks()).toEqual(["login", "confirm"]);
     });
 
     it("does so on a first login, whose pages the judge learns", async () => {

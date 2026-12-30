@@ -47,16 +47,19 @@ export function shownAccounts(text: string): string[] {
 
 /**
  * Whether `username` fits `shown`, where each run of `*` stands for one or more unknown
- * characters, ignoring case. A linear wildcard match: a page cannot make it backtrack.
+ * characters, or with `empty` also for none, ignoring case. A linear wildcard match: a page
+ * cannot make it backtrack.
  */
-export function fits(shown: string, username: string): boolean {
+export function fits(shown: string, username: string, { empty = false } = {}): boolean {
   // `one` is any one character and `many` any number; a `*` in the username is literal.
   const one = Symbol("one");
   const many = Symbol("many");
   const pattern = shown
     .toLowerCase()
     .split(/(\*+)/u)
-    .flatMap((part, index): (string | symbol)[] => (index % 2 ? [one, many] : [...part]));
+    .flatMap((part, index): (string | symbol)[] =>
+      index % 2 ? (empty ? [many] : [one, many]) : [...part],
+    );
   const text = [...username.toLowerCase()];
   let p = 0;
   let t = 0;

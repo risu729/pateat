@@ -2,10 +2,13 @@ import {
   agreesToSend,
   asksForCodeDestination,
   asksToSendCode,
+  codeGoesBy,
   declinesToSend,
   destinationsIn,
   goesOnToCode,
+  goesOnToDestination,
   offersToSendCode,
+  registersDevice,
   sendsCode,
   type LoginTarget,
   type PageTexts,
@@ -13,7 +16,13 @@ import {
 import { landmarks } from "../observation/extract-controls";
 import { visibleText } from "../observation/extract-text";
 import { showsAnyAmount } from "./amount";
-import { closestAcross, flatContains, queryAll } from "./shadow";
+import {
+  chosenDestination,
+  chrome,
+  destinationRadio,
+  type DestinationShown,
+} from "./destination-radio";
+import { closestAcross, flatContains, flatParent, queryAll } from "./shadow";
 import { findTargets, visible } from "./targets";
 import {
   controlName,
@@ -28,16 +37,18 @@ import {
 } from "./text";
 
 // The page of a sign-in that asks where to send a one-time code (ADR 0092 amendment of
-// 2026-12-24): its button is pressed only while the page offers one address or number, which
-// is chosen first, and asks for nothing else; the question it then asks, whether to send the
-// code there, is answered only when its words say exactly that. Only fixed codes leave this
-// file, never an address, a number or any other text of the page.
+// 2026-12-24): its button is pressed only while the page offers one address or number, or one
+// address beside one phone (amendment of 2026-12-30), which is chosen first, and asks for
+// nothing else; the question it then asks, whether to send the code there, is answered only
+// when its words say exactly that. Only fixed codes leave this file, never an address, a number
+// or any other text of the page.
 
 /**
  * Why a page is not one whose code Pateat sends: `code-task`, its headings do not ask where
  * to send a code, or its button does not only go on; `code-beside`, it also shows an input to
- * fill, an amount or an open dialog; `code-destinations`, it does not show exactly one
- * address or number to choose, nor says where the one button that sends the code sends it.
+ * fill, a ticked box, an amount or an open dialog, or beside a choice any box or list;
+ * `code-destinations`, it does not show exactly one address or number to choose, or one address
+ * beside one phone, nor says where the one button that sends the code sends it.
  */
 export type DestinationMiss = "code-task" | "code-beside" | "code-destinations";
 
@@ -156,7 +167,21 @@ function sendsThere(document: Document, only: HTMLElement): boolean {
 }
 
 /**
- * The page's control that `target` names and its one address or number, when the page asks
+ * Such a page's button, the radio button to choose before it, and the page's others. It is
+ * `strict` where there is something to choose between or the button only says that it issues
+ * something (ADR 0092 amendment of 2026-12-30): what the page says of the device, and whose
+ * address it shows, then decide too.
+ */
+export type CodeDestination = {
+  control: HTMLElement;
+  radio: HTMLInputElement | undefined;
+  others: readonly HTMLInputElement[];
+  strict: boolean;
+};
+
+/**
+ * The page's control that `target` names and the radio button of the address or number to
+ * choose ({@link destinationRadio}), with the page's `others`, when the page asks
  * only where to send a sign-in's one-time code, else why not. The control may still be
  * disabled, as one is until an address is chosen. Without a radio button the page has nothing
  * to choose, and counts when it says where the code goes ({@link sendsThere}).
@@ -164,22 +189,23 @@ function sendsThere(document: Document, only: HTMLElement): boolean {
 export function codeDestination(
   document: Document,
   target: LoginTarget,
-):
-  | { control: HTMLElement; radio: HTMLInputElement | undefined }
-  | { miss: DestinationMiss }
-  | undefined {
+): CodeDestination | { miss: DestinationMiss } | undefined {
   const [only, other] = findTargets(document, target, { links: true });
   if (other !== undefined || !control(only)) return undefined;
   const choosing = asksForCodeDestination(shownHeadings(document), document.title);
-  const asks = choosing && says(only, goesOnToCode);
+  const radios = queryAll<HTMLInputElement>(document, "input[type='radio' i]").filter(offered);
+  const goesOn = says(only, goesOnToCode);
   const sends = sendsThere(document, only);
+  const strict = !goesOn || radios.length > 1;
+  const asks = choosing && (strict ? onlySends(document, only) : goesOn);
   if (!asks && !sends) return { miss: "code-task" };
   if (!asksNothing(document, only) || (!asks && showsAnyAmount(document.body)))
     return { miss: "code-beside" };
-  const radios = queryAll<HTMLInputElement>(document, "input[type='radio' i]").filter(offered);
-  const [radio] = radios;
+  // A box may register the browser with the same press.
+  if (offersMore(document, only, strict)) return { miss: "code-beside" };
+  const radio = destinationRadio(radios);
   if (
-    radios.length > 1 ||
+    (radios.length > 0 && radio === undefined) ||
     // Only a page that asks where the code goes says what its radio button chooses.
     (radio !== undefined && !asks) ||
     // Without one, a page that asks has the person choose in a way not read here.
@@ -193,14 +219,89 @@ export function codeDestination(
     )
   )
     return { miss: "code-destinations" };
-  return { control: only, radio };
+  return { control: only, radio, others: radios.filter((entry) => entry !== radio), strict };
 }
 
-/** Chooses the page's one address or number with a click, so the page's own handlers run. */
-export function chooseDestination(radio: HTMLInputElement): boolean {
-  if (!radio.checked) radio.click();
-  return radio.checked;
+/**
+ * Whether the button goes on from a page that asks where to send a code, and the page, read
+ * whole, does not speak of registering the device.
+ */
+function onlySends(document: Document, only: HTMLElement): boolean {
+  const page = pageTexts(document);
+  // The lines alone, each a sentence or a part of one.
+  const texts = page && { ...page, near: page.lines };
+  return (
+    texts !== undefined &&
+    says(only, (text) => goesOnToDestination(text, () => texts)) &&
+    !registersDevice(texts)
+  );
 }
+
+/**
+ * Where such a page has the code sent, as it shows: by the option chosen
+ * ({@link chosenDestination}), or without one by its sentence. Only fixed words leave the
+ * document.
+ */
+export function shownDestination(
+  document: Document,
+  { radio, others, strict }: CodeDestination,
+  username: string | undefined,
+): DestinationShown {
+  if (radio) return chosenDestination(radio, others, { strict, username });
+  const page = pageTexts(document);
+  const channel = page && codeGoesBy([...page.headings!, ...page.near]);
+  return { ...(channel ? { channel } : {}), recipient: "unknown" };
+}
+
+/** Whether a control is outside the page's header, navigation and footer. */
+export const outsideChrome = (element: Element): boolean => closestAcross(element, chrome) === null;
+
+/**
+ * Whether `element` is in a part of the page that stays in place while the page scrolls and
+ * does not hold `only`: a cookie notice, a chat's button or one back to the top.
+ */
+export function inWidget(element: Element, only: HTMLElement): boolean {
+  for (
+    let part: Element | null = element;
+    part && !flatContains(part, only);
+    part = flatParent(part)
+  )
+    if (/^(?:fixed|sticky)$/u.test(getComputedStyle(part).position)) return true;
+  return false;
+}
+/** Whether the press of `only` may submit `box`, wherever it is drawn. */
+const submittedWith = (box: Element, only: HTMLElement) => {
+  const form = closestAcross(only, "form");
+  return (
+    form !== null &&
+    (flatContains(form, box) || (box instanceof HTMLInputElement && box.form === form))
+  );
+};
+
+/**
+ * Whether the page shows a ticked box, or with `any` a box or a list, beside the choice that
+ * `only` belongs to: outside its header, navigation and footer, and its widgets
+ * ({@link inWidget}) unless they are in the same form.
+ */
+export const offersMore = (document: Document, only: HTMLElement, any: boolean): boolean =>
+  [
+    ...queryAll<HTMLInputElement>(document, "input[type='checkbox' i]").filter(
+      (box) => offered(box) && (any || box.checked),
+    ),
+    ...queryAll(document, listed).filter(
+      (element) =>
+        !(element instanceof HTMLInputElement) &&
+        element instanceof HTMLElement &&
+        visible(element) &&
+        (any ||
+          element.matches(
+            "[role='checkbox' i][aria-checked='true' i], [role='switch' i][aria-checked='true' i]",
+          )),
+    ),
+  ].some(
+    (element) =>
+      outsideChrome(element) && (!inWidget(element, only) || submittedWith(element, only)),
+  );
 
 /** The shown controls whose text passes `test`. */
 export const controlsThat = (document: Document, test: (text: string) => boolean) =>

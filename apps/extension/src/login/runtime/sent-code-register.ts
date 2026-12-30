@@ -1,10 +1,10 @@
 import {
   attemptPlan,
   loginStepEffect,
+  parseAttemptMetadata,
   type LocalSettings,
   type LoginAttemptMetadata,
   type LoginRecipe,
-  type LoginRoute,
 } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import * as v from "valibot";
@@ -15,7 +15,7 @@ import {
 } from "../../service/code-waits";
 import type { CodeWaitChannel } from "../code-wait-wire";
 import { titleReplySchema } from "../wire";
-import { current, send } from "./attempt";
+import { current, save, send } from "./attempt";
 import { idle, terminal } from "./attempt-state";
 import { confirmCodeIn, endConfirmCodes, type ConfirmCodeWait } from "./confirm-code-wait";
 import {
@@ -39,19 +39,13 @@ import type { Execution, LiveDocument } from "./types";
  * may send one page's code by SMS at one login and by email at the next, so the channel the
  * judge read once says nothing of this login's (ADR 0092 amendment of 2026-12-27). Without one,
  * that of the choice Pateat makes itself: the one every `code-destination` handler names, email
- * for an `email-code` one on the `sent` route, which alone enters it. Undefined for a recipe
- * with none of them.
+ * for an `email-code` one. Undefined for a recipe with none of them.
  */
-export function sentCodeChannel(
-  recipe: LoginRecipe,
-  route?: LoginRoute,
-): "email" | "sms" | "any" | undefined {
+export function sentCodeChannel(recipe: LoginRecipe): "email" | "sms" | "any" | undefined {
   const channels = new Set(
     (recipe.handlers ?? []).flatMap((handler) =>
       handler.kind === "email-code"
-        ? route === "sent"
-          ? ["email" as const]
-          : []
+        ? ["email" as const]
         : handler.kind === "sent-code"
           ? ["email" as const, "sms" as const]
           : handler.kind === "code-destination"
@@ -64,11 +58,21 @@ export function sentCodeChannel(
 }
 
 /**
+ * The channel this login's wait asks for: a mail alone once Pateat chose one on a page that
+ * offers it (`codeBy`, ADR 0092 amendment of 2026-12-30), else {@link sentCodeChannel}'s.
+ */
+const codeChannelOf = ({
+  recipe,
+  metadata,
+}: Pick<Execution, "recipe" | "metadata">): CodeWaitChannel | undefined =>
+  metadata.codeBy ?? sentCodeChannel(recipe);
+
+/**
  * What a login's wait asks for (ADR 0092): on the `sent` route (delivery 8), a `link` when
  * the recipe knows only a page that says a link was sent, a `code` when it knows only code
  * pages, and either (`any`) when it knows both or neither yet, as on its first run, where the
  * press comes before the judge names the next page. A code is taken on
- * {@link sentCodeChannel}'s channel, and a link comes only by email, so an `any` wait is on
+ * {@link codeChannelOf}'s channel, and a link comes only by email, so an `any` wait is on
  * `email` only when that is email too. On another route, a code, and a known page's link where
  * the login follows one ({@link followsSentLink}). Undefined for a login on another route whose
  * recipe has no such handler.
@@ -76,7 +80,7 @@ export function sentCodeChannel(
 export function sentWaitOf(
   run: Pick<Execution, "recipe" | "metadata">,
 ): { kind: CodeWaitKind; channel: CodeWaitChannel } | undefined {
-  const codes = sentCodeChannel(run.recipe, run.metadata.route);
+  const codes = codeChannelOf(run);
   const links =
     followsSentLink(run) && (run.recipe.handlers ?? []).some((handler) => handler.kind === "link");
   if (run.metadata.route !== "sent" && !links)
@@ -353,7 +357,7 @@ export async function widenLinkWait(
     rt,
     run,
     wait,
-    { kind: "any", channel: "any" },
+    { kind: "any", channel: run.metadata.codeBy ?? "any" },
     {
       link: true,
       ...(scope ? { scope } : {}),
@@ -449,15 +453,15 @@ async function register(
 /**
  * The login's wait, registered now when it has none. One registered before the login knew
  * its code page (`awaitFirstCode`) is that page's from here on: it takes only a code of
- * {@link sentCodeChannel}'s channel, and the person sees it.
+ * {@link codeChannelOf}'s channel, and the person sees it.
  */
 export async function registerSentCode(
   rt: Runtime,
   run: Execution,
   /** The page the login reached says a link was sent, so a wait for one is right. */
   onLinkPage = false,
-  /** What a new wait takes instead, for a code Pateat is about to ask for by this channel. */
-  chosen?: "email" | "sms",
+  /** What a new wait takes instead: the channel Pateat is about to ask by, or the person's. */
+  chosen?: CodeWaitChannel,
 ): Promise<SentCodeWait | undefined> {
   const pending = rt.firstCodes.get(run.metadata.id);
   if (pending) {
@@ -509,7 +513,7 @@ export async function registerSentCode(
       delete known.scope;
       delete known.beyond;
       delete known.kept;
-      known.channel = sentCodeChannel(run.recipe, run.metadata.route) ?? known.channel;
+      known.channel = codeChannelOf(run) ?? known.channel;
       showSentCode(rt, known, !known.arrived);
       return known;
     }
@@ -620,17 +624,40 @@ export function awaitFirstCode(rt: Runtime, run: Execution): void {
 }
 
 /**
- * Keeps, or registers, the wait of a login that left the choice of its code's address to the
- * person, before they choose, so the code of the page after it is typed (owner, 2026-12-24).
+ * Has the login's wait take a code by either channel, as the person, who chooses where it goes,
+ * may take the phone (ADR 0092 amendment of 2026-12-30). One the service holds for one channel
+ * alone stands until the new one is registered.
  */
-export async function awaitPersonsDestination(
+export async function awaitPersonsChannel(
   rt: Runtime,
   run: Execution,
-  channel: "email" | "sms",
+  wait: SentCodeWait,
 ): Promise<void> {
-  if (!(await destinationWait(rt, run, channel))) return;
-  const wait = rt.sentCodes.get(run.metadata.id);
-  if (wait) wait.personChooses = true;
+  wait.personChooses = true;
+  if (wait.handle.channel === "any" || wait.arrived || wait.ended) return;
+  await replaceWait(
+    rt,
+    run,
+    wait,
+    { kind: wait.kind, channel: "any" },
+    { personChooses: true },
+    () => !wait.arrived && !wait.ended,
+  );
+}
+
+/**
+ * Keeps, or registers, the wait of a login that left the choice of its code's address to the
+ * person, before they choose, so the code of the page after it is typed (owner, 2026-12-24),
+ * whichever way they take ({@link awaitPersonsChannel}).
+ */
+export async function awaitPersonsDestination(rt: Runtime, run: Execution): Promise<void> {
+  // A mail that Pateat chose on the page before no longer decides how the code comes.
+  if (run.metadata.codeBy) {
+    run.metadata = parseAttemptMetadata({ ...run.metadata, codeBy: undefined });
+    await save(rt, run);
+  }
+  const wait = await registerSentCode(rt, run, false, "any");
+  if (wait && !wait.stopped) await awaitPersonsChannel(rt, run, wait);
 }
 
 /**
@@ -641,7 +668,7 @@ export async function awaitPersonsDestination(
  */
 export async function awaitCodeAfterLink(rt: Runtime, run: Execution): Promise<void> {
   const { id } = run.metadata;
-  const channel = sentCodeChannel(run.recipe, run.metadata.route);
+  const channel = codeChannelOf(run);
   await rt.sentCodes.get(id)?.next;
   const link = rt.sentCodes.get(id);
   if (channel === undefined || !link?.link || !link.delivered || link.stopped) return;
@@ -656,23 +683,27 @@ const brings = (wait: SentCodeWait | undefined, channel: "email" | "sms") =>
 /**
  * Whether the login has a wait that can bring the code a `code-destination` handler has the
  * site send by `channel` (ADR 0092 amendment of 2026-12-24): its own, or a new one in place of
- * one for the other channel, registered before the judge learned the handler. None once the
- * person stopped it.
+ * one for the other channel, registered before the judge learned the handler. `chosen` is the
+ * channel of the option the page now offers, where it is another than the handler's
+ * (amendment of 2026-12-30). None once the person stopped it.
  */
 export async function destinationWait(
   rt: Runtime,
   run: Execution,
   channel: "email" | "sms",
+  chosen?: "email" | "sms",
 ): Promise<boolean> {
-  const wait = await registerSentCode(rt, run);
-  if (!wait || wait.stopped || brings(wait, channel)) return brings(wait, channel);
+  const by = chosen ?? channel;
+  const wait = await registerSentCode(rt, run, false, chosen);
+  if (!wait || wait.stopped || brings(wait, by)) return brings(wait, by);
   forgetSentCode(rt, run.metadata.id);
-  return brings(await registerSentCode(rt, run), channel);
+  return brings(await registerSentCode(rt, run, false, chosen), by);
 }
 
 /**
- * Whether another login of the site waits for a code: one sent now could be either's. The wait
- * of a page after a login (`confirm`) gives way instead (`dropFirstCodes`).
+ * Whether another login of the site waits for a code: one sent now could be either's. One whose
+ * time on the service ran out takes none any more (amendment of 2026-12-30), and that of a page
+ * after a login (`confirm`) gives way instead (`dropFirstCodes`).
  */
 function anotherWaits(rt: Runtime, run: Execution): boolean {
   const site = registrableSite(run.recipe.origin);
@@ -684,7 +715,8 @@ function anotherWaits(rt: Runtime, run: Execution): boolean {
       !wait.first &&
       !wait.confirm &&
       !wait.ended &&
-      !wait.stopped,
+      !wait.stopped &&
+      Date.now() < wait.handle.expires,
   );
 }
 
@@ -705,6 +737,29 @@ export async function freshDestinationWait(
   forgetSentCode(rt, run.metadata.id);
   const wait = await registerSentCode(rt, run, false, channel);
   return brings(wait, channel) && !anotherWaits(rt, run);
+}
+
+/**
+ * The same for a press that chooses a mail on a page that shows the choice (ADR 0092 amendment
+ * of 2026-12-30): only a wait the service itself holds for a mail alone keeps a text message's
+ * code out, so one it holds for either channel is replaced, not told apart here. The one the
+ * login has stays only while it is such a wait and brought nothing yet.
+ */
+export async function mailWait(rt: Runtime, run: Execution): Promise<boolean> {
+  const { id } = run.metadata;
+  await rt.firstCodes.get(id)?.done;
+  await rt.sentCodes.get(id)?.next;
+  if (!current(rt, run) || anotherWaits(rt, run)) return false;
+  const wait = rt.sentCodes.get(id);
+  const stands =
+    wait !== undefined &&
+    wait.handle.channel === "email" &&
+    wait.kind !== "link" &&
+    !wait.arrived &&
+    !wait.ended &&
+    Date.now() < wait.handle.expires;
+  if (!stands) return freshDestinationWait(rt, run, "email");
+  return !wait.stopped && brings(await registerSentCode(rt, run, false, "email"), "email");
 }
 
 /**

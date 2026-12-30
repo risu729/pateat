@@ -35,8 +35,6 @@ import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { changedSincePress, quietSinceError } from "./content-responses";
 import { detailFill } from "./content-detail-fill";
-import { askedQuestion } from "../page/question";
-import { cardHints } from "../page/card-hints";
 import { matchingUsername, sharedSiteValue, siteUntouched, siteValue } from "../page/site-values";
 import { commandSchema, LOGIN_STEP_WAIT_MS, reconnectSchema } from "./wire";
 import type { ContentSession } from "./content-session";
@@ -62,6 +60,7 @@ import {
   clearOffSignIn,
 } from "./content-dom";
 import { executeNative } from "./content-execute";
+import { asksPage, pageAnswer } from "./content-page-answer";
 import { stateWait } from "./content-state-wait";
 import { signInPageFacts } from "./content-registration";
 import { codeGone } from "./content-code-gone";
@@ -215,22 +214,8 @@ export function createContentListener(context: ContentSession) {
       if (context.sso.cancelled(context.filledAttempt ?? "")) forgetTyped(context);
       return later;
     }
-    if (command.type === "login.detail.question") {
-      const found = context.cancelled || pagePath() !== command.path ? [] : matches(command.target);
-      const input = found.length === 1 ? found[0] : undefined;
-      const index = writable(input) ? askedQuestion(input, command.names) : undefined;
-      respond(index === undefined ? { ok: true } : { ok: true, index });
-      return false;
-    }
-    if (command.type === "login.detail.card") {
-      // Only the hint tokens leave this handler, never the page's text (ADR 0061).
-      const found = context.cancelled || pagePath() !== command.path ? [] : matches(command.target);
-      const input = found.length === 1 ? found[0] : undefined;
-      respond(
-        writable(input)
-          ? { ok: true, ...cardHints(input, document.title) }
-          : { ok: true, last4: [], brands: [] },
-      );
+    if (asksPage(command)) {
+      respond(pageAnswer(command, context.cancelled));
       return false;
     }
     if (command.type === "login.detail.fill") {

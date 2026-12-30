@@ -13,7 +13,7 @@ import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
 import { codeDestination } from "./code-destination";
 import { ownCodeDestination, saysCodeSentAlready } from "./own-code-destination";
-import { emailCodeButton } from "./email-code-choice";
+import { emailCodeChoice } from "./email-code-choice";
 import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
 import { isClickLayer, showsStep } from "./overlaid-control";
@@ -219,6 +219,20 @@ function ownDestinationCheck(document: Document, target: LoginMarkerTarget): Tar
   const page = ownCodeDestination(document, target);
   return page === undefined ? "not-clickable" : "miss" in page ? page.miss : "ok";
 }
+/** Whether a target must be the button of a mailed code, by either rule. */
+const takesMailedCode = (require: TargetRequirement | undefined) =>
+  require === "email-code-choice" || require === "email-code-choice-strict";
+/** The same for the button of a mailed code ({@link emailCodeChoice}). */
+function emailChoiceCheck(
+  document: Document,
+  target: LoginMarkerTarget,
+  require: TargetRequirement | undefined,
+): TargetCheck {
+  const page = emailCodeChoice(document, target, {
+    strict: require === "email-code-choice-strict",
+  });
+  return page === undefined ? "unusable" : "miss" in page ? page.miss : "ok";
+}
 /** What a field about to be filled must be. */
 const filling: ReadonlySet<TargetRequirement | undefined> = new Set([
   "writable",
@@ -374,7 +388,7 @@ export function targetState(
       !(signInInput(element) && (shown || !inClosedDialog(element)))) ||
     (require === "password-choice" && !passwordChoice(element, { fragment })) ||
     (require === "authenticator-choice" && !authenticatorChoice(element)) ||
-    (require === "email-code-choice" && emailCodeButton(document, target) !== element) ||
+    (takesMailedCode(require) && emailChoiceCheck(document, target, require) !== "ok") ||
     (require === "passkey-button" && !passkeyControl(element, target)) ||
     (require === "passkey-heading-button" && !headsPasskeyButton(document, element!)) ||
     (require === "totp-code" && !(writable(element) && codeFieldSource(element) !== "sent")) ||
@@ -424,7 +438,8 @@ export function targetState(
  * `sent-code`, one whose page does not say its code was sent (`code-not-sent`) or that holds
  * a value (`code-typed`), and for `chosen-code` one whose page names an authenticator app or
  * that holds a value; for `code-destination`, why the page is not one whose code Pateat sends
- * (`code-task`, `code-beside`, `code-destinations`), and so for `own-code-destination`, also
+ * (`code-task`, `code-beside`, `code-destinations`), and so for `email-code-choice`, whose button
+ * is not chosen, and for `own-code-destination`, also
  * when it sent one (`code-sent`) or its input holds a value (`code-typed`). Never any text or
  * value of the page.
  */
@@ -456,6 +471,8 @@ export function targetCheck(
     return destinationCheck(document, target);
   if (require === "own-code-destination" && element instanceof HTMLElement && visible(element))
     return ownDestinationCheck(document, target);
+  if (takesMailedCode(require) && element instanceof HTMLElement && visible(element))
+    return emailChoiceCheck(document, target, require);
   // The input and button tests require the content script's visibility first: an element
   // it does not see is named by why, apart from one that shows but takes no input.
   if ((writing || clicking) && element instanceof HTMLElement && !visible(element))

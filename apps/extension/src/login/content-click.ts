@@ -13,18 +13,21 @@ import {
 } from "../page/target-state";
 import {
   answersShown,
-  chooseDestination,
   codeDestination,
+  control as shownControl,
   controlTexts,
   sendConfirmation,
+  shownDestination,
   showsField,
   takesClick,
+  type CodeDestination,
 } from "../page/code-destination";
+import type { DestinationShown } from "../page/destination-radio";
 import { ownCodeDestination, pressDone, shownBeside } from "../page/own-code-destination";
 import { pageChange } from "../page/page-change";
 import { beforePress, staySignedInAnswer, type BeforePress } from "../page/stay-signed-in";
 import { authenticatorChoice } from "../page/authenticator-choice";
-import { emailCodeButton } from "../page/email-code-choice";
+import { emailCodeChoice, mailShown } from "../page/email-code-choice";
 import { unreadyForm } from "../page/fill-checks";
 import { clickDestinations } from "../page/form-destination";
 import { listChoice } from "../page/account-list";
@@ -68,6 +71,29 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   };
   // A disabled button left to the person beside an unsolved CAPTCHA (ADR 0029, S4).
   let leftForCaptcha = false;
+  // Whether the page still has the code sent where the login waits for it (ADR 0092 amendment
+  // of 2026-12-30).
+  const awaited = (shown: DestinationShown) =>
+    shown.recipient !== "differs" &&
+    (command.destination?.channel === undefined ||
+      shown.channel === undefined ||
+      shown.channel === command.destination.channel);
+  const sends = (target: LoginTarget): CodeDestination | undefined => {
+    const page = codeDestination(document, target);
+    return page &&
+      !("miss" in page) &&
+      awaited(shownDestination(document, page, command.destination?.username))
+      ? page
+      : undefined;
+  };
+  // The button of a mailed code, while its page offers it (amendments of 2026-12-25 and
+  // 2026-12-30).
+  const mails = (target: LoginTarget): HTMLElement | undefined => {
+    const page = emailCodeChoice(document, target, { strict: command.emailCodeStrict === true });
+    return page && !("miss" in page) && awaited(mailShown(page, command.destination?.username))
+      ? page.control
+      : undefined;
+  };
   if (command.list) {
     // A chooser's click on its list goes where the list's choice is now (ADR 0028).
     const choice = listChoice(document, command.list);
@@ -82,7 +108,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     // One that takes the code itself needs that input still empty (amendment of 2026-12-25).
     const page = step.codeField
       ? ownCodeDestination(document, step.target, step.codeField)
-      : codeDestination(document, step.target);
+      : sends(step.target);
     if (!page || "miss" in page) return fail("structural-mismatch", "target-missing");
     element = page.control;
   } else {
@@ -117,7 +143,7 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
       return fail("structural-mismatch", "target-missing");
     // And an `email-code` handler's while its page still offers a mailed code (ADR 0092
     // amendment of 2026-12-25).
-    if (command.emailCodeChoice && emailCodeButton(document, step.target) !== target)
+    if (command.emailCodeChoice && mails(step.target) !== target)
       return fail("structural-mismatch", "target-missing");
     // And a `passkey` handler's button that a step of the recipe clicks on the same path too,
     // on any page but the passkey's (ADR 0049 amendment of 2026-12-26).
@@ -237,19 +263,22 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     // Read again in the task of each event of the press, the click's own included.
     const unasked = () => pressing() && !context.codeAsked;
     if (step.codeField) await sendCodeHere(step.target, step.codeField, unasked, waiting);
-    else await sendCode(step.target, pressing, waiting);
+    else await sendCode(step.target, pressing, waiting, () => sends(step.target));
     return { ok: true, mutation: "possible" };
   }
+  const leaving = new AbortController();
   const asked = command.codeSubmit
-    ? {
-        before: readingPage(() => beforePress(document, clicked)),
-        leaving: new AbortController(),
-      }
+    ? { before: readingPage(() => beforePress(document, clicked)), leaving }
     : undefined;
-  const leave = () => asked?.leaving.abort();
-  if (asked) window.addEventListener("beforeunload", leave);
+  const mailed = command.emailCodeChoice ? answersShown(document) : undefined;
+  const leave = () => leaving.abort();
+  if (asked || mailed) window.addEventListener("beforeunload", leave);
   try {
-    const pressed = await pressElement(element, pressing);
+    // The ways to choose between are read again in the task of each event of the press.
+    const pressed = await pressElement(
+      element,
+      command.emailCodeStrict ? () => pressing() && mails(step.target) === clicked : pressing,
+    );
     // Stopped before the click, also after an event the page may have answered.
     if (changed) return changed;
     if (pressed === "missed")
@@ -261,6 +290,13 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
             ? fail("cancelled", "operation-expired")
             : fail("structural-mismatch", "target-missing");
     if (asked) await declineToStay(clicked, asked, pressing, waiting);
+    if (mailed)
+      await answerMailQuestion(
+        { control: clicked, target: step.target, before: mailed },
+        pressing,
+        waiting,
+        leaving.signal,
+      );
     return { ok: true, mutation: "possible" };
   } finally {
     window.removeEventListener("beforeunload", leave);
@@ -321,41 +357,54 @@ const ANSWER_MS = 1_000;
 
 /**
  * Makes the site send a sign-in's one-time code (ADR 0092 amendment of 2026-12-24): chooses
- * the page's one address or number, presses its button once that takes a click, and agrees to
- * the question the page then asks when its words say only that the code is sent there
- * (`sendConfirmation`). The page is read again at each of its changes (ADR 0082), until it
- * leaves its path, shows an input to fill, as the code's, or the operation's time ends; a
- * button that goes or turns busy says nothing, as the question may still open. Whatever the page did not
- * allow is left to the person, who finds the page as it is: the login holds the click as any
- * handler's and reads what follows.
+ * the page's one address or number, or the address beside a phone (amendment of 2026-12-30),
+ * presses its button once that takes a click, and agrees to the question the page then asks
+ * when its words say only that the code is sent there (`sendConfirmation`). The page is read
+ * again at each of its changes (ADR 0082), until it leaves its path, shows an input to fill, as
+ * the code's, or the operation's time ends; a button that goes or turns busy says nothing, as
+ * the question may still open. Nothing is chosen or pressed once `read` finds
+ * no such page, as one whose address is another's. Whatever the page did not allow is left to the person, who finds the page as it
+ * is: the login holds the click as any handler's and reads what follows.
  */
 async function sendCode(
   target: LoginTarget,
   pressing: () => boolean,
   { expiresAt, stop, refused }: Waiting,
+  read: () => CodeDestination | undefined,
 ): Promise<void> {
   const until = expiresAt - ANSWER_MS;
   const going = () => pressing() && Date.now() < until;
-  const read = () => {
-    const page = codeDestination(document, target);
-    return page && !("miss" in page) ? page : undefined;
-  };
-  let page = read();
   // A page without a radio button has nothing to choose (amendment of 2026-12-25).
-  const chosen = (now: typeof page) => now !== undefined && now.radio?.checked !== false;
-  while (page && (!page.radio || chooseDestination(page.radio))) {
-    // The page may have changed under the choice's own handlers.
-    page = read();
+  const chosen = ({ radio, others }: CodeDestination) =>
+    radio?.checked !== false && !others.some((other) => other.checked);
+  let page = read();
+  // Where another option is checked after the choice, the person took it or the page still
+  // holds it, so nothing is chosen again. A page that drew its options again has none checked.
+  for (let chose = false; page; page = read()) {
+    const { radio, others } = page;
+    if (radio && !radio.checked && !(chose && others.some((other) => other.checked))) {
+      // A click, so the page's own handlers run.
+      radio.click();
+      chose = true;
+      if (!radio.checked && !others.some((other) => other.checked)) return;
+      // The page may have changed under them.
+      page = read();
+    }
     if (page && chosen(page) && takesClick(page.control)) break;
     // oxlint-disable-next-line no-await-in-loop -- each wait ends at the page's next change
     await pageChange(document, until, stop);
     if (!going()) return;
-    page = read();
   }
-  if (!page || !chosen(page) || !takesClick(page.control)) return;
+  if (!page) return;
   const { control } = page;
   const before = answersShown(document);
-  if ((await pressElement(control, going)) !== "clicked") return;
+  // A page with a choice is read again in the task of each event of the press.
+  const still = () => {
+    if (!page.strict || !going()) return going();
+    const now = read();
+    return now?.control === control && chosen(now);
+  };
+  if ((await pressElement(control, still)) !== "clicked") return;
   await answerQuestion({ control, target, before }, going, () => showsField(document), {
     expiresAt: until,
     stop,
@@ -401,6 +450,26 @@ async function sendCodeHere(
   } finally {
     window.removeEventListener("beforeunload", leave);
   }
+}
+
+/**
+ * After the press of a mailed code's button the page may ask whether to send it, as one that
+ * asks where to send a code does (ADR 0092 amendment of 2026-12-30). It is read until it leaves
+ * its path or document, shows an input to fill, or the button no longer shows.
+ */
+async function answerMailQuestion(
+  pressed: { control: HTMLElement; target: LoginTarget; before: ReadonlySet<Element> },
+  pressing: () => boolean,
+  { expiresAt, stop, refused }: Waiting,
+  leaves: AbortSignal,
+): Promise<void> {
+  const until = expiresAt - ANSWER_MS;
+  await answerQuestion(
+    pressed,
+    () => pressing() && !leaves.aborted && Date.now() < until,
+    () => showsField(document) || !shownControl(pressed.control),
+    { expiresAt: until, stop: AbortSignal.any([stop, leaves]), refused },
+  );
 }
 
 /**

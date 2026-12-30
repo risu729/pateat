@@ -1,18 +1,19 @@
 import {
   asksForCodeDestination,
   codeWords,
+  goesBackLabel,
   goesOnToCode,
   otherPurposeWords,
   otherTaskWords,
 } from "./code-step";
 import { codeSentStatement } from "./authenticator-choice";
-import { saysWhereCodeGoes } from "./send-question";
+import { destinationOffered, saysWhereCodeGoes, withoutAddresses } from "./send-question";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
-// The pages of a sign-in without a password that ask how to confirm it, and that send the
-// code by email once a button is pressed (ADR 0092 amendment of 2026-12-25, "a choice of
-// method and a button that sends"). Read by the service, which learns the button, and by the
-// extension, before it presses it. A language is added here, never a site.
+// The pages of a sign-in that ask how to confirm it, and that send the code by email once a
+// button is pressed (ADR 0092 amendment of 2026-12-25, "a choice of method and a button that
+// sends", also after a password since 2026-12-30). Read by the service, which learns the
+// button, and by the extension, before it presses it. A language is added here, never a site.
 
 /** A text with each run of punctuation and spacing as one space. */
 export const spaced = (text: string) =>
@@ -50,6 +51,27 @@ const emailChoice = new RegExp(
  * another way, a link, an address to confirm, add or change, or only the mail.
  */
 export const namesEmailCode = (text: string): boolean => emailChoice.test(spaced(text));
+/** The same for a button that also shows the address, as 「メールで認証する（p***@example.com）」. */
+export const namesMailWay = (text: string): boolean => namesEmailCode(withoutAddresses(text));
+
+/** Another way to confirm a sign-in than a code sent to an address or a phone. */
+const anotherWay = new RegExp(
+  [
+    "パスキー|セキュリティー? ?キー|認証(?:用)?アプリ|認証システム|生体認証|(?:別|他|ほか)の(?:認証)?(?:方法|手段)",
+    // 「アプリで認証する」, 「スマホアプリを使う」, 「プッシュ通知で認証する」
+    "アプリ(?:で|にて|による|を使(?:って|用して)|を利用して) ?(?:の)?(?:本人)?(?:認証|確認|承認|ログイン)|アプリ(?:を)?(?:使う|(?:使用|利用)(?:する)?$|認証|承認)|プッシュ",
+    "\\b(?:pass ?keys?|security keys?|authenticators?|authentication apps?|push|(?:an)?other (?:way|method|option)s?|different (?:way|method|option)|more options)\\b",
+    "\\b(?:use|using|with|via|by|(?:verify|confirm|approve|authenticate|sign in|log in) (?:in|on|through)) (?:(?:an?|the|my|your|our) )?(?:(?!(?:to|and|or) )[a-z]+ ){0,2}app\\b",
+  ].join("|"),
+  "iu",
+);
+/**
+ * Whether a link's text is one more way to confirm the sign-in: a mail or a phone, an app, a
+ * passkey, or 「別の方法」 (ADR 0092 amendment of 2026-12-30). A link of help or terms is none.
+ */
+export const namesAnotherWay = (text: string): boolean =>
+  !goesBackLabel(text) &&
+  (anotherWay.test(spaced(text)) || namesMailWay(text) || destinationOffered(text) !== undefined);
 
 /** What a button that sends a code calls it. */
 const sentThing = /コード|番号|パスワード|\b(?:codes?|passwords?|passcodes?)\b/iu;
@@ -167,6 +189,114 @@ export const offersEmailCode = (texts: PageTexts): boolean =>
 export const offersToSendCode = (texts: PageTexts): boolean =>
   confirmsSignIn(texts) && allTexts(texts).some(saysWhereCodeGoes) && !saysCall(texts);
 
+/** The end of a part of a sentence that a line break cut: 「ワンタイムパスワードを」. */
+const cutShort = /[をのがは]\s*$/u;
+/**
+ * The sentences of a page's title, of each heading and of its lines, one a line break cut also
+ * with the part before it.
+ */
+const sentencesOf = (texts: PageTexts): { sentence: string; before: string }[] =>
+  [[texts.title ?? ""], ...(texts.headings ?? []).map((heading) => [heading]), texts.near].flatMap(
+    (lines) =>
+      lines
+        .flatMap((text) => text.split(/[\n。!?！？※]|\.(?=\s|$)/u))
+        .map((sentence, at, all) => {
+          const before = all[at - 1] ?? "";
+          return { sentence, before: cutShort.test(before) ? before : "" };
+        }),
+  );
+
+/** 「ワンタイムパスワードを発行する」 and "Issue verification code": the code it issues is named. */
+const issuesCodeLabel =
+  /^(?:(?:ワンタイム(?:パスワード|パスコード|コード)|(?:認証|確認|検証)コード|認証番号)(?:を|の)?発行(?:する)?|issue(?: (?:a|an|the|my))? (?:one time|verification) (?:code|password|passcode))$/iu;
+/** 「発行する」 or "Issue" alone, which says nothing of what is issued. */
+const issuesLabel = /^(?:発行(?:する)?|issue)$/iu;
+/** The page's words about pressing that button, about who issues something, and of a second issue. */
+const issueMentions =
+  /[「『"\u201C]?発行(?:する)?[」』"\u201D]?(?:の)?ボタン|[「『"\u201C]発行(?:する)?[」』"\u201D]|発行(?:会社|元|者|体)/gu;
+const issues = /発行|\bissu(?:e|ed|ing|ance)\b/iu;
+/** What a site issues besides a one-time code. */
+const otherIssued =
+  /カード|(?<![認検])証(?!番号)|領収|明細|請求|口座|通帳|書類|券|チケット|クーポン|ポイント|手数料|(?<!(?:認証|電話|携帯) ?)番号|(?<!ワンタイム ?)パスワード|トークン|鍵|キー|\b(?:cards?|certificates?|receipts?|invoices?|statements?|tickets?|coupons?|vouchers?|refunds?|documents?|tokens?|keys?)\b/iu;
+/**
+ * Whether a sentence that says something is issued says it of a one-time code alone. One that
+ * only says to issue again, as 「届かない場合は、再発行してください」, says it of the code.
+ */
+const issuesCode = (sentence: string) => {
+  const said = spaced(sentence.normalize("NFKC").replaceAll(issueMentions, " "));
+  if (!issues.test(said)) return true;
+  return !otherIssued.test(said) && (codeWords.test(said) || !/(?<!再)発行|issu/iu.test(said));
+};
+
+/**
+ * Whether a button's whole text goes on from a page whose headings ask where to send a
+ * one-time code: {@link goesOnToCode}, or one that issues the code (ADR 0092 amendment of
+ * 2026-12-30), which counts only while the page says nothing of registering the device
+ * ({@link registersDevice}). 「発行する」 alone also needs that nothing the page says is issued
+ * is another thing, as a card, a certificate or a receipt. `read` gives the page's texts, or
+ * nothing for a page too long to read.
+ */
+export function goesOnToDestination(text: string, read: () => PageTexts | undefined): boolean {
+  if (goesOnToCode(text)) return true;
+  const label = spaced(text);
+  const bare = issuesLabel.test(label);
+  const texts = bare || issuesCodeLabel.test(label) ? read() : undefined;
+  if (!texts || registersDevice(texts)) return false;
+  return (
+    !bare ||
+    sentencesOf(texts).every(
+      ({ sentence, before }) =>
+        issuesCode(sentence) || (before !== "" && issuesCode(before + sentence)),
+    )
+  );
+}
+
+const device =
+  /端末|デバイス|ブラウザ|機器|パソコン|スマートフォン|スマホ|\b(?:pc|devices?|browsers?|computers?|(?:this|your|the) phone(?! number))\b/iu;
+/** Registering, remembering or trusting, but not whose address or number was registered. */
+const jaKeeps =
+  "(?<!未)(?:登録(?!(?:済み?|されている|された|している|した|いただいた)?の?(?:e ?|電子)?(?:メール|アドレス|電話|携帯))|記憶|記録|信頼|覚え|省略|追加(?!の?認証))";
+const enKeeps =
+  "\\b(?:regist(?:er\\w*|ration)|remember\\w*|trust\\w*|recogni[sz]\\w*|sav(?:e[sd]?|ing)|add(?:s|ed|ing)?|enrol\\w*|skip\\w*)\\b";
+const keeps = new RegExp(`${jaKeeps}|${enKeeps}`, "iu");
+/**
+ * Such words where they plainly say that it is not done: 「登録されていません」,
+ * 「登録がないため」, 「登録する必要はありません」 and "not remembered". Never under a condition, as
+ * 「登録しない場合は」.
+ */
+const notKept = new RegExp(
+  [
+    `${jaKeeps}(?:する|の)?[をがはもにされしてできいおりあざ情報履歴確認必要致行わ]{0,12}?(?:ません(?!か|と)|ない(?=ため|ので|端末|デバイス|ブラウザ| |$))`,
+    `(?<!\\b(?:if|when|unless|until|once)\\b.*)\\b(?:not|t|cannot|never|unable to)(?: (?:be|been|yet|currently|able to))* ${enKeeps}`,
+  ].join("|"),
+  "giu",
+);
+/** That something is registered or remembered, where the sentence before named the device. */
+const keepsIt = new RegExp(
+  [
+    `${jaKeeps}[をがはにとさしされせいたりな行完了済み致]{0,10}(?<!てい|てお|ており)ます`,
+    `${enKeeps} (?:it|you)\\b`,
+    `\\b(?:be|gets?|is) ${enKeeps}`,
+  ].join("|"),
+  "iu",
+);
+/**
+ * Whether a page speaks of registering, remembering or trusting this device (ADR 0092
+ * amendment of 2026-12-30), as 「ワンタイムパスワードを発行し、この端末を登録します。」 and
+ * 「この端末を登録する場合は…」 do: a press there may do it too. Only a sentence that plainly
+ * says that nothing is registered, or that the device is not known, does not count.
+ */
+export function registersDevice(texts: PageTexts): boolean {
+  const said = sentencesOf(texts).map(({ sentence, before }) =>
+    spaced((before + sentence).replaceAll(/[「」『』【】〈〉《》"\u201C\u201D()（）]/gu, "")),
+  );
+  const named = said.some((text) => device.test(text) && keeps.test(text));
+  return said.some((text) => {
+    const rest = text.replaceAll(notKept, " ");
+    return (device.test(text) && keeps.test(rest)) || (named && keepsIt.test(rest));
+  });
+}
+
 type JudgedPage = Pick<LoginObservation, "candidates" | "headings" | "title" | "nearButtons">;
 /** A described page's texts, for the checks above. */
 export const pageTextsOf = (page: Omit<JudgedPage, "candidates">): PageTexts => ({
@@ -192,15 +322,17 @@ export const buttonTexts = (button: ObservedCandidate): string[] =>
  * itself, and no second button names the mail too.
  */
 export function emailCodeRefusal(page: JudgedPage, button: ObservedCandidate): boolean {
-  const names = (candidate: ObservedCandidate) => {
+  const names = (candidate: ObservedCandidate, test = namesMailWay) => {
     const texts = buttonTexts(candidate);
-    return texts.length > 0 && texts.every(namesEmailCode);
+    return texts.length > 0 && texts.every(test);
   };
+  // A second button that shows an address counts only beside one that does.
+  const same = names(button, namesEmailCode) ? namesEmailCode : namesMailWay;
   return (
     button.role !== "button" ||
     button.overlaid === true ||
     !names(button) ||
-    page.candidates.some((candidate) => candidate !== button && names(candidate)) ||
+    page.candidates.some((candidate) => candidate !== button && names(candidate, same)) ||
     takesValue(page) ||
     !offersEmailCode({
       ...pageTextsOf(page),
@@ -213,14 +345,17 @@ export function emailCodeRefusal(page: JudgedPage, button: ObservedCandidate): b
  * Whether the page does not ask where to send a sign-in's one-time code, or its button or
  * link does not only go on (ADR 0092 amendment of 2026-12-24): checked on the judged page
  * before the service learns a `code-destination` handler. The button's label and its text
- * locator, whichever it has, must both go on ({@link goesOnToCode}), and the page must take
- * no code itself. A page whose headings do not ask it still counts when its texts say where the
- * code goes and the button says that it sends one (amendment of 2026-12-25).
+ * locator, whichever it has, must both go on ({@link goesOnToDestination}), and the page must
+ * take no code itself. A page whose headings do not ask it still counts when its texts say where
+ * the code goes and the button says that it sends one (amendment of 2026-12-25). What is said
+ * of the device beside several options is the extension's to read, which sees them.
  */
 export function codeDestinationRefusal(page: JudgedPage, button: ObservedCandidate): boolean {
   if ((button.role !== "button" && button.role !== "link") || button.overlaid) return true;
   const texts = buttonTexts(button);
-  const asks = asksForCodeDestination(page.headings ?? [], page.title) && texts.every(goesOnToCode);
+  const asks =
+    asksForCodeDestination(page.headings ?? [], page.title) &&
+    texts.every((text) => goesOnToDestination(text, () => pageTextsOf(page)));
   const sends = texts.every(sendsCode) && offersToSendCode(pageTextsOf(page));
   return texts.length === 0 || !(asks || sends) || takesValue(page);
 }

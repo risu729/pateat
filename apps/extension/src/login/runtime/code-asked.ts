@@ -1,11 +1,16 @@
 import * as v from "valibot";
-import { parseAttemptMetadata, type LoginDocument } from "@pateat/contracts";
+import {
+  parseAttemptMetadata,
+  type LoginAttemptMetadata,
+  type LoginDocument,
+} from "@pateat/contracts";
 import { codeAskedSchema } from "../wire";
 import { current, save } from "./attempt";
 import { terminal } from "./attempt-state";
 import { recordFor } from "./hold";
 import { identify } from "./messages";
 import { watchPersonsTyping } from "./sent-code";
+import { awaitPersonsChannel } from "./sent-code-register";
 import { keepRecord, quietly } from "./session-store";
 import type { Runtime } from "./state";
 import type { Execution, Sender } from "./types";
@@ -41,30 +46,38 @@ export async function personAskedCode(rt: Runtime, document: LoginDocument): Pro
   const run = rt.attempts.get(document.tabId);
   if (run && current(rt, run) && run.metadata.document.origin === document.origin) {
     if (terminal(run.metadata)) return;
-    run.metadata = parseAttemptMetadata({ ...run.metadata, codeAsked: true });
-    awaitPersonsCode(rt, run);
+    const { codeBy } = run.metadata;
+    run.metadata = askedByPerson(run.metadata);
+    awaitPersonsCode(rt, run, codeBy !== undefined);
     await save(rt, run);
     return;
   }
   const record = recordFor(rt, document.tabId, document.origin);
   // That of a running SSO flow presses no such button, and only the flow stores it (ADR 0085).
   if (!record || record.ssoParent || terminal(record)) return;
-  const asked = parseAttemptMetadata({ ...record, codeAsked: true });
+  const asked = askedByPerson(record);
   if (run?.metadata === record) {
     run.metadata = asked;
-    awaitPersonsCode(rt, run);
+    awaitPersonsCode(rt, run, record.codeBy !== undefined);
   }
   await keepRecord(rt, asked);
 }
 
-/** Has the login's wait bring the code the person asked for, unless it is on that page itself. */
-function awaitPersonsCode(rt: Runtime, run: Execution): void {
+/** The record of a login whose code is one the person asked for, by whichever way they took. */
+const askedByPerson = (metadata: LoginAttemptMetadata): LoginAttemptMetadata =>
+  parseAttemptMetadata({ ...metadata, codeAsked: true, codeBy: undefined });
+
+/**
+ * Has the login's wait bring the code the person asked for, unless it is on that page itself.
+ * One for the mail Pateat chose on an earlier page (`choseMail`) is no such page's.
+ */
+function awaitPersonsCode(rt: Runtime, run: Execution, choseMail: boolean): void {
   const entered = run.metadata.handlers.some(({ index }) => {
     const kind = run.recipe.handlers?.[index]?.kind;
-    return kind === "code-destination" || kind === "sent-code";
+    return (kind === "code-destination" && !choseMail) || kind === "sent-code";
   });
   const wait = rt.sentCodes.get(run.metadata.id);
   if (entered || !wait || wait.ended || wait.stopped) return;
-  wait.personChooses = true;
+  void awaitPersonsChannel(rt, run, wait);
   watchPersonsTyping(rt, run);
 }

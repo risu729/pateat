@@ -393,27 +393,32 @@ describe("the pages of a sign-in without a password that send a code by email", 
   it("chooses the mailed code", async () => {
     const pressed = await page({ title: "認証方法選択｜ポイント", body: method() });
     expect(await check(mail, "email-code-choice")).toBe("ok");
-    expect(await press(mail, 8_000, true)).toEqual(done);
+    expect(await press(mail, 2_500, true)).toEqual(done);
     expect(pressed).toEqual(["mail"]);
   });
 
-  it.each<[string, Page]>([
-    ["a second way that names the mail", { body: method(`<button>メール認証</button>`) }],
-    ["an input to fill", { body: method(`<input type="text" name="memo">`) }],
-    ["an amount", { body: method("<p>10,000円</p>") }],
-    ["a payment's title", { title: "お支払いの確認", body: method() }],
+  it.each<[string, string, Page]>([
+    [
+      "a second way that names the mail",
+      "code-destinations",
+      { body: method(`<button>メール認証</button>`) },
+    ],
+    ["an input to fill", "code-beside", { body: method(`<input type="text" name="memo">`) }],
+    ["an amount", "code-beside", { body: method("<p>10,000円</p>") }],
+    ["a payment's title", "code-task", { title: "お支払いの確認", body: method() }],
     [
       "a dialog in front of it",
+      "code-beside",
       { body: `${method()}<dialog open id="d"><p>お知らせ</p></dialog>` },
     ],
-  ])("chooses nothing on a page with %s", async (name, change) => {
+  ])("chooses nothing on a page with %s", async (name, miss, change) => {
     const pressed = await page({ title: "認証方法選択", ...change });
     if (name.startsWith("a dialog")) {
       const dialog = document.querySelector<HTMLDialogElement>("#d")!;
       dialog.close();
       dialog.showModal();
     }
-    expect(await check(mail, "email-code-choice")).toBe("unusable");
+    expect(await check(mail, "email-code-choice")).toBe(miss);
     expect(await press(mail, 8_000, true)).toEqual(refused);
     expect(pressed).toEqual([]);
   });

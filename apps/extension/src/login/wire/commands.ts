@@ -218,6 +218,21 @@ export const commandSchema = v.variant("type", [
      * pressed only while its page passes `email-code-choice`, read in the same task.
      */
     emailCodeChoice: v.optional(v.literal(true)),
+    /** With it, that page must pass `email-code-choice-strict` (amendment of 2026-12-30). */
+    emailCodeStrict: v.optional(v.literal(true)),
+    /**
+     * With the click that has the site send a one-time code where the page shows (ADR 0092
+     * amendment of 2026-12-30): the item's username when it is an email address and the page
+     * compares it, and the channel the login waits on. Read in the task of the press: nothing is
+     * pressed on a page whose address cannot be that username, or that sends the code another
+     * way.
+     */
+    destination: v.optional(
+      v.strictObject({
+        username: v.optional(v.pipe(v.string(), v.maxLength(4096))),
+        channel: v.optional(v.literal("email")),
+      }),
+    ),
     /**
      * With the click of a `passkey` handler whose button a step of the recipe clicks on the
      * same path too (ADR 0049 amendment of 2026-12-26): the button is pressed only while its
@@ -337,6 +352,23 @@ export const commandSchema = v.variant("type", [
     token: id,
     path,
     target: loginFieldTargetSchema,
+  }),
+  /**
+   * Where the option that a `code-destination` handler's page has Pateat choose, or with
+   * `emailCodeChoice` the button that passes `email-code-choice`, and with `emailCodeStrict`
+   * `email-code-choice-strict`, sends the code (ADR 0092 amendment of 2026-12-30), and whether
+   * the address it shows can be `username`, given only once the page answered `uncompared`.
+   * Neither leaves the document.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.destination.option"),
+    token: id,
+    path,
+    target: loginTargetSchema,
+    emailCodeChoice: v.optional(v.literal(true)),
+    emailCodeStrict: v.optional(v.literal(true)),
+    username: v.optional(v.pipe(v.string(), v.maxLength(4096))),
   }),
   /**
    * Asks what a chooser's login would click on the list this document shows (ADR 0028),

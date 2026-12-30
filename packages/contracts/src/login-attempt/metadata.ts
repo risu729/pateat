@@ -204,6 +204,12 @@ export const attemptMetadataSchema = v.pipe(
      */
     codeAsked: v.optional(v.literal(true)),
     /**
+     * Pateat itself chose, on a page that offers it, that the login's code comes by mail, whose
+     * sender can be verified (ADR 0092 amendment of 2026-12-30): every later wait of the login
+     * is for a mail alone, also after a worker restart. Gone once the choice is the person's.
+     */
+    codeBy: v.optional(v.literal("email")),
+    /**
      * The login filled its first step again after a new document replaced the page it was
      * filling (`REFILL`, ADR 0022 amendment of 2026-12-25); it does so once.
      */

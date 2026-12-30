@@ -16,7 +16,7 @@ import {
 import type { AwaitMiss, LoginReadiness } from "../wire";
 import { timed } from "./spans";
 import { RemoteReadError } from "../vault";
-import { pressCompared, shownAccountUsername } from "./shown-account";
+import { pressCompared, pressSends, sendsTo, shownAccountUsername } from "./shown-account";
 import { newId } from "@pateat/contracts/ids";
 import { type Execution } from "./types";
 import {
@@ -544,7 +544,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
         return;
       }
       if (!current(rt, run)) return;
-      if (username) secrets.expected = { username };
+      if (pressSends(run, operation)) secrets.destination = sendsTo(run, username);
+      else if (username) secrets.expected = { username };
       if (fillsCode && !(await readStepValues(rt, run, operation, authorized, secrets))) return;
       // A chooser login's click on its list goes where the list's choice for its account
       // is now (ADR 0028), read just before the click as a fill's values are.
@@ -612,12 +613,13 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
     } finally {
       if (!run.delivered)
         windowsOver(rt, run.live.document.tabId, operation.operationId, "not-pressed");
-      const { values, chosen, expected, list } = secrets;
+      const { values, chosen, expected, destination, list } = secrets;
       for (const entry of values) entry.value = "";
       if (rt.chosenSecrets.get(run.metadata.id)?.values === chosen)
         rt.chosenSecrets.delete(run.metadata.id);
       chosen.clear();
       if (expected) expected.username = "";
+      delete destination?.username;
       if (list) {
         list.username = "";
         list.others.fill("");

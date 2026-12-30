@@ -675,11 +675,9 @@ export function addHandler(
       )
         return { ok: false, reason: "not-code-destination" };
     }
-    if (handler.kind === "email-code") {
-      // Only a login without a password chooses it (ADR 0092 amendment of 2026-12-25).
-      if (!recipeHasRoute(base, "sent")) return { ok: false, reason: "no-sent-route" };
-      if (emailCodeRefusal(page, button)) return { ok: false, reason: "not-email-code" };
-    }
+    // Beside a password too (ADR 0092 amendment of 2026-12-30).
+    if (handler.kind === "email-code" && emailCodeRefusal(page, button))
+      return { ok: false, reason: "not-email-code" };
     if (
       [...routeTargets(base, page.path), ...others].some((element) =>
         sameTarget(element, handler.target),

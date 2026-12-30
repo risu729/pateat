@@ -126,6 +126,26 @@ const statement = new RegExp(`(${willSend.join("|")})|が|${named.join("|")}`, "
 /** An address, masked or not, or the mark a page's description puts for one or a number. */
 const shownAddress =
   /[\w.*•●○◯%+-]{1,64}@[\w.*•●○◯-]{0,254}[\w*•●○◯-]|\[(?:email|masked|number)\]/gu;
+/** An address with whatever marks stand in it, between spaces, other letters and brackets. */
+const addressRun = (() => {
+  const mark = String.raw`(?:[A-Za-z]|(?!\p{L})[^\s@()<>[\]{}「」『』【】〈〉《》、。,;:!|/\\"=\u0060]|(?<=[A-Za-z0-9ー])ー)`;
+  return new RegExp(`${mark}{1,64}@${mark}{0,255}(?!@)`, "gu");
+})();
+/** Marks that hide a part: any in a row, and one alone only inside the address. */
+const hidingMarks =
+  /[.]{2,}|_{2,}|-{2,}|[^\w.%+@*•●○◯-]{2,}|(?<=[\w*•●○◯])[^\w.%+@*•●○◯-](?=[\w*•●○◯@])/gu;
+/**
+ * `text` in one form, where each mark that hides a part of an address is a `*`, as in
+ * `t____a@example.com`, `t・・・a@example.com` and `taro@exa...`. An address that only stands
+ * beside such a mark, as after a list's 「・」, stays as it is.
+ */
+export const foldMasks = (text: string): string =>
+  text
+    .replaceAll(/\p{Cf}+/gu, "")
+    .normalize("NFKC")
+    .replaceAll(addressRun, (run) =>
+      run.replaceAll(hidingMarks, (marks) => "*".repeat([...marks].length)),
+    );
 /** Digits and masking marks in a row, with what parts a phone number; {@link phonesIn} reads it. */
 const digitRun =
   /(?<![A-Za-z0-9@.])[+(]?[\d*•●○◯#xX][\d*•●○◯#xX(). ‐−–-]{0,60}\d(?![A-Za-z0-9*@])/gu;
@@ -208,3 +228,92 @@ export function saysWhereCodeGoes(text: string): boolean {
     );
   });
 }
+
+/** `text` without the addresses it shows, masked or not. */
+export const withoutAddresses = (text: string): string =>
+  foldMasks(text).replaceAll(shownAddress, " ");
+
+/** Words that name email, and words that name a phone, as one of the ways to get a code. */
+const mailWords = /(?<!ショート)メール|\be ?mails?\b/iu;
+const phoneWords =
+  /電話|携帯|スマートフォン|スマホ|ショートメ(?:ッセージ|ール)|sms|音声|通話|\b(?:(?:tele)?phone|mobile|cell|landline|text|call|voice)\b/iu;
+/** A phone's own mail, whose first word names no phone number. */
+const phonesMail =
+  /(?:携帯|スマートフォン|スマホ)(?:電話)?(?:用)?の?(?=(?:e|電子)?メール)|\b(?:mobile|phone) (?=e ?mail)/giu;
+/**
+ * Whether the page's sentences that say where a code goes ({@link saysWhereCodeGoes}) name a
+ * mail or a phone alone. Undefined where they name neither or both (ADR 0092 amendment of
+ * 2026-12-30).
+ */
+export function codeGoesBy(texts: readonly string[]): "email" | "sms" | undefined {
+  const said = texts
+    .filter(saysWhereCodeGoes)
+    .map((text) => joined(foldMasks(text)).replaceAll(phonesMail, ""));
+  const names = (words: RegExp) =>
+    said.some((text) => words.test(text.replaceAll(shownAddress, " ").replaceAll(/[-‐]/gu, " ")));
+  const mail = names(mailWords) || said.some((text) => /@|\[(?:email|masked)\]/u.test(text));
+  const phone = names(phoneWords);
+  return mail === phone ? undefined : mail ? "email" : "sms";
+}
+
+/** What a choice of where a code goes also says of it, beside the words of a question. */
+const offeredWords = [
+  "ショートメール|スマートフォン|スマホ|自動音声|音声(?:通話|案内|ガイダンス|電話)?|通話|送信|送付|お?送り|お?届け|受け?取(?:る|り)|受信|認証|確認|ご?自宅|勤務先|固定|[掛か]け(?:て|る)|する",
+  String.raw`\b(?:e ?mails?|call|voice|automated|cell|landline|home|work|get|receive|me|my|with|using|use|verify|confirm|authenticate|identity|s)\b`,
+];
+/** Registering an address or a number, unlike one that is registered. */
+const registers =
+  /登録(?!済|され|して(?:いる|いただ)|した|いただ|の|(?:e|電子)?メール|アドレス|(?:携帯)?電話|携帯|番号)/iu;
+const offeredWord = new RegExp([...sends, ...named, ...offeredWords].join("|"), "giu");
+/** A phone number whose masked end {@link phonesIn} does not read, as 090-1234-****. */
+const maskedEnd = /(?<![\w@.])[+(]?\d[\d*•●○◯(). ‐−–-]{5,24}[*•●○◯](?![(). ‐−–-]*[\d*•●○◯@])/gu;
+
+/**
+ * Where one option of a page that asks where to send a one-time code has it sent: to an
+ * address (`email`) or to a phone (`phone`, a text message or a call), with the addresses or
+ * numbers it shows. Undefined for an option that names neither or both, such as an
+ * authenticator app, and for one with a word that is none of those above, as one that adds or
+ * changes an address has (ADR 0092 amendment of 2026-12-30).
+ */
+export function destinationOffered(
+  text: string,
+): { kind: "email" | "phone"; shown: readonly string[] } | undefined {
+  const folded = foldMasks(text).replaceAll("\u2019", "'");
+  const ended = folded.match(maskedEnd) ?? [];
+  const all = [...ended, ...destinationsIn(folded.replaceAll(maskedEnd, " "))];
+  const addresses = all.filter((shown) => shown.includes("@"));
+  const numbers = all.filter((shown) => !shown.includes("@"));
+  const plain = joined(
+    folded
+      .replaceAll(shownAddress, " ")
+      .replaceAll(maskedEnd, " ")
+      .replaceAll(digitRun, " ")
+      .replaceAll(ending, " ")
+      .replaceAll(/[^\p{L}\p{N}\s]+/gu, " "),
+  ).replaceAll(phonesMail, "");
+  if (registers.test(plain) || plain.replaceAll(offeredWord, "").trim() !== "") return undefined;
+  const mail = addresses.length > 0 || mailWords.test(plain);
+  const phone = numbers.length > 0 || phoneWords.test(plain);
+  if (mail === phone) return undefined;
+  return mail ? { kind: "email", shown: addresses } : { kind: "phone", shown: numbers };
+}
+
+/**
+ * The addresses that `text`, of one option's row or the part of a page around a button, shows
+ * as where a code goes (ADR 0092 amendment of 2026-12-30): each in a line or sentence made of
+ * the words of such a destination alone ({@link destinationOffered}), or that says that the
+ * code is sent there ({@link saysWhereCodeGoes}). None in any other sentence, as
+ * 「no-reply@… からのメールを受信できるよう設定してください」.
+ */
+export const addressesSentTo = (text: string): string[] => [
+  ...new Set(
+    foldMasks(text)
+      .split(/[\n。！？※]|[.!?](?=\s)/u)
+      .flatMap(
+        (sentence) =>
+          destinationOffered(sentence)?.shown ??
+          (saysWhereCodeGoes(sentence) ? [...destinationsIn(sentence)] : []),
+      )
+      .filter((shown) => shown.includes("@")),
+  ),
+];

@@ -271,6 +271,8 @@ export const loginAttemptEventSchema = v.variant("type", [
      * for, nor another step of a login that had a stop, whatever becomes of the passkey.
      */
     instead: v.optional(v.literal(true)),
+    /** The handler's press has the code come by mail, as the page shows (`codeBy`, ADR 0092). */
+    codeBy: v.optional(v.literal("email")),
   }),
   /**
    * The page submitted a TOTP code by itself (ADR 0027), as a code input that submits on
