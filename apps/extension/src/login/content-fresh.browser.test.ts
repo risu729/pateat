@@ -182,6 +182,31 @@ describe("a form shown in place after the page's window to be sent closed", () =
     expect(offers()).toHaveLength(2);
   });
 
+  it.each([
+    ["sign-in entry", "entry", `<header><a href="/login">Sign in</a></header><main>Hi</main>`],
+    [
+      "list of accounts",
+      "list",
+      `<main><h1>Choose an account</h1><ul><li><button>alice@example.test</button></li>
+        <li><button>Use another account</button></li></ul></main>`,
+    ],
+  ])("offers a %s once more only when announced anew", async (_what, kind, html) => {
+    signInReply.current = mayStillSend;
+    const answer = { ...mayStillSend, entry: true };
+    next.push(...Array.from({ length: 20 }, () => answer));
+    document.body.innerHTML = html;
+    uninstall = installLoginContent();
+    await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 1000);
+    const offered = () => sent.filter((message) => message[kind]).length;
+    expect(offered()).toBe(1);
+    await reconnect({ version: 1, type: "login.reconnect" });
+    await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 1000);
+    expect(offered()).toBe(1);
+    await reconnect({ version: 1, type: "login.reconnect", fresh: true });
+    await vi.advanceTimersByTimeAsync(LOGIN_STEP_WAIT_MS + 1000);
+    expect(offered()).toBe(2);
+  });
+
   it("offers nothing more when the fresh announcement is not answered", async () => {
     await formShownLate();
     // A worker that stops meanwhile answers that the document is stale.

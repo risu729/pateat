@@ -44,7 +44,7 @@ import { manualPending, manualGenerating, endManual } from "./manual-scope";
 import { EXTRACT_READS, EXTRACT_RETRY_MS, probeMode, CHOICE_SAVED } from "./constants";
 import { readUsernames, usernameShape, signedInHint, hideUsernames } from "./markers";
 import { sentAsVerification } from "./confirm-admit";
-import { hiddenReads, customSlots, pausedMeanwhile } from "./generation-scope";
+import { announceIfChanged, hiddenReads, customSlots, pausedMeanwhile } from "./generation-scope";
 import { tabAttempt } from "./hold";
 import { DocumentGone } from "./document-gone";
 import { quietly } from "./session-store";
@@ -300,6 +300,9 @@ export async function generateFor(
     if (rt.documents.get(key) !== live) return;
     if ("reason" in hidden) {
       skipGeneration(rt, live, hidden.reason, skipPage);
+      // A repair, a confirmation page and the popup's request are each asked for once.
+      if (!usernames && !repair && !confirmation && !manualRequest)
+        await announceIfChanged(rt, live, scope);
       return;
     }
     // A passkey-only page fills nothing, and a list of accounts is sent without slots or

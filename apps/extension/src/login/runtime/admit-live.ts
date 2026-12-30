@@ -62,6 +62,7 @@ export function nextLive(
             : { ...oldLive.robotCheck, until: oldLive.robotCheck.until ?? now },
         }
       : {}),
+    ...(sameDocument && oldLive.matchedAgain ? { matchedAgain: true as const } : {}),
     // A document announcing again on the same path logs each generation skip once.
     ...(sameDocument && oldLive.path === path && oldLive.generationSkip
       ? {

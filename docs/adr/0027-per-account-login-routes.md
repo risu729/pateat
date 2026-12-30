@@ -3903,3 +3903,37 @@ before.
 **Limits.** A site that draws its button anew, disabled, while it waits for its
 server, gets the identifier typed, and its button pressed again if it can be
 pressed. A view whose button can be pressed at once is held, as before.
+
+## Amendment 2026-12-30: settings that change during a vault read
+
+**Problem.** A browser test failed on December 26 and again on December 30
+([PR 2611](https://github.com/risu729/pateat/pull/2611)): the login page opened,
+and no login ever started. The settings had been saved within 0.15 seconds of
+the page opening. Pateat was reading the item's username just then, to hide it
+from the page sent for a recipe. Every value read while the settings change was
+refused, whatever the change was, so the page was skipped as `username-unread`
+and never tried again. Repeated in Chromium with a save of an unrelated setting
+in the first 0.2 seconds, 4 of 20 logins failed. A fill whose value was read at
+that moment ended its login as `field-unavailable`. Every vault sync saves the
+settings too, so this can happen on any device. The owner had said on 2026-12-26
+that an unrelated settings change should not stop a login.
+
+**Decision** (by an agent, within the owner's decision of 2026-12-26, not
+confirmed by the owner).
+
+- A field or a username read while the settings changed is dropped, as before,
+  and read anew under the new settings. So it is given only when they still
+  allow it. Each new read needs another change. In a managed browser
+  ([ADR 0093](0093-recludat-managed-vault.md)) all of them share the 15 seconds
+  of one read.
+- A page that was not sent because a username could not be read is asked, once
+  for each document, to offer itself again when the settings or the vault
+  changed since its items were matched. It is then matched anew. This covers an
+  item or an account that was turned off, and a vault that a sync replaced. It
+  holds for every page sent for a recipe of its own. A repair, a confirmation
+  page and a request from the popup are not repeated.
+
+A passkey request is left as it was. It holds the settings in which its passkey
+was found, and a change of them during the signature still ends it. The judge of
+a page after a step reads its usernames anew after a settings change, but not
+after the vault was replaced.

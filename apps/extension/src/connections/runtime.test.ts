@@ -536,22 +536,23 @@ describe("vault timeout and lock (ADR 0075)", () => {
       expect(h.host.resolveField).toHaveBeenCalledTimes(2);
     });
 
-    it("refuses every field once the settings changed during the reads", async () => {
+    it("reads every field anew under settings that changed during the reads", async () => {
       const h = await batch(2);
-      h.get.mockResolvedValueOnce({
-        version: 1,
-        ok: true,
-        snapshot: h.snapshot,
-        catalog: h.catalog,
+      const [kept, excluded] = h.items as [string, string];
+      let changes = 0;
+      h.host.resolveField.mockImplementation(async () => {
+        const { revision } = h.snapshot;
+        // One save during each of the first two reads; the second excludes an item.
+        if (changes < 2 && (changes += 1) === 2)
+          excludeItem(h.snapshot.settings, h.catalog.connections[0]!, excluded);
+        h.snapshot.revision = 3 + changes;
+        return { ok: true, data: { kind: "text", value: `read under ${revision}` } };
       });
-      h.get.mockResolvedValueOnce({
-        version: 1,
-        ok: true,
-        snapshot: { ...h.snapshot, revision: 4 },
-        catalog: h.catalog,
-      });
-      expect(await h.runtime.resolveFields(h.items.map((itemId) => h.field(itemId)))).toEqual([
-        denied,
+      const answer = h.get.getMockImplementation()!;
+      h.get.mockImplementation(async () => structuredClone(await answer()));
+      const resolved = await h.runtime.resolveFields([h.field(kept), h.field(excluded)]);
+      expect(resolved).toEqual([
+        { ok: true, data: { kind: "text", value: "read under 5" } },
         denied,
       ]);
     });
@@ -575,11 +576,12 @@ describe("vault timeout and lock (ADR 0075)", () => {
 
     it("answers unreadable settings for every field", async () => {
       const h = await batch(2);
-      h.get.mockResolvedValueOnce({
-        version: 1,
-        ok: false,
-        error: { code: "storage-unavailable", message: "Down." },
-      });
+      const code = "storage-unavailable" as const;
+      const down = { version: 1, ok: false, error: { code, message: "Down." } } as const;
+      h.get.mockResolvedValueOnce(await h.get()).mockResolvedValueOnce(down);
+      expect(await h.runtime.resolveFields([h.field(h.items[0]!)])).toEqual([denied]);
+      h.host.resolveField.mockClear();
+      h.get.mockResolvedValueOnce(down);
       expect(await h.runtime.resolveFields(h.items.map((itemId) => h.field(itemId)))).toEqual([
         { ok: false, error: { code: "storage-uncertain" } },
         { ok: false, error: { code: "storage-uncertain" } },

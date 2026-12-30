@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginStep } from "@pateat/contracts";
 import type { LoginPauses } from "../pause";
 import type { LoginGeneration } from "../runtime/deps";
+import { RemoteReadError, type PageUsernameSource } from "../vault";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
@@ -99,6 +100,22 @@ describe("a page whose first step matches and whose later element is missing (AD
     expect(fake.state.storage["repairs"]).toMatchObject({
       recipes: [{ recipeId: id, revision: 3, held: expect.any(Number) }],
     });
+  });
+
+  it("does not ask the login's page to announce again when the settings changed", async () => {
+    fake.state.extracted = idPage;
+    const usernames = vi.fn<PageUsernameSource>(async () => {
+      // Read to hide them from the page, while something unrelated is saved.
+      h.settings.settings.excludedSites = [{ hostname: "other.example", includeSubdomains: false }];
+      throw new RemoteReadError(false);
+    });
+    const { h, reports, generation } = start([japanese], undefined, {}, { usernames });
+    expect(await h.hello()).toEqual({ ok: true });
+    await ended();
+    expect(usernames).toHaveBeenCalled();
+    expect(reports).toContainEqual(expect.objectContaining({ reason: "username-unread" }));
+    expect(generation.generate).not.toHaveBeenCalled();
+    expect(fake.state.reconnects).toEqual([]);
   });
 
   it("ends as before when the answer types into another element", async () => {

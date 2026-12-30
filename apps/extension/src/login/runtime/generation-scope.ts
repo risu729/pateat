@@ -1,4 +1,5 @@
 import {
+  canonicalJson,
   connectionEnabled,
   getItemEligibility,
   isFieldExcluded,
@@ -28,12 +29,12 @@ import {
   type OfferMiss,
 } from "./types";
 import { type GenerationHold } from "./report";
-import { catalogItems, generationSlots, offersGenerationField, logCode } from "./steps";
+import { catalogItems, frameKey, generationSlots, offersGenerationField, logCode } from "./steps";
 import { listedBrowserSite, pauseOf } from "./pause";
 import { learnsCodePage } from "./confirm-code-wait";
 import { skipGeneration } from "./generation";
 import { manualPending } from "./manual-scope";
-import { entryPast } from "./entry-press";
+import { announceAgain, entryPast } from "./entry-press";
 import { confirmPickFor } from "./confirm-pick-scope";
 import { handoffOn } from "./sso/handoff";
 import type { Runtime } from "./state";
@@ -473,6 +474,32 @@ export function hiddenReads(
   scope: Parameters<typeof usernameReads>[1] & Pick<GenerationScope, "unavailable">,
 ) {
   return rt.usernames && scope.unavailable ? undefined : usernameReads(rt, scope);
+}
+
+/**
+ * After the usernames of `scope`'s items could not be read, so that `live`'s page was not
+ * sent: has the document offer its page again when the vault or the settings changed since
+ * the items were matched, so that it is matched anew. Once for each document, since a
+ * connection that answers only every second time looks like a change each time.
+ */
+export async function announceIfChanged(
+  rt: Runtime,
+  live: LiveDocument,
+  scope: Pick<GenerationScope, "settings" | "catalog">,
+): Promise<void> {
+  if (live.matchedAgain) return;
+  const now = await rt.settings.handle({ version: 1, type: "settings.get" }).catch(() => undefined);
+  if (!now?.ok || rt.documents.get(frameKey(live.document)) !== live) return;
+  const before = new Map(scope.catalog.connections.map((entry) => [entry.id, entry.snapshotId]));
+  // A connection that does not answer has no snapshot, and may have none for long.
+  const changed =
+    canonicalJson(now.snapshot.settings) !== canonicalJson(scope.settings) ||
+    now.catalog.connections.some(
+      ({ id, snapshotId }) => snapshotId !== undefined && snapshotId !== before.get(id),
+    );
+  if (!changed) return;
+  live.matchedAgain = true;
+  await announceAgain(live);
 }
 
 /**

@@ -656,14 +656,14 @@ export function createConnectionRuntime(
     },
     /**
      * Internal only, as `resolveField`, for several fields: each field is checked against
-     * one settings read before them all and again against one after them all, and every
-     * value is refused once the settings changed meanwhile.
+     * one settings read before them all and again against one after them all. Once the
+     * settings changed meanwhile, every value is dropped and read anew under the new ones.
      */
     resolveFields,
   };
   async function resolveFields(
     fields: readonly { connectionId: string; ref: LocalFieldReference; grant?: { code?: true } }[],
-  ) {
+  ): Promise<Awaited<ReturnType<LocalVaultManager["resolveField"]>>[]> {
     let captured: { connectionId: string; ref: LocalFieldReference; code: boolean }[];
     try {
       captured = fields.map((field) => ({
@@ -734,11 +734,19 @@ export function createConnectionRuntime(
       else resolved = await manager.resolveFields(handle, wanted);
       for (const [at, { index }] of wanted.entries()) results[index] = resolved[at]!;
     }
-    // A change during the reads, such as a pairing's settings sync or a vault the timeout
-    // could not close, refuses the fields read after it, as a read before each field would.
+    // Checked again for a change during the reads, such as a pairing's settings sync or a
+    // vault the timeout could not close.
     const latest = await settings.handle({ version: 1, type: "settings.get" });
-    if (!latest.ok || latest.snapshot.revision !== saved.snapshot.revision)
-      return failed("field-denied");
+    if (!latest.ok) return failed("field-denied");
+    // Nothing read under the settings before is given. Each new read needs another save.
+    if (latest.snapshot.revision !== saved.snapshot.revision)
+      return resolveFields(
+        captured.map(({ connectionId, ref, code }) => ({
+          connectionId,
+          ref,
+          ...(code ? { grant: { code: true as const } } : {}),
+        })),
+      );
     return results.map((result, index) =>
       result.ok && !allowed(latest, index) ? vaultFailure("field-denied") : result,
     );

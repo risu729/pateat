@@ -179,8 +179,9 @@ export function createContentListener(context: ContentSession) {
     if (sender.id !== browser.runtime.id || sender.tab) return false;
     const reconnect = v.safeParse(reconnectSchema, message);
     if (reconnect.success) {
-      // A default chosen for this tab (ADR 0021, amended 2026-11-04): the page counts as
-      // a new one, so its form, also one shown only after a click, is offered once more.
+      // The page counts as a new one, as after a default chosen for this tab (ADR 0021,
+      // amended 2026-11-04), so its form, also one shown only after a click, is offered
+      // once more.
       const fresh = reconnect.output.fresh === true && !context.cancelled;
       if (fresh) {
         context.ended = false;

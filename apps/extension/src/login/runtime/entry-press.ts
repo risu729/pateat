@@ -41,7 +41,7 @@ import { type EntryBlockReason, type LiveDocument, type VaultMatch } from "./typ
 import { ENTRY_NEXT_PAGE_MS, ENTRY_PRESS_MS } from "./constants";
 import { report, saveSession, send, spinning, spendBefore } from "./attempt";
 import { quietly } from "./session-store";
-import { startsFor, hiddenReads, pausedMeanwhile } from "./generation-scope";
+import { announceIfChanged, startsFor, hiddenReads, pausedMeanwhile } from "./generation-scope";
 import { type EntryGenerationOutcome } from "./report";
 import { skipGeneration } from "./generation";
 import { readUsernames, hideUsernames } from "./markers";
@@ -658,6 +658,7 @@ export async function generateEntryFor(
     if (rt.documents.get(key) !== live) return;
     if ("reason" in hidden) {
       skipGeneration(rt, live, hidden.reason, "entry");
+      if (!usernames && !repair) await announceIfChanged(rt, live, matched);
       return;
     }
     const { observation } = hidden;

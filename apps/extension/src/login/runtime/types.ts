@@ -157,6 +157,8 @@ export type LiveDocument = {
   generationSkip?: string;
   /** The code that told more of that reason, if any, for the log only. */
   generationSkipDetail?: string;
+  /** The document was asked to announce again after its items changed (`announceIfChanged`). */
+  matchedAgain?: true;
   /**
    * The document reported a secret answer of `type="text"` on its current path (ADR 0035):
    * the popup's **Fill** may send the page once for its recipe (amended 2026-11-17).
