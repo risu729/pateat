@@ -26,6 +26,20 @@ import type { CallEnv } from "../claude/call-types";
  */
 export const MODEL_CHECK_MS = 3_500;
 
+/**
+ * How long a check fumi was answered without may still go on, from its start: a Claude call's
+ * own limit after a Clef call that ran to `MODEL_CHECK_MS`, and inside the 30 seconds a Worker
+ * gives `waitUntil` (ADR 0092, amendment of 2026-12-31).
+ */
+export const LATE_CHECK_MS = 15_000;
+
+/** A check's answer by its budget's end, or what is still to come after it. */
+export type CodeSourceCheck = {
+  answer?: CodeSourceAnswer | undefined;
+  /** The answer of a check the budget cut short, `undefined` when none came. */
+  late?: Promise<CodeSourceAnswer | undefined>;
+};
+
 type CheckResult = GenerationCallResult<CodeSourceAnswer> | undefined;
 
 /** The check's answer, when it came; `undefined` for a call unavailable, failed or unsure. */
@@ -60,14 +74,15 @@ async function byDeadline<T>(running: Promise<T>, deadline: AbortSignal): Promis
  * that the extra call never takes the last slot from the one that decides; in the same
  * budget, under the same credential, slot and spend rules, and logged as its own row. Clef's
  * `yes` decides, and takes Claude's keywords only when Claude also answered `yes` before
- * `deadline`; otherwise it comes with none. Without Clef's `yes`, Claude's answer decides,
+ * `deadline`, or before Clef where Clef answered later; otherwise it comes with none. Without Clef's `yes`, Claude's answer decides,
  * as it would after Clef; a Claude call that found no free slot is asked again then.
  *
  * Each request log row keeps the site, the title, the channel, the answer and how many
- * keywords came, never the sender, subject, text or the keywords themselves. Answers
- * `undefined` when no answer came before `deadline` aborted, or the call was unavailable or
- * failed: the source then does not match by this step. A call still running at the
- * deadline goes on in `waitUntil`, so it is charged and logged.
+ * keywords came, never the sender, subject, text or the keywords themselves. There is no
+ * `answer` when none came before `deadline` aborted, or the call was unavailable or failed:
+ * the source then does not match by this step. A check still running at `deadline` goes on
+ * until `lateDeadline`, and `late` gives what it answers then. A Clef `yes` that only waited
+ * for Claude's keywords is an answer at `deadline`.
  */
 export async function askCodeSource(
   env: CallEnv,
@@ -75,14 +90,16 @@ export async function askCodeSource(
   request: Omit<CodeSourceRequest, "abortSignal">,
   options: {
     deadline: AbortSignal;
+    /** Ends the calls themselves: after `deadline`, or once no answer is needed any more. */
+    lateDeadline: AbortSignal;
     waitUntil: (promise: Promise<unknown>) => void;
     /** The wait's site has no learned keyword on the source's channel. */
     learnKeywords?: boolean;
   },
-): Promise<CodeSourceAnswer | undefined> {
-  const { deadline } = options;
-  if (deadline.aborted) return undefined;
-  const asked = { ...request, abortSignal: deadline };
+): Promise<CodeSourceCheck> {
+  const { deadline, lateDeadline } = options;
+  if (deadline.aborted) return {};
+  const asked = { ...request, abortSignal: lateDeadline };
   const [promptVersion, clefPromptVersion] = await Promise.all([
     codeSourcePromptVersion(),
     codeSourceDecisionPromptVersion(),
@@ -107,7 +124,7 @@ export async function askCodeSource(
     invoke: (model) =>
       createCodeSourceJudge({
         model,
-        limits: { ...ROLE_LIMITS, timeoutMs: MODEL_CHECK_MS },
+        limits: ROLE_LIMITS,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         refusalCategory: claudeRefusalCategory,
       })(asked),
@@ -127,8 +144,15 @@ export async function askCodeSource(
     callClaude(env, ownerId, { startedAt: Date.now(), waitUntil: options.waitUntil }, asking).catch(
       () => undefined,
     );
+  /** What `checking` gives by `deadline`, and else what it gives later. */
+  const checkOf = async (
+    checking: Promise<CodeSourceAnswer | undefined>,
+  ): Promise<CodeSourceCheck> => {
+    const answer = await byDeadline(checking, deadline);
+    return answer || !deadline.aborted ? { answer } : { late: checking };
+  };
   if (!options.learnKeywords || !env.AI)
-    return answerOf(await byDeadline(ask({ ...call, firstChoice: clef }), deadline));
+    return checkOf(byDeadline(ask({ ...call, firstChoice: clef }), lateDeadline).then(answerOf));
 
   // Claude beside Clef: started from Clef's gate, which runs once its request holds a slot;
   // a Clef request that ends without one (`busy`) starts no Claude call.
@@ -142,15 +166,25 @@ export async function askCodeSource(
     },
   });
   void decided.then(() => settleClaude(undefined));
-  const sure = answerOf(await byDeadline(decided, deadline));
-  if (deadline.aborted) return undefined;
-  const beside = await byDeadline(claude, deadline);
-  const named = answerOf(beside);
-  if (sure?.answer === "yes")
-    return { answer: "yes", keywords: named?.answer === "yes" ? named.keywords : [] };
-  // Without Clef's `yes`, Claude, already asked, decides, as it would after Clef. When the
-  // owner's other calls left it no slot, it is asked again now that Clef's is free.
-  if (beside?.status === "unavailable" && beside.reason === "busy")
-    return answerOf(await byDeadline(ask(call), deadline));
-  return named;
+  let clefSaidYes = false;
+  // What Claude has answered so far: a Clef `yes` that comes late still takes its keywords.
+  let besideClef: CheckResult;
+  void claude.then((result) => (besideClef = result));
+  const decide = async (): Promise<CodeSourceAnswer | undefined> => {
+    const sure = answerOf(await byDeadline(decided, lateDeadline));
+    if (sure?.answer === "yes") {
+      clefSaidYes = true;
+      const named = answerOf((await byDeadline(claude, deadline)) ?? besideClef);
+      return { answer: "yes", keywords: named?.answer === "yes" ? named.keywords : [] };
+    }
+    const beside = await byDeadline(claude, lateDeadline);
+    // Without Clef's `yes`, Claude, already asked, decides, as it would after Clef. When the
+    // owner's other calls left it no slot, it is asked again now that Clef's is free.
+    if (beside?.status === "unavailable" && beside.reason === "busy")
+      return answerOf(await byDeadline(ask(call), lateDeadline));
+    return answerOf(beside);
+  };
+  const check = await checkOf(decide());
+  // At the deadline Clef's `yes` waits for no keywords any more, so it is there at once.
+  return clefSaidYes && check.late ? { answer: await check.late } : check;
 }

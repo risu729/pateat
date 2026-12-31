@@ -6577,7 +6577,8 @@ over a Service Binding: the owner `FUMI_OWNER_ID` (an optional secret; unset,
 `FumiOffer` takes nothing) names gets them, and a mail of another domain or an
 SMS that names the site only in words is matched by a model check (Clef first,
 then Claude) that sees the site, the title, the sender and the text with every
-code and link masked, within at most 3,500 ms of fumi's 5,000
+code and link masked, within at most 3,500 ms of fumi's 5,000; a `yes` that
+comes later still gives the code to its wait
 ([API](../services/api/README.md#fumioffer)). The object also keeps the sign-ins
 devices reported in the last hour, and the `FumiLoginNotice` entrypoint closes a
 site's sign-in notice that one of them explains

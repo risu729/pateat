@@ -328,7 +328,9 @@ registered too, without holding the click, as any may lead to such a page
      second one unless it found no free slot. Once the site has a keyword on the
      channel, Clef is asked alone first, as before. fumi waits at most 5,000 ms
      for an offer, so the models get at most 3,500 ms; past that the source does
-     not match. The inference log keeps each call's answer and how many keywords
+     not match in fumi's answer
+     ([amendment of 2026-12-31](#amendment-2026-12-31-a-model-check-that-answers-late)).
+     The inference log keeps each call's answer and how many keywords
      came, never the text or a keyword.
 - **Code**: exactly one code of `codeLength` characters when the wait has one; a
   code is 4 to 10 letters and digits (owner, 10:50 UTC).
@@ -571,7 +573,9 @@ fumi's docs are silent; not confirmed by the owner:
   set as low as 1 ms) less 400 ms for the claim when that is less; with no
   budget left no model is asked. An SMS with a WebOTP line is never asked about.
   A wait whose check gave no answer does not match; the others are matched as
-  usual.
+  usual. An answer after the budget may still give the code since the
+  [amendment of 2026-12-31](#amendment-2026-12-31-a-model-check-that-answers-late),
+  which applies to the 3,500 ms wherever this ADR names them.
 - **Only fumi's Worker is answered** (2026-12-25, asked for by the owner, the
   details chosen by an agent). `offer()` and `receipt()` take the OIDC token
   that Cloudflare signs for the calling Worker as their second argument, and
@@ -1295,7 +1299,9 @@ or more) answers the check. Below that Claude decides, the `no` range (0.3 or
 less) included. While the site has no learned keyword on the channel, that is
 the Claude call already running beside Clef, made again when the owner's other
 calls left it no slot; afterwards Claude is asked once Clef has answered. Both
-stay within the same 3,500 ms. The request log still keeps Clef's
+stay within the same 3,500 ms (since the
+[amendment of 2026-12-31](#amendment-2026-12-31-a-model-check-that-answers-late)
+an answer after them may still count). The request log still keeps Clef's
 probability; the row's outcome is now `abstained` for a low one.
 
 **Why.** A wrong `no` leaves the person to type the code and teaches neither the
@@ -3129,3 +3135,43 @@ registration once its password was issued a few times (three were enough)
 without being verified, as its mail warns. So a test login there must not stop
 before the button, and a login that a person or an agent leaves at that page
 counts against the limit too.
+
+## Amendment 2026-12-31: a model check that answers late
+
+By an agent; not confirmed by the owner.
+
+**Problem.** On 2026-12-31 a login at United
+([#2336](https://github.com/risu729/pateat/issues/2336)) reached its code page,
+which the judge read as one for an SMS's code. fumi received "Your United
+verification code is …" at 13:51:39.5 UTC and offered it within a second. The
+text names no domain, so the model check was asked: Clef gave 0.0516, and Claude
+was cut off after 2.6 seconds of its own time, at the end of the 3,500 ms. A
+check without an answer matches nothing and fumi offers a source once, so the
+code was never typed though the wait had more than nine minutes left. By then
+six of the 31 Claude calls of this check in the request log had ended so. Those
+that answered took 1.3 to 2.4 seconds, after about 0.7 seconds before the call.
+
+**Decision.** The budget bounds fumi's answer, not the check. fumi is answered
+as before when the budget ends. A check still running then goes on, up to 15
+seconds from its start. When fumi was told `not_applicable` and a late answer is
+`yes`, the code goes to the wait it matches, by the same rules: two waits are
+both made ambiguous, and one that already holds a value is spoiled. It is sealed
+with the keywords Claude named by then, so the site's next SMS needs no model.
+When several checks are late, all of them are waited for first, so that two late
+`yes` still count as two.
+
+**What stays.** The stored result is what fumi was told, also for a repeated
+offer. The person therefore still gets fumi's notice of a code that Pateat then
+types. A source that another wait took in time is not looked at again, and the
+calls still running for it are ended. The code is held in the Worker's memory
+for those seconds and is stored only sealed.
+
+**Not chosen.**
+
+- Asking fumi to offer the source again: `retryable_error` means that the
+  attempt expired, and a second offer would ask the models from the start.
+- A longer wait in fumi: it holds up the person's notice of every mail and SMS
+  the check is asked about, to help the few that are slow.
+
+**Known limit.** An answer that does not come within 15 seconds, or a call that
+fails, still leaves the code to the person.
