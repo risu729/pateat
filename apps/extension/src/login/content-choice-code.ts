@@ -5,7 +5,7 @@ import { lookOnChange, pagePath } from "./content-dom";
 import type { commandSchema } from "./wire";
 
 type Choose = Extract<v.InferOutput<typeof commandSchema>, { type: "login.choice-code.choose" }>;
-/** How many different choices one document tells of: a page that keeps changing them is left alone. */
+/** How often one document tells of choices: a page that keeps changing them is left alone. */
 const MAX_TOLD = 10;
 
 /**
@@ -25,7 +25,7 @@ export function createChoiceCode(
   let again = false;
   let working = false;
   let touched = false;
-  const different = new Set<string>();
+  let count = 0;
   /** The choices of a path that are the person's now. */
   const over = new Map<string, string>();
 
@@ -56,8 +56,10 @@ export function createChoiceCode(
       leave(told.path === path && choices?.started === true);
     if (!choices || message === undefined || choices.started) return;
     if ((told && !again) || over.get(path) === message) return;
-    if (!different.has(message) && different.size >= MAX_TOLD) return;
-    different.add(message);
+    if (!told) {
+      if (count >= MAX_TOLD) return;
+      count += 1;
+    }
     again = false;
     told = { path, message };
     tell(path, { names: choices.names });

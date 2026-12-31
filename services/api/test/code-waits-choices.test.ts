@@ -46,7 +46,12 @@ const quoted = `Hello,
 🏮🥁⛵
 「Lamp」 「Drum」 「Boat」
 
-◆Valid until 12:00`;
+◆One-time password valid until
+2026/12/31 12:00:00
+
+※Ask for another after that time.
+<Contact>
+0570-000-000 (toll)`;
 
 const end = "\n\nThank you for using our service.";
 

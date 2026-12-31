@@ -184,6 +184,25 @@ describe("choices of a mailed password in a document", () => {
     await vi.waitFor(() => expect(said()).toEqual([names, "gone", names]));
   });
 
+  it("are left alone once they came and went ten times", async () => {
+    document.body.innerHTML = html;
+    const form = document.querySelector("form")!;
+    const code = createChoiceCode({ token: "synthetic", cancelled: false }, { top: true });
+    code.answered(true);
+    for (let time = 1; time <= 10; time++) {
+      form.hidden = false;
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(said()).toHaveLength(2 * time - 1));
+      form.hidden = true;
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(said()).toHaveLength(2 * time));
+    }
+    form.hidden = false;
+    await looked();
+    expect(said()).toHaveLength(20);
+    code.stop();
+  });
+
   it("are not looked for unless the worker asks, nor named where money may move", async () => {
     answer.choices = undefined;
     document.body.innerHTML = html;
