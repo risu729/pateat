@@ -130,7 +130,8 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   // 0029 amendment of 2026-12-31).
   const found = describeAll(document).filter((entry) => {
     const field = entry.kind === "unsupported" ? entry.field : entry.draft.element;
-    return !(field instanceof HTMLInputElement && behindCodePanel(field));
+    const typed = field instanceof HTMLInputElement || field instanceof HTMLSelectElement;
+    return !(typed && behindCodePanel(field));
   });
   // One gap is reported; any gap makes it incomplete.
   let gap: ObservationGap | undefined;

@@ -2,6 +2,7 @@ import {
   isLoginTarget,
   isStepTarget,
   namesCodeInput,
+  namesOtherValue,
   namesPasskey,
   namesPasswordChoice,
   namesPasswordControl,
@@ -68,10 +69,15 @@ export function codeMarked(element: Element | undefined): boolean {
     namesCodeInput([ownLabel(element), element.placeholder])
   );
 }
-/** Whether an input takes a one-time code by its own words, marks or length. */
+/**
+ * Whether an input takes a one-time code by its own words, marks or length. One known only by its
+ * length is none where its label or placeholder names another value, as "ZIP code" does.
+ */
 export const takesCode = (element: Element): element is HTMLInputElement =>
   element instanceof HTMLInputElement &&
-  (codeMarked(element) || codeInput(element) || boxInput(element));
+  (codeMarked(element) ||
+    ((codeInput(element) || boxInput(element)) &&
+      ![ownLabel(element), element.placeholder].some((text) => text && namesOtherValue(text))));
 /**
  * Whether a panel that asks for a one-time code is drawn over `element`: what a click at its
  * centre lands on lies in a part of the page that does not hold `element` and shows a writable

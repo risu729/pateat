@@ -7,20 +7,27 @@ import { behindCodePanel, targetState } from "./target-state";
 // on 2026-12-31): the site keeps its password form rendered and lays an absolutely placed
 // panel over it that asks for the code.
 const password = { by: "id", value: "inputField" } as const;
+const resend = (style = "") =>
+  `<p style="${style}"><span>コードが届かない場合</span><button>コードを再送する</button></p>`;
+// The site shows it only for a code it mailed.
+const hiddenResend = resend("display:none");
 const codeField = `<div class="input-content"><input type="text" id="mfa-fields-code" name="code">
   <label for="mfa-fields-code" aria-label="認証コードの入力">認証コード</label></div>`;
 const panel = (inner: string, style = "") => `<div style="position:absolute; inset:0;
   background:#fff; z-index:999; ${style}"><div class="mfa-inner">${inner}</div></div>`;
-const codePanel = (style = "", field = codeField) =>
+const codePanel = (style = "", field = codeField, after = hiddenResend) =>
   panel(
     `<h2>認証コードの入力</h2><p>認証コードの入力を入力してください</p>${field}
     <button aria-disabled="true">提出する</button>
-    <p style="display:none"><span>コードが届かない場合</span><button>コードを再送する</button></p>`,
+    ${after}`,
     style,
   );
-const signIn = (over = "") => `<div style="position:relative; width:320px; height:360px">
+const signIn = (
+  over = "",
+  autocomplete = "new-password",
+) => `<div style="position:relative; width:320px; height:360px">
   <h1>パスワードを入力</h1>
-  <div><input type="password" id="inputField" autocomplete="new-password" aria-label="パスワード">
+  <div><input type="password" id="inputField" autocomplete="${autocomplete}" aria-label="パスワード">
   </div><button>ログイン</button>${over}</div>`;
 const page = (html: string) => {
   document.body.innerHTML = html;
@@ -42,13 +49,58 @@ describe("a panel that asks for a code over the sign-in form (ADR 0029, 2026-12-
     expect(state()).toBe("unusable");
     // It still counts where a hidden one does, so only the judge's `signed-in` completes.
     expect(targetState(document, password, "input")).toBe("unique");
-    expect(pageSigns(document)).toMatchObject({ password: false, code: true, captcha: false });
+    expect(pageSigns(document)).toMatchObject({ code: true, captcha: false });
+  });
+
+  it("does not count the password under it as one the page asks for (S2)", () => {
+    page(signIn("", "current-password"));
+    expect(pageSigns(document).password).toBe(true);
+    page(signIn(codePanel(), "current-password"));
+    expect(pageSigns(document)).toMatchObject({ password: false, code: true });
+  });
+
+  it.each([
+    ["one-time-code", `<input autocomplete="one-time-code" name="q">`],
+    ["a short numeric field", `<input inputmode="numeric" maxlength="6" name="q">`],
+    ["a split code", `<input inputmode="numeric" maxlength="1">`.repeat(6)],
+  ])("reads %s as a code's field", (_, field) => {
+    page(signIn(codePanel("", field)));
+    expect(state()).toBe("unusable");
+  });
+
+  it("reads a panel in a shadow tree", () => {
+    page(signIn(`<div id="host" style="position:absolute; inset:0"></div>`));
+    document.querySelector("#host")!.attachShadow({ mode: "open" }).innerHTML = codePanel();
+    expect(state()).toBe("unusable");
+  });
+
+  it("keeps a field outside the viewport, where nothing tells what is drawn", () => {
+    page(`<div style="height:5000px"></div>${signIn(codePanel())}`);
+    scrollTo(0, 0);
+    expect(state()).toBe("unique");
+  });
+
+  it("tells a mailed code while the site counts down to the next one, not after", () => {
+    const totp = () => targetState(document, { by: "id", value: "mfa-fields-code" }, "totp-code");
+    page(signIn(codePanel()));
+    expect(totp()).toBe("unique");
+    const wait = "<p> 60秒後にコードを再送することができます。しばしお待ちください</p>";
+    page(signIn(codePanel("", codeField, `${resend()}${wait}`)));
+    expect(totp()).toBe("unusable");
+    // A button's words say what it does, not what the site did (ADR 0027).
+    page(signIn(codePanel("", codeField, resend())));
+    expect(totp()).toBe("unique");
   });
 
   it.each([
     ["a panel not shown yet", codePanel("display:none")],
     ["a loading layer", panel(`<p>Signing in…</p>`)],
     ["a panel with another field", panel(`<label>Search<input id="q"></label>`)],
+    ["a short phone field", panel(`<label>Phone<input type="tel" maxlength="10"></label>`)],
+    [
+      "a ZIP code's field",
+      panel(`<label>ZIP code<input inputmode="numeric" maxlength="5"></label>`),
+    ],
     [
       "a panel whose code input takes nothing yet",
       codePanel(

@@ -3038,8 +3038,9 @@ ended `unknown-submit` ten minutes later with the code's input empty.
   `apps/extension/src/page/target-state.ts`). It is under one when what a click
   at its centre lands on lies in a part of the page that does not hold the
   input and shows a writable input for a one-time code: one that names itself a
-  code's, is marked `one-time-code`, is a short numeric field or is a box of a
-  split code.
+  code's, is marked `one-time-code`, or is a short numeric field or a box of a
+  split code whose label names no other value, as "ZIP code" does. A covered
+  password input is no shown one for S2 either.
 - So S1 is gone and S3 stands. The page is read as one that hides its form to
   ask for a code
   ([amendment of 2026-11-22](#amendment-a-hidden-sign-in-form-beside-a-code-input-2026-11-22)),
@@ -3060,12 +3061,24 @@ for a page without the form. Taking a code input beside the sign-in form for S3
 would also take a refused password's form with a code field of its own
 ([amendment of 2026-12-25](#amendment-2026-12-25-an-input-that-names-itself-a-one-time-codes-is-s3)).
 
-**Limits.** An input whose centre lies outside the viewport is not read as
-covered, since a hit test says nothing there. Buttons under the panel are still
-described.
+**Limits.** In these cases the page is read as before this change:
+
+- the input's centre lies outside the viewport, where a hit test says nothing;
+- another layer lies over the panel itself, as a spinner while the code is
+  checked or a cookie banner;
+- the panel lets clicks through (`pointer-events: none`) or is in a frame.
+
+Buttons under the panel are still described. Where more than three buttons
+follow the code's field and the header fills the description, the one that
+submits the code may still be left out.
 
 The page does not say where its code comes from, so the item's TOTP is typed
 (owner decision of 2026-10-13 in [ADR 0027](0027-per-account-login-routes.md)).
-Where Lenovo mails the code, the panel also shows 「コードを再送する」, which
-reads as a sent code, and no TOTP is typed there. Tested on synthetic pages with
-the site's structure; not yet checked on Lenovo ID.
+Where Lenovo mails the code, its script shows
+「60秒後にコードを再送することができます」 at first, which reads as a sent code,
+and no TOTP is typed. Once the count ends, or where the site did not start it,
+only the button 「コードを再送する」 is left. A button's words are not read as a
+code sent, since an authenticator app's page may offer to send one too, so an
+item with a TOTP then has it typed into the mailed code's field: one wrong code.
+Tested on synthetic pages with the site's structure; not yet checked on Lenovo
+ID.
