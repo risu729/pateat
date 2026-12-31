@@ -6,7 +6,7 @@ import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
 import { pictureCheck } from "./picture-check";
 import { characterMember } from "./chosen-characters";
-import { boxInput } from "../login/inputs";
+import { boxInput, shortNumericInput } from "../login/inputs";
 import { robotCheckPage } from "./robot-check-page";
 import { behindCodePanel, codeMarked } from "./target-state";
 import { autocompleteTokens } from "./targets";
@@ -385,9 +385,7 @@ export function shownCodeInputs(document: Document): HTMLInputElement[] {
     queryAll<HTMLInputElement>(document, "input").filter(
       (input) =>
         (autocompleteTokens(input).includes("one-time-code") ||
-          ((input.inputMode === "numeric" || input.type === "tel" || input.type === "number") &&
-            input.maxLength >= 1 &&
-            input.maxLength <= 10) ||
+          shortNumericInput(input) ||
           boxInput(input)) &&
         writableInput(input) &&
         !characterMember(input),

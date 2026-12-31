@@ -62,10 +62,12 @@ describe("a panel that asks for a code over the sign-in form (ADR 0029, 2026-12-
   it.each([
     ["one-time-code", `<input autocomplete="one-time-code" name="q">`],
     ["a short numeric field", `<input inputmode="numeric" maxlength="6" name="q">`],
+    ["one whose inputmode has spaces", `<input inputmode=" numeric " maxlength="6" name="q">`],
     ["a split code", `<input inputmode="numeric" maxlength="1">`.repeat(6)],
   ])("reads %s as a code's field", (_, field) => {
     page(signIn(codePanel("", field)));
     expect(state()).toBe("unusable");
+    expect(pageSigns(document).code).toBe(true);
   });
 
   it("never hides the form for a code's field that S3 does not count", () => {
