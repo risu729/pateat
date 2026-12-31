@@ -230,6 +230,14 @@ export function watchSubmission(input: HTMLInputElement, signal: AbortSignal): (
   };
 }
 
+/** The watch of {@link watchCodeSubmission}. */
+export interface CodeWatch {
+  typed: () => void;
+  sent: () => boolean;
+  submitted: () => boolean;
+  stop: () => void;
+}
+
 /**
  * Watches the page for signs that it submits a code by itself, from before the code is
  * typed (ADR 0027): a submit event of the field's form, unless the page only checked its field
@@ -250,8 +258,10 @@ export function watchSubmission(input: HTMLInputElement, signal: AbortSignal): (
  * page disables the button again to check the code, is missed. Polling reads the rest and
  * stands in for the observer. `typed` marks the code going in, just before its input event
  * (for a split code, its last digit's) or at once for a field that already holds it, from
- * when the button's states and the busy indicators are read afresh;
- * `submitted` reads the page; `stop` disconnects the observer and removes the listeners.
+ * when the button's states and the busy indicators are read afresh, and again at each later
+ * call, as when the page kept the typed code out and its own keys enter it (ADR 0067);
+ * `submitted` reads the page; `sent` reads only what an empty field says nothing of: a
+ * submit event, the document leaving or the form busy; `stop` disconnects the observer and removes the listeners.
  */
 export function watchCodeSubmission(
   input: HTMLInputElement,
@@ -259,7 +269,7 @@ export function watchCodeSubmission(
   submit: LoginTarget,
   path: string,
   now: () => number = () => performance.now(),
-): { typed: () => void; submitted: () => boolean; stop: () => void } {
+): CodeWatch {
   const page = input.ownerDocument;
   const matches = (target: LoginTarget) => findTargets(page, target);
   const form = formOf(input);
@@ -330,7 +340,6 @@ export function watchCodeSubmission(
   const sent = watchSubmitEvents(input, controller.signal);
   return {
     typed: () => {
-      if (typedAt !== undefined) return;
       // What the page did while the earlier digits of a split code went in answers a
       // partial code, such as Verify disabled until the code is whole, not a submission:
       // the button's states and the busy indicators count from the last digit.
@@ -341,8 +350,14 @@ export function watchCodeSubmission(
       const shown = button();
       if (shown) see(isEnabled(shown), isBusy(shown));
       if (form) for (const element of queryAll(form, busySelector)) busyBefore.add(element);
+      enabledAt = undefined;
+      checked = false;
       typedAt = now();
     },
+    sent: () =>
+      sent() ||
+      observedPath(page.location.pathname) !== path ||
+      (form !== null && busyForm(form, busyBefore)),
     submitted: () => {
       const at = now();
       const typed = typedAt ?? at;

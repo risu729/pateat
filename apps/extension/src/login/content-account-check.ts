@@ -1,8 +1,10 @@
 import type { LoginTarget } from "@pateat/contracts";
 import { fillShowsNone, fillShowsOther, pressShowsOther } from "../page/accounts";
+import { settled } from "../page/quiet";
 import type { ExecuteCommand } from "./content-command";
 import type { ContentSession } from "./content-session";
 import {
+  accountQuietMs,
   accountReserveMs,
   accountWaitMs,
   clearTyped,
@@ -92,6 +94,32 @@ export function accountChecks<Failure extends object>(
     return otherAccount(deferred);
   };
   /**
+   * Before a fill presses the keys of a software keyboard its recipe does not name, whose
+   * page may submit at the last one, so before the click a fill left its check to (ADR 0067
+   * amendment of 2026-12-31): while the page shows no identifier, waits for it to settle, as
+   * a fill on a keypad the recipe names does, once in a fill, then checks. A stop for
+   * another account clears what the fill typed before.
+   */
+  let waited = false;
+  const deferredBeforeKeys = async () => {
+    const deferred = context.deferredAccount;
+    if (!deferred) return undefined;
+    if (!waited && nothingShown(deferred)) {
+      waited = true;
+      await settled(
+        document,
+        accountQuietMs,
+        Math.min(Date.now() + accountWaitMs, operation.expiresAt - accountReserveMs),
+      );
+      if (context.sso.cancelled(operation.attemptId))
+        return fail("cancelled", "document-cancelled");
+      if (Date.now() >= operation.expiresAt) return fail("cancelled", "operation-expired");
+      if (operation.step.path !== pagePath()) return fail("cancelled", "page-changed");
+    }
+    const other = deferredOther(false);
+    return other && { ...other, mutation: "none" as const };
+  };
+  /**
    * A click's own check, for a click sent with the account, as the press of a login that
    * started at a `passkey` handler (ADR 0049 amendment of 2026-12-19): run just before the
    * press of `element`, with no wait, on the account shown beside it and in the page's
@@ -106,5 +134,5 @@ export function accountChecks<Failure extends object>(
     account.username = "";
     return pressShowsOther(document, element, username) ? otherAccount(command) : undefined;
   };
-  return { otherAccount, deferredLoad, deferredOther, clickOther };
+  return { otherAccount, deferredLoad, deferredOther, deferredBeforeKeys, clickOther };
 }

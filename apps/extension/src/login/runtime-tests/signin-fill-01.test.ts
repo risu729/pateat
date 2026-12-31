@@ -3,6 +3,7 @@ import {
   parseLoginRecipe,
   type LocalSettings,
   type LoginAttemptMetadata,
+  type LoginOperation,
   type LoginStep,
 } from "@pateat/contracts";
 import { createLoginBadge, memoryBadgeStorage } from "../badge";
@@ -25,6 +26,7 @@ const {
   harness,
   setPause,
   realTime,
+  sender,
 } = createRuntimeTestHarness(fake);
 const popup = {
   id: "synthetic-extension",
@@ -116,6 +118,17 @@ function start(overrides: Partial<LocalSettings> = {}, live: Parameters<typeof h
   );
   return { h, reports };
 }
+/** The page's word that a fill is about to press the keys it draws (ADR 0067). */
+const pressKeys = (
+  h: ReturnType<typeof harness>,
+  message: Record<string, unknown>,
+  documentId: string,
+) => {
+  const { attemptId, operationId } = message["operation"] as LoginOperation;
+  const token = "synthetic-token";
+  const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
+  return h.login.handle(press, sender({ documentId }));
+};
 /** The page got `count` fills, and the attempt waits for its next step or is done. */
 async function filled(count = 1) {
   await vi.waitFor(() => expect(executes()).toHaveLength(count));
@@ -211,6 +224,31 @@ describe("profile sign-in autofill runtime", () => {
         permissionSource: "default",
       }),
     );
+  });
+
+  it("presses the keys a page draws once, though the page asks again in a new document", async () => {
+    // A wrong PIN's page that sends it at its last key and loads the same form again (ADR 0067).
+    const { h } = start();
+    const answers: unknown[] = [];
+    let documentId = "";
+    fake.state.onExecute = async (message) => {
+      const pressed = await pressKeys(h, message, documentId);
+      answers.push(pressed);
+      fake.state.executeReply = pressed
+        ? { ok: false, reason: "submitted", mutation: "possible" }
+        : { ok: false, reason: "cancelled", detail: "not-authorized", mutation: "none" };
+    };
+    for (documentId of ["pin-1", "pin-2", "pin-3"]) {
+      const count = answers.length;
+      // eslint-disable-next-line no-await-in-loop
+      await h.hello({ documentId });
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(answers.length).toBeGreaterThan(count));
+    }
+    expect(answers[0]).toBe(true);
+    expect(answers.slice(1)).not.toContain(true);
+    // A refused fill is not sent again and again to the same document.
+    expect(answers.length).toBeLessThanOrEqual(5);
   });
 
   it("uses the sole URI match without saving it as a default", async () => {

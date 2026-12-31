@@ -127,7 +127,7 @@ const maskSymbols = new Set(["*", "＊", "∗", "•", "●", "○", "◦", "·"
  * `1234` into `1235`, and any reordering, such as `1234` into `1243`, is a changed value.
  * Characters are compared as whole code points.
  */
-function rewrittenInPlace(held: string, value: string): boolean {
+export function rewrittenInPlace(held: string, value: string): boolean {
   const kept = [...held];
   const typed = [...value];
   return (
@@ -230,7 +230,7 @@ function sendCharacter(
 }
 
 /** What a caller of {@link typeValue} may add to it. */
-interface TypingOptions<Cause extends string> {
+export interface TypingOptions<Cause extends string> {
   beforeInput?: (() => void) | undefined;
   between?: (() => Cause | undefined) | undefined;
   /**

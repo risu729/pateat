@@ -1,10 +1,18 @@
 // Typing a value on a page's software keyboard (ADR 0067), one press per
 // character on the key that shows it (`keysFor` in `keypad.ts`).
 
-import { gap } from "./enter-value";
+import { gap, rewrittenInPlace, typeValue, type TypingOptions } from "./enter-value";
 import { focusElement } from "./focus";
 import { nextFrame } from "./frames";
-import { keyLabel, keypadOpen, keypadReaches, keypadSwitch, keysFor, pressable } from "./keypad";
+import {
+  keyLabel,
+  keypadOpen,
+  keypadReaches,
+  keypadSwitch,
+  keysFor,
+  pressable,
+  writableKeypad,
+} from "./keypad";
 import { pageChange } from "./page-change";
 import { pressElement } from "./script-url-click";
 
@@ -50,11 +58,12 @@ const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype
  * that ignored the press, as one that checks `isTrusted` would, or that keeps the value
  * elsewhere, is never submitted with a value Pateat cannot see. Nothing is ever pressed
  * again after a stop. With `exact`, for a field a person could also type in, it must hold
- * just the characters pressed so far. Each press stops before its click when the key no longer shows its
+ * just the characters pressed so far, as the page may mask or upper-case them
+ * (`rewrittenInPlace`). Each press stops before its click when the key no longer shows its
  * character or cannot be pressed, as a keypad that relabels its keys on `pointerdown`.
  * `between` runs after each wait, as `typeValue`'s does, `beforePress` once just before
- * the first key press, which a cause it gives prevents, and `onPress` after each press
- * that reached its key's `pointerdown`. Resolves to the cause when the typing stopped,
+ * the first key press, which a cause it gives prevents, `beforeLast` just before the last
+ * one, and `onPress` after each press that reached its key's `pointerdown`. Resolves to the cause when the typing stopped,
  * else `undefined`.
  */
 export async function typeOnKeypad<Cause extends string>(
@@ -64,6 +73,7 @@ export async function typeOnKeypad<Cause extends string>(
   {
     between,
     beforePress,
+    beforeLast,
     onPress,
     openMs = KEYPAD_OPEN_MS,
     pressMs = KEYPAD_PRESS_MS,
@@ -72,12 +82,13 @@ export async function typeOnKeypad<Cause extends string>(
   }: {
     between?: (() => Cause | undefined) | undefined;
     beforePress?: (() => Promise<Cause | undefined>) | undefined;
-    onPress?: () => void;
+    beforeLast?: (() => void) | undefined;
+    onPress?: (() => void) | undefined;
     openMs?: number;
     pressMs?: number;
     exact?: boolean | undefined;
     /** Ends a wait for the page at once, so `between` can say why. */
-    stop?: AbortSignal;
+    stop?: AbortSignal | undefined;
   } = {},
 ): Promise<Cause | KeypadStop | undefined> {
   const current = () => (valueProperty?.get ? valueProperty.get.call(input) : input.value);
@@ -155,6 +166,7 @@ export async function typeOnKeypad<Cause extends string>(
     // eslint-disable-next-line no-await-in-loop
     const key = await keyFor(character);
     if (typeof key === "string") return key;
+    if (index === characters.length - 1) beforeLast?.();
     // eslint-disable-next-line no-await-in-loop
     const pressed = await pressElement(
       key,
@@ -177,12 +189,60 @@ export async function typeOnKeypad<Cause extends string>(
           : nextFrame());
       const stopped = between?.();
       if (stopped) return stopped;
-      const held = [...current()];
-      const { length } = held;
-      if (exact && held.some((entry, at) => entry !== characters[at])) return "refused";
+      const held = current();
+      const { length } = [...held];
+      if (exact && !rewrittenInPlace(held, characters.slice(0, length).join(""))) return "refused";
       if (length === index + 1) break;
       if (length > index + 1 || Date.now() >= until) return "refused";
     }
   }
   return undefined;
+}
+
+/** What a caller of {@link typeOrPress} adds for the page's software keyboard. */
+export interface KeypadUse<Cause extends string> {
+  /** Runs before anything of the keyboard is pressed; a cause it gives prevents that. */
+  allowed?: (() => Promise<Cause | undefined>) | undefined;
+  /** As {@link typeOnKeypad}'s. */
+  beforePress?: (() => Promise<Cause | undefined>) | undefined;
+  beforeLast?: (() => void) | undefined;
+  onPress?: (() => void) | undefined;
+  /** Ends a wait for the page at once. */
+  stop?: AbortSignal | undefined;
+}
+
+/**
+ * Types `value` into `input` (`typeValue`), and, when the page cancelled every key and left
+ * the input empty, presses the keys of the software keyboard the page shows for it
+ * (`writableKeypad`, ADR 0067 amendments of 2026-12-24 and 2026-12-31). Every way Pateat puts
+ * a value into an input goes through here, whatever the value and the input's type. Without
+ * such a keyboard the value stays `refused`.
+ */
+export async function typeOrPress<Cause extends string>(
+  input: HTMLInputElement,
+  value: string,
+  setter: (this: HTMLInputElement, value: string) => void,
+  {
+    keys = {},
+    ...typing
+  }: Omit<TypingOptions<Cause>, "keysCancelled"> & {
+    keys?: KeypadUse<Cause> | undefined;
+  } = {},
+): Promise<Cause | KeypadStop | undefined> {
+  let keysCancelled = false;
+  const stopped = await typeValue(input, value, setter, {
+    ...typing,
+    keysCancelled: () => {
+      keysCancelled = true;
+    },
+  });
+  if (stopped !== "refused" || !keysCancelled || !writableKeypad(input)) return stopped;
+  const { allowed, ...pressing } = keys;
+  const refused = (await allowed?.()) ?? typing.between?.();
+  if (refused) return refused;
+  return typeOnKeypad(input, value, () => writableKeypad(input), {
+    ...pressing,
+    between: typing.between,
+    exact: true,
+  });
 }

@@ -471,10 +471,7 @@ describe("production login document admission", () => {
           operationId: string;
           step: LoginStep;
         };
-        if (operation.step.kind === "fill") {
-          expect(message["pressKeys"]).toBe(true);
-          return;
-        }
+        if (operation.step.kind === "fill") return;
         answers.push(
           await h.login.handle(
             {

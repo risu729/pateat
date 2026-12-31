@@ -516,6 +516,17 @@ export function besideKeypad(container: Element, field: HTMLInputElement): boole
 }
 
 /**
+ * The open keypad the page draws for `field`, an input that is not read-only, so nothing
+ * names its keypad beforehand (ADR 0067 amendments of 2026-12-24 and 2026-12-31): the one
+ * around it, else the document's one. It need not be beside the field (`besideKeypad`), as it
+ * is used only once the page kept every key out.
+ */
+export function writableKeypad(field: HTMLInputElement): Element | undefined {
+  const keypad = findKeypad(field.ownerDocument, field) ?? findKeypad(field.ownerDocument);
+  return keypad && keypadOpen(keypad) ? keypad : undefined;
+}
+
+/**
  * Whether `field` may take a keypad's characters: an enabled, empty read-only password
  * input, or one marked for a current password or a one-time code. A read-only field
  * that holds a value, as an email address shown again or a picked date, or another

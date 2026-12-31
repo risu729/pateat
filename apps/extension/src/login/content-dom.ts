@@ -31,7 +31,7 @@ import { inputValueMismatch } from "../page/fill-checks";
 import { passwordFormPlace } from "../page/password-form-field";
 import { signInPage, type PressedButton, type SignInPage } from "../page/sign-in-page";
 import { fillEditsReady, fillWrote } from "../page/fill-edits";
-import { typeValue } from "../page/enter-value";
+import { typeOrPress, type KeypadStop } from "../page/keypad-typing";
 import { nextFrame } from "../page/frames";
 import { pageWatch } from "../page/quiet";
 import { extractSignedInObservation, presence } from "../observation/extract";
@@ -135,7 +135,7 @@ export function fitsControl(control: Control, value: FitValue) {
   );
 }
 /**
- * Puts `value` into `control` as a person would: types it into an input (`typeValue`), or
+ * Puts `value` into `control` as a person would: types it into an input (`typeOrPress`), or
  * chooses a select's one option that says it (ADR 0061), never one by its position, and
  * passes it to `chosen`. A select whose choice the page's handlers undid is `refused`.
  */
@@ -143,10 +143,11 @@ export async function enter<Cause extends string>(
   control: Control,
   value: FitValue,
   setter: (this: HTMLInputElement, value: string) => void,
-  options: Parameters<typeof typeValue<Cause>>[3],
+  options: Parameters<typeof typeOrPress<Cause>>[3],
   chosen?: (option: HTMLOptionElement) => void,
-): Promise<Cause | "refused" | undefined> {
-  if (control instanceof HTMLInputElement) return typeValue(control, value.value, setter, options);
+): Promise<Cause | KeypadStop | undefined> {
+  if (control instanceof HTMLInputElement)
+    return typeOrPress(control, value.value, setter, options);
   options?.beforeInput?.();
   const option = optionFor(control, value);
   if (!option || !chooseOption(control, option)) return "refused";

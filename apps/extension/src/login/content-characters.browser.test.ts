@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { observedPath } from "../observation/path";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installLoginContent } from "./content";
 
 // A secret's chosen characters (ADR 0091), as a login's fill puts them in: the content
@@ -32,6 +33,7 @@ vi.mock("../messaging/protocol", () => ({
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.keypad.press") return true;
     // The background answers the characters at the positions asked; the page may change
     // while it answers.
     if (message["type"] === "login.characters") {
@@ -138,6 +140,17 @@ describe("a secret's chosen characters fill", () => {
     expect(await fill()).toEqual({ ok: true, mutation: "possible" });
     expect(requests()).toMatchObject([{ slot: "password", positions: [2, 5, 9] }]);
     expect(typed()).toEqual(["2", "5", "9"]);
+  });
+
+  it("presses the keys of a page that takes them only from its own (ADR 0067)", async () => {
+    await install(["2nd", "5th", "9th"]);
+    const inputs = [...document.querySelectorAll("input")];
+    const pressed = takeKeysOnly(inputs);
+    expect(await fill()).toEqual({ ok: true, mutation: "possible" });
+    expect([inputs.map((input) => input.value), pressed]).toEqual([
+      ["2", "5", "9"],
+      ["2", "5", "9"],
+    ]);
   });
 
   it("types the 1st, 2nd and 3rd characters when the page asks for them", async () => {

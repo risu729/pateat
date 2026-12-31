@@ -1,7 +1,7 @@
 // Card values stay in this document: each is wiped once typed, and none is sent on.
 import { sendMessage } from "../messaging/protocol";
 import { brandOption, brandRadio } from "../page/card-brand";
-import { typeValue } from "../page/enter-value";
+import { typeOrPress } from "../page/keypad-typing";
 import { emptiedFill, fillBaseline, fillRejection } from "../page/fill-checks";
 import type { FormDestination } from "../page/form-destination";
 import type { FrameArea } from "../page/frame-covered";
@@ -275,14 +275,15 @@ export async function enterValues(
       // own fill does.
       const between: { miss?: Miss | undefined } = {};
       // eslint-disable-next-line no-await-in-loop
-      const typed = await typeValue(located.element, value.value, setter, {
+      const typed = await typeOrPress(located.element, value.value, setter, {
         between: () => {
           between.miss = checks.differs(at, { unseen: false });
           return between.miss ? "field-changed" : undefined;
         },
+        keys: { stop: checks.withdrawn },
       });
       value.value = "";
-      if (typed === "refused") return stopped("value-unfit", "refused");
+      if (typed && typed !== "field-changed") return stopped("value-unfit", "refused");
       if (typed) return stopped("field-changed", between.miss ?? {});
       miss = checks.differs(at);
       if (miss) return stopped("field-changed", miss);
