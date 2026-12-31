@@ -219,7 +219,7 @@ export const namesOnlyBirthDate = (name: string): boolean =>
     .every(
       (word) =>
         word.length < 2 ||
-        /^(?:dob|bday|birth|born|date|day|month|year|of|dd?|mm?|yy(?:yy)?|mon|yr)+$/u.test(word) ||
+        /^(?:dob|bday|birth|born|date|day|month|year|of|d|m|yy|mon|yr)+$/u.test(word) ||
         /^(?:seinengappi|tanjoubi|nengappi|nen|tsuki|hi|umare|form|input|field|fld|txt|text|tb|ddl|select|sel|ctl|control|main|content|body|placeholder|ph|model|vm|data|value|val|item|name|id|group|box|part|component|react|aria|radix|mui|user|account|my|your|verify|verification|validate|confirm|confirmation|identity|check|enter)$/u.test(
           word,
         ) ||

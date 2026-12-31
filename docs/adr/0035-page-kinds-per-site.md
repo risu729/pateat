@@ -4511,6 +4511,14 @@ Known limits:
   too.
 - A site that signs the tab out after another page of its own, as one that says
   so, is not known to have refused the date.
+- A right date counts as refused when the site shows a page of its own at the
+  same path after the submit and the person then logs out. It is not filled
+  unasked again in that browser session.
+- Another purpose is missed when it stands in a text of plain size with another
+  sentence between it and the form, or in one after the form, in words the list
+  does not hold.
+- A purpose word in the query, as in a return address, leaves the page to the
+  person.
 - The words are known in English and Japanese only.
 - A page in a frame, on another origin of the login's site, or in a tab where
   Pateat did not log in is left to the person.
