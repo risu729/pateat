@@ -28,7 +28,7 @@ export type SsoMapping = v.InferOutput<typeof ssoMappingSchema>;
 
 /**
  * At most this many mappings. One with cloud servers and an IdP origin of a usual length
- * takes about 300 bytes, so a full list stays near half of the 120 KiB settings document.
+ * takes about 300 bytes, so a full list stays under a tenth of the settings document's limit.
  */
 export const MAX_SSO_MAPPINGS = 200;
 

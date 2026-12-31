@@ -1,6 +1,8 @@
 import {
   devicePairResultSchema,
+  localSettingsSchema,
   manageDevicesSchema,
+  MAX_SETTINGS_DOCUMENT_BYTES,
   type DevicePairResult,
   type LocalSettings,
 } from "@pateat/contracts";
@@ -25,7 +27,12 @@ import {
   signAccess,
   type Owner,
 } from "./access-helpers";
+import {
+  filling,
+  longSiteDefault,
+} from "../../../packages/contracts/src/__fixtures__/settings-size";
 import { profileDocument } from "../src/settings-store";
+import { SETTINGS_BODY_BYTES } from "./body-limits";
 import { registerOwnerWebUiCases } from "./owner/web-ui-cases";
 import { registerOwnerRecipeCases } from "./owner/recipe-cases";
 import { registerOwnerRequestLogCases } from "./owner/request-log-cases";
@@ -598,26 +605,16 @@ describe("owner web UI settings", () => {
   it("refuses a document larger than devices sync", async () => {
     const by = await owner();
     await pairDevice(by);
-    const long = ["a", "b", "c"].map((letter) => letter.repeat(60)).join(".");
-    const large = {
+    // Over the document's limit but under the body limit, then over the body limit.
+    const [large, over] = [MAX_SETTINGS_DOCUMENT_BYTES, SETTINGS_BODY_BYTES].map((bytes) => ({
       ...settings,
-      excludedSites: Array.from({ length: 530 }, (_, index) => ({
-        hostname: `${long}.x${index}.example`,
-        includeSubdomains: false,
-      })),
-    };
-    const over = {
-      ...settings,
-      excludedSites: Array.from({ length: 600 }, (_, index) => ({
-        hostname: `${long}.x${index}.example`,
-        includeSubdomains: false,
-      })),
-    };
+      siteDefaults: filling(longSiteDefault, bytes),
+    }));
+    expect(v.is(localSettingsSchema, large)).toBe(true);
     const [tooLarge, overLimit] = await Promise.all([
       putSettings(by, { version: 1, expectedRevision: 0, settings: large }),
       putSettings(by, { version: 1, expectedRevision: 0, settings: over }),
     ]);
-    // Over 120 KiB of document but under the body limit, then over the body limit.
     expect([tooLarge.status, overLimit.status]).toEqual([400, 413]);
     expect(await tooLarge.json()).toEqual({ error: "bad_request" });
     expect(await overLimit.json()).toEqual({ error: "payload_too_large" });

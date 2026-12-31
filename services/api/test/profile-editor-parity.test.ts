@@ -17,6 +17,11 @@ import {
   request,
   type Owner,
 } from "./access-helpers";
+import {
+  realBinding,
+  realSiteDefault,
+} from "../../../packages/contracts/src/__fixtures__/settings-size";
+import { SETTINGS_BODY_BYTES, USUAL_BODY_BYTES } from "./body-limits";
 import { withLimiter } from "./limiter";
 
 installAccessKeys();
@@ -250,11 +255,25 @@ describe.each(mounts)("$name profile editor route parity", (mount) => {
         access: by.token,
         method: "PUT",
         headers,
-        body: "x".repeat(128 * 1024 + 1),
+        body: "x".repeat(SETTINGS_BODY_BYTES + 1),
       }),
       413,
       "payload_too_large",
     );
+  });
+
+  it("stores a document of real entries larger than another request may be", async () => {
+    const { by, state } = await paired();
+    const path = `/${state.profileId}/settings`;
+    const large = {
+      ...settingsDocument(),
+      bindings: Array.from({ length: 600 }, (_, index) => realBinding(index)),
+      siteDefaults: Array.from({ length: 600 }, (_, index) => realSiteDefault(index)),
+    };
+    const body = write(state.revision, large);
+    expect(String(body.body).length).toBeGreaterThan(2 * USUAL_BODY_BYTES);
+    expect((await editor(mount, by, path, body)).status).toBe(200);
+    expect(await (await editor(mount, by, path)).json()).toMatchObject({ settings: large });
   });
 
   it("preserves explicit unsupported-method responses after the mount middleware", async () => {
@@ -280,6 +299,18 @@ describe.each(mounts)("$name profile editor route parity", (mount) => {
 });
 
 describe("the shared editor retains each mount's surrounding routes and origin policy", () => {
+  it("keeps the smaller body limit for the management routes that write no settings", async () => {
+    const by = await owner();
+    const create = (bytes: number) =>
+      editor(mounts[1], by, "", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "x".repeat(bytes),
+      });
+    await expectError(await create(USUAL_BODY_BYTES), 400, "bad_request");
+    await expectError(await create(USUAL_BODY_BYTES + 1), 413, "payload_too_large");
+  });
+
   it("leaves management profile create, rename and delete available without adding extension CRUD", async () => {
     const { by, state } = await paired();
     const copied = await copyProfile(by, state.profileId);

@@ -12,6 +12,7 @@ import {
   type SsoGenerationRequest,
   type SsoGenerationResult,
   devicePairResultSchema,
+  MAX_SETTINGS_DOCUMENT_BYTES,
   profileSchema,
   recipeCompletionResultSchema,
   entryGenerationResultSchema,
@@ -405,8 +406,8 @@ export interface SsoTransport {
 const errorSchema = v.object({ error: v.string() });
 /** A full page of recipes; the service accepts each recipe write up to 128 KiB. */
 const MAX_RECIPE_PAGE_BYTES = 16 * 1024 * 1024;
-/** The service accepts settings writes up to 128 KiB; reads stay within twice that. */
-const MAX_SETTINGS_BYTES = 256 * 1024;
+/** A settings answer holds one document of the size a writer may store; twice that leaves room. */
+const MAX_SETTINGS_BYTES = 2 * MAX_SETTINGS_DOCUMENT_BYTES;
 /** A generated recipe change; the service accepts recipes up to 128 KiB. */
 const MAX_INFERENCE_BYTES = 256 * 1024;
 /** A recipe write's answer, which may carry the service's head; recipes are up to 128 KiB. */

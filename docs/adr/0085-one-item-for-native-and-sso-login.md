@@ -519,10 +519,10 @@ detail chosen by an agent within that decision.
   entry names the site item, the method number, and the IdP item with its
   origin; the schema refuses any other field. There are at most 200, one per
   site item and method, with item IDs compared without letter case. One takes
-  about 300 bytes, so a full list stays near half of the 120 KiB settings
-  document. Sync merges them per site item and method, as bindings merge, and a
-  profile switch keeps them; a settings export carries them and counts them as
-  other settings.
+  about 300 bytes, so a full list stays under a tenth of the settings
+  document's limit (768 KiB since 2026-12-31). Sync merges them per site item
+  and method, as bindings merge, and a profile switch keeps them; a settings
+  export carries them and counts them as other settings.
 - **Nothing stays on the device.** Offers and receipts are per-login runtime
   state, not settings, and stay in worker memory as before. The connection that
   holds an item is found at each use. The device record

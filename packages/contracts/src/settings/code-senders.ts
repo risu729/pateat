@@ -350,7 +350,7 @@ export function codeKeywordIn(text: string, keyword: string): boolean {
  */
 export const MAX_CODE_SENDERS = 300;
 /**
- * At most this many UTF-8 bytes of the list's JSON, so it never pushes the 120 KiB settings
+ * At most this many UTF-8 bytes of the list's JSON, so it never pushes the settings
  * document over its cap: 300 usual entries take about 30 KiB, long names fewer entries.
  */
 export const MAX_CODE_SENDERS_BYTES = 32 * 1024;

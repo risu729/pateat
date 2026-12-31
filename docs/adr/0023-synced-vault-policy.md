@@ -119,9 +119,9 @@ item:
 - Limits: 100 `accountPolicies`, 1,000 `itemPolicies` and 1,000
   `customFieldReviews`, 1,000 `excludedFields` per item (50 until 2026-10-23: a
   review starts with every custom field excluded, so an item with more than 50
-  could not be reviewed), within the existing 120 KiB document limit. Items
-  without a selection, exclusion or review are not listed. The `dummy` provider
-  is not synced.
+  could not be reviewed), within the settings document limit (120 KiB, and 768
+  KiB since 2026-12-31). Items without a selection, exclusion or review are not
+  listed. The `dummy` provider is not synced.
 
 ### First settings sync
 
