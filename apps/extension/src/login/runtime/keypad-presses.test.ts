@@ -1,43 +1,63 @@
-import { describe, expect, it, vi } from "vitest";
-import type { LoginAttemptMetadata, LoginOperation, LoginRecipe } from "@pateat/contracts";
-vi.mock("wxt/browser", () => ({ browser: {} }));
-const { mayPressKeys } = await import("./steps");
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LoginOperation } from "@pateat/contracts";
+import { RELOGIN_WINDOW_MS } from "./constants";
+import type { Runtime } from "./state";
 
-// Which fills may press the keys of a software keyboard the recipe does not name (ADR 0067
-// amendment of 2026-12-24).
+vi.mock("wxt/browser", () => ({ browser: {} }));
+const { mayPressKeys } = await import("./keypad-presses");
+
+// Which fills may press the keys a page draws once they, or another fill, pressed them for the
+// same fields (ADR 0067 amendment of 2026-12-31).
 describe("mayPressKeys", () => {
-  const target = { by: "id", value: "synthetic" } as const;
-  const fields = [{ slot: "password", target }];
-  const fill = { kind: "fill", effect: "prepare", path: "/signin", fields } as const;
-  const click = { kind: "click", purpose: "submit", path: "/signin", target } as const;
-  const may = (step: object, metadata: object = {}, handlers: object[] = []) =>
+  let rt: Runtime;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    rt = { pressedFields: new Map() } as unknown as Runtime;
+  });
+  afterEach(() => vi.useRealTimers());
+  const target = { by: "id", value: "synthetic" };
+  const may = (
+    operationId: string,
+    passive: boolean,
+    { tabId = 1, origin = "https://login.example", path = "/signin", slot = "password" } = {},
+  ) =>
     mayPressKeys(
-      { steps: [fill, click], handlers } as unknown as LoginRecipe,
+      rt,
+      tabId,
       {
-        route: "password",
-        stepIndex: 0,
-        handlers: [],
-        ...metadata,
-      } as unknown as LoginAttemptMetadata,
-      { step, stepIndex: 0 } as unknown as LoginOperation,
+        operationId,
+        document: { origin },
+        step: { kind: "fill", effect: "prepare", path, fields: [{ slot, target }] },
+      } as unknown as LoginOperation,
+      passive,
     );
 
-  it("lets a login's own preparing fill", () => {
-    expect(may(fill)).toBe(true);
+  it("lets a fill press them for each of its fields", () => {
+    expect([may("first", true), may("first", true)]).toEqual([true, true]);
+  });
+
+  it.each([true, false])("refuses the same fields to the next passive fill", (passive) => {
+    expect(may("first", passive)).toBe(true);
+    expect([may("second", true), may("third", true)]).toEqual([false, false]);
+    vi.advanceTimersByTime(RELOGIN_WINDOW_MS);
+    expect(may("fourth", true)).toBe(true);
+  });
+
+  it("leaves a login to its own guard", () => {
+    expect([may("first", true), may("second", false)]).toEqual([true, true]);
   });
 
   it.each([
-    ["a fill-only login", fill, { fillOnly: true }],
-    ["a fill the person asked for", fill, { signInFill: true }],
-    ["a fill that submits", { ...fill, effect: "submit" }, {}],
-    ["a click", click, {}],
-  ])("does not let %s", (_, step, metadata) => {
-    expect(may(step, metadata)).toBe(false);
+    { tabId: 2 },
+    { origin: "https://other.example" },
+    { path: "/pin" },
+    { slot: "username" },
+  ])("lets a passive fill of %o", (other) => {
+    expect([may("first", true), may("second", true, other)]).toEqual([true, true]);
   });
 
-  it("does not let a code's fill", () => {
-    const code = { kind: "totp", path: "/signin", field: target, submit: target };
-    const entered = { handlers: [{ index: 0, stepIndex: 0 }] };
-    expect(may(fill, entered, [code])).toBe(false);
+  it("refuses a click", () => {
+    const click = { operationId: "first", document: {}, step: { kind: "click" } };
+    expect(mayPressKeys(rt, 1, click as unknown as LoginOperation, false)).toBe(false);
   });
 });

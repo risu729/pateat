@@ -103,7 +103,7 @@ Amended on 2026-11-19 by the owner (01:37 UTC,
 [below](#amendment-2026-11-19-forms-that-save-changes-with-the-current-password)):
 a signed-in form that saves its changes only with the current password, beside
 new and confirmation password fields, is a `confirm` page whose **Fill** fills
-the current password alone. Implemented on a branch, synthetic tests only.
+the current password alone. Implemented; one real page was filled on 2026-12-31.
 
 Amended on 2026-11-21 by the owner (19:00 UTC,
 [below](#amendment-2026-11-21-signed-in-after-the-tabs-own-login)): the
@@ -571,7 +571,10 @@ implementation choices within it, not additional owner decisions:
   document whose edit history is unavailable are left to the person. Normal
   account, vault, field, destination, tab, frame and document checks still apply
   on every page.
-- Every button, effectful fill and software keyboard remains untouched. Code
+- Every button, effectful fill and software keyboard remains untouched (since
+  2026-12-31, the keys of a page that cancels every key typed are pressed,
+  [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
+  Code
   inputs remain empty even for a learned TOTP handler: the present schema cannot
   prove that entering its final digit will not submit, even when a button is
   also named. Safe ordinary fields from learned handlers can still be filled.
@@ -919,6 +922,13 @@ never offered **Fill** there. The owner decided on 2026-11-19 at 01:37 UTC
 field. Leave the new-password fields empty, and press no button."): such a page
 is a verification page, and **Fill** fills its current password alone.
 
+Seen on a real page on 2026-12-31 (12:32 UTC, version 0.13.0, the owner's
+Chrome): on Yodobashi's password change page, opened in the tab of Pateat's own
+login, the automatic fill of
+[delivery 3](#implementation-of-delivery-3) put the saved password into the
+current password field alone. The new password and its confirmation stayed
+empty, and nothing was pressed.
+
 The details below are the agent's choices, not confirmed by the owner:
 
 - The generation instructions say that a form that saves changes to the
@@ -1125,7 +1135,9 @@ choice):
   generated slot map, as it takes any sibling binding; a built-in slot never
   does, since a template always names the built-in field there. (Since
   2026-12-30 a slot that neither names takes the custom field of its own name:
-  [ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field).)
+  [ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field),
+  and since 2026-12-31 the one named as the secret question:
+  [ADR 0027](0027-per-account-login-routes.md#amendment-2026-12-31-a-slot-whose-field-is-named-as-the-question).)
 - The save is the person's choice and stays when the press is refused after it,
   as when the page changed meanwhile; the fill reads the binding as it is when
   it runs.

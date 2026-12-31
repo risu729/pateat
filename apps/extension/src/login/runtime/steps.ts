@@ -8,7 +8,6 @@ import {
   loginObservationSchema,
   keypadStep,
   loginStepEffect,
-  onSignInPage,
   passwordVariants,
   recipeBranch,
   resolveBindingFields,
@@ -23,7 +22,6 @@ import {
   storedQuestionSchema,
   totpFieldReference,
   type LoginAttemptMetadata,
-  type LoginOperation,
   type LoginHandler,
   type LoginObservation,
   chooserClickBranch,
@@ -523,9 +521,9 @@ export function clicksAfterCode(
 
 /**
  * Where the plan step at `index` stands in an entry the page may submit by itself: a TOTP
- * code's (`codeStep`, ADR 0027), or a route step's fill on a software keyboard followed on
- * the same path by its submit click, as a PIN pad that submits at its last digit
- * (ADR 0067). `press` is the login's last fill that pressed a key, which its recipe need not
+ * code's (`codeStep`, ADR 0027), or a fill on a software keyboard followed on the same path
+ * by its submit click, both the route's or of one handler, as a PIN pad that submits at its
+ * last digit (ADR 0067). `press` is the login's last fill that pressed a key, which its recipe need not
  * name as entered on a keypad (amendment of 2026-12-24).
  */
 export function selfSubmitStep(
@@ -539,9 +537,8 @@ export function selfSubmitStep(
   const plan = attemptPlan(recipe, metadata);
   type Entry = { step: LoginStep; handler?: number } | undefined;
   const keyed = (at: number, fill: Entry = plan?.[at], click: Entry = plan?.[at + 1]) =>
-    fill?.handler === undefined &&
-    click?.handler === undefined &&
     fill !== undefined &&
+    fill.handler === click?.handler &&
     (keypadStep(fill.step) || press?.stepIndex === at) &&
     click?.step.kind === "click" &&
     click.step.purpose === "submit" &&
@@ -615,24 +612,6 @@ export const codeAwaitsClick = (
         (press?.filled !== true &&
           press?.operationId === metadata.operationId &&
           selfSubmitStep(recipe, metadata, metadata.stepIndex, press) === "fill"));
-
-/**
- * Whether a fill of the login may press keys of a software keyboard its recipe does not
- * name, once the page cancelled every key it typed (ADR 0067 amendment of 2026-12-24): its
- * own preparing fill, but no code's nor a `new-password` field's (`signInPage`), nor a
- * fill-only login's or one the person asked for, which press nothing (ADR 0021 D).
- */
-export const mayPressKeys = (
-  recipe: LoginRecipe,
-  metadata: LoginAttemptMetadata,
-  { step, stepIndex }: Pick<LoginOperation, "step" | "stepIndex">,
-): boolean =>
-  step.kind === "fill" &&
-  step.effect === "prepare" &&
-  metadata.fillOnly !== true &&
-  metadata.signInFill !== true &&
-  !onSignInPage(step) &&
-  codeStep(recipe, metadata, stepIndex) === undefined;
 
 /** The event for a code the page submitted by itself, marking a route step's code. */
 export const autoSubmitted = (recipe: LoginRecipe, metadata: LoginAttemptMetadata) => ({

@@ -1556,7 +1556,7 @@ not a setting but a secret, a sign-in, this device's own data or a cache:
 | Vault connections: server, account and sign-in ([ADR 0013](adr/0013-service-held-recipes-and-settings.md)) | `connections` in `pateat.local-settings.v1` | Each device signs in to Bitwarden itself |
 | The demo vaults' policies | `accountPolicies`, `itemPolicies` and `customFieldReviews` entries of the `dummy` provider | The demo vaults exist on this device only |
 | The spend counted against this device's own Anthropic key ([ADR 0040](adr/0040-running-without-the-service.md)) | `storage.local` `pateat.device-model-spend.v1` | It counts calls made with a key only this device holds; the limits it is held to sync |
-| Generated slot maps: the vault field each custom slot of a recipe generated here names ([ADR 0027](adr/0027-per-account-login-routes.md#custom-fields-in-generation)) | `storage.local` `pateat.generated-slots.v1` | It names this device's vault fields for the recipe until a login saves a binding, which syncs; before that, other devices fill only a verification page's slot that has the name of one custom field of the item ([amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field)) |
+| Generated slot maps: the vault field each custom slot of a recipe generated here names ([ADR 0027](adr/0027-per-account-login-routes.md#custom-fields-in-generation)) | `storage.local` `pateat.generated-slots.v1` | It names this device's vault fields for the recipe until a login saves a binding, which syncs; before that, other devices fill only a verification page's slot that has the name of one custom field of the item ([amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field)) or whose input asks the secret question that one is named after ([amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-31-a-slot-whose-field-is-named-as-the-question)) |
 | Blocks of entry recipes this device holds as its own without a pairing ([ADR 0040](adr/0040-running-without-the-service.md), [ADR 0031](adr/0031-sign-in-entry-pages.md#amendment-2026-11-16-the-block-is-the-owners)) | `storage.local` `pateat.login-entry-blocks.v1` | Not a cache: without a pairing they are the only copy, as the recipes they block are. Once the device pairs and uploads a recipe, its block is copied to the service's revision and syncs |
 | Passwords a site refused, of items that also sign in with SSO ([ADR 0085](adr/0085-one-item-for-native-and-sso-login.md#amendment-2026-12-25-a-refused-password-is-not-sent-again)) | `storage.local` `pateat.login.refused-passwords.v1` | At most 200 entries of a site's origin with an item's connection ID, ID and revision date, never a value: another device may hold the item at another revision, and at worst sends the password once itself |
 | The sites paused for 10 minutes or an hour ([ADR 0062](adr/0062-log-in-again-after-a-logout.md#amendment-2026-12-26-a-pause-outlives-the-extensions-reload)) | `storage.session` `pateat.login-pauses.v1`, and `storage.local` `pateat.login-pauses-copy.v1` for normal windows | A pause is this device's and ends with the browser. The site, the window kind, the length and the end, for at most 256 sites; the copy only brings the pauses back after the extension's reload, which clears session storage, and never holds an incognito window's site |
@@ -2184,10 +2184,15 @@ ordinal, or a numbered character, letter or digit such as
 placeholder or description that names one. A fill-only login, a sign-in fill, a
 confirmation fill and the popup's **Fill** never fill such a field.
 
-A password input whose page cancels the `keydown` of every character takes its
-value from the software keyboard the page then shows for it, one press per
-character, when the command carries `pressKeys`
-([ADR 0067](adr/0067-software-keyboard-entry.md#amendment-2026-12-24-a-password-input-whose-page-cancels-every-key)).
+An input whose page cancels the `keydown` of every character takes its value
+from the software keyboard the page then shows, one press per character,
+whatever the value, the input's type and the fill are (`typeOrPress`,
+[ADR 0067](adr/0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
+In a login, a comparison with the shown account that was left to the click is
+made before the first key, once the page has settled, and the worker is told of
+the first press. "Software keyboard" elsewhere in this document, as something a
+fill-only login, a sign-in fill or a confirmation fill leaves to the person,
+means a field its recipe names as entered on one.
 
 Native inputs and buttons must not match the browser's `:disabled` pseudo-class
 before being filled, entered through a software keypad or clicked. A disabled
@@ -2376,7 +2381,8 @@ into is never read. The username never leaves the content script or reaches
 status. An email username is compared with shown email addresses. A username of
 digits only is compared with masked IDs that show at least two characters
 (`****1234`), and only on a step that fills a masked secret (`maskedSecret`: a
-password, Hidden field, PIN, card number or card code), because a one-time-code
+password, Hidden field, PIN, card number or card code; on a page after a login
+also a secret answer), because a one-time-code
 page usually shows the masked phone number the code was sent to. On such a step
 it is also compared, without spaces, hyphens or leading zeros on either side,
 with the 4 to 64 digits of a read-only input marked `autocomplete="username"`
@@ -5682,7 +5688,9 @@ it does not name are filled the same way and widen it
 ([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices)). On a
 verification page, a slot that none of these names takes the item's custom field
 of the same name (`sameNameTemplate`;
-[amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field)).
+[amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-slot-named-as-a-vault-field)),
+else the one named as the secret question the page asks beside it (`findAnswer`;
+[amendment](adr/0027-per-account-login-routes.md#amendment-2026-12-31-a-slot-whose-field-is-named-as-the-question)).
 When a start page shows several identifier sets at once (branch and account
 numbers, or a contract number), the generation role may also return up to 3
 alternative sets, each with its own fields and submit action; they become the

@@ -15,6 +15,7 @@ import {
   passiveKeeps,
   passiveRecheck,
   registrationGone,
+  confirmOperation,
 } from "./sign-in-fill-page";
 import { settled } from "../page/quiet";
 import { submittedPage } from "../page/sign-in-state";
@@ -54,7 +55,10 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   // follows (`accountAtPress`), so an account the page shows after its fields is
   // compared too (Duolingo, 2026-10-23); any other such fill, whose page may submit
   // without that click, waits for the page to settle (`accountQuietMs`).
-  const masked = command.values.some((entry) => maskedSecret(entry.secret));
+  // A secret answer on a page after a login counts as the Hidden field it mostly is.
+  const masked = command.values.some(
+    ({ secret }) => maskedSecret(secret) || (secret === "answer" && confirmOperation(operation)),
+  );
   let deferLater = false;
   if (command.account) {
     const first = step.fields[0] ? matches(step.fields[0].target) : [];

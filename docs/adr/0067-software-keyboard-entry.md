@@ -44,6 +44,11 @@ Amended on 2026-12-25 by
 instead of ending it `credential-rejected`; other tabs still never type it
 again.
 
+Amended on 2026-12-31 by the owner (12:37 UTC,
+[below](#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)):
+the keys the 2026-12-24 amendment lets a login press for a password take any
+value, in any kind of input and in every fill.
+
 Date: 2026-10-23
 
 ## Context
@@ -393,3 +398,79 @@ public login page, in a cloud browser on 2026-12-24, the same functions typed
 invented values of capitals, small letters and digits exactly, with the checkbox
 left on, and pressed no key for a value with `_`. Nothing was submitted. The
 check in an installed Chrome with a real account is still to be done.
+
+## Amendment 2026-12-31: any value in any input whose page cancels every key
+
+**Problem** ([#1467](https://github.com/risu729/pateat/issues/1467)). After the
+password, EPOS Net asks for the card's security code on 「ご本人様確認」. Its
+input is `<input type="password" maxlength="3">`, not read-only, and the site's
+script cancels and stops every `keydown`, `keypress`, `keyup`, `click`, `focus`
+and `blur` of it. Ten buttons, shuffled on each load, append their digit. That
+is the shape of the
+[previous amendment](#amendment-2026-12-24-a-password-input-whose-page-cancels-every-key),
+but its conditions named only a password and a Hidden field, in a login's own
+fill. The popup's **Fill** of a card's code never pressed a key, so it said "The
+page did not accept the value." No earlier build filled this page: every login
+that reached it had stopped before the fill, for want of a linked card.
+
+**Decision** (owner, 2026-12-31 12:37 UTC: "Make it generic, properly. Remove
+every needless limit such as passwords only"). Once the page cancelled the
+`keydown` of every character and left the input empty, the keys of the open
+keypad the page shows are pressed, whatever the value is, whatever the input's
+type is, and whichever fill it is. Typing a value and going on to the keys is
+one function (`typeOrPress`), and every place that types into an input calls it:
+
+- a login's fill of the username, a password, a personal detail, a one-time
+  code, a value split over several inputs and a secret's chosen characters;
+- a **Fill only** login, the refill after a rejected login, and a confirmation
+  fill after the login, whose command and page checks stay as they were;
+- the popup's **Fill** of a detail, a card's form or verification form, and a
+  birth date.
+
+These limits of the previous amendment are gone: the value's kind, the input's
+type, the kind of fill, the keypad being beside the input (`besideKeypad`; the
+one around it is used, else the document's only one), and the login whose
+account is compared at the click. The command no longer carries `pressKeys`, and
+the worker accepts the page's word of the first press for any fill it currently
+runs, with the checks that let it be typed and the limit below.
+
+**A fill the person did not start.** A fill-only login, a sign-in fill and a
+confirmation fill pressed nothing because a page may submit at the last key.
+Such a page then shows the same fields again after a wrong value, and these
+fills run anew in each document, with no guard like a login's
+([ADR 0062](0062-log-in-again-after-a-logout.md)): a wrong PIN would be sent
+until the account locks. So the worker refuses their keys for fields of the same
+page in the same tab when any fill pressed them in the last 10 minutes
+(`mayPressKeys`, an agent's choice). The person can still choose the account in
+the popup, which starts a login. A code sent to the person has its own rule for
+being typed once. What stays: a page that submits by itself at the last key does
+so before the person reviews a form that **Fill only** filled. A field the
+recipe itself names as entered on a keypad is still left out of these fills.
+
+**What still holds.** The input must take the value in the first place, by its
+type and length, so a password never goes into an input that shows it. The page
+must have cancelled every key and show its keypad. Every check after a press
+stays: one more character per press, and only the characters pressed so far, now
+also as a mask symbol or in another case or width
+([ADR 0010](0010-inference-field-hints.md)), as typing allows. After a press
+that the page did not take, nothing is pressed again.
+
+**The account.** A fill on a page that shows no account to compare yet leaves
+the comparison to its click
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2026-11-03-the-shown-account-checked-at-the-click)).
+The page may submit before that click, so the comparison is made before the
+first key: the fill waits for the page to settle, at most 5 seconds, as a fill
+on a keypad its recipe names does. Another account ends the login
+`wrong-account` with no key pressed.
+
+**A page that submits at the last key.** A fill followed by its submit click, a
+handler's included, counts as submitted by the page, as before. A one-time
+code's watch counts from its last key, not from the cancelled ones, and an input
+still empty after a stop before the last key is not read as a code the page
+took.
+
+**Checked.** Browser and runtime tests with synthetic pages for each of the
+fills above. EPOS Net's public script on the markup of its page, with an
+invented code in a local Chromium: the code before this change failed as the
+owner saw, and this one typed all three digits. Nothing was sent to the site.
+The check in an installed Chrome on a real login is still to be done.

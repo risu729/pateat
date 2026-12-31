@@ -156,7 +156,7 @@ export function PagePermissionNotes() {
     <div className="flex flex-col gap-2 text-sm text-ink-muted">
       <p className="m-0">
         {t(
-          "Auto fills and submits sign-in pages. Fill only leaves buttons, verification codes and software keyboards to you. Fields that advance or submit the page stay empty. Choosing an account in the popup logs in with presses.",
+          "Auto fills and submits sign-in pages. Fill only leaves buttons and verification codes to you. Fields that advance or submit the page stay empty. Choosing an account in the popup logs in with presses.",
         )}
       </p>
       <p className="m-0">

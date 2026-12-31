@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installLoginContent } from "./content";
 
 // The popup's fill of a card value or a PIN (ADR 0061) in a real Chromium document.
@@ -85,6 +86,8 @@ async function page(input: string, text = "Confirm it's you") {
   return document.querySelector<HTMLInputElement>('[name="asked"]')!;
 }
 
+const codeInput = '<input name="asked" type="password" maxlength="3">';
+
 describe("the popup's fill of a card value or a PIN (ADR 0061)", () => {
   it("fills a whole card number into a tel input that holds it", async () => {
     const input = await page('<input name="asked" type="tel" maxlength="19">');
@@ -151,5 +154,21 @@ describe("the popup's fill of a card value or a PIN (ADR 0061)", () => {
       }),
     ).toEqual({ ok: true });
     expect(input.value).toBe("4000000000000002");
+  });
+
+  it("takes a card's security code from the keys of a page that cancels the keyboard", async () => {
+    const input = await page(codeInput);
+    const pressed = takeKeysOnly([input]);
+    let submitted = 0;
+    document.querySelector("form")!.addEventListener("submit", () => (submitted += 1));
+    expect(await fill({ value: "907", secret: "card-code" })).toEqual({ ok: true });
+    expect([input.value, pressed, submitted]).toEqual(["907", ["9", "0", "7"], 0]);
+  });
+
+  it("presses no key of a page whose keys lack a digit of the code", async () => {
+    const input = await page(codeInput);
+    const pressed = takeKeysOnly([input], { keys: "8753142608" });
+    expect(await fill({ value: "907", secret: "card-code" })).toEqual({ ok: false });
+    expect([input.value, pressed]).toEqual(["", []]);
   });
 });

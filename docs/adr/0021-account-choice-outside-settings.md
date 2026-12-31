@@ -336,7 +336,11 @@ default safety tightening after an independent review, not confirmed by the
 owner: a fill on a page's software keyboard counts as a step with an effect
 here, since a key press may submit, as a PIN pad does at its last digit. The
 fill-only login ends before it and the contract refuses it, so after a logout a
-keypad login is left to the person.
+keypad login is left to the person. Since 2026-12-31 (owner) this holds only for
+a field its recipe names as entered on a keypad: a page that cancels every key
+typed gets the value from the keys it draws in a fill-only login too, once in 10
+minutes
+([ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
 
 Amended on 2026-11-04 by an agent as a fix, found by the walk over every order
 of a login's events: a TOTP code is no leading field either, since its input may

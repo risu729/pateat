@@ -841,3 +841,46 @@ test("a hidden field goes into a password input as it is, whatever the page asks
   expect(await hiddenFill({ whole: "母親の旧姓" })).toMatchObject({ ok: true });
   expect(input("codeword").value).toBe(" synthetic pet ");
 });
+
+test.each([
+  ["text", "はじめて飼ったペットの名前は？", "synthetic pet"],
+  ["password", "はじめて飼ったペットの名前は？", "synthetic pet"],
+  ["text", "母親の旧姓は？", ""],
+  ["password", "母親の旧姓は？", ""],
+])("an answer found by its question, in a %s input that asks %s: %j", async (type, asks, left) => {
+  await install(secretQuestion({ type, asks }));
+  expect(
+    await fill("codeword", {
+      slot: "custom-1",
+      values: [{ slot: "custom-1", value: "synthetic pet", secret: "answer", question: pet }],
+    }),
+  ).toMatchObject(left ? { ok: true } : { ok: false, detail: "field-changed" });
+  expect(input("codeword").value).toBe(left);
+});
+
+test("an answer never goes into an input marked for a password", async () => {
+  await install(secretQuestion({ type: "password" }));
+  input("codeword").autocomplete = "current-password";
+  expect(
+    await fill("codeword", {
+      slot: "custom-1",
+      values: [{ slot: "custom-1", value: "synthetic pet", secret: "answer", question: pet }],
+    }),
+  ).toMatchObject({ ok: false });
+  expect(input("codeword").value).toBe("");
+});
+
+test.each([
+  ["confirm:authenticated-login", false],
+  ["login-1", true],
+])("a masked number of another account beside an answer, attempt %s", async (attemptId, ok) => {
+  await install(secretQuestion({ more: "<p>登録電話番号 ****9999</p>" }));
+  expect(
+    await fill("codeword", {
+      attemptId,
+      values: [{ slot: "username", value: "synthetic pet", secret: "answer", question: pet }],
+      account: { username: "12345678" },
+    }),
+  ).toMatchObject(ok ? { ok } : { ok, reason: "wrong-account" });
+  expect(input("codeword").value).toBe(ok ? "synthetic pet" : "");
+});

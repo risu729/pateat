@@ -14,7 +14,7 @@ import type { Execution, KeypadPress } from "./types";
  * any later step with an effect once this login's password is in, or a fill its page may
  * submit by itself. Never a step that asks for a passkey, whose answer is recorded when it
  * is made, the `sent` route's press, which submits the address alone, or a login that only
- * fills, which the person submits.
+ * fills, which the person submits, unless it is about to press a software keyboard's keys.
  */
 function sendsCredential(
   run: Execution,
@@ -22,7 +22,7 @@ function sendsCredential(
   press: Pick<KeypadPress, "stepIndex"> | undefined,
 ): boolean {
   const { recipe, metadata } = run;
-  if (metadata.fillOnly || metadata.signInFill) return false;
+  if ((metadata.fillOnly || metadata.signInFill) && !press) return false;
   const plan = attemptPlan(recipe, metadata);
   const handler = plan?.[operation.stepIndex]?.handler;
   if (handler === undefined && metadata.route !== "password") return false;

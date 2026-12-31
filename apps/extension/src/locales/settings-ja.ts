@@ -370,8 +370,8 @@ export const settingsJa = {
   "Use profile default": "プロファイルの既定値を使う",
   "Use {{hostname}}'s rule ({{behavior}})": "{{hostname}} のルールを使う（{{behavior}}）",
   "Use profile default ({{behavior}})": "プロファイルの既定値を使う（{{behavior}}）",
-  "Auto fills and submits sign-in pages. Fill only leaves buttons, verification codes and software keyboards to you. Fields that advance or submit the page stay empty. Choosing an account in the popup logs in with presses.":
-    "「自動」はログインページに入力し、送信します。「入力のみ」では、ボタンの操作、認証コードの入力、ソフトウェアキーボードの操作は自分で行います。入力だけでページが進んだり送信されたりする項目は空欄のままにします。ポップアップでアカウントを選ぶと、ボタンを押してログインします。",
+  "Auto fills and submits sign-in pages. Fill only leaves buttons and verification codes to you. Fields that advance or submit the page stay empty. Choosing an account in the popup logs in with presses.":
+    "「自動」はログインページに入力し、送信します。「入力のみ」では、ボタンの操作と認証コードの入力は自分で行います。入力だけでページが進んだり送信されたりする項目は空欄のままにします。ポップアップでアカウントを選ぶと、ボタンを押してログインします。",
   "Verification pages fill by themselves only after a confirmed Pateat login in the same tab, using that account; Fill in the popup fills one with the account you choose. Off leaves them alone and hides Fill. Buttons and codes stay with you. A passkey asked for again is answered with that login's account right after a click or key press on the page, except where money may move.":
     "ログイン後の本人確認ページに自動で入力するのは、同じタブで Pateat がログインを確認したときだけで、そのアカウントを使います。ポップアップの「入力」では、選んだアカウントで入力します。「オフ」は何もせず、「入力」も表示しません。ボタンの操作と認証コードの入力は自分で行います。パスキーをもう一度求められたときは、ページがクリックされるかキーが押された直後に限り、そのログインのアカウントで応答します。お金が動く可能性のあるページでは応答しません。",
   "Outside a login, Pateat fills only card forms, when you press Fill in the popup. Once you chose the card there, the expiry date and security code a site asks for after a login go in by themselves, with the last 4 digits of the bank account it is paid from when the page names the bank. Off leaves them all alone. Personal details asked during a login follow the sign-in setting.":
@@ -399,8 +399,8 @@ export const settingsJa = {
     "このホストに保存されたルールは、サブドメインにも適用されます。適用範囲を確認しながら、設定画面で編集してください。",
   "Rule for {{hostname}}": "{{hostname}} のルール",
   "Profile default": "プロファイルの既定値",
-  "Fill only leaves buttons, verification codes and software keyboards to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill when you press Fill in this popup; an expiry date and security code asked for after a login go in by themselves once you chose the card.":
-    "「入力のみ」では、ボタンの操作、認証コードの入力、ソフトウェアキーボードの操作は自分で行います。ポップアップでアカウントを選んだ場合は、ボタンを押してログインします。ログイン後の本人確認には、このタブで Pateat がログインを確認したアカウントか、「入力」で選んだアカウントで入力し、「オフ」なら何もしません。カードフォームには、このポップアップの「入力」を押したときに入力します。ログイン後に求められるカードの有効期限とセキュリティコードは、一度カードを選ぶと、次から自動で入力します。",
+  "Fill only leaves buttons and verification codes to you. A popup account choice still logs in with presses. Verification pages use the account Pateat confirmed in this tab, or the one you choose with Fill; Off leaves them alone. Card forms fill when you press Fill in this popup; an expiry date and security code asked for after a login go in by themselves once you chose the card.":
+    "「入力のみ」では、ボタンの操作と認証コードの入力は自分で行います。ポップアップでアカウントを選んだ場合は、ボタンを押してログインします。ログイン後の本人確認には、このタブで Pateat がログインを確認したアカウントか、「入力」で選んだアカウントで入力し、「オフ」なら何もしません。カードフォームには、このポップアップの「入力」を押したときに入力します。ログイン後に求められるカードの有効期限とセキュリティコードは、一度カードを選ぶと、次から自動で入力します。",
   "Edit profile defaults and site rules": "既定値とサイトのルールを編集",
   "Page behavior saved.": "ページでの動作を保存しました。",
   "Sign-in links": "ログイン用リンク",

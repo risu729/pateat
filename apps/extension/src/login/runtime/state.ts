@@ -131,6 +131,13 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   const keypadPresses = new Map<string, KeypadPress>();
 
   /**
+   * By tab, page and fields: the last fill that pressed a software keyboard's keys for them
+   * and when (`mayPressKeys`). Kept in memory only: a page that sends the value at its last
+   * key and asks again does so at once.
+   */
+  const pressedFields = new Map<string, { operationId: string; at: number }>();
+
+  /**
    * By attempt ID, the secrets of the chosen characters fields (ADR 0091) of the fill
    * operation being delivered, by slot, which the page asks the characters of at its
    * positions (`login.characters`) instead of getting the value. Each is given once and
@@ -694,6 +701,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     sso: createSsoState(),
     attempts,
     keypadPresses,
+    pressedFields,
     chosenSecrets,
     begunIn,
     effects,

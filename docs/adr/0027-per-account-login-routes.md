@@ -3841,7 +3841,9 @@ stays open as a next step.
 
 **Limits.** A page whose label differs from the field's name, as a slot
 `transPwd` of a page without a label, still needs the map or a choice in the
-popup. And two devices can differ: one whose map names another field than the
+popup. (Since 2026-12-31 not the answer to a secret question:
+[a slot whose field is named as the question](#amendment-2026-12-31-a-slot-whose-field-is-named-as-the-question).)
+And two devices can differ: one whose map names another field than the
 one with the label's name keeps its own.
 
 ## Amendment 2026-12-30: a passkey button that only opens the view asking for the identifier
@@ -3938,6 +3940,53 @@ was found, and a change of them during the signature still ends it. The judge of
 a page after a step reads its usernames anew after a settings change, but not
 after the vault was replaced.
 
+## Amendment 2026-12-31: a slot whose field is named as the question
+
+**Problem.** On 2026-12-31 the page of moppy that asks for a secret answer after
+the login was filled in the owner's Chrome (build `a0542af`) and not in Lustret
+(build `b980aa4`)
+([#2558](https://github.com/risu729/pateat/issues/2558)). The recipe's slot is
+`秘密のこたえ`, the label of the input, which is much the same on every site.
+The item's hidden field is named after the question, as the owner decided on
+2026-12-30 for such answers
+([ADR 0061](0061-personal-details-during-a-login.md#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
+The Chrome that generated the recipe holds the map from the one to the other. A
+browser in Lustret does not, and the names differ, so the
+[rule of 2026-12-30](#amendment-2026-12-30-a-slot-named-as-a-vault-field) did
+not help.
+
+**Decision** (by an agent, applying the owner's decision of 2026-12-30 to the
+pages after a login; not confirmed by the owner). When a step of a verification
+page has no field for its one slot that is not `username`, `password` or `totp`,
+Pateat waits for the input and asks the page which of the login item's fields is
+the question shown beside it (`findAnswer` in
+`apps/extension/src/login/runtime/confirm-answer.ts`).
+
+- The comparison is the one of a login that stops at a secret question: a field
+  the person linked to this very question first, then the one field that has the
+  whole question as its name. With two such fields, or none, nothing is filled.
+  A field linked without a question is compared by its whole name too, so a name
+  such as 「秘密の質問」 answers nothing here.
+- A saved binding of the recipe or a slot map of this device that names the slot
+  keeps its answer, also when its field is gone. A field that has the slot's own
+  name also goes first.
+- Only a field of the item the page is filled for is taken.
+- The value goes to the page as the answer to that question, so it goes only
+  into a text or password input not marked for a sign-in value, and the page
+  checks the question again just before it is typed. A Hidden field that a
+  binding or the map names still goes into a password input whatever the page
+  asks.
+- The wait is the one of any fill, up to 10 seconds, and happens only where the
+  item has a field that could answer. An input that never shows ends the fill as
+  `not-ready`.
+- Nothing is saved, so the page is asked again next time. A field excluded in
+  the settings is not taken, and Pateat still does not press the button.
+
+**Limits.** A page with two or more such slots, or one whose field has another
+name than the slot and the question, still needs the map or a choice in the
+popup. An answer the site refused here is not remembered, so the next page is
+filled with it again.
+
 ## Amendment 2026-12-31: a label that belongs to no control
 
 **Problem.** United's code page
@@ -3968,10 +4017,10 @@ leaves out the same elements.
 **Decision** (by an agent). The sentence that the amendment "a sentence far from
 the code's field" looks for is read from a `<label>` too, when the label has no
 `for`, holds no form control and stands right beside no radio button or
-checkbox. All of that amendment's bounds hold: the
-sentence states that a code was sent, stands before the field, and counts only
-where nothing nearer names a source and the page names no app that a code may
-come from. A login that starts at a code page does not read it.
+checkbox. All of that amendment's bounds hold: the sentence states that a code
+was sent, stands before the field, and counts only where nothing nearer names a
+source and the page names no app that a code may come from. A login that starts
+at a code page does not read it.
 
 Any other text of such a label stays out, as before. Pages also write the text
 of a radio button beside it in one, such as "Send code by SMS" beside "Use my

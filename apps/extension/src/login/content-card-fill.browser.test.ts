@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installCardFillContent } from "./content-card-fill";
 import {
   blob,
@@ -218,6 +219,25 @@ describe("the popup's card Fill in a document", () => {
     expect(value(window, "code")).toBe("123");
     // A value already in an input is replaced.
     expect(value(window, "name")).toBe("TARO YAMADA");
+  });
+
+  it("fills a form that takes its values only from the keys it draws (ADR 0067)", async () => {
+    document.body.innerHTML = `<form>
+      ${[1, 2, 3, 4].map((part) => `<input id="no${part}" type="tel" maxlength="4" size="4">`).join("")}
+      <label>セキュリティコード <input id="code" type="password" maxlength="3"></label></form>`;
+    const inputs = [...document.querySelectorAll("input")];
+    const pressed = takeKeysOnly(inputs);
+    const { result } = await install(window, TOP).fill([
+      ...[1, 2, 3, 4].map((part) => ({
+        field: "card-number" as const,
+        part,
+        target: byId(`no${part}`),
+      })),
+      { field: "card-code", target: byId("code") },
+    ]);
+    expect(result).toEqual({ ok: true });
+    expect(inputs.map((input) => input.value)).toEqual(["4111", "1111", "1111", "1111", "123"]);
+    expect(pressed.join("")).toBe("4111111111111111123");
   });
 
   it("names how the page marked a filled value invalid, and the input", async () => {
