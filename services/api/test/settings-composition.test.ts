@@ -14,6 +14,11 @@ import { describe, expect, it } from "vitest";
 import { readSettings, writeSettings } from "../src/settings-store";
 import { assignProfile, copyProfile, deleteProfile, ensureProfile } from "../src/profile-store";
 import {
+  exactSettings,
+  filling,
+  longSiteDefault,
+} from "../../../packages/contracts/src/__fixtures__/settings-size";
+import {
   deviceApi,
   installAccessKeys,
   ORIGIN,
@@ -33,28 +38,33 @@ const excluded = (count: number) =>
     hostname: `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.x${index}.example`,
     includeSubdomains: false,
   }));
-const bindings = (count: number): LocalSettings["bindings"] =>
-  Array.from({ length: count }, (_, index) => ({
-    recipeId: `synthetic-${index}`,
-    origin: "https://bank.example",
-    provider: "bitwarden",
-    server: "cloud-us",
-    userId: USER,
-    itemId: `synthetic-item-${index}`,
-    itemName: "架空の口座".repeat(20),
-    slots: [{ slot: "password", field: "password" }],
-  }));
-const links = (count: number): NonNullable<LocalSettings["detailLinks"]> =>
-  Array.from({ length: count }, (_, index) => ({
-    origin: "https://bank.example",
-    provider: "bitwarden",
-    server: "cloud-us",
-    userId: USER,
-    itemId: `synthetic-item-${index}`,
-    detail: "secret-answer",
-    source: { itemId: `synthetic-source-${index}`, field: { custom: "合言葉".repeat(30) } },
-    question: `synthetic question ${index}`,
-  }));
+const binding = (index: number): LocalSettings["bindings"][number] => ({
+  recipeId: `synthetic-${index}`,
+  origin: "https://bank.example",
+  provider: "bitwarden",
+  server: "cloud-us",
+  userId: USER,
+  itemId: `synthetic-item-${index}`,
+  itemName: "架空の口座".repeat(20),
+  slots: [{ slot: "password", field: "password" }],
+});
+const link = (index: number): NonNullable<LocalSettings["detailLinks"]>[number] => ({
+  origin: "https://bank.example",
+  provider: "bitwarden",
+  server: "cloud-us",
+  userId: USER,
+  itemId: `synthetic-item-${index}`,
+  detail: "secret-answer",
+  source: { itemId: `synthetic-source-${index}`, field: { custom: "合言葉".repeat(30) } },
+  question: `synthetic question ${index}`,
+});
+
+// Two parts that each fit in the limit, but not together: one profile's own policy, and the
+// bindings or links every profile shares.
+const POLICY_BYTES = Math.ceil(MAX_SETTINGS_DOCUMENT_BYTES * 0.75);
+const SHARED_BYTES = Math.ceil(MAX_SETTINGS_DOCUMENT_BYTES * 0.3);
+const largePolicy = () => ({ siteDefaults: filling(longSiteDefault, POLICY_BYTES) });
+const sharedBindings = () => filling(binding, SHARED_BYTES);
 
 function editor(
   by: Owner,
@@ -140,7 +150,7 @@ async function liveDocuments(ownerId: string) {
 /** Two legal profiles whose policy and later shared changes must be checked together. */
 async function twoProfiles() {
   const context = await setup();
-  const large = { ...empty(), excludedSites: excluded(410) };
+  const large = { ...empty(), ...largePolicy() };
   expect(v.is(syncSettingsWriteSchema, { version: 1, expectedRevision: 0, settings: large })).toBe(
     true,
   );
@@ -169,7 +179,9 @@ describe("fully composed settings size", () => {
       const c = await twoProfiles();
       const incoming = {
         ...empty(),
-        ...(kind === "bindings" ? { bindings: bindings(60) } : { detailLinks: links(60) }),
+        ...(kind === "bindings"
+          ? { bindings: sharedBindings() }
+          : { detailLinks: filling(link, SHARED_BYTES) }),
       };
       expect(v.is(localSettingsSchema, incoming)).toBe(true);
       expect(
@@ -201,19 +213,9 @@ describe("fully composed settings size", () => {
   );
 });
 
-/** Build a legal Unicode document at an exact UTF-8 byte size, independently of storage composition. */
+/** A legal Unicode document of exactly `bytes`, measured here apart from storage composition. */
 function exactDocument(bytes: number, profile = empty()): LocalSettings {
-  const document = {
-    ...profile,
-    bindings: bindings(200).map((binding) => ({ ...binding, itemName: "界" })),
-  };
-  for (const binding of document.bindings) {
-    for (const key of ["itemName", "itemId"] as const) {
-      const remaining = bytes - new TextEncoder().encode(JSON.stringify(document)).byteLength;
-      if (remaining < 0) throw new Error("fixture already exceeds target");
-      binding[key] += "x".repeat(Math.min(remaining, 200 - binding[key].length));
-    }
-  }
+  const document = exactSettings(profile, bytes);
   expect(new TextEncoder().encode(JSON.stringify(document)).byteLength).toBe(bytes);
   expect(v.is(localSettingsSchema, document)).toBe(true);
   return document;
@@ -239,11 +241,11 @@ describe("settings composition round trips and lifecycle", () => {
     "omitted or explicitly removed links replace the old shared links (explicit %s)",
     async (explicit) => {
       const c = await setup();
-      const initial = { ...empty(), detailLinks: links(200) };
+      const initial = { ...empty(), detailLinks: filling(link, MAX_SETTINGS_DOCUMENT_BYTES / 2) };
       expect((await save(c.device.credential, 0, initial)).status).toBe(200);
       const replacement = {
         ...empty(),
-        excludedSites: excluded(410),
+        ...largePolicy(),
         ...(explicit ? { detailLinks: [] } : {}),
       };
       expect(
@@ -260,7 +262,7 @@ describe("settings composition round trips and lifecycle", () => {
     },
   );
 
-  it("accepts exactly 120 KiB with Unicode and rejects one additional UTF-8 byte without changing data or acknowledgement", async () => {
+  it("accepts exactly the largest document, with Unicode, and rejects one additional UTF-8 byte without changing data or acknowledgement", async () => {
     const c = await setup();
     const exact = exactDocument(MAX_SETTINGS_DOCUMENT_BYTES);
     expect(JSON.stringify(exact).length).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES);
@@ -275,7 +277,7 @@ describe("settings composition round trips and lifecycle", () => {
     expect(settingsDocumentBytes(after.settings)).toBe(MAX_SETTINGS_DOCUMENT_BYTES);
     const before = await rows(c.ownerId);
     const over = structuredClone(exact);
-    const adjustable = over.bindings.find((binding) => binding.itemName.length < 200)!;
+    const adjustable = over.bindings.find((entry) => entry.itemName.length < 200)!;
     adjustable.itemName += "x";
     expect(settingsDocumentBytes(over)).toBe(MAX_SETTINGS_DOCUMENT_BYTES + 1);
     expect(v.is(localSettingsSchema, over)).toBe(true);
@@ -303,7 +305,7 @@ describe("settings composition round trips and lifecycle", () => {
     ).toBe(200);
     const current = await readSettings(env.DB, c.ownerId, copied.profile.id);
     const grow = structuredClone(current.settings!);
-    grow.bindings.find((binding) => binding.itemName.length < 200)!.itemName += "x";
+    grow.bindings.find((entry) => entry.itemName.length < 200)!.itemName += "x";
     expect(settingsDocumentBytes(grow)).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES);
     expect(settingsDocumentBytes({ ...grow, excludedSites: exact.excludedSites })).toBe(
       MAX_SETTINGS_DOCUMENT_BYTES + 1,
@@ -317,16 +319,20 @@ describe("settings composition round trips and lifecycle", () => {
   it("does not combine another owner's policy or a deleted profile with the proposed shared document", async () => {
     const alice = await twoProfiles();
     const bob = await setup();
-    expect(
-      (await save(bob.device.credential, 0, { ...empty(), excludedSites: excluded(410) })).status,
-    ).toBe(200);
+    expect((await save(bob.device.credential, 0, { ...empty(), ...largePolicy() })).status).toBe(
+      200,
+    );
     expect(await assignProfile(env.DB, alice.ownerId, alice.device.deviceId, alice.secondId)).toBe(
       true,
     );
     expect(await deleteProfile(env.DB, alice.ownerId, alice.state.profileId)).toEqual({ ok: true });
     const bobBefore = await rows(bob.ownerId);
     const latest = await readSettings(env.DB, alice.ownerId, alice.secondId);
-    const incoming = { ...empty(), bindings: bindings(60), detailLinks: links(20) };
+    const incoming = {
+      ...empty(),
+      bindings: sharedBindings(),
+      detailLinks: filling(link, SHARED_BYTES / 3),
+    };
     expect((await save(alice.device.credential, latest.revision, incoming)).status).toBe(200);
     expect(await rows(bob.ownerId)).toEqual(bobBefore);
     await liveDocuments(alice.ownerId);
@@ -340,8 +346,8 @@ describe("settings composition round trips and lifecycle", () => {
     expect(copied.ok).toBe(true);
     if (!copied.ok) throw new Error("copy failed");
     const revision = (await readSettings(env.DB, c.ownerId, c.state.profileId)).revision;
-    const shared = { ...empty(), bindings: bindings(60) };
-    const profile = { ...empty(), excludedSites: excluded(410) };
+    const shared = { ...empty(), bindings: sharedBindings() };
+    const profile = { ...empty(), ...largePolicy() };
     const responses = await Promise.all([
       save(c.device.credential, revision, profile),
       editor(c.by, copied.profile.id, revision, shared),
@@ -421,7 +427,7 @@ describe("canonical defaults and empty-profile creation races", () => {
       ...raw
     } = structuredClone(canonical);
     const missingBytes = MAX_SETTINGS_DOCUMENT_BYTES - settingsDocumentBytes(raw);
-    raw.bindings.find((binding) => binding.itemName.length + missingBytes <= 200)!.itemName +=
+    raw.bindings.find((entry) => entry.itemName.length + missingBytes <= 200)!.itemName +=
       "x".repeat(missingBytes);
     expect(settingsDocumentBytes(raw)).toBe(MAX_SETTINGS_DOCUMENT_BYTES);
     const parsed = v.parse(localSettingsSchema, raw);
@@ -514,13 +520,13 @@ describe("profiles already over the composed limit", () => {
   /** Profile A holds shared bindings; profile B's own parts put it over the limit, as stored before the limit covered every profile. */
   async function overLimit() {
     const c = await setup();
-    const shared = { ...empty(), bindings: bindings(60) };
+    const shared = { ...empty(), bindings: sharedBindings() };
     expect((await save(c.device.credential, 0, shared)).status).toBe(200);
     const copied = await copyProfile(env.DB, c.ownerId, c.state.profileId, "Over limit");
     expect(copied.ok).toBe(true);
     if (!copied.ok) throw new Error("copy failed");
     await env.DB.prepare("UPDATE profiles SET document = ? WHERE owner_id = ? AND id = ?")
-      .bind(JSON.stringify({ excludedSites: excluded(410) }), c.ownerId, copied.profile.id)
+      .bind(JSON.stringify(largePolicy()), c.ownerId, copied.profile.id)
       .run();
     const over = await readSettings(env.DB, c.ownerId, copied.profile.id);
     const bytes = settingsDocumentBytes(over.settings);
@@ -541,7 +547,7 @@ describe("profiles already over the composed limit", () => {
     const c = await overLimit();
     const response = await editor(c.by, c.state.profileId, c.revision, {
       ...empty(),
-      bindings: bindings(55),
+      bindings: c.shared.bindings.slice(0, -5),
     });
     expect(response.status).toBe(200);
     const after = await overBytes(c.ownerId, c.overId);
@@ -554,7 +560,10 @@ describe("profiles already over the composed limit", () => {
     async (mount) => {
       const c = await overLimit();
       const before = await rows(c.ownerId);
-      const grown = { ...empty(), bindings: bindings(61) };
+      const grown = {
+        ...empty(),
+        bindings: [...c.shared.bindings, binding(c.shared.bindings.length)],
+      };
       const response =
         mount === "device"
           ? await save(c.device.credential, c.revision, grown)
@@ -599,7 +608,7 @@ describe("writes against another revision", () => {
       {
         version: 1,
         expectedRevision: small.revision + 1,
-        settings: { ...empty(), bindings: bindings(60) },
+        settings: { ...empty(), bindings: sharedBindings() },
       },
       null,
     );

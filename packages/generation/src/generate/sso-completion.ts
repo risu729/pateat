@@ -252,8 +252,15 @@ export async function judgeSsoCompletion(
     const answer = failed(failureOf(outcome.error));
     return outcome.calls === 0 ? answerUnsent(backend, logged, answer) : answer;
   }
-  const verdict = outcome.status === "abstained" ? "unclear" : outcome.value.decision;
-  await keepVerdict(verdict);
+  // An error of the site, the connection or the session decides nothing, and without the
+  // page's digest its row lets the next return be judged at once (ADR 0029 amendment of
+  // 2026-12-31).
+  const failedPage = outcome.status === "ok" && outcome.value.decision === "error";
+  const verdict =
+    outcome.status === "abstained" || outcome.value.decision === "error"
+      ? "unclear"
+      : outcome.value.decision;
+  await keepVerdict(verdict, failedPage ? null : undefined);
   if (outcome.status !== "ok" || outcome.value.decision !== "signed-in")
     return {
       version: 1,

@@ -1,7 +1,9 @@
 import {
+  MAX_SETTINGS_DOCUMENT_BYTES,
   parseServiceResponse,
   serviceOriginSchema,
   profilesSchema,
+  settingsDocumentBytes,
   syncSettingsStateSchema,
   type LocalSettings,
   type SyncSettingsState,
@@ -148,12 +150,17 @@ export function createServiceClient(deps: {
       list: (origin) => profileCall(origin, "", profilesSchema),
       read: (origin, profileId) =>
         profileCall(origin, `/${encodeURIComponent(profileId)}/settings`, syncSettingsStateSchema),
-      save: (origin, profileId, revision, settings) =>
-        profileCall(origin, `/${encodeURIComponent(profileId)}/settings`, syncSettingsStateSchema, {
-          version: 1,
-          expectedRevision: revision,
-          settings,
-        }),
+      save: async (origin, profileId, revision, settings) => {
+        // The service refuses it too, but as a malformed request.
+        if (settingsDocumentBytes(settings) > MAX_SETTINGS_DOCUMENT_BYTES)
+          throw new ProfileEditorError("settings-limit");
+        return profileCall(
+          origin,
+          `/${encodeURIComponent(profileId)}/settings`,
+          syncSettingsStateSchema,
+          { version: 1, expectedRevision: revision, settings },
+        );
+      },
       openSignIn: async (origin) => {
         await deps.openTab(
           new URL("/extension/signed-in", v.parse(serviceOriginSchema, origin)).href,

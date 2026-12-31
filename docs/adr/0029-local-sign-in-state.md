@@ -3087,3 +3087,64 @@ code sent, since an authenticator app's page may offer to send one too, so an
 item with a TOTP then has it typed into the mailed code's field: one wrong code.
 Tested on synthetic pages with the site's structure; not yet checked on Lenovo
 ID.
+
+## Amendment: a page that only reports an error (2026-12-31)
+
+EPOS Net answered a sign-in at 14:02 UTC with a page that only says
+「通信エラーが発生しました」 ("a communication error occurred") and links back
+to the sign-in page. The judge could answer only that the sign-in failed
+(`rejected`), so the login was marked `failureShown`. The tab and the site's
+other tabs then asked for an account, and on the site's usual sign-in page
+Pateat filled the form and pressed nothing. The service also kept `rejected` for
+the path, where the site shows its other sign-in pages too.
+
+**Decision** (an agent's choice, not the owner's). The judge gets one more
+answer, `error`: the page only reports an error of the site, the connection or
+the session, such as a communication or system error, maintenance or a session
+that timed out, and says nothing against the credentials or the account. A page
+that says the sign-in failed without naming such an error stays `rejected`, and
+so does one that names too many attempts, or a wrong password beside the error.
+
+- **For the login it is a `challenge` without a handler.** Nothing was refused,
+  so nothing is marked. The login ends for the person to go on from. When the
+  tab shows a sign-in page again, it signs in once more by itself, and only once
+  ([ADR 0027](0027-per-account-login-routes.md)): after a second error the tab
+  asks. The answer itself never completes the login.
+- **On another origin the login's tab moved to it stays `rejected`.** Such a
+  page speaks against the sign-in
+  ([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2026-12-30-a-page-that-speaks-against-the-sign-in)).
+  After a `challenge` there, the site's signed-out top page, shown next, would
+  complete the login.
+- **No verdict is kept of the page.** The path's row goes back to the
+  `challenge` or the undecided verdict it held for other inputs, or stays
+  undecided without the page's inputs, so the next page of the path is judged. A
+  return from an identity provider is undecided, as before, and the next return
+  is judged again also on the same day.
+- **The response has no new status.** Every released extension knows
+  `challenge`. One that does not know a status reads it as undecided, and an
+  undecided page may complete the login. The request log keeps the model's own
+  answer. The instructions changed, so pages judged before, EPOS Net's among
+  them, are judged again.
+
+**Alternatives.** Answering `unclear` would complete the login as signed in.
+Leaving the result unknown (`unknown-submit`) refuses nothing either, but such a
+tab only fills the form afterwards, which is what happened on EPOS Net. Matching
+error words on the device would need a list for each language.
+
+**Limits.**
+
+- A site that hides a refused password behind such an error gets it once more in
+  the same tab. The site's other tabs wait only as after any `challenge`, up to
+  10 minutes, and then sign in as on any visit, while a `rejected` makes them
+  ask for as long as the first tab stays open.
+- An error page that is not judged is read as any such page: once the day's
+  judgements or the spending limit are used up, or when the path is already kept
+  as signed in or undecided for a page with the same inputs, it may complete the
+  login.
+- An error shown beside the sign-in form is still a failure sign (F2), as a
+  session that expired is by the owner's acceptance above: it is read on the
+  device, which does not tell the two apart.
+- The model (`claude-opus-5-5`) answered all 14 synthetic pages it was measured
+  on as expected: three errors, seven refusals and four other pages (owner
+  approved the run, 2026-12-31). The change has not been checked on EPOS Net
+  yet.

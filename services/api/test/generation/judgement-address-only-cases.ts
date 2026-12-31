@@ -103,6 +103,7 @@ export function registerJudgementAddressOnlyCases({
   it.each([
     ["signed-in", signedIn],
     ["rejected", { decision: "rejected" }],
+    ["challenge", { decision: "error" }],
     ["optional", { decision: "optional" }],
     ["unclear", { decision: "unclear" }],
   ])(

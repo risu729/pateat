@@ -153,6 +153,8 @@ const matchedWait = (row: WaitRow): MatchedWait => ({
 export class CodeWaits extends DurableObject<Env> {
   /** Held `GET`s per wait, woken when the wait's state changes. */
   readonly #listeners = new Map<string, Set<() => void>>();
+  /** The operations `offerLate` has looked at, while the object is in memory. */
+  readonly #lateGiven = new Set<string>();
   /** `whenHeld` calls not yet answered. */
   readonly #heldWatchers = new Set<{ id: string; count: number; resolve: () => void }>();
 
@@ -447,7 +449,43 @@ export class CodeWaits extends DurableObject<Env> {
     if (stored) return stored.request_sha256 === source.requestSha256 ? stored.result : "rejected";
     const now = Date.now();
     if (options.expiresAt !== undefined && now >= options.expiresAt) return "retryable_error";
-    const said = new Set(options.modelSaidYes ?? []);
+    const { fitting, matches } = this.#matching(source, options.modelSaidYes ?? [], now);
+    const result = await this.#give(matches, source, options.modelKeywords ?? {});
+    if (!matches.length) await this.#propose(fitting, source);
+    this.#keepReceipt(source, result, now);
+    await this.#schedule(now);
+    return result;
+  }
+
+  /**
+   * Gives a source whose offer fumi was answered `not_applicable` to the wait it matches now
+   * that a model check the answer did not wait for said `yes` (ADR 0092, amendment of
+   * 2026-12-31), by the rules of `offer`. The stored result stays what fumi was told, so the
+   * person also keeps fumi's notice. Without that result nothing is given.
+   */
+  async offerLate(
+    source: CodeOffer,
+    options: Pick<OfferOptions, "modelSaidYes" | "modelKeywords">,
+  ): Promise<void> {
+    const checked = v.safeParse(codeOfferSchema, source);
+    if (!checked.success) return;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      const stored = this.#receipt(source.operationId);
+      if (stored?.request_sha256 !== source.requestSha256 || stored.result !== "not_applicable")
+        return;
+      // Two attempts of one operation at once would each bring the answer, and the second would
+      // spoil the wait the first gave the code to.
+      if (this.#lateGiven.has(source.operationId)) return;
+      this.#lateGiven.add(source.operationId);
+      const said = options.modelSaidYes ?? [];
+      const { matches } = this.#matching(checked.output, said, Date.now());
+      await this.#give(matches, checked.output, options.modelKeywords ?? {});
+    });
+  }
+
+  /** The live waits an offer fits, and of those the ones it matches. */
+  #matching(source: CodeOffer, modelSaidYes: readonly string[], now: number) {
+    const said = new Set(modelSaidYes);
     const fitting: Fitting[] = this.#liveWaits(now).flatMap(({ row, wait }) => {
       const value = matchOffer(wait, source, said.has(row.id));
       const candidate = value ? undefined : linkCandidate(wait, source);
@@ -459,12 +497,7 @@ export class CodeWaits extends DurableObject<Env> {
     });
     // Mail that names a page's choices is that page's, whatever link it also holds.
     const named = fits.filter(({ value }) => value.kind === "choice");
-    const matches = named.length ? named : fits;
-    const result = await this.#give(matches, source, options.modelKeywords ?? {});
-    if (!matches.length) await this.#propose(fitting, source);
-    this.#keepReceipt(source, result, now);
-    await this.#schedule(now);
-    return result;
+    return { fitting, matches: named.length ? named : fits };
   }
 
   #keepReceipt(

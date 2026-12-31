@@ -72,7 +72,7 @@ describe("SSO mappings (ADR 0085)", () => {
       );
     const full = settings(many(MAX_SSO_MAPPINGS));
     expect(v.is(localSettingsSchema, full)).toBe(true);
-    expect(settingsDocumentBytes(full)).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES / 2);
+    expect(settingsDocumentBytes(full)).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES / 10);
     expect(v.is(localSettingsSchema, settings(many(MAX_SSO_MAPPINGS + 1)))).toBe(false);
   });
 });

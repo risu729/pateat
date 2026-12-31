@@ -268,9 +268,10 @@ How it works (chosen by an agent unless noted):
   policy, and the recipes logins use now: the synced cache while paired, or the
   recipes the device keeps. Like the service's copy, the settings name vault
   accounts and items by their labels. The same limits apply as on the service: a
-  settings document of at most 120 KiB and at most 1,000 recipes. Nothing on the
-  device that pairing does not share goes into it: not the vault timeout, the
-  request limits record, the diagnostics log or a recipe's provenance.
+  settings document of at most 768 KiB (120 KiB until 2026-12-31) and at most
+  1,000 recipes. Nothing on the device that pairing does not share goes into it:
+  not the vault timeout, the request limits record, the diagnostics log or a
+  recipe's provenance.
 - **Confirming first.** A file may come from someone else, and its entries can
   let the owner's vault items be used on more sites: a binding, a default
   account or a personal-detail link names a site and one of the owner's items,

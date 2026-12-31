@@ -105,7 +105,7 @@ export function pressKind(event: MouseEvent | KeyboardEvent): PressKind | undefi
   for (const node of event.composedPath()) {
     if (!(node instanceof Element)) continue;
     if ((node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement) && node.href) {
-      if (/^javascript:$/u.test(node.protocol)) return controlKind(node);
+      if (/^(?:javascript|data|vbscript):$/u.test(node.protocol)) return controlKind(node);
       return event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
         ? undefined
         : linkKind(node);

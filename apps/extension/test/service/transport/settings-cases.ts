@@ -1,4 +1,6 @@
+import { MAX_SETTINGS_DOCUMENT_BYTES } from "@pateat/contracts";
 import { expect, it } from "vitest";
+import { exactSettings } from "../../../../../packages/contracts/src/__fixtures__/settings-size";
 import { createServiceTransport } from "../../../src/service/transport";
 import type { SettingsContext } from "./context";
 
@@ -50,6 +52,33 @@ export function registerSettingsCases({ ORIGIN, CREDENTIAL, respond, untimed }: 
       credentials: "omit",
     });
     expect(JSON.parse(String(init?.body))).toEqual(written);
+  });
+
+  it("reads an answer that holds the largest document, on a read and after a write", async () => {
+    const largest = exactSettings(document, MAX_SETTINGS_DOCUMENT_BYTES);
+    const answer = { ...state, settings: largest };
+    const { settings, saveSettings } = createServiceTransport({ fetch: respond(200, answer) });
+    expect(await untimed(settings(ORIGIN, CREDENTIAL))).toEqual({ kind: "state", state: answer });
+    const write = { version: 1, expectedRevision: 3, settings: largest } as const;
+    expect(await untimed(saveSettings(ORIGIN, CREDENTIAL, write))).toEqual({
+      kind: "state",
+      state: answer,
+    });
+    const conflict = respond(409, { error: "settings_conflict", current: answer });
+    expect(
+      await untimed(
+        createServiceTransport({ fetch: conflict }).saveSettings(ORIGIN, CREDENTIAL, write),
+      ),
+    ).toEqual({ kind: "conflict", current: answer });
+  });
+
+  it("refuses an answer far larger than a document", async () => {
+    const body = `${" ".repeat(2 * MAX_SETTINGS_DOCUMENT_BYTES)}${JSON.stringify(state)}`;
+    expect(
+      await untimed(
+        createServiceTransport({ fetch: respond(200, body) }).settings(ORIGIN, CREDENTIAL),
+      ),
+    ).toEqual({ kind: "failed", error: "unexpected-response" });
   });
 
   it("returns the service's state on a stale write", async () => {

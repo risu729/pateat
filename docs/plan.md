@@ -2661,31 +2661,31 @@ Disconnecting forgets the base but keeps local settings, so pairing with another
 owner's service uploads this device's synced settings there. The merge is
 written back with a conditional `PUT /v1/settings`, and a stale service or local
 revision merges again, in up to three attempts per sync. A merge over the
-settings limits (1,000 entries per list, or an uploaded document over 120 KiB of
-the service's 128 KiB body limit) is not applied, and the settings page says the
-settings no longer fit; when a later attempt in the same sync goes over, an
-earlier upload stays. Local settings change through the settings store's
-revision check, only when the merge differs from them, so an unchanged sync does
-not stop running login attempts. Before the merge is uploaded and written, the
-display names that site defaults and bindings lack are filled in from this
-device's catalog when their provider account is connected exactly once here: the
-item's label and the connection's label. A name already set is never
-overwritten, since another device may label the account differently or hold an
-older item label until its vault syncs; an account that is not connected here,
-connected twice or unavailable, or a catalog that cannot be read, leaves the
-names as they are. The catalog is built only while an entry still lacks a name,
-and a settled sync writes nothing. While a login is running, including one
-between pages, the upload still happens but the local write waits for a later
-sync, for at most two minutes after the first wait. The time of the first wait
-is stored under `pateat.sync-settings-hold.v1`, so the limit holds across
-service worker restarts, and it is cleared when a sync finds no login running. A
-later sync starts when the recipe schedule is due again. Saving settings on the
-extension's page or saving an automatic account choice starts a sync at once. A
-recipe sync that cannot reach the service skips settings, a 401 from either
-request marks the device rejected, and the settings page shows a complete sync
-only when both finished. Unit tests use a synthetic service and the real
-settings store over in-memory storage; sync against the deployed service has no
-recorded check yet.
+settings limits (1,000 entries per list, or an uploaded document over 768 KiB,
+within the service's 776 KiB body limit for settings) is not applied, and the
+settings page says the settings no longer fit; when a later attempt in the same
+sync goes over, an earlier upload stays. Local settings change through the
+settings store's revision check, only when the merge differs from them, so an
+unchanged sync does not stop running login attempts. Before the merge is
+uploaded and written, the display names that site defaults and bindings lack are
+filled in from this device's catalog when their provider account is connected
+exactly once here: the item's label and the connection's label. A name already
+set is never overwritten, since another device may label the account differently
+or hold an older item label until its vault syncs; an account that is not
+connected here, connected twice or unavailable, or a catalog that cannot be
+read, leaves the names as they are. The catalog is built only while an entry
+still lacks a name, and a settled sync writes nothing. While a login is running,
+including one between pages, the upload still happens but the local write waits
+for a later sync, for at most two minutes after the first wait. The time of the
+first wait is stored under `pateat.sync-settings-hold.v1`, so the limit holds
+across service worker restarts, and it is cleared when a sync finds no login
+running. A later sync starts when the recipe schedule is due again. Saving
+settings on the extension's page or saving an automatic account choice starts a
+sync at once. A recipe sync that cannot reach the service skips settings, a 401
+from either request marks the device rejected, and the settings page shows a
+complete sync only when both finished. Unit tests use a synthetic service and
+the real settings store over in-memory storage; sync against the deployed
+service has no recorded check yet.
 
 Device credentials expire after 90 days unused, and each use renews them (owner,
 2026-10-11; [device enrollment](architecture.md#device-enrollment)). An expired

@@ -8,6 +8,14 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createDeviceToken } from "../../src/auth";
 import { writeSettings } from "../../src/settings-store";
+import {
+  filling,
+  LONG_NAME,
+  longSiteDefault,
+  realBinding,
+  realSiteDefault,
+} from "../../../../packages/contracts/src/__fixtures__/settings-size";
+import { SETTINGS_BODY_BYTES, USUAL_BODY_BYTES } from "../body-limits";
 
 import {
   type Device,
@@ -131,6 +139,10 @@ export function registerDeviceAuthenticationTests() {
     });
   });
 }
+
+/** A link of about 850 bytes, most of them its field's name. */
+const longLink = (index: number) =>
+  detailLink(`https://site-${index}.example`, `${LONG_NAME.slice(10)}${index}`);
 
 export function registerSettingsSyncTests() {
   describe("settings sync", () => {
@@ -379,9 +391,7 @@ export function registerSettingsSyncTests() {
 
     it("stores only the validated replacement without adding omitted links past its byte limit", async () => {
       const device = await enrollOwner();
-      const detailLinks = Array.from({ length: 250 }, (_, index) =>
-        detailLink(`https://site-${index}.example`, `${"F".repeat(160)}${index}`),
-      );
+      const detailLinks = filling(longLink, MAX_SETTINGS_DOCUMENT_BYTES * 0.7);
       const original = { ...settings(), detailLinks };
       expect(new TextEncoder().encode(JSON.stringify(original)).byteLength).toBeLessThanOrEqual(
         MAX_SETTINGS_DOCUMENT_BYTES,
@@ -398,10 +408,7 @@ export function registerSettingsSyncTests() {
 
       const replacement = {
         ...settings(),
-        excludedSites: Array.from({ length: 500 }, (_, index) => ({
-          hostname: `${"x".repeat(40)}${index}.example`,
-          includeSubdomains: true,
-        })),
+        siteDefaults: filling(longSiteDefault, MAX_SETTINGS_DOCUMENT_BYTES * 0.4),
       };
       const bytes = new TextEncoder().encode(JSON.stringify(replacement)).byteLength;
       expect(bytes).toBeLessThanOrEqual(MAX_SETTINGS_DOCUMENT_BYTES);
@@ -425,9 +432,7 @@ export function registerSettingsSyncTests() {
     it("refuses detail links that push the document over its limit", async () => {
       const device = await enrollOwner();
       // Under the request body limit, over the settings document's.
-      const detailLinks = Array.from({ length: 325 }, (_, index) =>
-        detailLink(`https://site-${index}.example`, `${"F".repeat(160)}${index}`),
-      );
+      const detailLinks = filling(longLink, MAX_SETTINGS_DOCUMENT_BYTES);
       const write = {
         version: 1,
         expectedRevision: 0,
@@ -435,11 +440,56 @@ export function registerSettingsSyncTests() {
       };
       const bytes = new TextEncoder().encode(JSON.stringify(write)).byteLength;
       expect(bytes).toBeGreaterThan(MAX_SETTINGS_DOCUMENT_BYTES);
-      expect(bytes).toBeLessThan(128 * 1024);
+      expect(bytes).toBeLessThan(SETTINGS_BODY_BYTES);
       const response = await put(device, "/v1/settings", write);
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: "bad_request" });
       expect(await (await api(device, "/v1/settings")).json()).toMatchObject({ revision: 0 });
+    });
+
+    it("stores a document of real entries larger than another request may be", async () => {
+      const device = await enrollOwner();
+      const large = {
+        ...settings(),
+        bindings: Array.from({ length: 600 }, (_, index) => realBinding(index)),
+        siteDefaults: Array.from({ length: 600 }, (_, index) => realSiteDefault(index)),
+      };
+      const bytes = new TextEncoder().encode(JSON.stringify(large)).byteLength;
+      expect(bytes).toBeGreaterThan(2 * USUAL_BODY_BYTES);
+      const saved = await put(device, "/v1/settings", {
+        version: 1,
+        expectedRevision: 0,
+        settings: large,
+      });
+      expect(saved.status).toBe(200);
+      expect(await saved.json()).toMatchObject({ revision: 1, settings: large });
+      const read = (await (await api(device, "/v1/settings")).json()) as {
+        settings: LocalSettings;
+      };
+      expect(read.settings).toEqual(large);
+    });
+
+    // Lustret passes a managed browser's body on as a stream, without its length.
+    it.each([
+      ["a body of known length", (text: string) => text],
+      ["a streamed body", (text: string) => new Blob([text]).stream()],
+    ])("keeps the smaller body limit for a device's other requests, for %s", async (_, body) => {
+      const device = await enrollOwner();
+      const send = (path: string, bytes: number) =>
+        api(device, path, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: body("x".repeat(bytes)),
+        });
+      const statuses = async (path: string, limit: number) => {
+        const within = await send(path, limit);
+        const past = await send(path, limit + 1);
+        expect(await within.json()).toEqual({ error: "bad_request" });
+        expect(await past.json()).toEqual({ error: "payload_too_large" });
+        return [within.status, past.status];
+      };
+      expect(await statuses("/v1/recipes/bank-signin", USUAL_BODY_BYTES)).toEqual([400, 413]);
+      expect(await statuses("/v1/settings", SETTINGS_BODY_BYTES)).toEqual([400, 413]);
     });
 
     it("reads a profile document stored before passkeyBrowserSites as listing no site", async () => {
@@ -664,7 +714,7 @@ export function registerSettingsSyncTests() {
       const oversized = await api(device, "/v1/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ padding: "x".repeat(200 * 1024) }),
+        body: JSON.stringify({ padding: "x".repeat(SETTINGS_BODY_BYTES) }),
       });
       expect(oversized.status).toBe(413);
       expect(await oversized.json()).toEqual({ error: "payload_too_large" });

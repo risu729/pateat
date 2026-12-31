@@ -32,11 +32,23 @@ import { jsonBody, requireJsonBody } from "./validation";
 import { appAsset, appPage } from "./web-app";
 
 const MAX_BODY_BYTES = 128 * 1024;
+/** A settings write carries the whole document (`MAX_SETTINGS_DOCUMENT_BYTES`) and its envelope. */
+const MAX_SETTINGS_BODY_BYTES = 776 * 1024;
 const MAX_PAIR_BYTES = 4 * 1024;
 
 function methodNotAllowed(allow: string) {
   return (c: Context) => apiError(c, 405, { error: "method_not_allowed" }, { Allow: allow });
 }
+
+const bodyLimitOf = (maxSize: number) =>
+  bodyLimit({ maxSize, onError: (c) => apiError(c, 413, { error: "payload_too_large" }) });
+const limitUsualBody = bodyLimitOf(MAX_BODY_BYTES);
+const limitSettingsBody = bodyLimitOf(MAX_SETTINGS_BODY_BYTES);
+/** The routes that write a whole settings document: a device's and the two profile editors'. */
+const SETTINGS_PATH = /^\/(?:v1|(?:manage\/api|extension)\/profiles\/[^/]+)\/settings$/u;
+/** The body limit of a mount's requests, larger for a settings write. */
+const limitBody: MiddlewareHandler<ApiEnv> = (c, next) =>
+  (SETTINGS_PATH.test(c.req.path) ? limitSettingsBody : limitUsualBody)(c, next);
 
 /**
  * The routes of a device's own requests, behind whatever says which device calls:
@@ -50,17 +62,7 @@ export function deviceApi(
     // Authenticate and count the request against its owner before reading bodies;
     // unauthenticated requests are never parsed. Timing starts first, so `Server-Timing`'s
     // `total` and the request log's times cover these too; no Timing-Allow-Origin is sent.
-    .use(
-      "/v1/*",
-      timing(),
-      traceRequest,
-      authenticate,
-      limit,
-      bodyLimit({
-        maxSize: MAX_BODY_BYTES,
-        onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
-      }),
-    )
+    .use("/v1/*", timing(), traceRequest, authenticate, limit, limitBody)
     .route("/v1/device", deviceRoutes)
     .all("/v1/device", methodNotAllowed("GET, DELETE"))
     .all("/v1/device/problems", methodNotAllowed("POST"))
@@ -108,16 +110,7 @@ export const app = new Hono<ApiEnv>()
   // The owner web UI: its JSON API, its pages and its built assets all need Access.
   // The API answers its own pages only; Access and the per-identity request limit run
   // before any body read.
-  .use(
-    "/manage/api/*",
-    requireAccessApi,
-    limitIdentity,
-    requireSameOrigin,
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
-    }),
-  )
+  .use("/manage/api/*", requireAccessApi, limitIdentity, requireSameOrigin, limitBody)
   .route("/manage/api", manageApiRoutes)
   .route("/manage/api/claude", manageClaudeRoutes)
   .all("/manage/api/dashboard", methodNotAllowed("GET"))
@@ -161,16 +154,7 @@ export const app = new Hono<ApiEnv>()
   // host-wide Access session as pairing and management (ADR 0030). Writes only from
   // an extension the pairing allowlist names, reads
   // also from any extension with host access. A device credential grants no access here.
-  .use(
-    "/extension/profiles/*",
-    requireAccessApi,
-    requireEditorExtension,
-    limitIdentity,
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
-    }),
-  )
+  .use("/extension/profiles/*", requireAccessApi, requireEditorExtension, limitIdentity, limitBody)
   .route("/extension/profiles", createProfileEditorRoutes("not_found"))
   .all("/extension/profiles", methodNotAllowed("GET"))
   .all("/extension/profiles/:profileId/settings", methodNotAllowed("GET, PUT"))
@@ -187,10 +171,7 @@ export const app = new Hono<ApiEnv>()
     requireAccessApi,
     requirePairingOrigin,
     pairLimit,
-    bodyLimit({
-      maxSize: MAX_PAIR_BYTES,
-      onError: (c) => apiError(c, 413, { error: "payload_too_large" }),
-    }),
+    bodyLimitOf(MAX_PAIR_BYTES),
     requireJsonBody,
     jsonBody(devicePairRequestSchema),
     createPairedDevice,

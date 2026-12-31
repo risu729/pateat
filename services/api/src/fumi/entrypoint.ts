@@ -1,10 +1,11 @@
+import type { CodeSourceAnswer } from "@pateat/inference";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
 import { checkCaller } from "../calling-worker";
 import { maskSource } from "../code-waits/mask";
-import { askCodeSource, MODEL_CHECK_MS } from "../code-waits/model-check";
+import { askCodeSource, LATE_CHECK_MS, MODEL_CHECK_MS } from "../code-waits/model-check";
 import { codeOfferSchema, type CodeOfferResult } from "../code-waits/offer";
 import { owners } from "../db/schema";
 import { codeWaitsNamespace, codeWaitsOf } from "../routes/code-waits";
@@ -69,6 +70,21 @@ export type OfferContext = {
  */
 export const CLAIM_RESERVE_MS = 400;
 
+/** A wait and what the model check answered for it. */
+type WaitAnswer = readonly [waitId: string, answer: CodeSourceAnswer | undefined];
+
+/** The waits answered `yes` for and their keywords, as `CodeWaits` takes them. */
+function saidYes(answers: readonly WaitAnswer[]) {
+  const modelSaidYes: string[] = [];
+  const modelKeywords: Record<string, string[]> = {};
+  for (const [waitId, answer] of answers) {
+    if (answer?.answer !== "yes") continue;
+    modelSaidYes.push(waitId);
+    if (answer.keywords.length) modelKeywords[waitId] = answer.keywords;
+  }
+  return { modelSaidYes, modelKeywords };
+}
+
 /** The clock of `takeFumiOffer`: the time, and a signal that aborts after `ms`. */
 export type OfferClock = { now(): number; deadline(ms: number): AbortSignal };
 
@@ -92,6 +108,10 @@ const workerClock: OfferClock = {
  * and stores the result. An attempt already expired asks no model and goes straight to the
  * object, which answers its stored result or `retryable_error`; one with no budget left
  * asks no model either, so no wait matches by the model check.
+ *
+ * A check the budget cut short goes on after the answer, up to `LATE_CHECK_MS`. When fumi was
+ * told `not_applicable` and such a check then says `yes`, the code still goes to its wait
+ * (`CodeWaits.offerLate`; ADR 0092, amendment of 2026-12-31).
  */
 export async function takeFumiOffer(
   env: Env,
@@ -114,14 +134,17 @@ export async function takeFumiOffer(
   const waits = codeWaitsOf(codeWaitsNamespace(ctx), ownerId);
   const { expiresAt } = offer.attempt;
   const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
-  const modelSaidYes: string[] = [];
-  const modelKeywords: Record<string, string[]> = {};
+  const inTime: WaitAnswer[] = [];
+  const late: Promise<WaitAnswer>[] = [];
+  /** Ends the calls whose answer nothing can use any more. */
+  const unneeded = new AbortController();
   const budget = Math.min(MODEL_CHECK_MS, expiresAt - clock.now() - CLAIM_RESERVE_MS);
   if (questions.length && budget > 0) {
     const signal = clock.deadline(budget);
+    const lateDeadline = AbortSignal.any([clock.deadline(LATE_CHECK_MS), unneeded.signal]);
     const masked = (text: string) => maskSource(text, offer.input.signIn);
     const mail = source.channel === "mail";
-    const answers = await Promise.all(
+    const checks = await Promise.all(
       questions.map((question) =>
         askCodeSource(
           env,
@@ -136,24 +159,36 @@ export async function takeFumiOffer(
           },
           {
             deadline: signal,
+            lateDeadline,
             waitUntil: (promise) => ctx.waitUntil(promise),
             learnKeywords: question.learnKeywords,
           },
         ),
       ),
     );
-    questions.forEach((question, index) => {
-      const answer = answers[index];
-      if (answer?.answer !== "yes") return;
-      modelSaidYes.push(question.waitId);
-      if (answer.keywords.length) modelKeywords[question.waitId] = answer.keywords;
+    questions.forEach(({ waitId }, index) => {
+      const check = checks[index];
+      if (check?.late) late.push(check.late.then((answer) => [waitId, answer] as const));
+      else inTime.push([waitId, check?.answer]);
     });
   }
   const result: CodeOfferResult = await waits.offer(source, {
-    modelSaidYes,
-    modelKeywords,
+    ...saidYes(inTime),
     expiresAt,
   });
+  if (late.length && result === "not_applicable") {
+    const giveLate = async () => {
+      const answers = await Promise.all(late);
+      if (!answers.some(([, answer]) => answer?.answer === "yes")) return;
+      try {
+        await waits.offerLate(source, saidYes([...inTime, ...answers]));
+      } catch {
+        // The code stays with the person, who has fumi's notice. No error's message is logged.
+        console.error("Late code offer failed");
+      }
+    };
+    ctx.waitUntil(giveLate());
+  } else unneeded.abort();
   return receiptOf(request, result);
 }
 

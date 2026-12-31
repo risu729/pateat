@@ -32,7 +32,7 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `GET /.well-known/openid-configuration` | OIDC discovery for Claude Workload Identity Federation |
 | `GET /.well-known/jwks.json` | Public halves of the issuer's ES256 keys |
 | `GET /v1/settings` | Device-selected profile policy plus shared bindings and `profileId`; revision 0 with `settings: null` before the first write |
-| `PUT /v1/settings` | Replace settings when `expectedRevision` matches; otherwise 409 with the current state. A replacement that would grow any live profile's composed settings past 120 KiB answers 413 `settings_limit` without a write |
+| `PUT /v1/settings` | Replace settings when `expectedRevision` matches; otherwise 409 with the current state. A replacement that would grow any live profile's composed settings past 768 KiB answers 413 `settings_limit` without a write |
 | `GET /v1/recipes?after=&limit=` | Latest state of recipes changed after the cursor, at most 100 per page |
 | `PUT /v1/recipes/:recipeId` | Publish an active revision or a tombstone when `expectedRevision` matches |
 | `POST /v1/recipes/generate` | Generate or extend this origin's recipe from one login page observation |
@@ -68,7 +68,7 @@ Contracts live in `packages/contracts/src/sync.ts`, `pairing.ts`, `manage.ts`,
 | `DELETE /manage/api/profiles/:profileId` | Delete a profile; 204, or 409 `profile_in_use` with the labels of the devices using it, or 409 `last_profile` |
 | `POST /manage/api/devices/:deviceId/profile` | Assign an owned profile to an owned active device; advances the settings revision |
 | `GET /manage/api/profiles/:profileId/settings` | Selected owned profile with shared bindings and owner revision; 404 for a foreign profile |
-| `PUT /manage/api/profiles/:profileId/settings` | Replace them like `PUT /v1/settings`; a document with `connections` or over 120 KiB is 400 `bad_request` (a body over 128 KiB is 413 `payload_too_large`), and one that would grow any live profile's composition with the proposed shared data past 120 KiB is 413 `settings_limit` |
+| `PUT /manage/api/profiles/:profileId/settings` | Replace them like `PUT /v1/settings`; a document with `connections` or over 768 KiB is 400 `bad_request` (a body over 776 KiB is 413 `payload_too_large`), and one that would grow any live profile's composition with the proposed shared data past 768 KiB is 413 `settings_limit` |
 | `GET /manage/api/recipes` | Every recipe head with its document and each layout's last use and first page's source (`firstPage`: origin, model, time; ADR 0060), most recently written first (an entry block, ADR 0031, does not move a recipe); active heads whose document no longer validates are listed apart in `unreadable` |
 | `POST /manage/api/recipes/:recipeId/revoke` | Revoke one recipe if `expectedRevision` is its head; otherwise 409 with the current head |
 | `POST /manage/api/recipes/:recipeId/layouts/:layout/revoke` | Remove one layout as the next revision if `expectedRevision` is the head, revoking the recipe when it was the last; 404 for a layout the head lacks, otherwise 409 with the current head |
@@ -227,7 +227,7 @@ again
 
 Settings replacements validate the UTF-8 JSON size of every live profile
 combined with proposed shared bindings and personal-detail links, using the same
-composition and schema defaults as readback. The 120 KiB limit applies to these
+composition and schema defaults as readback. The 768 KiB limit applies to these
 complete documents, not just the submitted profile: a write may not grow any of
 them past it. A profile already over the limit, as stored before this check,
 does not block a write that leaves it as large or makes it smaller; one whose
@@ -1263,6 +1263,12 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   and an attempt already expired asks none either; then
   `offer(source, { modelSaidYes, modelKeywords, expiresAt })` matches and claims
   as above (an expired attempt answers its stored result or `retryable_error`).
+- A check the budget cut short goes on in `waitUntil`, up to 15,000 ms from its
+  start (`LATE_CHECK_MS`). When fumi was answered `not_applicable` and such a
+  check then says `yes`, `offerLate(source, { modelSaidYes, modelKeywords })`
+  gives the code to the wait it matches by the same rules. The stored result
+  stays `not_applicable`
+  ([amendment of 2026-12-31](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-a-model-check-that-answers-late)).
 - Both methods take an OIDC token as their second argument, which Cloudflare
   signed for fumi's Worker with the audience `pateat-api/fumi-offer-v1`
   (`src/calling-worker.ts`). A call without one throws, and so does every call

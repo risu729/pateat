@@ -2632,14 +2632,15 @@ choice.
 
 The agent's choices, not confirmed by the owner:
 
-- At most 200 sites (`MAX_CARD_SITE_DEFAULTS`), about 33–36 KB of the 120 KB
-  settings document when full with Bitwarden's UUIDs and the sites' hosts. A new
-  site past it is refused (`full`, "Too many sites have a default card. Remove
-  some in the settings."), as a full list of login site defaults saves nothing,
-  rather than dropping another site's choice. A sync merge past the limit keeps
-  the service's entries first and then this device's in order
-  (`cardSiteDefaultsWithin`), as learned code senders are cut, so two devices
-  that each set defaults near the limit never stop syncing.
+- At most 200 sites (`MAX_CARD_SITE_DEFAULTS`), about 33–36 KB of the
+  settings document's limit (120 KiB then, 768 KiB since 2026-12-31) when full
+  with Bitwarden's UUIDs and the sites' hosts. A new site past it is refused
+  (`full`, "Too many sites have a default card. Remove some in the settings."),
+  as a full list of login site defaults saves nothing, rather than dropping
+  another site's choice. A sync merge past the limit keeps the service's entries
+  first and then this device's in order (`cardSiteDefaultsWithin`), as learned
+  code senders are cut, so two devices that each set defaults near the limit
+  never stop syncing.
 - A popup change is its own settings cause, `card-default`, and a choice-only
   one ([architecture](../architecture.md#choice-only-revisions)): no login or
   fill reads the defaults, so it stops no running login, passkey request or
@@ -4624,7 +4625,7 @@ press too few costs the person one click.
   access" and the like, or the 確認 of a password, a passcode, a 暗証番号, a
   secret, its question or answer, a 合言葉, or of the vault field by its own
   name. The 確認 of anything else, as 「返金の確認」 or 「ご注文内容の確認」, is
-and "Enter your password" is what a
+  what an act goes through once more, and "Enter your password" is what a
   sign-in says too. Nor does the page confirm the person when it lets someone
   or something else in: 「アプリの認証」, 「外部サービス認証」, "Confirm access
   to" or "for" a name.

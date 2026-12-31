@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
-import type {
-  LocalSettings,
-  ManageRecipes,
-  SyncSettingsState,
+import { filling, LONG_NAME } from "../../packages/contracts/src/__fixtures__/settings-size";
+import {
+  MAX_SETTINGS_DOCUMENT_BYTES,
+  type LocalSettings,
+  type ManageRecipes,
+  type SyncSettingsState,
 } from "../../packages/contracts/src/index";
 import { ManageApiError, type ManageClient } from "../../services/api/web/api";
 import { ManageApp } from "../../services/api/web/app";
@@ -200,16 +202,24 @@ test("asks for a paired device before settings can be edited", async () => {
 });
 
 test("refuses an edit that would make the document larger than devices sync", async () => {
-  const long = ["a", "b", "c"].map((letter) => letter.repeat(60)).join(".");
-  const excludedSites = Array.from({ length: 600 }, (_, index) => ({
-    hostname: `${long}.x${index}.example`,
-    includeSubdomains: false,
-  }));
+  const itemPolicies = filling(
+    (index) => ({
+      provider: "bitwarden",
+      server: "cloud-us",
+      userId: USER,
+      itemId: `${"i".repeat(100)}-${index}`,
+      itemName: LONG_NAME,
+      selected: true,
+      excluded: false,
+      excludedFields: [],
+    }),
+    MAX_SETTINGS_DOCUMENT_BYTES,
+  );
   const client = mockClient({
     version: 1,
     profileId: "00000000-0000-4000-8000-000000000001",
     revision: 1,
-    settings: settingsOf({ excludedSites }),
+    settings: settingsOf({ itemPolicies }),
   });
   await mount(client, "/manage/sites");
   await page.getByLabelText("Hostname").fill("one-more.example");
