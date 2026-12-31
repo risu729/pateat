@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { ssoCommandSchemas } from "../sso-operation-wire";
 import {
+  codeChoicesSchema,
   datePartSchema,
   listClickSchema,
   loginFieldTargetSchema,
@@ -9,6 +10,7 @@ import {
   loginMarkerTargetSchema,
   loginTargetSchema,
   logoutPurposeSchema,
+  MAX_CODE_CHOICES,
 } from "@pateat/contracts";
 import {
   CAPTCHA_ROUND_MS,
@@ -543,6 +545,23 @@ export const commandSchema = v.variant("type", [
     path,
     target: v.optional(loginFieldTargetSchema),
     timeoutMs: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(SENT_CODE_WATCH_MAX_MS)),
+  }),
+  /**
+   * Chooses the pictures or checkboxes at the places `chosen` of `names`, while the page on
+   * `path` shows just those and nothing is chosen (ADR 0092 amendment of 2026-12-31). It
+   * presses no other control.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.choice-code.choose"),
+    token: id,
+    path,
+    names: codeChoicesSchema,
+    chosen: v.pipe(
+      v.array(v.pipe(v.number(), v.integer(), v.minValue(0))),
+      v.minLength(1),
+      v.maxLength(MAX_CODE_CHOICES),
+    ),
   }),
   /**
    * How long the page's scripts have been without an answer of their own site since one came

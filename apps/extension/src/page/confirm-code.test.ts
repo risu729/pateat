@@ -380,6 +380,8 @@ describe("the words of a page that may move money", () => {
     "Sign in to Example Exchange",
     "Exchange Online",
     "Two-step verification",
+    "Select the pictures in any order",
+    "The order does not matter",
   ])("are not in: %s", (text) => {
     expect(heading(text).money).toBe(false);
   });

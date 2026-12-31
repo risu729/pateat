@@ -1,5 +1,10 @@
 import * as v from "valibot";
-import { codeNoticeReasonSchema, codeWaitChannelSchema, type CodeNotice } from "./code-wait-wire";
+import {
+  codeNoticeKindSchema,
+  codeNoticeReasonSchema,
+  codeWaitChannelSchema,
+  type CodeNotice,
+} from "./code-wait-wire";
 
 // Codes that came for a login's wait and were not typed, and sign-in links that were not
 // opened (ADR 0092, "What the person sees", delivery 8): fumi does not notify the person of
@@ -21,8 +26,11 @@ const storedSchema = v.pipe(
       /** The registrable domain of the login's site. */
       site: v.pipe(v.string(), v.minLength(1), v.maxLength(253)),
       channel: codeWaitChannelSchema,
-      /** A sign-in link that was not opened (ADR 0092, delivery 8); absent for a code. */
-      kind: v.optional(v.literal("link")),
+      /**
+       * A sign-in link that was not opened (ADR 0092, delivery 8), or a page's choices that were
+       * not made (amendment of 2026-12-31); absent for a code.
+       */
+      kind: codeNoticeKindSchema,
       reason: codeNoticeReasonSchema,
       /** When the code was found not typed, in epoch milliseconds. */
       at: v.pipe(v.number(), v.integer(), v.minValue(0)),

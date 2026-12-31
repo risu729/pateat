@@ -26,6 +26,7 @@ import {
   type ConfirmCodeAccount,
   type ConfirmCodePage,
 } from "./confirm-code-account";
+import { choiceCodeMoved, endChoiceCode, recheckChoiceCodes } from "./choice-code";
 import { codeStartOn, learnCodeStart, startsLogin } from "./code-learn";
 import { checkConfirmCode, fillConfirmCode } from "./confirm-code-fill";
 import {
@@ -669,7 +670,7 @@ async function awaitCode(rt: Runtime, wait: ConfirmSentCode): Promise<void> {
   await deliver(rt, wait, result);
 }
 
-const codeOf = (result: Code) => (result.kind === "link" ? null : result.value);
+const codeOf = (result: Code) => ("value" in result ? result.value : null);
 
 /**
  * Types the code, or keeps it: while the page may move money and the person did not press, or
@@ -784,6 +785,7 @@ const PAGES_WITHOUT_FIELD = 2;
  * ({@link noFieldHere}).
  */
 export function confirmCodeMoved(rt: Runtime, live: LiveDocument): void {
+  choiceCodeMoved(rt, live);
   const { tabId, documentId, origin } = live.document;
   const { pages } = rt.confirmCodes;
   const seen = pages.get(tabId);
@@ -827,6 +829,7 @@ export function confirmCodeLeft(rt: Runtime, tabId: number, url: string): void {
 /** A closed or replaced tab takes its wait along. */
 export function forgetConfirmCodes(rt: Runtime, tabId: number, closed: boolean): void {
   endConfirmCodes(rt, { tabId }, "tab-closed", closed);
+  endChoiceCode(rt, tabId, closed ? "closed" : "unwatched");
   const { pages, learning, used, announced, recorded } = rt.confirmCodes;
   pages.delete(tabId);
   learning.delete(tabId);
@@ -846,6 +849,7 @@ export async function recheckConfirmCodes(rt: Runtime, reason: string): Promise<
     ...[...asking].map(([tabId, { confirm }]) => ({ tabId, confirm })),
     ...confirmCodes(rt),
   ];
+  await recheckChoiceCodes(rt);
   await Promise.all(
     all.map(async ({ tabId, confirm }) => {
       const live = rt.documents.get(frameKey({ tabId, frameId: 0 }));

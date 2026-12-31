@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   characterPositionsSchema,
+  codeChoicesSchema,
   loginFieldTargetSchema,
   loginTargetSchema,
   START_HANDLER_KINDS,
@@ -235,6 +236,18 @@ export const codeFieldSchema = v.strictObject({
 });
 export type CodeFieldMessage = v.InferOutput<typeof codeFieldSchema>;
 /**
+ * The tab's top document shows the pictures or checkboxes that a mailed one-time password is
+ * chosen from, by their names (`pageChoices`, ADR 0092 amendment of 2026-12-31), or, without
+ * `names`, shows them no more or has something chosen by now.
+ */
+export const choiceCodeSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.choice-code"),
+  token: id,
+  path,
+  names: v.optional(codeChoicesSchema),
+});
+/**
  * The person pressed the button that has this top document's page send a sign-in's code
  * (`watchSendPresses`, ADR 0092 amendment of 2026-12-25). Nothing of the page is sent.
  */
@@ -332,6 +345,11 @@ export const readySchema = v.strictObject({
       sends: v.optional(v.pipe(v.array(loginTargetSchema), v.minLength(1), v.maxLength(20))),
     }),
   ),
+  /**
+   * Pateat may choose a mailed one-time password here, during or after the login: the document
+   * says when it shows what to choose from (`choiceCodeSchema`).
+   */
+  choices: v.optional(v.literal(true)),
   /**
    * A login ran in this tab, so the document says what each page it shows says of money
    * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30).

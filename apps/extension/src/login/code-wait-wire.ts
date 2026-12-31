@@ -103,13 +103,15 @@ export const CODE_NOTICE_REASONS = [
 export const codeNoticeReasonSchema = v.picklist(CODE_NOTICE_REASONS);
 export type CodeNoticeReason = v.InferOutput<typeof codeNoticeReasonSchema>;
 
+export const codeNoticeKindSchema = v.optional(v.picklist(["link", "choice"]));
 /**
  * A code that came for the site and was not typed, or a sign-in link that was not opened
- * (`kind` `link`, ADR 0092, delivery 8), shown once in the popup.
+ * (`kind` `link`, ADR 0092, delivery 8), or mail whose words name a page's pictures or
+ * checkboxes that were not chosen (`choice`, amendment of 2026-12-31), shown once in the popup.
  */
 export const codeNoticeSchema = v.strictObject({
   channel: codeWaitChannelSchema,
-  kind: v.optional(v.literal("link")),
+  kind: codeNoticeKindSchema,
   reason: codeNoticeReasonSchema,
 });
 export type CodeNotice = v.InferOutput<typeof codeNoticeSchema>;

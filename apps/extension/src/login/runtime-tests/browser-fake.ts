@@ -18,6 +18,8 @@ export function createBrowserFake() {
       require?: string[];
     }[],
     /** Overrides the document's answer to an execution, such as a wrong-account refusal. */
+    /** What a page answers when it is told what to choose (ADR 0092, 2026-12-31). */
+    choose: { ok: true },
     executeReply: undefined as
       | undefined
       | {
@@ -604,6 +606,7 @@ export function createBrowserFake() {
         if (message["type"] === "login.terms.hosts" && state.termsHosts !== undefined)
           return { ok: true, ...state.termsHosts };
         if (message["type"] === "login.responses") return { ok: true, ...state.responses };
+        if (message["type"] === "login.choice-code.choose") return state.choose;
         if (message["type"] === "login.state" && typeof message["captchaWithinMs"] === "number") {
           // As the page does: answers once its CAPTCHA no longer shows unsolved or its signs
           // change, or at the bound.

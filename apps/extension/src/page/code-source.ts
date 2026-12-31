@@ -105,10 +105,10 @@ export function anyCodeRefused(document: Document, fields: readonly HTMLInputEle
 /**
  * Words, per language, that say a code, or a card's number, moves money: a transfer, payment,
  * order, application, withdrawal, incoming payment, refund, direct debit or sale. "In order
- * to" says nothing, nor does 振替 of a day off, a train or a lesson made up for. A language is added here, never a site.
+ * to", "in any order" and "the order does not matter" say nothing, nor does 振替 of a day off, a train or a lesson made up for. A language is added here, never a site.
  */
 const moneyActions =
-  /\b(?:transfer(?:s|ring)?|remit\w*|payments?|pay|payees?|beneficiar\w+|purchases?|withdraw\w*|transactions?|checkout|(?:send|sending|wire|wiring)\s+(?:(?:the|your|my)\s+)?(?:money|funds)|redeem\w*|(?<!\bin )orders?)\b|振り?込|振り?替(?!え?(?:休|出勤|輸送|予約|レッスン|授業|受講))|払い?込|払い?戻|送金|出金|入金|買い?付|決済|支払|購入|注文|取引|発注|売却|申し?込|チャージ|引き?出し/iu;
+  /\b(?:transfer(?:s|ring)?|remit\w*|payments?|pay|payees?|beneficiar\w+|purchases?|withdraw\w*|transactions?|checkout|(?:send|sending|wire|wiring)\s+(?:(?:the|your|my)\s+)?(?:money|funds)|redeem\w*|(?<!\bin (?:any )?)orders?(?!\s+(?:does\s+not|doesn['']t)\s+matter))\b|振り?込|振り?替(?!え?(?:休|出勤|輸送|予約|レッスン|授業|受講))|払い?込|払い?戻|送金|出金|入金|買い?付|決済|支払|購入|注文|取引|発注|売却|申し?込|チャージ|引き?出し/iu;
 /**
  * Words of buying, selling, saving, giving and exchanging, which the sign-in page of a shop, a
  * broker or a charity says of the site itself: only {@link codeMovesMoney} reads them. An

@@ -41,6 +41,13 @@ export const codeWaitJa = {
   "it matched more than one page waiting for a code":
     "コードを待っている複数のページに当てはまりました",
   "you typed in the code field": "コードの入力欄に入力がありました",
+  "An email named what to choose here but Pateat did not choose it: {{why}}.":
+    "ここで選ぶものがメールで届きましたが、Pateat は選びませんでした：{{why}}。",
+  "you chose on the page": "ページですでに選ばれていました",
+  "the page changed before Pateat could choose them": "Pateat が選ぶ前にページが変わりました",
+  "its tab was closed before Pateat could choose them": "Pateat が選ぶ前にタブが閉じられました",
+  "Pateat had stopped waiting before it could choose them":
+    "Pateat が選ぶ前に、待つのを終えていました",
   "the page no longer asked for a code sent to you":
     "ページが、送られてきたコードを求めなくなっていました",
   "the page changed before Pateat could type it": "Pateat が入力する前にページが変わりました",

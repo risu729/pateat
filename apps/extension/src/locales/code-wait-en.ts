@@ -43,6 +43,15 @@ export const codeWaitEn = {
   "it matched more than one page waiting for a code":
     "it matched more than one page waiting for a code",
   "you typed in the code field": "you typed in the code field",
+  "An email named what to choose here but Pateat did not choose it: {{why}}.":
+    "An email named what to choose here but Pateat did not choose it: {{why}}.",
+  "you chose on the page": "you chose on the page",
+  "the page changed before Pateat could choose them":
+    "the page changed before Pateat could choose them",
+  "its tab was closed before Pateat could choose them":
+    "its tab was closed before Pateat could choose them",
+  "Pateat had stopped waiting before it could choose them":
+    "Pateat had stopped waiting before it could choose them",
   "the page no longer asked for a code sent to you":
     "the page no longer asked for a code sent to you",
   "the page changed before Pateat could type it": "the page changed before Pateat could type it",

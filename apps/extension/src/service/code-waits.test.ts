@@ -289,6 +289,29 @@ describe("registerCodeWait", () => {
     expect((body as { sentWithinMs?: number }).sentWithinMs).toBe(sentWithinMs);
   });
 
+  it("sends a choice wait's names, and reads the places its mail named", async () => {
+    const fixture = setup();
+    const choices = ["Kite", "Lamp", "Boat", "Drum"];
+    const handle = await registered(fixture, { kind: "choice", choices });
+    expect(JSON.parse(fixture.fetch.mock.calls[0]![1]!.body as string)).toMatchObject({
+      kind: "choice",
+      choices,
+    });
+    expect(handle.kind).toBe("choice");
+    const source = {
+      recipient: "someone@example.com",
+      sender: "luma.com",
+      channel: "email",
+      via: "site",
+    } as const;
+    const value = await fixture.seal({ kind: "choice", chosen: [1, 3], ...source });
+    fixture.answer({ status: 200, body: { status: "ready", value } });
+    expect(await fixture.waits.awaitCodeWait(handle)).toMatchObject({
+      kind: "choice",
+      chosen: [1, 3],
+    });
+  });
+
   it("sends the site's learned senders as the wait's senders (delivery 4)", async () => {
     const fixture = setup();
     const senders = { email: ["mail.luma.com"], sms: ["LUMA"] };

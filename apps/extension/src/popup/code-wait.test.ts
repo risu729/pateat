@@ -100,6 +100,24 @@ describe("a wait for a sign-in link (ADR 0092, delivery 8)", () => {
   });
 });
 
+describe("the notice of pictures or checkboxes the mail named", () => {
+  it("says they were not chosen, and why, for every reason in both languages", () => {
+    const notice = (reason: (typeof CODE_NOTICE_REASONS)[number]) =>
+      ({ channel: "email", kind: "choice", reason }) as const;
+    expect(codeNoticeText(notice("typed"), en)).toBe(
+      "An email named what to choose here but Pateat did not choose it: you chose on the page.",
+    );
+    expect(codeNoticeText(notice("unwatched"), ja)).toBe(
+      "ここで選ぶものがメールで届きましたが、Pateat は選びませんでした：Pateat が選ぶ前にページが変わりました。",
+    );
+    for (const t of [en, ja]) {
+      const texts = CODE_NOTICE_REASONS.map((reason) => codeNoticeText(notice(reason), t));
+      expect(new Set(texts).size).toBe(CODE_NOTICE_REASONS.length);
+      for (const text of texts) expect(text).not.toMatch(/\{\{|\btype\b|入力する前/u);
+    }
+  });
+});
+
 describe("the notice of a code that came and was not typed", () => {
   it("says the channel and why, never more", () => {
     expect(codeNoticeText({ channel: "email", reason: "recipient-differs" }, en)).toBe(

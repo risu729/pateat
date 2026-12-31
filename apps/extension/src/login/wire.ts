@@ -52,6 +52,7 @@ export {
   codePressSchema,
   pageMoneySchema,
   codeAskedSchema,
+  choiceCodeSchema,
   codeTypedSchema,
   type CodeFieldMessage,
   responsesReplySchema,

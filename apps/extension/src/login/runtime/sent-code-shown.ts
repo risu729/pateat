@@ -7,6 +7,7 @@ import type {
   CodeWaitShownKind,
   CodeWaitStopResponse,
 } from "../code-wait-wire";
+import { choiceCodeShown, endChoiceCode } from "./choice-code";
 import type { SentCodeWait } from "./sent-code";
 import { confirmCodeIn, endConfirmCode, isConfirmCode } from "./confirm-code-wait";
 import type { Runtime } from "./state";
@@ -137,7 +138,8 @@ export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): voi
 function noticeKind(
   wait: Pick<SentCodeWait, "link"> & Partial<Pick<SentCodeWait, "kind">>,
   result?: Exclude<CodeWaitResult, { status: unknown }>,
-): { kind: "link" } | Record<never, never> {
+): { kind: "link" | "choice" } | Record<never, never> {
+  if (wait.kind === "choice") return { kind: "choice" };
   const link =
     result === undefined
       ? wait.link === true || wait.kind === "link"
@@ -223,7 +225,7 @@ export async function removeLeftoverCodes(rt: Runtime): Promise<void> {
  */
 export function sentCodeShown(rt: Runtime, tabId: number): CodeWaitShown | undefined {
   const wait = waitOf(rt, tabId);
-  return wait && sentCodeOpen(wait) ? shownOf(wait) : undefined;
+  return wait && sentCodeOpen(wait) ? shownOf(wait) : choiceCodeShown(rt, tabId);
 }
 
 /**
@@ -250,7 +252,8 @@ export async function sentCodeNotice(
  */
 export function stopSentCode(rt: Runtime, tabId: number): CodeWaitStopResponse {
   const wait = waitOf(rt, tabId);
-  if (!wait || !(waiting(wait) || holds(wait))) return { ok: false, reason: "no-wait" };
+  if (!wait || !(waiting(wait) || holds(wait)))
+    return endChoiceCode(rt, tabId, "stopped") ? { ok: true } : { ok: false, reason: "no-wait" };
   if (isConfirmCode(wait)) {
     wait.stopped = true;
     endConfirmCode(rt, wait, "stopped");
