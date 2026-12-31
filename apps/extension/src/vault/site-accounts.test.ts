@@ -648,6 +648,157 @@ describe("createSiteAccountsHandler queue", () => {
     expect(overlapped).toBe(false);
     expect(answers.map((entry) => entry.ok)).toEqual([true, false, true]);
   });
+
+  /**
+   * A handler whose searches log their first and last step. A search for a `held` host waits
+   * in its URI match until released, so others can be asked for while it runs.
+   */
+  function queued(...held: string[]) {
+    const log: string[] = [];
+    const gates = new Map(
+      held.map((host) => [
+        host,
+        { started: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() },
+      ]),
+    );
+    const readSettings = vi.fn(async (): Promise<SettingsResponse> => saved());
+    const report = vi.fn();
+    const handle = createSiteAccountsHandler({
+      report,
+      settings: { handle: readSettings, read: async () => saved().snapshot },
+      matchUris: async (_connectionId, url) => {
+        const { hostname, origin: targetOrigin } = new URL(url);
+        log.push(`start ${hostname}`);
+        const gate = gates.get(hostname);
+        gate?.started.resolve();
+        await gate?.release.promise;
+        return { ok: true, data: uris({ targetOrigin, candidates: [] }) };
+      },
+      findPasskeys: async (connectionId, rpId) => {
+        const found = await passkeys()(connectionId, rpId);
+        log.push(`end ${rpId}`);
+        return found;
+      },
+    });
+    return {
+      log,
+      readSettings,
+      report,
+      ask: (host: string, from: "popup" | "page") =>
+        handle(
+          {
+            version: 1,
+            type: "settings.site-accounts",
+            origin: `https://${host}`,
+            settings: draft(),
+          },
+          from,
+        ),
+      started: (host: string) => gates.get(host)!.started.promise,
+      release: (host: string) => gates.get(host)!.release.resolve(),
+    };
+  }
+  const inOrder = (...hosts: string[]) => hosts.flatMap((host) => [`start ${host}`, `end ${host}`]);
+
+  it("runs the popup's searches before the settings page's waiting ones, newest first", async () => {
+    const queue = queued("page-1.example");
+    const running = queue.ask("page-1.example", "page");
+    await queue.started("page-1.example");
+    const asked = [
+      queue.ask("page-2.example", "page"),
+      queue.ask("page-3.example", "page"),
+      queue.ask("popup-1.example", "popup"),
+      queue.ask("page-4.example", "page"),
+      queue.ask("popup-2.example", "popup"),
+    ];
+    queue.release("page-1.example");
+    // Every search is answered for its own site, the overtaken ones too.
+    expect(await Promise.all([running, ...asked])).toMatchObject(
+      ["page-1", "page-2", "page-3", "popup-1", "page-4", "popup-2"].map((name) => ({
+        ok: true,
+        origin: `https://${name}.example`,
+      })),
+    );
+    // The running search ends first, and each ends before the next starts.
+    expect(queue.log).toEqual(
+      inOrder(
+        "page-1.example",
+        "popup-2.example",
+        "popup-1.example",
+        "page-2.example",
+        "page-3.example",
+        "page-4.example",
+      ),
+    );
+  });
+
+  it("goes on after a search that rejects, whose caller sees the rejection", async () => {
+    const queue = queued("page-1.example");
+    const running = queue.ask("page-1.example", "page");
+    await queue.started("page-1.example");
+    // The next search to run is the popup's.
+    queue.readSettings.mockRejectedValueOnce(new Error("Synthetic storage failure"));
+    const waiting = queue.ask("page-2.example", "page");
+    const rejected = expect(queue.ask("popup-1.example", "popup")).rejects.toThrow(
+      "Synthetic storage failure",
+    );
+    queue.release("page-1.example");
+    await rejected;
+    expect(await Promise.all([running, waiting])).toMatchObject([{ ok: true }, { ok: true }]);
+    expect(queue.log).toEqual(inOrder("page-1.example", "page-2.example"));
+  });
+
+  it("reports how the popup's searches went and how long they waited, never the page's", async () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      const queue = queued("page-1.example", "popup-1.example");
+      const running = queue.ask("page-1.example", "page");
+      await queue.started("page-1.example");
+      const asked = queue.ask("popup-1.example", "popup");
+      vi.advanceTimersByTime(12_000);
+      queue.release("page-1.example");
+      await queue.started("popup-1.example");
+      vi.advanceTimersByTime(300);
+      queue.release("popup-1.example");
+      await Promise.all([running, asked]);
+      queue.readSettings.mockRejectedValueOnce(new Error("Synthetic storage failure"));
+      await expect(queue.ask("popup-2.example", "popup")).rejects.toThrow();
+      // Its line names no site and no account.
+      expect(queue.report.mock.calls).toEqual([
+        [{ outcome: "listed", waitMs: 12_000, searchMs: 300 }],
+        [{ outcome: "failed", waitMs: 0, searchMs: 0 }],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts again after it ran empty, also when its last search rejected", async () => {
+    const queue = queued("popup-2.example");
+    expect(await queue.ask("page-1.example", "page")).toMatchObject({ ok: true });
+    expect(await queue.ask("popup-1.example", "popup")).toMatchObject({ ok: true });
+    queue.readSettings.mockRejectedValueOnce(new Error("Synthetic storage failure"));
+    await expect(queue.ask("page-2.example", "page")).rejects.toThrow("Synthetic storage failure");
+    // The restarted queue keeps its order too.
+    const running = queue.ask("popup-2.example", "popup");
+    await queue.started("popup-2.example");
+    const asked = [queue.ask("page-3.example", "page"), queue.ask("popup-3.example", "popup")];
+    queue.release("popup-2.example");
+    expect(await Promise.all([running, ...asked])).toMatchObject([
+      { ok: true },
+      { ok: true },
+      { ok: true },
+    ]);
+    expect(queue.log).toEqual(
+      inOrder(
+        "page-1.example",
+        "popup-1.example",
+        "popup-2.example",
+        "popup-3.example",
+        "page-3.example",
+      ),
+    );
+  });
 });
 
 describe("rpIdsFor", () => {

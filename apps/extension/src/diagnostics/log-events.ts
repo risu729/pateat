@@ -178,6 +178,11 @@ export const LOG_EVENTS = {
   // failed send is not itself a line to send.
   "service.problems": { level: "info", fields: { lines: "count", result: "code" } },
   "settings.changed": { level: "info", fields: { source: "code", revision: "count" } },
+  // A list of the page's accounts for the popup (ADR 0080). Kept on the device.
+  "settings.popup-accounts": {
+    level: "info",
+    fields: { outcome: "code", waitMs: "count", searchMs: "count" },
+  },
   "login.attempt": {
     level: "info",
     fields: {

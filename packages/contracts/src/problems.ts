@@ -58,8 +58,9 @@ export type ProblemFieldKind = keyof typeof PROBLEM_FIELD_KINDS;
  * and fill (ADR 0035 amendment of 2026-12-11), whose origins name the shops the person pays
  * on, the cards a card detail's list leaves out (ADR 0061 amendment of 2026-12-24), which
  * describe the person's vault, and the pop-ups allowed during a login (ADR 0009 amendment of
- * 2026-12-26), which only say what the person's Chrome did, and the way back from a page that
- * says its session timed out (ADR 0031 amendment of 2026-12-28). {@link PROBLEM_EVENT_FIELDS} lists
+ * 2026-12-26), which only say what the person's Chrome did, the way back from a page that
+ * says its session timed out (ADR 0031 amendment of 2026-12-28), and how long the popup waited
+ * for a page's accounts (ADR 0080 amendment of 2026-12-31). {@link PROBLEM_EVENT_FIELDS} lists
  * none of them, so the service refuses them too.
  */
 export const LOCAL_ONLY_EVENTS = [
@@ -70,6 +71,7 @@ export const LOCAL_ONLY_EVENTS = [
   "login.detail-offer",
   "login.windows",
   "login.timed-out",
+  "settings.popup-accounts",
 ] as const;
 /**
  * The flags that keep a line on the device (ADR 0066): each line of a fill-only login of a

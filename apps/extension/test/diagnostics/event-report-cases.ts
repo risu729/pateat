@@ -38,6 +38,7 @@ export function registerEventReportCases() {
         "settings.changed",
       ),
     );
+    log.popupAccounts({ outcome: "listed", waitMs: 12_000, searchMs: 300 });
     const page = {
       tabId: 3,
       origin: recipeOrigin,
@@ -233,10 +234,11 @@ export function registerEventReportCases() {
       reason: "incomplete-observation",
       detail: "unlocated-button",
     });
-    await vi.waitFor(async () => expect(await log.logger.entries()).toHaveLength(25));
+    await vi.waitFor(async () => expect(await log.logger.entries()).toHaveLength(26));
     const entries = (await log.logger.entries()).filter((entry) => entry.event !== "log.debug");
     // Every entry the page caused names its tab; those the worker caused name none.
     expect(entries.map((entry) => entry.fields["tab"])).toEqual([
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -249,6 +251,7 @@ export function registerEventReportCases() {
       ["service.sync", "debug", { outcome: "synced", scope: "full" }],
       ["service.sync", "info", { outcome: "synced", scope: "recipes", updated: 1 }],
       ["settings.changed", "info", { source: "synced", revision: 7 }],
+      ["settings.popup-accounts", "info", { outcome: "listed", waitMs: 12_000, searchMs: 300 }],
       // A judgement request is info: it is all that is left when no answer comes.
       [
         "recipe.judge",

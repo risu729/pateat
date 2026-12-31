@@ -668,6 +668,7 @@ export default defineBackground(() => {
     settings,
     matchUris: vaultUris,
     findPasskeys: vaultPasskeyFinder,
+    report: diagnosticsLog.popupAccounts,
     readUsernames: createVaultUsernameSource({
       ...connections,
       settingsSyncPending: () => service.settingsSyncPending(),
@@ -927,8 +928,8 @@ export default defineBackground(() => {
         if (requestType(request) === "settings.save" && response.ok) settingsSaved();
         return response;
       }),
-    siteAccounts: (request) =>
-      siteAccounts(request).catch(() => ({ version: 1, ok: false, reason: "unavailable" })),
+    siteAccounts: (request, from) =>
+      siteAccounts(request, from).catch(() => ({ version: 1, ok: false, reason: "unavailable" })),
     transfer: (request) => transfer.handle(request),
     service: (request) => {
       const type = requestType(request);
