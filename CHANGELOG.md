@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/risu729/pateat/compare/v0.13.2...v0.14.0) (2026-12-31)
+
+
+### Features
+
+* **extension:** pass a page that confirms the person by their passkey ([#2653](https://github.com/risu729/pateat/issues/2653)) ([a584848](https://github.com/risu729/pateat/commit/a584848d1401d046be3805b633decd715e93deb6))
+* **extension:** press the button of a page that only confirms the person ([#2649](https://github.com/risu729/pateat/issues/2649)) ([90f6113](https://github.com/risu729/pateat/commit/90f6113aca545c919458c523ac3ef9cc570ac8d8))
+
 ## [0.13.2](https://github.com/risu729/pateat/compare/v0.13.1...v0.13.2) (2026-12-31)
 
 
