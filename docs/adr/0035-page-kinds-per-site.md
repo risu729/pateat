@@ -103,7 +103,7 @@ Amended on 2026-11-19 by the owner (01:37 UTC,
 [below](#amendment-2026-11-19-forms-that-save-changes-with-the-current-password)):
 a signed-in form that saves its changes only with the current password, beside
 new and confirmation password fields, is a `confirm` page whose **Fill** fills
-the current password alone. Implemented on a branch, synthetic tests only.
+the current password alone. Implemented; one real page was filled on 2026-12-31.
 
 Amended on 2026-11-21 by the owner (19:00 UTC,
 [below](#amendment-2026-11-21-signed-in-after-the-tabs-own-login)): the
@@ -918,6 +918,13 @@ never offered **Fill** there. The owner decided on 2026-11-19 at 01:37 UTC
 ("include it", on a card that read "With Fill, fill only the current-password
 field. Leave the new-password fields empty, and press no button."): such a page
 is a verification page, and **Fill** fills its current password alone.
+
+Seen on a real page on 2026-12-31 (12:32 UTC, version 0.13.0, the owner's
+Chrome): on Yodobashi's password change page, opened in the tab of Pateat's own
+login, the automatic fill of
+[delivery 3](#implementation-of-delivery-3) put the saved password into the
+current password field alone. The new password and its confirmation stayed
+empty, and nothing was pressed.
 
 The details below are the agent's choices, not confirmed by the owner:
 
