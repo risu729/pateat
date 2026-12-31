@@ -49,6 +49,7 @@ import {
   createCompletionJudge,
   createDirectPageJudge,
   recipeElements,
+  type SignInJudgement,
 } from "@pateat/inference";
 import {
   type GenerationBackend,
@@ -105,6 +106,25 @@ function judgedLoginPaths(head: StoredLoginRecipe, recipe: LoginRecipe, route: L
     ]),
   ];
 }
+
+/**
+ * The status that answers a judgement's decision. A page that only reports an error of the
+ * site, the connection or the session is one the person goes on from, as a `challenge` with
+ * no handler: it neither refuses the credentials nor completes the login, and the login may
+ * start once more from the sign-in page (ADR 0029 amendment of 2026-12-31). On another origin
+ * that the login's tab moved to, it speaks against the sign-in as a refusal does (ADR 0022
+ * amendment of 2026-12-30): after a `challenge` there, the tab's next quiet page would
+ * complete the login.
+ */
+const statusOf = <Decision extends SignInJudgement["decision"]>(
+  decision: Decision,
+  moved: boolean,
+) =>
+  decision === "error"
+    ? moved
+      ? "rejected"
+      : "challenge"
+    : (decision as Exclude<Decision, "error">);
 
 /** The roles of the inputs a judged page's kept `challenge` is tied to (ADR 0029). */
 const judgedInputRoles: ReadonlySet<ObservedCandidate["role"]> = new Set([...fillRoles, "select"]);
@@ -531,7 +551,8 @@ export async function judgeCompletion(
   if (rejudge) {
     if (outcome.status === "abstained") return { version: 1, status: "unclear" };
     const answer = outcome.value;
-    if (answer.decision !== "signed-in") return { version: 1, status: answer.decision };
+    if (answer.decision !== "signed-in")
+      return { version: 1, status: statusOf(answer.decision, moved) };
     const marker = addCompletion(recipe, observation, answer.target);
     return marker.ok || (marker.reason !== "login-page" && marker.reason !== "sign-in-choice")
       ? { version: 1, status: "signed-in" }
@@ -546,7 +567,7 @@ export async function judgeCompletion(
     await keepVerdict(retaken ?? "unclear", kept?.inputs ?? null);
     return {
       version: 1,
-      status: outcome.status === "abstained" ? "unclear" : outcome.value.decision,
+      status: outcome.status === "abstained" ? "unclear" : statusOf(outcome.value.decision, moved),
     };
   }
   if (outcome.status === "abstained") {
@@ -558,6 +579,15 @@ export async function judgeCompletion(
     return { version: 1, status: challenge ? "challenge" : "unclear" };
   }
   const judgement = outcome.value;
+  // An error of the site, the connection or the session says nothing of the page the path
+  // usually shows, so it answers no later login: the row waits undecided, or as it was,
+  // without the page's inputs, and the page is judged again (ADR 0029 amendment of
+  // 2026-12-31). A stop's page or one beside the sign-in form is judged for a handler only,
+  // so it is undecided there, as any other answer is.
+  if (judgement.decision === "error") {
+    await keepVerdict(retaken ?? "unclear", retaken ? (kept?.inputs ?? null) : null);
+    return { version: 1, status: stop || beside ? "unclear" : statusOf(judgement.decision, moved) };
+  }
   // A stop's page keeps a `passkey` handler and nothing else: no rejection, no marker and
   // no `totp`, `sent-code`, `password` or `authenticator` handler. Its other answers are
   // kept as undecided, under the stop's version. So does a page beside the sign-in form,

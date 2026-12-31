@@ -62,6 +62,107 @@ export function registerCompletionCases({
     expect(state.sent).toHaveLength(calls);
   });
 
+  // EPOS Net's page of a communication error says nothing of the page its path usually shows
+  // (ADR 0029 amendment of 2026-12-31).
+  it("keeps nothing of a page that only reports an error, which refuses no sign-in", async () => {
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const kept = () =>
+      rows(
+        "SELECT verdict, inputs FROM page_judgements WHERE owner_id = ? AND path = '/home'",
+        device.ownerId,
+      );
+    for (let login = 0; login < 2; login++) {
+      state.replies.push({ text: JSON.stringify({ result: { decision: "error" } }) });
+      // oxlint-disable-next-line no-await-in-loop -- One login after the other.
+      expect((await complete(device, change.recipeId, 2)).body).toEqual({
+        version: 1,
+        status: "challenge",
+      });
+      // oxlint-disable-next-line no-await-in-loop -- One login after the other.
+      expect(await kept()).toEqual([{ verdict: "unclear", inputs: null }]);
+    }
+    // The page the path usually shows is judged as if the error had never shown.
+    state.replies.push({ text: JSON.stringify({ result: { decision: "rejected" } }) });
+    expect((await complete(device, change.recipeId, 2)).body).toMatchObject({ status: "rejected" });
+    expect(await kept()).toMatchObject([{ verdict: "rejected" }]);
+  });
+
+  it("puts back what a page's path kept before an error, and judges it again", async () => {
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const kept = () =>
+      rows(
+        "SELECT verdict, inputs FROM page_judgements WHERE owner_id = ? AND path = '/home'",
+        device.ownerId,
+      );
+    const answers = (decision: string) =>
+      state.replies.push({ text: JSON.stringify({ result: { decision } }) });
+    const asking = {
+      ...homePage,
+      candidates: [element("answer", "text", "Answer"), ...homePage.candidates],
+    };
+    answers("challenge");
+    expect((await complete(device, change.recipeId, 2, asking)).body).toEqual({
+      version: 1,
+      status: "challenge",
+    });
+    const before = await kept();
+    expect(before).toMatchObject([{ verdict: "challenge" }]);
+    answers("error");
+    expect((await complete(device, change.recipeId, 2)).body).toMatchObject({
+      status: "challenge",
+    });
+    expect(await kept()).toEqual(before);
+    // The page that asks is still answered by its own judgement.
+    const calls = state.sent.length;
+    expect((await complete(device, change.recipeId, 2, asking)).body).toMatchObject({
+      reason: "judged-challenge",
+    });
+    expect(state.sent).toHaveLength(calls);
+  });
+
+  it("answers an error on a page described in part, and one judged afresh", async () => {
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const error = { text: JSON.stringify({ result: { decision: "error" } }) };
+    const verdicts = () =>
+      rows("SELECT verdict, inputs FROM page_judgements WHERE owner_id = ?", device.ownerId);
+    state.replies.push(error);
+    const afresh = await post(device, `/v1/recipes/${change.recipeId}/completion`, {
+      version: 1,
+      slots: [],
+      revision: 2,
+      route: "password",
+      observation: homePage,
+      rejudge: true,
+    });
+    expect(await afresh.json()).toEqual({ version: 1, status: "challenge" });
+    expect(await verdicts()).toEqual([]);
+    state.replies.push(error);
+    expect((await complete(device, change.recipeId, 2, homePage, true)).body).toEqual({
+      version: 1,
+      status: "challenge",
+    });
+    expect(await verdicts()).toEqual([{ verdict: "unclear", inputs: null }]);
+  });
+
+  // The tab's next quiet page there would complete the login after a `challenge` (ADR 0022
+  // amendment of 2026-12-30).
+  it("answers an error on another origin the tab moved to as a refusal, and keeps none", async () => {
+    const device = await owner();
+    const change = await twoPageRecipe(device);
+    const moved = { ...homePage, origin: "https://www.example.test" };
+    for (let login = 0; login < 2; login++) {
+      state.replies.push({ text: JSON.stringify({ result: { decision: "error" } }) });
+      // oxlint-disable-next-line no-await-in-loop -- One login after the other.
+      expect((await complete(device, change.recipeId, 2, moved)).body).toEqual({
+        version: 1,
+        status: "rejected",
+      });
+    }
+  });
+
   // A description that left out a disabled field may hide a code field waiting for its code
   // (owner, 2026-10-12, ADR 0029).
   it("judges a path again in full after the model could not decide a partial page", async () => {

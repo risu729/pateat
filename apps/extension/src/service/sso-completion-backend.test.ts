@@ -221,6 +221,7 @@ describe("SSO completion through the real device backend and model adapters", ()
     { decision: "optional", status: "unclear" },
     { decision: "unclear", status: "unclear" },
     { decision: "rejected", status: "rejected" },
+    { decision: "error", status: "unclear" },
   ])(
     "never turns $decision into authentication or a learned marker",
     async ({ decision, status }) => {
@@ -270,6 +271,13 @@ describe("SSO completion through the real device backend and model adapters", ()
       expect(h.record()?.judgements ?? []).toEqual([]);
     },
   );
+  it("judges a return that only reported an error again at the next one", async () => {
+    const h = await setup([{ decision: "error" }, { decision: "signed-in", marker: "logout" }]);
+    expect(await h.judge()).toMatchObject({ kind: "result", result: { status: "unclear" } });
+    expect(h.record()?.judgements).toMatchObject([{ verdict: "unclear", inputs: null }]);
+    expect(await h.judge()).toMatchObject({ kind: "result", result: { status: "signed-in" } });
+    expect(h.calls).toHaveLength(2);
+  });
   it("keeps one judgement of the page across the model fallback", async () => {
     const h = await setup([{ refusal: "cyber" }, { decision: "signed-in", marker: "logout" }]);
     expect(await h.judge()).toMatchObject({ kind: "result", result: { status: "signed-in" } });
