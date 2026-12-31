@@ -3967,7 +3967,8 @@ leaves out the same elements.
 
 **Decision** (by an agent). The sentence that the amendment "a sentence far from
 the code's field" looks for is read from a `<label>` too, when the label has no
-`for` and holds no form control. All of that amendment's bounds hold: the
+`for`, holds no form control and stands right beside no radio button or
+checkbox. All of that amendment's bounds hold: the
 sentence states that a code was sent, stands before the field, and counts only
 where nothing nearer names a source and the page names no app that a code may
 come from. A login that starts at a code page does not read it.

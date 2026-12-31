@@ -316,6 +316,17 @@ describe("a sentence in a label that belongs to no control", () => {
     expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
   });
 
+  it.each([
+    ["after its radio button", `<input type="radio" name="w"><label>Code sent by SMS</label>`],
+    ["before it", `<label>Code sent by SMS</label><input type="radio" name="w">`],
+    ["beside a drawn one", `<span role="radio"></span><label>Code sent by SMS</label>`],
+    ["around a drawn one", `<label><span role="radio"></span>Code sent by SMS</label>`],
+  ])("takes no source from a choice above the field with its label %s", (_, way) => {
+    document.body.innerHTML = ways(`Enter your code.</p><div>${way}</div><p>`, "");
+    expect(codeFieldSource(field())).toBeUndefined();
+    expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
+  });
+
   it("leaves short labels out, so that a farther text still counts", () => {
     const labels = (after: string) => `<main><h1>Verify</h1><div><div><form>
       <div><label>One-time password</label>${input}</div><div><label>Six digits</label></div>

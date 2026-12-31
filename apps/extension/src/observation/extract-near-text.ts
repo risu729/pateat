@@ -51,16 +51,20 @@ const notNearElements = [
 
 export const notNear = `${liveRegions}, ${notNearElements}`;
 
+/** A radio button or checkbox, also one that the page draws itself. */
+const choice =
+  ":is(input[type='radio' i], input[type='checkbox' i], [role~='radio' i], [role~='checkbox' i])";
+
 /**
  * Elements a sentence that states that a code was sent is never read from: {@link notNear}
- * without a `<label>` that has no `for` and holds no control. United's code page writes "Enter
- * the verification code sent to … via text." in one over its inputs (ADR 0027 amendment of
- * 2026-12-31). Such a label often names the radio button beside it, so its text counts for
- * nothing else.
+ * without a `<label>` that has no `for`, holds no control and stands beside no {@link choice}.
+ * United's code page writes "Enter the verification code sent to … via text." in one over its
+ * inputs (ADR 0027 amendment of 2026-12-31). Such a label often is a choice's text all the
+ * same, so its text counts for nothing else.
  */
 const notSentence = `${liveRegions}, ${notNearElements.replace(
   "label,",
-  "label:is([for], :has(button, input, meter, output, progress, select, textarea)),",
+  `label:is([for], :has(button, input, meter, output, progress, select, textarea, ${choice}), :has(+ ${choice}), ${choice} + *),`,
 )}`;
 
 /** A live region announcing a page's step politely, without a role of its own. */
