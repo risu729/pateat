@@ -1,10 +1,11 @@
+import type { CodeSourceAnswer } from "@pateat/inference";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
 import { checkCaller } from "../calling-worker";
 import { maskSource } from "../code-waits/mask";
-import { askCodeSource, MODEL_CHECK_MS } from "../code-waits/model-check";
+import { askCodeSource, LATE_CHECK_MS, MODEL_CHECK_MS } from "../code-waits/model-check";
 import { codeOfferSchema, type CodeOfferResult } from "../code-waits/offer";
 import { owners } from "../db/schema";
 import { codeWaitsNamespace, codeWaitsOf } from "../routes/code-waits";
@@ -92,6 +93,10 @@ const workerClock: OfferClock = {
  * and stores the result. An attempt already expired asks no model and goes straight to the
  * object, which answers its stored result or `retryable_error`; one with no budget left
  * asks no model either, so no wait matches by the model check.
+ *
+ * A check the budget cut short goes on after the answer, up to `LATE_CHECK_MS`. When fumi was
+ * told `not_applicable` and such a check then says `yes`, the code still goes to its wait
+ * (`CodeWaits.offerLate`; ADR 0092, amendment of 2026-12-31).
  */
 export async function takeFumiOffer(
   env: Env,
@@ -116,12 +121,19 @@ export async function takeFumiOffer(
   const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
   const modelSaidYes: string[] = [];
   const modelKeywords: Record<string, string[]> = {};
+  const take = (waitId: string, answer: CodeSourceAnswer | undefined) => {
+    if (answer?.answer !== "yes") return;
+    modelSaidYes.push(waitId);
+    if (answer.keywords.length) modelKeywords[waitId] = answer.keywords;
+  };
+  const late: Promise<void>[] = [];
   const budget = Math.min(MODEL_CHECK_MS, expiresAt - clock.now() - CLAIM_RESERVE_MS);
   if (questions.length && budget > 0) {
     const signal = clock.deadline(budget);
+    const lateDeadline = clock.deadline(LATE_CHECK_MS);
     const masked = (text: string) => maskSource(text, offer.input.signIn);
     const mail = source.channel === "mail";
-    const answers = await Promise.all(
+    const checks = await Promise.all(
       questions.map((question) =>
         askCodeSource(
           env,
@@ -136,6 +148,7 @@ export async function takeFumiOffer(
           },
           {
             deadline: signal,
+            lateDeadline,
             waitUntil: (promise) => ctx.waitUntil(promise),
             learnKeywords: question.learnKeywords,
           },
@@ -143,10 +156,9 @@ export async function takeFumiOffer(
       ),
     );
     questions.forEach((question, index) => {
-      const answer = answers[index];
-      if (answer?.answer !== "yes") return;
-      modelSaidYes.push(question.waitId);
-      if (answer.keywords.length) modelKeywords[question.waitId] = answer.keywords;
+      const check = checks[index];
+      take(question.waitId, check?.answer);
+      if (check?.late) late.push(check.late.then((answer) => take(question.waitId, answer)));
     });
   }
   const result: CodeOfferResult = await waits.offer(source, {
@@ -154,6 +166,15 @@ export async function takeFumiOffer(
     modelKeywords,
     expiresAt,
   });
+  if (late.length && result === "not_applicable") {
+    const inTime = modelSaidYes.length;
+    const giveLate = async () => {
+      await Promise.all(late);
+      if (modelSaidYes.length > inTime)
+        await waits.offerLate(source, { modelSaidYes, modelKeywords });
+    };
+    ctx.waitUntil(giveLate());
+  }
   return receiptOf(request, result);
 }
 

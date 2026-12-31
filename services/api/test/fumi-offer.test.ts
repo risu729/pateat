@@ -2,6 +2,7 @@ import { createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { codeSourceDecisionPromptVersion, codeSourcePromptVersion } from "@pateat/inference";
 import { describe, expect, it, vi } from "vitest";
+import { LATE_CHECK_MS } from "../src/code-waits/model-check";
 import { FumiOffer as FumiOfferClass, fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
 import { fumiManifest, fumiManifestPublication } from "../src/fumi/manifest";
 import {
@@ -481,36 +482,180 @@ describe("FumiOffer: the model check", () => {
     expect(JSON.stringify(fakes.runs[0]!.input.state)).toContain("SMBC");
   });
 
-  it("does not match when the check runs past its budget", async () => {
-    const device = await fumiOwner();
-    // A keyword of the site's mail, so Clef is asked alone.
-    const senders = { email: [], sms: [], keywords: { email: ["Mizuho"], sms: [] } };
-    const wait = await claudeWait(device, { senders });
-    const budget = new AbortController();
-    const { promise: late, resolve } = Promise.withResolvers<unknown>();
-    // Clef is asked, then the budget ends before it answers.
-    fakes.clef = () => {
-      budget.abort();
-      return late;
-    };
-    const kept: Promise<unknown>[] = [];
-    const ctx = { exports, waitUntil: (promise: Promise<unknown>) => void kept.push(promise) };
-    const body = await anthropicMail();
-    const clock = { now: () => Date.now(), deadline: () => budget.signal };
-    expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
-    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
-    expect(await fumiReceipt(env, ctx, statusOf(body))).toMatchObject({
-      result: "not_applicable",
-    });
-    // The late answer is still charged and logged, but gives nothing.
-    resolve({
+  describe("a check that runs past its budget", () => {
+    /** An offer whose budget and late limit the test ends, and what it left in `waitUntil`. */
+    function cutShort() {
+      const budget = new AbortController();
+      const lateLimit = new AbortController();
+      const kept: Promise<unknown>[] = [];
+      const ctx = { exports, waitUntil: (promise: Promise<unknown>) => void kept.push(promise) };
+      const clock = {
+        now: () => Date.now(),
+        deadline: (ms: number) => (ms === LATE_CHECK_MS ? lateLimit : budget).signal,
+      };
+      /** Ends once nothing the offer left behind runs any more. */
+      const settled = async (): Promise<void> => {
+        const count = kept.length;
+        await Promise.all(kept);
+        if (kept.length > count) await settled();
+      };
+      return { budget, lateLimit, ctx, clock, settled };
+    }
+    const clefSays = (noul: number) => ({
       model: "clef",
-      answers: { source: { type: "noul", noul: 0.95 } },
+      answers: { source: { type: "noul", noul } },
       usage: { input_tokens: 400, output_tokens: 0 },
     });
-    await Promise.all(kept);
-    expect(fakes.messages).toEqual([]);
-    expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    /** Claude is asked, then the budget ends, and Claude answers once `release` is called. */
+    function holdClaude(budget: AbortController) {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      fakes.claudeHeld = promise;
+      const asked = vi.waitFor(() => expect(fakes.messages).not.toEqual([]));
+      return { cut: asked.then(() => budget.abort()), release: resolve };
+    }
+
+    it("gives the code once Clef says yes, though fumi was told it was not taken", async () => {
+      const device = await fumiOwner();
+      // A keyword of the site's mail, so Clef is asked alone.
+      const senders = { email: [], sms: [], keywords: { email: ["Mizuho"], sms: [] } };
+      const wait = await claudeWait(device, { senders });
+      const { budget, ctx, clock, settled } = cutShort();
+      const { promise: late, resolve } = Promise.withResolvers<unknown>();
+      fakes.clef = () => {
+        budget.abort();
+        return late;
+      };
+      const body = await anthropicMail();
+      expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+      resolve(clefSays(0.95));
+      await settled();
+      expect(fakes.messages).toEqual([]);
+      expect(await opened(device, wait)).toMatchObject({ value: "482913", via: "model" });
+      // What fumi was told stays, also for a repeated offer.
+      expect(await fumiReceipt(env, ctx, statusOf(body))).toMatchObject({
+        result: "not_applicable",
+      });
+    });
+
+    // United's SMS of 2026-12-31 (#2336): Clef 0.0516, Claude cut off after 2.6 seconds.
+    it("gives an SMS's code and the keywords once Claude says yes", async () => {
+      const device = await fumiOwner();
+      const wait = await register(device, { site: "united.com", title: "United Airlines" });
+      const { budget, ctx, clock, settled } = cutShort();
+      fakes.clef = 0.0516;
+      fakes.claudeKeywords = ["United"];
+      const { cut, release } = holdClaude(budget);
+      const body = await sms("Your United verification code is 482913.");
+      const answered = takeFumiOffer(env, ctx, body, clock);
+      await cut;
+      expect(await answered).toEqual(result(body, "not_applicable"));
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+      release();
+      await settled();
+      expect(await opened(device, wait)).toMatchObject({
+        value: "482913",
+        channel: "sms",
+        via: "model",
+        keywords: ["United"],
+      });
+      expect(fakes.messages).toHaveLength(1);
+    });
+
+    it("gives nothing when the late answer is no", async () => {
+      const device = await fumiOwner();
+      const wait = await claudeWait(device);
+      const { budget, ctx, clock, settled } = cutShort();
+      fakes.clef = 0.05;
+      fakes.claude = "no";
+      const { cut, release } = holdClaude(budget);
+      const answered = takeFumiOffer(env, ctx, await anthropicMail(), clock);
+      await cut;
+      expect(await answered).toMatchObject({ result: "not_applicable" });
+      release();
+      await settled();
+      expect(await logRows(device.ownerId)).toHaveLength(2);
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    });
+
+    it("gives nothing once the late limit ended too", async () => {
+      const device = await fumiOwner();
+      const wait = await claudeWait(device);
+      const { budget, lateLimit, ctx, clock, settled } = cutShort();
+      fakes.clef = 0.05;
+      const { cut, release } = holdClaude(budget);
+      const answered = takeFumiOffer(env, ctx, await anthropicMail(), clock);
+      await cut;
+      expect(await answered).toMatchObject({ result: "not_applicable" });
+      lateLimit.abort();
+      release();
+      await settled();
+      expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
+    });
+
+    it("takes Clef's yes at the budget's end without Claude's keywords", async () => {
+      const device = await fumiOwner();
+      const wait = await claudeWait(device);
+      const { budget, ctx, clock, settled } = cutShort();
+      fakes.claudeKeywords = ["Claude"];
+      const { cut, release } = holdClaude(budget);
+      const body = await anthropicMail();
+      const answered = takeFumiOffer(env, ctx, body, clock);
+      // Clef's row is written once its `yes` is in.
+      await vi.waitFor(async () =>
+        expect(await rowsOf(device.ownerId, "cloudflare")).toHaveLength(1),
+      );
+      await cut;
+      expect(await answered).toEqual(result(body, "handled"));
+      release();
+      await settled();
+      const value = await opened(device, wait);
+      expect(value).toMatchObject({ value: "482913", via: "model" });
+      expect(value).not.toHaveProperty("keywords");
+    });
+
+    it("makes two waits ambiguous when both answers come late", async () => {
+      const device = await fumiOwner();
+      const first = await claudeWait(device);
+      const second = await claudeWait(device);
+      const { budget, ctx, clock, settled } = cutShort();
+      fakes.clef = 0.05;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      fakes.claudeHeld = promise;
+      const answered = takeFumiOffer(env, ctx, await anthropicMail(), clock);
+      await vi.waitFor(() => expect(fakes.messages).toHaveLength(2));
+      budget.abort();
+      expect(await answered).toMatchObject({ result: "not_applicable" });
+      resolve();
+      await settled();
+      expect(await Promise.all([first, second].map(({ id }) => peek(device, id)))).toEqual([
+        { status: "ambiguous" },
+        { status: "ambiguous" },
+      ]);
+    });
+
+    it("leaves a code given in time to its wait when another wait's yes comes late", async () => {
+      const device = await fumiOwner();
+      const [quick, slow] = [
+        await register(device, { site: "quick.example", title: "Quick" }),
+        await register(device, { site: "slow.example", title: "Slow" }),
+      ];
+      const { budget, ctx, clock, settled } = cutShort();
+      const { promise: late, resolve } = Promise.withResolvers<unknown>();
+      fakes.clef = (input) =>
+        JSON.stringify(input).includes("slow.example") ? late : Promise.resolve(clefSays(0.95));
+      const body = await anthropicMail();
+      const answered = takeFumiOffer(env, ctx, body, clock);
+      await vi.waitFor(async () =>
+        expect(await rowsOf(device.ownerId, "cloudflare")).toHaveLength(1),
+      );
+      budget.abort();
+      expect(await answered).toEqual(result(body, "handled"));
+      resolve(clefSays(0.95));
+      await settled();
+      expect(await opened(device, quick)).toMatchObject({ value: "482913" });
+      expect(await peek(device, slow.id)).toEqual({ status: "waiting" });
+    });
   });
 
   describe("the budget within fumi's attempt", () => {
@@ -537,7 +682,7 @@ describe("FumiOffer: the model check", () => {
       const body = await anthropicMail();
       const clock = clockBefore(body.attempt.expiresAt, left);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "handled"));
-      expect(clock.budgets).toEqual([budget]);
+      expect(clock.budgets).toEqual([budget, LATE_CHECK_MS]);
       expect(fakes.runs).toHaveLength(1);
       expect(await opened(device, wait)).toMatchObject({ value: "482913" });
     });

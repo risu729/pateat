@@ -1263,6 +1263,12 @@ with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
   and an attempt already expired asks none either; then
   `offer(source, { modelSaidYes, modelKeywords, expiresAt })` matches and claims
   as above (an expired attempt answers its stored result or `retryable_error`).
+- A check the budget cut short goes on in `waitUntil`, up to 15,000 ms from its
+  start (`LATE_CHECK_MS`). When fumi was answered `not_applicable` and such a
+  check then says `yes`, `offerLate(source, { modelSaidYes, modelKeywords })`
+  gives the code to the wait it matches by the same rules. The stored result
+  stays `not_applicable`
+  ([amendment of 2026-12-31](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-a-model-check-that-answers-late)).
 - Both methods take an OIDC token as their second argument, which Cloudflare
   signed for fumi's Worker with the audience `pateat-api/fumi-offer-v1`
   (`src/calling-worker.ts`). A call without one throws, and so does every call
