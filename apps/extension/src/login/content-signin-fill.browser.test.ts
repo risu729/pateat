@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { recordFillEdits, fillEditsReady, fillUntouched } from "../page/fill-edits";
 import { observedPath } from "../observation/path";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installLoginContent } from "./content";
 
 type Listener = (
@@ -31,6 +32,7 @@ vi.mock("../messaging/protocol", () => ({
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.keypad.press") return true;
     return { ok: false, reason: "stale-document" };
   },
 }));
@@ -132,6 +134,13 @@ test("trusted typing before fill protects both the edited field and its replacem
     mutation: "none",
   });
   expect(input("replacement").value).toBe("");
+});
+
+test("a page that takes the value only from its own keys gets it from them (ADR 0067)", async () => {
+  await install('<form><label>Username<input id="username" name="username"></label></form>');
+  const pressed = takeKeysOnly([input("username")]);
+  expect(await fill("username", { value: "90714" })).toMatchObject({ ok: true });
+  expect([input("username").value, pressed.join("")]).toEqual(["90714", "90714"]);
 });
 
 test("a replacement with no shared name remains protected by its logical input kind", async () => {

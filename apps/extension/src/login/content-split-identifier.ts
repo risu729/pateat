@@ -1,5 +1,5 @@
 import { splitIdentifier, type LoginStep } from "@pateat/contracts";
-import { typeValue } from "../page/enter-value";
+import { typeOrPress, type KeypadStop, type KeypadUse } from "../page/keypad-typing";
 import { inputValueMismatch } from "../page/fill-checks";
 import { nextFrame } from "../page/frames";
 import { splitGroupFrom } from "../page/split-identifier";
@@ -81,7 +81,7 @@ export function splitFits(parts: readonly HTMLInputElement[], value: string): bo
 
 /**
  * Types `value` into the parts of a split identifier, each its part in turn as a person
- * types them (`typeValue`), with a frame between parts for the page's handlers, as a page
+ * types them (`typeOrPress`), with a frame between parts for the page's handlers, as a page
  * that moves the focus to the next box. `between` runs after every wait, and `stillPart`
  * with the check that the page rule still finds the same parts (`sameParts`) for each part
  * before and while it is typed: a stop leaves the parts typed so far in their inputs.
@@ -94,9 +94,11 @@ export async function typeSplit<Cause extends string>(
   options: {
     beforeInput?: (() => void) | undefined;
     between: () => Cause | undefined;
+    /** For a page that takes its characters only from its software keyboard (ADR 0067). */
+    keys?: KeypadUse<Cause | "field-changed"> | undefined;
   },
   stillPart: (input: HTMLInputElement) => boolean,
-): Promise<Cause | "field-changed" | "refused" | undefined> {
+): Promise<Cause | "field-changed" | KeypadStop | undefined> {
   const typed = pairs(parts, value);
   if (!typed) return "refused";
   const still = (input: HTMLInputElement) => stillPart(input) && sameParts(parts);
@@ -109,9 +111,10 @@ export async function typeSplit<Cause extends string>(
     }
     if (!still(input)) return "field-changed";
     // eslint-disable-next-line no-await-in-loop
-    const stopped = await typeValue(input, part, setter, {
+    const stopped = await typeOrPress(input, part, setter, {
       beforeInput: at === typed.length - 1 ? options.beforeInput : undefined,
       between: () => options.between() ?? (still(input) ? undefined : "field-changed"),
+      keys: options.keys,
     });
     if (stopped) return stopped;
   }

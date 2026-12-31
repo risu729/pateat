@@ -404,11 +404,11 @@ describe("confirmed-session confirmation filling", () => {
     await announce(h);
     await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
     const { operation } = confirmations()[0]!;
-    const authorize = () =>
+    const authorize = (type = "login.operation.authorize") =>
       h.login.handle(
         {
           version: 1,
-          type: "login.operation.authorize",
+          type,
           token: "synthetic-token",
           attemptId: operation.attemptId,
           operationId: operation.operationId,
@@ -417,12 +417,34 @@ describe("confirmed-session confirmation filling", () => {
       );
     h.recipes.fence.mockResolvedValueOnce(undefined);
     expect(await authorize()).toBe(true);
+    // So may a page that takes the password only from its software keyboard (ADR 0067).
+    expect(await authorize("login.keypad.press")).toBe(true);
     // Gone once the sync ended: refused.
     h.recipes.fence.mockResolvedValueOnce(undefined);
     h.recipes.withdrawn.mockResolvedValueOnce(true);
     expect(await authorize()).toBe(false);
     held.resolve();
     await settled(h);
+  });
+
+  it("lets a page that asks again in a new document press the keys it draws no more", async () => {
+    const { h } = await authenticated();
+    configure(h);
+    const answers: unknown[] = [];
+    let documentId = "";
+    fake.state.onExecute = async (message) => {
+      const { attemptId, operationId } = message["operation"] as LoginOperation;
+      const token = "synthetic-token";
+      const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
+      answers.push(await h.login.handle(press, sender({ documentId })));
+    };
+    for (documentId of ["confirm-1", "confirm-2"]) {
+      // eslint-disable-next-line no-await-in-loop
+      await announce(h, { documentId });
+      // eslint-disable-next-line no-await-in-loop
+      await settled(h);
+    }
+    expect(answers).toEqual([true, false]);
   });
 
   it("authorizes only its current exact operation, document and destination while awaiting acknowledgement", async () => {

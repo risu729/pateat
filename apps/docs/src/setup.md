@@ -197,12 +197,14 @@ settings page, where its scope is visible.
 login fields using the default account or the only matching account. Press
 **Next** or **Sign in** yourself; Pateat then fills the next known page or asks
 for a continuation recipe. It does not overwrite a field you edited, press a
-button, operate a software keyboard or enter an authentication code. Fields
-marked by the recipe as advancing or submitting as you type also stay empty. If
-several accounts match, choose in the popup; that explicit choice starts a
-normal login, including presses. An item with only a passkey has no password
-fields to fill. Pateat leaves passkey requests made automatically to the
-browser; requests you start deliberately still follow the usual passkey checks.
+button or enter an authentication code. When a page takes a value only from its
+on-screen keys, Pateat presses those keys; a read-only field, which takes no
+typing at all, is left to you. Fields marked by the recipe as advancing or
+submitting as you type also stay empty. If several accounts match, choose in the
+popup; that explicit choice starts a normal login, including presses. An item
+with only a passkey has no password fields to fill. Pateat leaves passkey
+requests made automatically to the browser; requests you start deliberately
+still follow the usual passkey checks.
 
 Pauses, allowed sites, private-window settings and vault limits still apply.
 
@@ -211,7 +213,7 @@ logged you in to, the account whose Pateat login finished successfully in this
 same tab and browser session, never another account. A login under the sign-in
 pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 **Off** leaves the page alone. Pateat fills only ordinary empty, untouched
-fields; buttons, authenticator app codes, software keyboards and fields that
+fields; buttons, authenticator app codes, read-only fields and fields that
 advance or submit as you type stay with you. Review the form and press its
 button yourself.
 

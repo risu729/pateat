@@ -213,10 +213,6 @@ describe("the page after the username whose only field is marked new-password (#
         )
         .map(({ signInPage }) => signInPage),
     ).toEqual([undefined, undefined, words, words]);
-    // No keyboard the page draws is pressed for it.
-    expect(
-      fake.state.messages.filter((entry) => entry.type === "login.execute" && "pressKeys" in entry),
-    ).toHaveLength(1);
   });
 
   it("is not sent when its words are not those of a sign-in page", async () => {

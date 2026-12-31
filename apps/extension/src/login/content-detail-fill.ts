@@ -22,8 +22,9 @@ type Command = Extract<v.InferOutput<typeof commandSchema>, { type: "login.detai
 
 /**
  * The popup's fill of a personal detail (ADR 0061): its input, or every input of a split value,
- * each checked before any is filled, a radio and a phone number's country first, and nothing
- * pressed. The values and the username never leave this function.
+ * each checked before any is filled, a radio and a phone number's country first, and no
+ * button pressed but the keys of a software keyboard the page takes the value from (ADR
+ * 0067). The values and the username never leave this function.
  */
 export async function detailFill(
   context: ContentSession,
@@ -120,6 +121,7 @@ export async function detailFill(
       // eslint-disable-next-line no-await-in-loop
       const stopped = await enter(control, field, setter, {
         between: () => (!unchanged() ? "field-changed" : undefined),
+        keys: { stop: context.waits.signal },
       });
       if (stopped !== undefined || !unchanged()) return { ok: false };
     }

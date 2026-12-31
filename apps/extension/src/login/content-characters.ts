@@ -5,7 +5,7 @@ import {
   type CharacterControl,
   type CharacterGroup,
 } from "../page/chosen-characters";
-import { typeValue } from "../page/enter-value";
+import { typeOrPress, type KeypadStop, type KeypadUse } from "../page/keypad-typing";
 import { inputValueMismatch } from "../page/fill-checks";
 import { nextFrame } from "../page/frames";
 import { choosableOptions } from "../page/options";
@@ -25,7 +25,7 @@ type FieldGroup = CharacterGroup & { slot: string };
  * group from the recipe field's first input by the page rule (`characterGroupFrom`) and
  * reads the positions the page names now; it sends the background those positions alone,
  * and gets back only the characters at them, never the whole value. Each character goes
- * into its input as a person types it (`typeValue`), or into its select as the option that
+ * into its input as a person types it (`typeOrPress`), or into its select as the option that
  * says it. Nothing about the positions, the value or the characters is logged or kept.
  */
 
@@ -155,9 +155,11 @@ export async function typeCharacters<Cause extends string>(
   options: {
     beforeInput?: (() => void) | undefined;
     between: () => Cause | undefined;
+    /** For a page that takes its characters only from its software keyboard (ADR 0067). */
+    keys?: KeypadUse<Cause | "field-changed"> | undefined;
   },
   chosen: [HTMLSelectElement, HTMLOptionElement][],
-): Promise<Cause | "field-changed" | "refused" | undefined> {
+): Promise<Cause | "field-changed" | KeypadStop | undefined> {
   if (!charactersFit(group, characters)) return "refused";
   const form = formOf(group.members[0]!);
   const current = (member: CharacterControl) =>
@@ -180,9 +182,10 @@ export async function typeCharacters<Cause extends string>(
       continue;
     }
     // eslint-disable-next-line no-await-in-loop
-    const stopped = await typeValue(member, character, setter, {
+    const stopped = await typeOrPress(member, character, setter, {
       beforeInput: last ? options.beforeInput : undefined,
       between: () => options.between() ?? (current(member) ? undefined : "field-changed"),
+      keys: options.keys,
     });
     if (stopped) return stopped;
   }

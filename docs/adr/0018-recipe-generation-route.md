@@ -894,8 +894,9 @@ The rest is an agent's choice:
   the step's next try.
 - **No start there.** The recipe schema takes a marked step only right after
   such an `advance`, alone with the password, and no login starts at one
-  ([ADR 0049](0049-start-at-a-later-step.md)). No keys of a software keyboard
-  are pressed for it.
+  ([ADR 0049](0049-start-at-a-later-step.md)). Keys of a software keyboard are
+  pressed for it only when the page cancels every key typed (since 2026-12-31,
+  [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
 
 What stays open:
 

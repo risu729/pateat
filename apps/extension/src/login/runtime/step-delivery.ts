@@ -16,7 +16,7 @@ import { noteCredentialSent } from "./credential-sent";
 import { send } from "./attempt";
 import { pressedSentRoute } from "./destination-option";
 import { destinationChosen } from "./sent-code";
-import { asksForPasskey, codeStep, mayPressKeys, selfSubmitStep } from "./steps";
+import { asksForPasskey, codeStep, selfSubmitStep } from "./steps";
 import { mayTypeAfterPress } from "./identifier-first";
 import { mayGoUnasked } from "./passkey-unasked";
 import type { StepSecrets } from "./step-values";
@@ -223,7 +223,6 @@ export function deliverStep(
       codeStep(run.recipe, run.metadata, operation.stepIndex) === "click"
         ? { codeSubmit: true as const }
         : {}),
-      ...(mayPressKeys(run.recipe, run.metadata, operation) ? { pressKeys: true as const } : {}),
       // A `detail` handler's input is filled after its choosing radio (ADR 0061).
       ...(!run.metadata.signInFill &&
       operation.step.kind === "fill" &&

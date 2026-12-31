@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { observedPath } from "../observation/path";
 import { recordFillEdits } from "../page/fill-edits";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installLoginContent } from "./content";
 
 // A code sent to the person that a page asks for after the login (ADR 0035 amendment of
@@ -37,6 +38,7 @@ vi.mock("../messaging/protocol", () => ({
   sendMessage: async (_channel: string, message: Record<string, unknown>) => {
     sent.push(message);
     if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.keypad.press") return true;
     if (message["type"] === "login.destination.check") return { ok: true };
     if (message["type"] === "login.document.ready") await answer.held;
     if (message["type"] === "login.document.ready")
@@ -201,6 +203,21 @@ describe("the fill of a code after the login", () => {
     // Whether the site remembers this browser stays the person's choice.
     expect($("#trust").checked).toBe(true);
     expect(said("code-typed")).toEqual([]);
+  });
+
+  it.each([
+    ["one input", single, 1],
+    ["a split code", split, 6],
+  ])("presses the keys of a page that takes %s only from them", async (_, inputs, count) => {
+    await install(page(inputs));
+    const boxes = [...document.querySelectorAll<HTMLInputElement>("form > input")];
+    expect(boxes).toHaveLength(count);
+    takeKeysOnly(boxes);
+    const { target } = await field();
+    expect(await watch(target)).toEqual({ ok: true });
+    expect(await fill(target)).toEqual({ ok: true, mutation: "possible" });
+    expect(boxes.map((box) => box.value).join("")).toBe("482913");
+    expect(sent.filter((entry) => entry["type"] === "login.keypad.press")).toHaveLength(1);
   });
 
   it("counts a page that submits the code by itself as filled", async () => {

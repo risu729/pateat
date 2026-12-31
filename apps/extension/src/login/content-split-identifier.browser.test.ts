@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { observedPath } from "../observation/path";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installLoginContent } from "./content";
 
 // An identifier split over several inputs (ADR 0089), as a login's fill puts it in: the
@@ -31,6 +32,7 @@ vi.mock("../messaging/protocol", () => ({
     sent.push(message);
     // The background authorizes every operation of a login's synthetic steps.
     if (message["type"] === "login.operation.authorize") return true;
+    if (message["type"] === "login.keypad.press") return true;
     return { ok: false, reason: "stale-document" };
   },
 }));
@@ -126,6 +128,13 @@ describe("a split identifier's login fill", () => {
     expect(typed()).toEqual(["1234", "5678", "12345"]);
     // Box by box, in order.
     expect([...new Set(inputs)]).toEqual(["no1", "no2", "no3"]);
+  });
+
+  it("presses the keys of a page that takes them only from its own (ADR 0067)", async () => {
+    await install(boxes([4, 4, 5], '<button name="next">Next</button>'));
+    takeKeysOnly([...document.querySelectorAll("input")]);
+    expect(await fill("1234-5678-12345")).toEqual({ ok: true, mutation: "possible" });
+    expect(typed()).toEqual(["1234", "5678", "12345"]);
   });
 
   it("takes a number without hyphens, in full-width digits, or with a shorter last part", async () => {

@@ -2184,10 +2184,15 @@ ordinal, or a numbered character, letter or digit such as
 placeholder or description that names one. A fill-only login, a sign-in fill, a
 confirmation fill and the popup's **Fill** never fill such a field.
 
-A password input whose page cancels the `keydown` of every character takes its
-value from the software keyboard the page then shows for it, one press per
-character, when the command carries `pressKeys`
-([ADR 0067](adr/0067-software-keyboard-entry.md#amendment-2026-12-24-a-password-input-whose-page-cancels-every-key)).
+An input whose page cancels the `keydown` of every character takes its value
+from the software keyboard the page then shows, one press per character,
+whatever the value, the input's type and the fill are (`typeOrPress`,
+[ADR 0067](adr/0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
+In a login, a comparison with the shown account that was left to the click is
+made before the first key, once the page has settled, and the worker is told of
+the first press. "Software keyboard" elsewhere in this document, as something a
+fill-only login, a sign-in fill or a confirmation fill leaves to the person,
+means a field its recipe names as entered on one.
 
 Native inputs and buttons must not match the browser's `:disabled` pseudo-class
 before being filled, entered through a software keypad or clicked. A disabled

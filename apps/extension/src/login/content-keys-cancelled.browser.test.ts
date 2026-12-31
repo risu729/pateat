@@ -66,7 +66,13 @@ async function answer(reply: { value?: unknown }) {
   expect(reply.value).toBeDefined();
   return reply.value;
 }
-function fill(value: string, more: Record<string, unknown> = {}) {
+const passwordStep = () => ({
+  kind: "fill",
+  effect: "prepare",
+  path: path(),
+  fields: [{ slot: "password", target: id("pw") }],
+});
+function fill(value: string, more: Record<string, unknown> = {}, step: object = passwordStep()) {
   return send({
     type: "login.execute",
     operation: {
@@ -77,19 +83,14 @@ function fill(value: string, more: Record<string, unknown> = {}) {
       expiresAt: Date.now() + 60_000,
       document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "synthetic-document" },
       stepIndex: 0,
-      step: {
-        kind: "fill",
-        effect: "prepare",
-        path: path(),
-        fields: [{ slot: "password", target: id("pw") }],
-      },
+      step,
     },
     values: [{ slot: "password", value, secret: "password" }],
     ...more,
   });
 }
 
-// A page that keeps every key of the keyboard out of its password input and takes the value
+// A page that keeps every key of the keyboard out of its input and takes the value
 // from the keys it draws, as 京都銀行's login page does while its checkbox for the software
 // keyboard is on (issue #2257, ADR 0067 amendment of 2026-12-24). Synthetic values only.
 const kinds: Record<string, string> = {
@@ -102,7 +103,15 @@ async function bank({
   shows = true,
   type = "password",
   shown = "",
-}: { cancels?: () => boolean; shows?: boolean; type?: string; shown?: string } = {}) {
+  writes = (key) => key,
+}: {
+  cancels?: () => boolean;
+  shows?: boolean;
+  type?: string;
+  shown?: string;
+  /** What a key puts into the input. */
+  writes?: (key: string) => string;
+} = {}) {
   await install(`<form><p>${shown}</p><label for="pw">ログインパスワード</label>
     <input type="checkbox" id="check" checked><input id="pw" type="${type}" maxlength="12">
     <div id="outer" style="display:none"><ul>${Object.keys(kinds)
@@ -129,74 +138,117 @@ async function bank({
     const control = event.target as HTMLInputElement;
     if (control.type !== "button") return;
     pressed.push(control.value);
-    if (control.className === "key") input.value += control.value;
+    if (control.className === "key") input.value += writes(control.value);
     else if (kinds[control.value]) draw(control.value);
   });
   return { input, pressed };
 }
-const pressKeys = { pressKeys: true };
 const told = () => sent.filter((message) => message["type"] === "login.keypad.press").length;
 const refused = { ok: false, reason: "fill-rejected", detail: "typed-refused" };
 
-describe("a password input whose page cancels every key (ADR 0067)", () => {
+describe("an input whose page cancels every key (ADR 0067)", () => {
   it("takes the value from the keys the page shows for it", async () => {
     const { input, pressed } = await bank();
-    expect(await answer(fill("aB3x", pressKeys))).toMatchObject({ ok: true });
+    expect(await answer(fill("aB3x"))).toMatchObject({ ok: true });
     expect(input.value).toBe("aB3x");
     expect(told()).toBe(1);
     expect(pressed).not.toContain("全てクリア");
     expect(document.querySelector<HTMLInputElement>("#check")!.checked).toBe(true);
   });
 
-  it("presses nothing for a login that may not", async () => {
-    const { input, pressed } = await bank();
+  it("presses nothing on a page that shows no keypad", async () => {
+    const { input, pressed } = await bank({ shows: false });
     expect(await answer(fill("aB3x"))).toMatchObject(refused);
     expect([input.value, pressed, told()]).toEqual(["", [], 0]);
   });
 
+  // Whatever the input shows and whatever goes into it.
   it.each([
-    ["shows no keypad", { shows: false }],
-    ["asks in an input that shows what is typed", { type: "text" }],
-  ])("presses nothing on a page that %s", async (_, options) => {
-    const { input, pressed } = await bank(options);
-    expect(await answer(fill("aB3x", pressKeys))).toMatchObject({ ok: false });
+    ["password", "username", undefined],
+    ["text", "username", undefined],
+    ["tel", "username", undefined],
+    ["password", "password", "hidden"],
+  ])("takes a value in a %s input from the keys, the %s here", async (type, slot, secret) => {
+    const { input } = await bank({ type });
+    const step = { ...passwordStep(), fields: [{ slot, target: id("pw") }] };
+    const values = [{ slot, value: "aB3x", ...(secret ? { secret } : {}) }];
+    expect(await answer(fill("", { values }, step))).toMatchObject({ ok: true });
+    expect([input.value, told()]).toEqual(["aB3x", 1]);
+  });
+
+  it.each([
+    ["shows each character as a mask", (key: string) => key.replace(/./u, "●"), true],
+    ["writes capitals", (key: string) => key.toUpperCase(), true],
+    ["writes another character", () => "9", false],
+  ])("on a page that %s", async (_, writes, ok) => {
+    const { input } = await bank({ type: "text", writes });
+    const step = { ...passwordStep(), fields: [{ slot: "username", target: id("pw") }] };
+    const values = [{ slot: "username", value: "aB3x" }];
+    expect(await answer(fill("", { values }, step))).toMatchObject({ ok });
+    expect(input.value).toBe(ok ? [..."aB3x"].map(writes).join("") : "9");
+  });
+
+  // The page may submit at its last key, before the click that would compare the account.
+  const waits = { account: { username: "me@example.com" }, accountAtPress: true };
+  it("compares the account before the first key when the click was to do so", async () => {
+    const { input, pressed } = await bank();
+    const reply = fill("aB3x", waits);
+    // The page shows its remembered account a little after its field.
+    await vi.advanceTimersByTimeAsync(300);
+    expect([input.value, pressed]).toEqual(["", []]);
+    document.querySelector("p")!.textContent = "other@example.com";
+    expect(await answer(reply)).toMatchObject({ reason: "wrong-account", mutation: "none" });
     expect([input.value, pressed, told()]).toEqual(["", [], 0]);
   });
 
-  it("presses nothing while the account is still to be compared at the click", async () => {
-    const { input, pressed } = await bank();
-    const waits = { account: { username: "me@example.com" }, accountAtPress: true };
-    expect(await answer(fill("aB3x", { ...pressKeys, ...waits }))).toMatchObject(refused);
-    expect([input.value, pressed, told()]).toEqual(["", [], 0]);
+  it("presses the keys on a settled page that shows no account", async () => {
+    const { input } = await bank();
+    expect(await answer(fill("aB3x", waits))).toMatchObject({ ok: true });
+    expect([input.value, told()]).toEqual(["aB3x", 1]);
   });
 
   it("presses the keys once the page showed the login's account", async () => {
     const { input } = await bank({ shown: "me@example.com" });
-    const waits = { account: { username: "me@example.com" }, accountAtPress: true };
-    expect(await answer(fill("aB3x", { ...pressKeys, ...waits }))).toMatchObject({ ok: true });
+    expect(await answer(fill("aB3x", waits))).toMatchObject({ ok: true });
     expect([input.value, told()]).toEqual(["aB3x", 1]);
   });
 
   it("presses nothing when the page kept only some keys out", async () => {
     let keys = 0;
     const { input, pressed } = await bank({ cancels: () => ++keys > 1 });
-    expect(await answer(fill("aB3x", pressKeys))).toMatchObject(refused);
+    expect(await answer(fill("aB3x"))).toMatchObject(refused);
     expect([input.value, pressed, told()]).toEqual(["a", [], 0]);
   });
 
   it("types as usual on a page that takes the keyboard", async () => {
     const { input, pressed } = await bank({ cancels: () => false });
-    expect(await answer(fill("aB3x", pressKeys))).toMatchObject({ ok: true });
+    expect(await answer(fill("aB3x"))).toMatchObject({ ok: true });
     expect([input.value, pressed, told()]).toEqual(["aB3x", [], 0]);
   });
 
   it("leaves the field empty when a character has no key", async () => {
     const { input } = await bank();
-    expect(await answer(fill("aB_x", pressKeys))).toMatchObject({
+    expect(await answer(fill("aB_x"))).toMatchObject({
       ok: false,
       reason: "fill-rejected",
       detail: "keypad-key-missing",
     });
     expect([input.value, told()]).toEqual(["", 0]);
+  });
+
+  it.each([
+    ["card-code", "123"],
+    ["pin", "0194"],
+  ])("takes a %s a login's page asks for from the keys (issue 1467)", async (secret, value) => {
+    const { input } = await bank();
+    const step = {
+      kind: "fill",
+      effect: "prepare",
+      path: path(),
+      fields: [{ slot: "detail", target: id("pw") }],
+    };
+    const more = { values: [{ slot: "detail", value, secret }], choose: true, ...waits };
+    expect(await answer(fill(value, more, step))).toMatchObject({ ok: true });
+    expect([input.value, told()]).toEqual([value, 1]);
   });
 });

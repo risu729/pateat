@@ -11,7 +11,6 @@ import { cancelConfirm, confirmBusy, forgetConfirmTab } from "./confirm-state";
 import {
   CHOICE_ONLY_CAUSES,
   chosenCharacters,
-  keypadStep,
   sameLoginDocument,
   validateLoginOperation,
   type LoginAttemptMetadata,
@@ -99,9 +98,9 @@ import { popupDetail, popupDetailFill, popupDetailRemove, detailFillCurrent } fr
 import { repromptFor, dropReprompt } from "./master-password";
 import { routedHere, describedHere, changedHere, terminal, idle } from "./attempt-state";
 import { drive } from "./run-steps";
-import { withholdSpans } from "./spans";
-import { frameKey, choiceKey, mayPressKeys } from "./steps";
-import { noteCredentialSent, notePersonSubmitted } from "./credential-sent";
+import { confirmationPress, mayPressKeys, noteKeypadPress } from "./keypad-presses";
+import { frameKey, choiceKey } from "./steps";
+import { notePersonSubmitted } from "./credential-sent";
 import { ready } from "./generation";
 import { destinationRefusal, accountDestinationRefusal } from "./step-destination";
 import { allowed, mayRun } from "./plan-2";
@@ -529,30 +528,31 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     const reason = await destinationRefusal(rt, found.run, destination);
     return reason ? { ok: false, reason } : { ok: true };
   }
-  // Keys are pressed only while the keypad fill is the attempt's own and authorized, and
-  // from then on a replaced page may be its own submission (ADR 0067).
+  // Keys are pressed only while the fill is the attempt's own, or one after the login, and
+  // authorized, and from then on a login's replaced page may be its own submission (ADR 0067).
   const keypadPress = v.safeParse(keypadPressSchema, message);
   if (keypadPress.success) {
+    const confirmed = await confirmationPress(rt, keypadPress.output, sender);
+    if (confirmed !== undefined) return confirmed;
     const found = await operationRun(rt, keypadPress.output, sender);
     if (
       !found ||
-      !(
-        keypadStep(found.operation.step) ||
-        mayPressKeys(found.run.recipe, found.run.metadata, found.operation)
-      ) ||
+      found.operation.step.kind !== "fill" ||
       !validateLoginOperation(
         found.operation,
         found.run.metadata,
         found.document,
         found.run.metadata.policyRevision,
+      ) ||
+      !mayPressKeys(
+        rt,
+        found.document.tabId,
+        found.operation,
+        Boolean(found.run.metadata.fillOnly || found.run.metadata.signInFill),
       )
     )
       return false;
-    // How long the presses take would tell the value's length (ADR 0067).
-    withholdSpans(rt, found.run.metadata.id);
-    const { operationId, stepIndex } = found.operation;
-    rt.keypadPresses.set(found.run.metadata.id, { operationId, stepIndex });
-    noteCredentialSent(rt, found.run, found.operation, { stepIndex });
+    noteKeypadPress(rt, found.run, found.operation);
     return true;
   }
   // The characters of a secret at the positions the page names now (ADR 0091): once per

@@ -571,7 +571,10 @@ implementation choices within it, not additional owner decisions:
   document whose edit history is unavailable are left to the person. Normal
   account, vault, field, destination, tab, frame and document checks still apply
   on every page.
-- Every button, effectful fill and software keyboard remains untouched. Code
+- Every button, effectful fill and software keyboard remains untouched (since
+  2026-12-31, the keys of a page that cancels every key typed are pressed,
+  [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
+  Code
   inputs remain empty even for a learned TOTP handler: the present schema cannot
   prove that entering its final digit will not submit, even when a button is
   also named. Safe ordinary fields from learned handlers can still be filled.

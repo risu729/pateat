@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseLoginRecipe, type LoginStep } from "@pateat/contracts";
+import { parseLoginRecipe, type LoginOperation, type LoginStep } from "@pateat/contracts";
 import { createLoginBadge, memoryBadgeStorage, type LoginBadge } from "../badge";
 import type { LoginReport } from "../runtime/report";
 import { RESULT_CORRECTION_MS } from "../runtime/constants";
@@ -18,6 +18,7 @@ const {
   savedBinding,
   otherItemId,
   uriMatch,
+  sender,
   harness,
   shownHello,
 } = createRuntimeTestHarness(fake);
@@ -925,16 +926,22 @@ describe("production login document admission", () => {
           expect(steps()).toHaveLength(before);
           expect(attempts()).toEqual([]);
         });
-        it("fills once with the saved default, pressing nothing, and asks with it first", async () => {
+        it("fills once with the saved default, pressing no button, and asks with it first", async () => {
           const report = vi.fn<(entry: LoginReport) => void>();
           rejected();
           const h = matched(report);
+          // A page that keeps every key out may get the value from the keys it draws (ADR 0067
+          // amendment of 2026-12-31), which is no press of its button.
+          const pressing: unknown[] = [];
+          fake.state.onExecute = async (message) => {
+            const { attemptId, operationId } = message["operation"] as LoginOperation;
+            const token = "synthetic-token";
+            const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
+            pressing.push(await h.login.handle(press, sender({ documentId: "signed-out" })));
+          };
           await filledOnly(h, { documentId: "signed-out" });
+          expect(pressing).toEqual([true]);
           expect(steps().map((step) => step.kind)).toEqual(["fill"]);
-          // Nor may it press a key of a keypad the page turns out to need (ADR 0067).
-          expect(
-            fake.state.messages.filter((entry) => entry.type === "login.execute").at(-1),
-          ).not.toHaveProperty("pressKeys");
           expect(attempts()).toEqual([]);
           expect(fake.state.session["pateat.login-ask-fills.v1"]).toEqual(["1 signed-out /signin"]);
           expect(fake.state.badges[1]).toEqual({
