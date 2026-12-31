@@ -1,12 +1,14 @@
 import * as v from "valibot";
 import {
   type LoginAttemptMetadata,
+  type LoginBindingTemplate,
   type LoginOperation,
   type LoginRecipe,
   loginDocumentSchema,
   sameLoginDocument,
 } from "@pateat/contracts";
 import { storage } from "wxt/utils/storage";
+import type { AskedQuestion } from "../wire";
 import type { ConfirmVisit, LiveDocument } from "./types";
 import type { Runtime } from "./state";
 import type { ConfirmPick } from "./confirm-pick-scope";
@@ -118,6 +120,11 @@ export type ConfirmWork = {
   reprompted?: true;
   operation?: LoginOperation;
   recipe?: LoginRecipe;
+  /**
+   * The field of the account's item that answers the question the page asks at a slot which
+   * nothing else names (`findAnswer`), and what the page must still ask as it is typed.
+   */
+  answer?: LoginBindingTemplate[number] & { ask: AskedQuestion };
   /** Where a fill that stopped stopped, for its log row only (ADR 0035 delivery 3). */
   stoppedAt?: ConfirmStop;
   cancelled: boolean;

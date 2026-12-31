@@ -24,6 +24,7 @@ import {
 } from "../wire";
 import { loginSecretKind, loginUsernameFieldId, RemoteReadError } from "../vault";
 import { send } from "./attempt";
+import { answerAsk, findAnswer } from "./confirm-answer";
 import { claimConfirm, hasConfirmClaim, type ConfirmStop, type ConfirmWork } from "./confirm-state";
 import {
   confirmCurrent,
@@ -226,6 +227,25 @@ async function isCodePage(
   );
 }
 
+/** Waits until the page shows the step's inputs. Why the fill stops when it does not. */
+async function unready(
+  rt: Runtime,
+  work: ConfirmWork,
+  step: Fill,
+): Promise<ConfirmStop | undefined> {
+  const ready = v.safeParse(
+    awaitResultSchema,
+    await send(rt, work.live, {
+      type: "login.await",
+      readiness: loginReadiness(step),
+      timeoutMs: LOGIN_STEP_WAIT_MS,
+    }).catch(() => undefined),
+  );
+  if (!confirmCurrent(rt, work)) return "changed";
+  if (!ready.success) return "unreachable";
+  return ready.output.ok ? undefined : "not-ready";
+}
+
 // Variants are alternatives; reads and claims must stop before another can act.
 /* eslint-disable no-await-in-loop */
 export async function fillConfirmation(
@@ -257,21 +277,28 @@ export async function fillConfirmation(
   if (found.connection.snapshotId !== undefined) work.snapshotId = found.connection.snapshotId;
   for (const { step, index } of steps) {
     const slots = step.fields.map((field) => field.slot);
-    const plan = await confirmPlan(rt, work, recipe, slots);
+    delete work.answer;
+    let plan = await confirmPlan(rt, work, recipe, slots);
+    if (
+      !plan &&
+      confirmCurrent(rt, work) &&
+      (await findAnswer(
+        rt,
+        work,
+        recipe,
+        step,
+        found,
+        async () => !(await unready(rt, work, step)),
+      ))
+    )
+      plan = await confirmPlan(rt, work, recipe, slots);
     if (!plan) {
       stop(confirmCurrent(rt, work) ? "plan" : "changed");
       continue;
     }
-    const ready = v.safeParse(
-      awaitResultSchema,
-      await send(rt, work.live, {
-        type: "login.await",
-        readiness: loginReadiness(step),
-        timeoutMs: LOGIN_STEP_WAIT_MS,
-      }).catch(() => undefined),
-    );
-    if (!ready.success || !ready.output.ok || !confirmCurrent(rt, work)) {
-      stop(!confirmCurrent(rt, work) ? "changed" : ready.success ? "not-ready" : "unreachable");
+    const waits = await unready(rt, work, step);
+    if (waits) {
+      stop(waits);
       continue;
     }
     if (await fillsCardCode(rt, work, step)) {
@@ -318,7 +345,8 @@ export async function fillConfirmation(
         // An identifier its split inputs cannot take never reaches the page (ADR 0089).
         if (field.split && !splitIdentifier(value, field.split)) return stop("value");
         const question =
-          secret === "hidden" ? hiddenQuestion(rt, plan, reference.fieldId) : undefined;
+          answerAsk(work, field.slot) ??
+          (secret === "hidden" ? hiddenQuestion(rt, plan, reference.fieldId) : undefined);
         values.push({
           slot: field.slot,
           value,
