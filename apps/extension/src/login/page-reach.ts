@@ -33,6 +33,11 @@ const pageSchema = v.strictObject({
   read: v.optional(v.literal(true)),
   /** The tab's login did its last step on it: the form it sent there is the login's own. */
   login: v.optional(v.literal(true)),
+  /**
+   * The path of the page whose passkey button Pateat pressed last, until a link is followed: a
+   * site that refused the passkey may ask for the login, and then lead there once more.
+   */
+  asked: v.optional(path),
 });
 const storedSchema = v.pipe(
   v.array(
@@ -55,8 +60,10 @@ function pressed(page: Page, press: ReachPress): Page {
   if (page.reach === "ending" && ["button", "form", "other"].includes(press))
     return { ...page, next: "ending" };
   switch (press) {
-    case "link":
-      return { ...page, next: "link" };
+    case "link": {
+      const { asked: _asked, ...rest } = page;
+      return { ...rest, next: "link" };
+    }
     case "ending":
       // It may show the question in place, as a button does.
       return { ...page, reach: "ending", next: "ending" };
@@ -73,6 +80,9 @@ function pressed(page: Page, press: ReachPress): Page {
       };
   }
 }
+
+/** What the tab's next page keeps of `page`: {@link pageSchema} `asked`. */
+const askedOf = ({ asked }: Page): Pick<Page, "asked"> => (asked === undefined ? {} : { asked });
 
 export function createPageReach(session: SessionValue) {
   // In the order they last changed, so the oldest tab goes first.
@@ -122,6 +132,7 @@ export function createPageReach(session: SessionValue) {
           path: at,
           reach: known ? (last.next ?? last.reach) : "unknown",
           before: known ? last.reach : "unknown",
+          ...(last && askedOf(last)),
         };
       }),
     /** The document says how the browser came to show it, before it says what is pressed. */
@@ -133,7 +144,8 @@ export function createPageReach(session: SessionValue) {
       change(tabId, (page) => {
         // The browser shows an earlier document again; how it was reached then is not kept.
         // Nor is anything known of the tab's first page, as before a login of it.
-        if (!page || how === "back") return { documentId, path: at, reach: "unknown", read: true };
+        if (!page || how === "back")
+          return { documentId, path: at, reach: "unknown", read: true, ...(page && askedOf(page)) };
         if (page.documentId !== documentId || page.read) return undefined;
         return {
           ...page,
@@ -179,16 +191,21 @@ export function createPageReach(session: SessionValue) {
         const { next: _next, ...rest } = page;
         return { ...rest, reach: rest.reach === "ending" ? "ending" : "link", login: true };
       }),
-    /** Pateat pressed a button on the page the tab shows after a login. */
-    acted: (tabId: number): Promise<void> =>
-      change(tabId, (page) => page && pressed(page, "button")),
+    /**
+     * Pateat pressed a button on the page the tab shows after a login, on `asked` one that asks
+     * for the passkey.
+     */
+    acted: (tabId: number, asked?: string): Promise<void> =>
+      change(
+        tabId,
+        (page) => page && { ...pressed(page, "button"), ...(asked === undefined ? {} : { asked }) },
+      ),
     /** How the page the tab shows was reached. */
     of: (tabId: number, { documentId, path: at }: PageId): Promise<Reach> =>
       inTurn(() => {
         const page = tabs.get(tabId);
-        return page?.read && page.documentId === documentId && page.path === at
-          ? page.reach
-          : "unknown";
+        if (!page?.read || page.documentId !== documentId || page.path !== at) return "unknown";
+        return page.asked === at && page.reach === "link" ? "acted" : page.reach;
       }),
     /** The tab closed, or no login of it is known any more. */
     removed: (tabId: number): Promise<void> => change(tabId, () => null),

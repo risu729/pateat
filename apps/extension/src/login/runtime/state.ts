@@ -783,13 +783,18 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
       work: new Map<number, BirthDateWork>(),
       /** By tab, the last such page that was submitted, until the tab shows another path. */
       submitted: new Map<number, SubmittedBirthDate>(),
-      /** By tab, the page that got no date for a reason that may pass (`birthDatesChanged`). */
+      /**
+       * By tab, the page that got no date, or no press of its passkey button, for a reason that
+       * may pass (`birthDatesChanged`).
+       */
       waiting: new Map<number, WaitingBirthDate>(),
       /** Has the tab's page looked at again; set as the runtime starts (`watchBirthDate`). */
       look: (_tabId: number): void => undefined,
     },
     /** By tab, the last page that only confirms the person whose button was pressed (ADR 0035). */
     identityPresses: new Map<number, IdentityPressed>(),
+    /** By tab, Pateat's last press on a page that then asks for the passkey (`passkey-page.ts`). */
+    passkeyPresses: new Map<number, { documentId: string; path: string; at: number }>(),
     codePages: createCodePages(trustedRecord(CODE_PAGES_KEY)),
     codeNotices,
     codeWaits: options.codeWaits,

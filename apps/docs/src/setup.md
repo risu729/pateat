@@ -215,7 +215,7 @@ pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 **Off** leaves the page alone. Pateat fills only ordinary empty, untouched
 fields; buttons, authenticator app codes and fields that
 advance or submit as you type stay with you. Review the form and press its
-button yourself, except on the two kinds of page below.
+button yourself, except on the kinds of page below.
 
 A page that only confirms who you are is also submitted: one with a single
 field, for your password, a second password or a secret answer, whose heading or
@@ -256,6 +256,12 @@ only forwards you, with no click or key press on it, does not count as a page in
 between. **Off** always leaves it to the browser. In a tab where you logged in
 yourself, Pateat cannot tell such a request from a sign-in and treats it as one,
 also on a transfer page.
+
+Some sites show a page of its own for that, which waits for a press of one
+button, such as "Verify". Under **Fill only** Pateat presses it once when the
+page says that it only confirms who you are with your passkey, asks for nothing
+else, and you came to it by a link or by its address. It then answers with the
+passkey by itself, so you need not press anything.
 
 When a verification page asks for a code sent to you by email or SMS and Pateat
 is paired with a service that receives your messages, Pateat types the code in

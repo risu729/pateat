@@ -516,3 +516,60 @@ test("a managed browser answers a passkey asked again after the login, but not a
     await expect(answer).toContainText(credentialId, { timeout: 15_000 });
   });
 });
+
+// A page after the login that asks for the passkey once its button is pressed (#2635, ADR 0035
+// amendment of 2026-12-31 on passkey pages): Pateat presses it itself when a link led there.
+test("a managed browser confirms the person by their passkey on a page that a link opens", async () => {
+  await managed(async (context) => {
+    const pages: Record<string, string> = {
+      "/login": `<form method="post" action="/home">
+        <input id="account" name="account" autocomplete="username">
+        <input id="password" name="password" type="password">
+        <button id="login">Sign in</button>
+      </form>`,
+      "/home": `<p id="authenticated">Welcome</p><main><h1>Profile</h1>
+        <a id="open" href="/confirm">Personal information</a></main>`,
+      // It asks its server first, and its time counts down without a stop.
+      "/confirm": `<main><a href="/home">Back to Your Profile</a>
+        <h3>Verify it's you with your Passkey</h3>
+        <p>Your browser will prompt you to verify with a passkey.</p>
+        <p>You have <span id="left">300</span> seconds remaining.</p>
+        <button type="button" id="verify">VERIFY</button>
+        <p>Try another way? <span role="button" tabindex="0">See options</span></p></main>
+        <output id="answer"></output><script>
+        const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
+        const left = document.querySelector("#left");
+        setInterval(() => { left.textContent = Number(left.textContent) - 1; }, 200);
+        document.querySelector("#verify").onclick = async () => {
+          document.body.dataset.presses = Number(document.body.dataset.presses ?? 0) + 1;
+          await fetch("/options");
+          const publicKey = {
+            challenge: new Uint8Array(32).fill(7),
+            rpId: location.hostname,
+            userVerification: "required",
+            allowCredentials: [{ type: "public-key", id }],
+          };
+          document.querySelector("#answer").textContent = await navigator.credentials
+            .get({ publicKey })
+            .then((found) => JSON.stringify(found.toJSON()), (error) => error.name);
+        };
+      </script>`,
+    };
+    await context.route(`${site}/**`, (route) => {
+      const { pathname } = new URL(route.request().url());
+      const title = pathname === "/confirm" ? "Verify your identity" : "Synthetic";
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title>${pages[pathname] ?? ""}</html>`,
+      });
+    });
+    const tab = await context.newPage();
+    await tab.goto(`${site}/login`);
+    await expect(tab.locator("#authenticated")).toBeVisible();
+    const answer = tab.locator("#answer");
+    await tab.locator("#open").click();
+    await expect(answer).toContainText(credentialId, { timeout: 20_000 });
+    checkSigned(await answer.textContent(), site);
+    await expect(tab.locator("body")).toHaveAttribute("data-presses", "1");
+  });
+});

@@ -1719,6 +1719,9 @@ still open on 2026-10-11.
     synthetic tests only, one of them built as a real page is). So is, once per
     login, a page that only confirms the person by a password or a secret answer
     ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-only-confirms-the-person);
+    synthetic tests only). One that does so by the person's passkey gets its one
+    button pressed
+    ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey);
     synthetic tests only). Separate session claims fence unknown deliveries and
     worker restart; generation, manual-login concurrency, recipe and vault
     freshness are checked independently. Independent synthetic validation and

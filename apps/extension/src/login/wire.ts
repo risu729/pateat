@@ -69,6 +69,7 @@ export {
   charactersRequestSchema,
   detailAuthorizeSchema,
   birthDateShownSchema,
+  passkeyPageSchema,
   birthDateAuthorizeSchema,
   identityAuthorizeSchema,
   identityRefusedSchema,

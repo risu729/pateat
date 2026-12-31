@@ -523,3 +523,17 @@ export const identityRefusedSchema = v.strictObject({
   token: id,
   pressId: id,
 });
+/**
+ * The top document shows, on `path`, a page that only confirms who the person is by their passkey
+ * once its one button is pressed, and asks whether it may press it (ADR 0035 amendment of
+ * 2026-12-31 on passkey pages). `signs` are what the page says of money (`moneySigns`). No text
+ * of it is sent. The answer is true when it may, once, and false when a reason that may pass
+ * keeps it from that.
+ */
+export const passkeyPageSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.passkey-page"),
+  token: id,
+  path,
+  signs: moneySignsSchema,
+});

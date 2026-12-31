@@ -391,9 +391,7 @@ export function showsError(
   inputs: readonly DateControl[],
   words: ErrorWords = birthDateErrors,
 ): boolean {
-  const [first] = inputs;
-  if (!first) return false;
-  const document = first.ownerDocument;
+  const document = content.root.ownerDocument;
   const said = sentencesOf(content.root, content);
   return (
     inputs.some(

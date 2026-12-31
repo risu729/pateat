@@ -9,13 +9,14 @@ import { tabWorksOnLogin } from "./confirm-code-account";
 import { hasConfirmAuthentication } from "./confirm-state";
 import { recordFor } from "./hold";
 import { comparable } from "./passkey-named";
+import { pressedPasskeyPage } from "./passkey-page";
 import { pauseOf } from "./pause";
 import type { Runtime } from "./state";
 
 /**
  * Decides a passkey request that names its credentials after the tab's login (ADR 0035
  * amendment of 2026-12-30): answered with the item of that login right after a press on the
- * page, or handed on with why. It is not answered without a press (`confirm-fill`), while no
+ * page, which may be Pateat's own (`pressedPasskeyPage`), or handed on with why. It is not answered without a press (`confirm-fill`), while no
  * confirmed login of the tab is known or another account's is on its way (`confirm-account`),
  * on a paused site (`paused`), on a page that may move money (`confirm-money`), nor on the
  * page after one (`confirm-money-before`) or after one that is not known
@@ -26,7 +27,8 @@ export async function decideReverification(
   rt: Runtime,
   { tabId, origin, documentId, incognito, userActivation, page }: ReverificationPage,
 ): Promise<ReverificationDecision> {
-  if (!userActivation) return { reason: "confirm-fill" };
+  const own = pressedPasskeyPage(rt, tabId, documentId, page && observedPath(page.path));
+  if (!userActivation && !own) return { reason: "confirm-fill" };
   await rt.vars.loaded;
   await rt.vars.sessionLoaded;
   await rt.confirmFill.loaded;

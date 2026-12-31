@@ -95,8 +95,9 @@ export function pressableOver(element: Element): boolean {
  * lies, or an element around it cuts it off, as a panel slid out of its box. One outside the
  * viewport that scrolling shows and its own label lay nothing over it.
  */
-export function overlaid(input: HTMLInputElement | HTMLSelectElement): boolean {
+export function overlaid(input: HTMLElement): boolean {
   const document = input.ownerDocument;
+  const { labels } = input as { labels?: NodeListOf<HTMLLabelElement> | null };
   const box = input.getBoundingClientRect();
   const x = box.x + box.width / 2;
   const { width } = viewportOf(document);
@@ -106,7 +107,7 @@ export function overlaid(input: HTMLInputElement | HTMLSelectElement): boolean {
   return (
     hit !== null &&
     !flatContains(input, hit) &&
-    ![...(input.labels ?? [])].some((label) => flatContains(label, hit))
+    ![...(labels ?? [])].some((label) => flatContains(label, hit))
   );
 }
 

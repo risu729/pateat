@@ -15,7 +15,7 @@ import {
   LOGIN_STEP_WAIT_MS,
 } from "../wire";
 import { report, saveSession, send } from "./attempt";
-import { MAX_BIRTH_DATE_LOOKS } from "./birth-date-signal";
+import { waitForChange } from "./birth-date-signal";
 import { loginHere, watchBirthDate } from "./birth-date-watch";
 import { confirmPageNow, eligibleItem, tabWorksOnLogin } from "./confirm-code-account";
 import { birthDateGiven, claimBirthDate, confirmBusy } from "./confirm-state";
@@ -92,7 +92,7 @@ export function birthDateMessage(
 }
 
 /** The tab's top document that sent a message with its own token. */
-async function senderPage(
+export async function senderPage(
   rt: Runtime,
   token: string,
   sender: Sender,
@@ -161,17 +161,14 @@ async function pageShown(
     end();
   }
   const [outcome, reason] = result;
-  const before = waiting.get(tabId);
-  const looks = before?.documentId === documentId ? before.looks + 1 : 1;
   // Nothing was typed, and what stopped it may pass.
-  if (
+  const waits =
     outcome === "stopped" &&
     !work.stage &&
     PASSING.has(reason!) &&
-    looks <= MAX_BIRTH_DATE_LOOKS
-  ) {
-    waiting.set(tabId, { documentId, reason: reason!, looks });
-    if (before?.documentId !== documentId || before.reason !== reason) log(outcome, reason);
+    waitForChange(rt, live, reason!);
+  if (waits) {
+    if (waits === "new") log(outcome, reason);
     if (work.changed) void Promise.resolve().then(() => watchBirthDate(rt, tabId));
     return false;
   }
@@ -216,25 +213,31 @@ const PASSING: ReadonlySet<string> = new Set([
   "page-changed",
 ]);
 
-/** Whether the tab still shows the document of `work`, after its login, with nothing else at work. */
-function stands(rt: Runtime, work: BirthDateWork): boolean {
-  const { live, id, sent } = work;
+/** Whether the tab still shows the document of `live`, after `login`, with nothing else at work. */
+export function restsAfterLogin(rt: Runtime, live: LiveDocument, login: string): boolean {
   const { tabId, documentId, origin } = live.document;
   return (
-    rt.birthDates.work.get(tabId) === work &&
     rt.documents.get(frameKey(live.document))?.document.documentId === documentId &&
-    (sent === undefined || Date.now() < sent.expiresAt) &&
     rt.vars.storageHealthy &&
-    loginHere(rt, tabId, origin)?.id === id &&
+    loginHere(rt, tabId, origin)?.id === login &&
     !confirmBusy(rt, tabId) &&
     !manualPending(rt, live) &&
     !tabWorksOnLogin(rt, tabId, origin, live.incognito)
   );
 }
 
+/** The same while `work` is what fills it. */
+const stands = (rt: Runtime, work: BirthDateWork): boolean =>
+  rt.birthDates.work.get(work.live.document.tabId) === work &&
+  (work.sent === undefined || Date.now() < work.sent.expiresAt) &&
+  restsAfterLogin(rt, work.live, work.id);
+
 /** Whether the login already holds the master password of its vault account. */
-const verified = (rt: Runtime, { id, live }: BirthDateWork, connectionId: string) =>
-  detailSite(rt, id, connectionId, live.url).verified;
+export const verified = (
+  rt: Runtime,
+  { id, live }: Pick<BirthDateWork, "id" | "live">,
+  connectionId: string,
+) => detailSite(rt, id, connectionId, live.url).verified;
 
 /**
  * The page and the login's item as the browser, the settings and the vault have them now, or

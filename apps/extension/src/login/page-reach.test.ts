@@ -59,6 +59,26 @@ describe("createPageReach", () => {
     expect(await next(await loggedIn(), "home", press)).toBe(reached);
   });
 
+  it.each([
+    ["another login", undefined, "acted"],
+    ["a link that only goes on", "onward", "acted"],
+    ["a link", "link", "link"],
+  ] as const)(
+    "after a passkey page was pressed, %s leads there by %s: %s",
+    async (_, press, reached) => {
+      const reach = await loggedIn();
+      expect(await next(reach, "home", "link")).toBe("link");
+      await reach.acted(tab, "/confirm");
+      expect(await reach.of(tab, at("confirm"))).toBe("acted");
+      // The person goes back, the site asks for the login once more, and then leads on.
+      await show(reach, "home", "back");
+      await show(reach, "login");
+      await reach.loginActed(tab, at("login"));
+      expect(await next(reach, "login", press, "start")).toBe("link");
+      expect(await next(reach, "start", undefined)).toBe(reached);
+    },
+  );
+
   it("starts anew with the next link, but not with one that only goes on", async () => {
     const reach = await loggedIn();
     expect(await next(reach, "home", "form", "survey")).toBe("acted");
