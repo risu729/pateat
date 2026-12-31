@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.0](https://github.com/risu729/pateat/compare/v0.12.1...v0.13.0) (2026-12-31)
+
+
+### Features
+
+* fill and submit a page that asks only for the birth date ([#2632](https://github.com/risu729/pateat/issues/2632)) ([1d1083e](https://github.com/risu729/pateat/commit/1d1083efb76949eeb9c34da7fd530d1655124268))
+
+
+### Bug Fixes
+
+* **deps:** update dependency lucide-react to v1.97.0 ([#2630](https://github.com/risu729/pateat/issues/2630)) ([3fdef12](https://github.com/risu729/pateat/commit/3fdef12d845f10dcd2304d5807a3e1d31301b093))
+* **deps:** update recludat to v1.27.8 ([#2629](https://github.com/risu729/pateat/issues/2629)) ([db880f6](https://github.com/risu729/pateat/commit/db880f62ecca2af2bc2acf3ae9fa5e60d966c3bd))
+
 ## [0.12.1](https://github.com/risu729/pateat/compare/v0.12.0...v0.12.1) (2026-12-31)
 
 
