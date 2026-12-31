@@ -256,7 +256,11 @@ async function recipeBinding(
     { ...work.account, saved: false, source: "match" },
     work.live.document.origin,
     slots,
-    () => Promise.resolve(rt.generation?.slotFields(recipe.id)).catch(() => undefined),
+    async () => {
+      const { answer } = work;
+      if (answer) return [{ slot: answer.slot, field: answer.field }];
+      return Promise.resolve(rt.generation?.slotFields(recipe.id)).catch(() => undefined);
+    },
     true,
   );
   return bound.ok &&

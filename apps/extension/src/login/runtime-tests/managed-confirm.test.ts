@@ -542,6 +542,194 @@ describe("a custom slot named as a field of the item, on a device that was told 
       },
     );
   });
+
+  describe("when the slot is the label of any secret answer and the field is named as the question", () => {
+    const label = "秘密のこたえ";
+    const question = "初めて飼ったペットの名前は?";
+    const fieldName = "初めて飼ったペットの名前は";
+    const asked = [hidden("PIN"), hidden(fieldName)];
+    const secret = () =>
+      parseLoginRecipe(JSON.parse(JSON.stringify(trading()).replaceAll(tradingSlot, label)));
+    /** The page asks `shown`; its recipe names the slot after the input's label. */
+    async function asks(
+      shown: string | undefined,
+      { fields = asked, ...rest }: Parameters<typeof untold>[1] = {},
+      takes = 0,
+    ) {
+      fake.state.question = shown;
+      return untold(takes, { recipe: secret(), fields, ...rest });
+    }
+    const answered = (index: number, whole: string) => [
+      {
+        values: [
+          {
+            slot: label,
+            value: `synthetic ${connectionId} custom.${index}`,
+            secret: "answer",
+            question: { whole },
+          },
+        ],
+        account: { username },
+      },
+    ];
+
+    it.each([0, 2_800])(
+      "fills it from a vault that takes %i ms for each request",
+      async (takes) => {
+        const { h, filled, ended, reads } = await asks(question, {}, takes);
+        await announce(h);
+        expect(await ended()).toEqual([["confirm-filled", "login", undefined]]);
+        expect(filled).toEqual(answered(1, fieldName));
+        expect(reads()).toEqual([
+          [itemId, "custom.1"],
+          [itemId, "login.username"],
+        ]);
+        expect(clicks().filter(({ operation }) => operation.step.path === "/confirm")).toEqual([]);
+        expect(h.settings.settings.bindings).toEqual([savedBinding]);
+      },
+    );
+
+    it.each<[string, string | undefined, Parameters<typeof untold>[1]]>([
+      ["shows no question", undefined, {}],
+      ["asks a question no field is named as", "母の旧姓は?", {}],
+      ["asks what two fields are named as", question, { fields: [asked[1]!, asked[1]!] }],
+      ["asks only a part of the field's name", "ペットの名前は?", {}],
+    ])("fills nothing where the page %s", async (_what, shown, rest) => {
+      const { h, filled, ended, reads } = await asks(shown, rest);
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-fill-stopped", "login", "plan"]]);
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
+
+    const link = (custom: string, confirmed?: string) => ({
+      origin,
+      provider: "bitwarden" as const,
+      server: "cloud-us" as const,
+      userId,
+      itemId,
+      detail: "secret-answer" as const,
+      source: { itemId, field: { custom } },
+      ...(confirmed ? { question: confirmed } : {}),
+    });
+
+    it("fills it from the field the person linked to the question", async () => {
+      const { h, filled, ended } = await asks(question);
+      h.settings.settings.detailLinks = [link("PIN", "初めて飼ったペットの名前は")];
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-filled", "login", undefined]]);
+      expect(filled).toEqual([
+        expect.objectContaining({
+          values: [
+            expect.objectContaining({
+              value: `synthetic ${connectionId} custom.0`,
+              question: { question: "初めて飼ったペットの名前は" },
+            }),
+          ],
+        }),
+      ]);
+    });
+
+    it("fills nothing from a linked field named as a label the page shows", async () => {
+      const name = "秘密の質問";
+      const { h, filled, ended, reads } = await asks(`${name}: ${question}`, {
+        fields: [hidden("PIN"), hidden(name)],
+      });
+      h.settings.settings.detailLinks = [link(name)];
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-fill-stopped", "login", "plan"]]);
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
+
+    it("says that the input never showed", async () => {
+      const { h, filled, ended, reads } = await asks(question);
+      fake.state.awaitReply = () => ({ ok: false });
+      try {
+        await announce(h);
+        expect(await ended()).toEqual([["confirm-fill-stopped", "login", "not-ready"]]);
+      } finally {
+        fake.state.awaitReply = undefined;
+      }
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
+
+    it.each([
+      ["beside the username", "username", true],
+      ["not beside another slot that nothing names", "PIN 2", false],
+    ])("fills it %s", async (_what, slot, fills) => {
+      const recipe = secret();
+      const fields = [
+        { slot, target: target("username") },
+        { slot: label, target: target("password") },
+      ];
+      const { h, filled, ended } = await asks(question, {
+        recipe: parseLoginRecipe({
+          ...recipe,
+          slots: [slot, label],
+          steps: [{ kind: "fill", path: "/confirm", fields }, recipe.steps[1]],
+        }),
+      });
+      await announce(h);
+      expect(await ended()).toEqual([
+        fills ? ["confirm-filled", "login", undefined] : ["confirm-fill-stopped", "login", "plan"],
+      ]);
+      expect(filled).toHaveLength(fills ? 1 : 0);
+    });
+
+    it("fills nothing from a field the settings exclude", async () => {
+      const { h, filled, ended, reads } = await asks(question, { item: reviewed });
+      Object.assign(
+        h.settings.settings,
+        excludingLive([{ custom: fieldName, position: 1, count: 1 }]),
+      );
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-fill-stopped", "login", "plan"]]);
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
+
+    it("keeps this device's slot map, also when its field is gone", async () => {
+      const { h, filled, ended, reads, service } = await asks(question);
+      service.slotFields.mockResolvedValue([{ slot: label, field: { custom: "Gone" } }]);
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-fill-stopped", "login", "plan"]]);
+      expect(filled).toEqual([]);
+      expect(reads()).toEqual([]);
+    });
+
+    it("keeps the field of a synced binding of the recipe", async () => {
+      const { h, filled, ended } = await asks(question);
+      h.settings.settings.bindings.push({
+        ...structuredClone(savedBinding),
+        recipeId: "synthetic-confirm",
+        slots: [{ slot: label, field: { custom: "PIN" } }],
+      });
+      await announce(h);
+      await ended();
+      expect(filled).toEqual([
+        expect.objectContaining({
+          values: [expect.objectContaining({ value: `synthetic ${connectionId} custom.0` })],
+        }),
+      ]);
+    });
+
+    it("fills nothing once the settings exclude the field before the page is filled", async () => {
+      const { h, filled, ended } = await asks(question, { item: reviewed });
+      const authorize = fake.state.onExecute!;
+      fake.state.onExecute = async (...args) => {
+        Object.assign(
+          h.settings.settings,
+          excludingLive([{ custom: fieldName, position: 1, count: 1 }]),
+        );
+        await authorize(...args);
+      };
+      await announce(h);
+      expect(await ended()).not.toContainEqual(["confirm-filled", "login", undefined]);
+      expect(filled).toEqual([]);
+    });
+  });
 });
 
 describe("a registration page with a managed vault (ADR 0018, 2026-12-30)", () => {
