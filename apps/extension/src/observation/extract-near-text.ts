@@ -34,23 +34,15 @@ const sentDepth = 12;
 const nearScanLimit = 2000;
 
 /**
- * A label of a control. Not one that names no control and holds none, as United's code page
- * writes "Enter the verification code sent to … via text." in a bare `<label>` over its inputs
- * (ADR 0027 amendment of 2026-12-31): that is a text like any other, which no candidate carries.
- */
-const controlLabel =
-  "label:is([for], :has(button, input, meter, output, progress, select, textarea))";
-
-/**
  * Elements whose text is never text near a code field: live regions and error messages,
  * which can echo a typed value (ADR 0010), editable text and output boxes, which can
- * show it, controls, their labels and links, which the observation describes as candidates,
+ * show it, controls, labels and links, which the observation describes as candidates,
  * headings, which it already carries, and code-like text (`code`, `pre`, `kbd`,
  * `samp`), which may show a setup key or recovery code. Such an element anywhere above
  * the field, as a page wrapped in a live region, leaves out every text.
  */
 const notNearElements = [
-  `a, button, ${controlLabel}, input, select, textarea, output, h1, h2, h3, code, pre, kbd, samp`,
+  "a, button, label, input, select, textarea, output, h1, h2, h3, code, pre, kbd, samp",
   "[contenteditable]:not([contenteditable='false' i])",
   ...["button", "link", "heading", "textbox", "searchbox", "combobox", "spinbutton"].map(
     (role) => `[role~='${role}' i]`,
@@ -58,6 +50,18 @@ const notNearElements = [
 ].join(", ");
 
 export const notNear = `${liveRegions}, ${notNearElements}`;
+
+/**
+ * Elements a sentence that states that a code was sent is never read from: {@link notNear}
+ * without a `<label>` that has no `for` and holds no control. United's code page writes "Enter
+ * the verification code sent to … via text." in one over its inputs (ADR 0027 amendment of
+ * 2026-12-31). Such a label often names the radio button beside it, so its text counts for
+ * nothing else.
+ */
+const notSentence = `${liveRegions}, ${notNearElements.replace(
+  "label,",
+  "label:is([for], :has(button, input, meter, output, progress, select, textarea)),",
+)}`;
 
 /** A live region announcing a page's step politely, without a role of its own. */
 const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "marquee", "timer"]
@@ -411,8 +415,9 @@ function ownStatement(element: Element): string | undefined {
  * order, one parent further out at a time, until three are kept; `excluded` elements and
  * those inside them are left out, with `within`, no parent outside it is read, and
  * `read` live regions leave out none of their text. `most` keeps fewer than three; with
- * `before`, only elements before the anchor count, up to `sentDepth` parents and none that
- * holds more elements than one walk reads. With `statement`, the first
+ * `before`, only elements before the anchor count, also a label that belongs to no control
+ * ({@link notSentence}), up to `sentDepth` parents and none that holds more elements than one
+ * walk reads. With `statement`, the first
  * {@link ownStatement} met on the way counts too when no text kept says where a code comes
  * from.
  */
@@ -434,11 +439,12 @@ function nearTexts(
     statement?: boolean;
   } = {},
 ): string[] {
+  const leftOut = before ? notSentence : notNear;
   const notNearAbove = (element: Element) => {
-    let at = closestAcross(element, notNear);
+    let at = closestAcross(element, leftOut);
     while (at && read.has(at)) {
       const parent = composedParent(at);
-      at = parent && closestAcross(parent, notNear);
+      at = parent && closestAcross(parent, leftOut);
     }
     return at !== null;
   };
@@ -590,11 +596,13 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
 
 /**
  * A phone or card number whose digits but the last two to four are x's, as `XXXXXX1234`,
- * `XXX-XXX-1234` and `XXXX-1234`: where a code went, and no key (ADR 0027 amendment of
- * 2026-12-31). Three or more x's stand first, and no more letters or digits follow.
+ * `+1XXXXXX1234`, `XXX-XXX-1234` and `XXXX-1234`: where a code went, and no key (ADR 0027
+ * amendment of 2026-12-31). Three or more x's stand first, but for a country code, and no more
+ * letters or digits follow. Each further group needs its separator, so that a long run of x's
+ * is read once.
  */
 const maskedNumber =
-  /(?<![\p{L}\p{N}-])(?:x{3,}|X{3,})(?:[- .]?(?:x{2,}|X{2,})){0,4}[- .]?\d{2,4}(?![\p{L}\p{N}]|-[\p{L}\p{N}])/gu;
+  /(?<![\p{L}\p{N}-])(?:\+?\d{1,3}[- ]?)?(?:x{3,}|X{3,})(?:[- .](?:x{2,}|X{2,})){0,4}[- .]?\d{2,4}(?![\p{L}\p{N}]|-[\p{L}\p{N}])/gu;
 
 /**
  * Whether a text shows what may be a key or recovery code, as one printed whole or in

@@ -3960,20 +3960,29 @@ its class names and other parts:
 The first is a live region, which may echo a typed value. The second is a
 `<label>`, and every label was left out of the near texts because the page's
 description carries it as its control's label. This one has no `for` and holds
-no control, so it is nobody's label, and nothing carried the sentence. The judge
-answered `unknown`, a `totp` handler was learned, and each login since ended
-`missing-fact`. The amendment "a sentence far from the code's field" changed
-nothing here, since it leaves out the same elements.
+no control, so nothing carried the sentence. The judge answered `unknown`, a
+`totp` handler was learned, and each login since ended `missing-fact`. The
+amendment "a sentence far from the code's field" changed nothing here, since it
+leaves out the same elements.
 
-**Decision** (by an agent). A `<label>` without `for` that holds no form control
-is read as any other text near a code field, a page's buttons or a card's frame.
-A label with a `for`, also one that names no element, or around a control stays
-out, and so does every live region.
+**Decision** (by an agent). The sentence that the amendment "a sentence far from
+the code's field" looks for is read from a `<label>` too, when the label has no
+`for` and holds no form control. All of that amendment's bounds hold: the
+sentence states that a code was sent, stands before the field, and counts only
+where nothing nearer names a source and the page names no app that a code may
+come from. A login that starts at a code page does not read it.
+
+Any other text of such a label stays out, as before. Pages also write the text
+of a radio button beside it in one, such as "Send code by SMS" beside "Use my
+app", and that would name the wrong source or take the place of a sentence that
+names the right one. A label with a `for`, also one that names no element, or
+around a control stays out, and so does every live region.
 
 How the site masks the phone number in that sentence is not known. A text that
 looks like a key or a recovery code is never read, and `XXXXXX1234` or
 `XXXX-1234` looked like one. A number whose digits but the last two to four are
-x's no longer does. It is redacted like any other number.
+x's, also after a country code, no longer does. It is redacted like any other
+number.
 
 As with the earlier amendments, the kept `totp` handler is no longer entered on
 such a page. The page is judged again, and a `sent-code` handler is learned

@@ -243,17 +243,21 @@ describe("a sentence in a label that belongs to no control", () => {
     expect(JSON.stringify(observation)).not.toContain("0123");
   });
 
-  it.each(["XXXXXX0123", "xxx-xxx-0123", "XXXX-0123", "(XXX) XXX-0123", "*******0123"])(
-    "is read with the number masked as %s, and is no key",
-    (number) => {
-      document.body.innerHTML = labelCodePage(
-        `Enter the verification code sent to ${number} via text.`,
-      );
-      expect(codeFieldSource(first())).toBe("sent");
-      expect(judgedCodeSource(observe())).toBe("sent");
-      expect(JSON.stringify(observe())).not.toContain("0123");
-    },
-  );
+  it.each([
+    "XXXXXX0123",
+    "+1XXXXXX0123",
+    "xxx-xxx-0123",
+    "XXXX-0123",
+    "(XXX) XXX-0123",
+    "*******0123",
+  ])("is read with the number masked as %s, and is no key", (number) => {
+    document.body.innerHTML = labelCodePage(
+      `Enter the verification code sent to ${number} via text.`,
+    );
+    expect(codeFieldSource(first())).toBe("sent");
+    expect(judgedCodeSource(observe())).toBe("sent");
+    expect(JSON.stringify(observe())).not.toContain("0123");
+  });
 
   it.each(["XXXX-0123-AB4D", "XK7Q9PLM01", "XXXX0123AB"])(
     "is not sent beside what may be a key: %s",
@@ -263,10 +267,71 @@ describe("a sentence in a label that belongs to no control", () => {
     },
   );
 
-  it("names the authenticator app too", () => {
-    document.body.innerHTML = labelCodePage("Enter the code from your authenticator app.");
-    expect(codeFieldSource(first())).toBe("authenticator");
+  it("is not looked for by a login that starts at the page", () => {
+    document.body.innerHTML = labelCodePage(said);
+    expect(codeFieldSource(first(), { statement: false })).toBeUndefined();
+  });
+
+  it("counts for nothing where the page names an app", () => {
+    document.body.innerHTML = labelCodePage(said);
+    first()
+      .closest("form")!
+      .insertAdjacentHTML(
+        "beforeend",
+        "<div><label>Or use the code from your authenticator app</label></div>",
+      );
+    expect(codeFieldSource(first())).toBeUndefined();
     expect(targetCheck(document, boxes, "totp-code")).toBe("ok");
+  });
+
+  // A label without `for` often is the text of the radio button beside it.
+  const input = `<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">`;
+  const ways = (words: string, choice: string) =>
+    `<main><h1>Two-step verification</h1><form><p>${words}</p>${input}<div>${choice}</div>
+      <button>Verify</button></form></main>`;
+  const app = "Enter the code from your authenticator app.";
+  it.each([
+    [
+      "an offer to send one",
+      ways(
+        "Enter your code.",
+        `<input type="radio" name="w" checked><label>Use my app</label>
+          <input type="radio" name="w"><label>Send code by SMS to my phone</label>`,
+      ),
+      undefined,
+    ],
+    [
+      "one beside an app's code",
+      ways(app, `<input type="radio"><label>Text message me a code</label>`),
+      "authenticator",
+    ],
+    [
+      "one with a drawn radio button",
+      ways(app, `<label><span role="radio"></span><span>Send code by SMS</span></label>`),
+      "authenticator",
+    ],
+  ])("takes no source from such a label with %s", (_, page, source) => {
+    document.body.innerHTML = page;
+    expect(codeFieldSource(field())).toBe(source);
+    expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
+  });
+
+  it("leaves short labels out, so that a farther text still counts", () => {
+    const labels = (after: string) => `<main><h1>Verify</h1><div><div><form>
+      <div><label>One-time password</label>${input}</div><div><label>Six digits</label></div>
+      <div><label>Remember this browser</label></div><button>Verify</button></form></div>
+      <p>${after}</p></div></main>`;
+    document.body.innerHTML = labels("We have emailed it to you.");
+    expect(codeFieldSource(field())).toBe("sent");
+    document.body.innerHTML = labels(app);
+    expect(codeFieldSource(field())).toBe("authenticator");
+  });
+
+  it("reads a long run of x's once", () => {
+    document.body.innerHTML = labelCodePage(`${said} ${"x".repeat(5000)}`);
+    const start = performance.now();
+    codeFieldSource(first());
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 
   it.each([

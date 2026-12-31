@@ -6130,9 +6130,10 @@ texts near the first one, such as a sentence naming an authenticator app outside
 the code form, or a sentence farther away that states that a code was sent
 ([amendment of 2026-12-25](adr/0027-per-account-login-routes.md#amendment-2026-12-25-a-sentence-far-from-the-codes-field)),
 redacted the same way, with live regions, error messages,
-controls, their labels, links and headings left out
+controls, labels, links and headings left out
 ([ADR 0027](adr/0027-per-account-login-routes.md#implementation-choices);
-a label that belongs to no control is read as any other text,
+a label that belongs to no control gives only a sentence that states that the
+code was sent,
 [amendment of 2026-12-31](adr/0027-per-account-login-routes.md#amendment-2026-12-31-a-label-that-belongs-to-no-control);
 a text beside other elements in one parent counts only when it states that the
 code was sent and nothing else names its source,
