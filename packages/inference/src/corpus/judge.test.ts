@@ -59,7 +59,7 @@ describe("judge corpus", () => {
   it("covers every decision", () => {
     const decisions = new Set(judgeCorpus.flatMap((entry) => entry.expected.decisions));
     expect(decisions).toEqual(
-      new Set(["signed-in", "rejected", "challenge", "optional", "unclear"]),
+      new Set(["signed-in", "rejected", "error", "challenge", "optional", "unclear"]),
     );
   });
 

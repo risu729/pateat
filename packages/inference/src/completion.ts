@@ -64,6 +64,13 @@ export const judgedPageSchema = v.strictObject({
     }),
     v.strictObject({
       decision: described(
+        v.literal("error"),
+        "The page only reports an error of the site, the connection or the session, such as a " +
+          "communication error, and says nothing against the credentials or the account.",
+      ),
+    }),
+    v.strictObject({
+      decision: described(
         v.literal("challenge"),
         "The page asks for another step, such as a code, a CAPTCHA, a confirmation or a " +
           "choice of how to confirm the sign-in.",
@@ -231,6 +238,13 @@ export const completionInstructions = [
   "device, a confirmation of the sign-in or another step before the account opens is a",
   "challenge, never optional, and so is a security notice about this sign-in, such as a",
   "new device, a new location or suspicious activity, even one with Dismiss.",
+  "A page that only says that the site, the connection or the session failed, such as a",
+  "communication or system error, maintenance, too many visitors or a session that timed",
+  "out, and offers at most to try or sign in again, is error, never rejected. One that",
+  "says the ID, the password or a code is or may be wrong, that there were too many",
+  "attempts, or that the account is locked, suspended or refused, is rejected, also beside",
+  "such an error, and so is one that says the sign-in failed without naming an error of",
+  "the site, the connection or the session.",
   "A challenge that asks for a code always fills code: its field, source and submit,",
   "which is left out only when no button on the page submits the code, as on a page",
   "that submits it once its last digit is in. A button with transparent true is drawn as an",
@@ -349,6 +363,11 @@ export type SignInJudgement =
   /** `target` is the marker's locator on the judged page; `addCompletion` stores it. */
   | { decision: "signed-in"; target: LoginMarkerTarget }
   | { decision: "rejected" }
+  /**
+   * The page only reports an error of the site, the connection or the session, which says
+   * nothing of the credentials (ADR 0029 amendment of 2026-12-31).
+   */
+  | { decision: "error" }
   /**
    * `passkey` is the judged page's passkey second-factor button; `password` its button
    * that goes on to the password (ADR 0048); `authenticator` its button that goes on to an
@@ -862,7 +881,8 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
         const draft = output.result;
         if (draft.decision === "unclear")
           return { status: "abstained", reason: "insufficient-evidence" };
-        if (draft.decision === "rejected") return { status: "ok", value: draft };
+        if (draft.decision === "rejected" || draft.decision === "error")
+          return { status: "ok", value: draft };
         // A page that only offers something has buttons and links: one that asks the person
         // to type anything but a search may be a step of the sign-in (ADR 0065).
         if (draft.decision === "optional")

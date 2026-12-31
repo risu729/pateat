@@ -3435,6 +3435,11 @@ recipe's first step asks and only fills (ADR 0021 D); one that submitted nothing
 lets the tab's next page log in. What the judge answers settles the login on the
 `password` route as the ADR's outcome table says: `signed-in` completes it,
 `rejected` marks a failure shown (above), and `challenge` ends it `challenge`.
+The model's answer `error`, for a page that only reports an error of the site,
+the connection or the session, reaches such a login as a `challenge` without a
+handler, or as `rejected` on another origin its tab moved to, and the service
+keeps no verdict of that page
+([ADR 0029](adr/0029-local-sign-in-state.md#amendment-a-page-that-only-reports-an-error-2026-12-31)).
 `optional`, a page after the sign-in that only offers something the person may
 put off, such as a check of two-factor settings or an offer to add a passkey,
 while the person could already reach the account

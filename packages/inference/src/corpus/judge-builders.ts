@@ -3,7 +3,7 @@ import type { LoginObservation, ObservedCandidate, SignInDetail } from "@pateat/
 /** What a careful human would answer for a judged page, in candidate IDs. */
 export type JudgeExpected = {
   /** The decisions that count as right; most cases allow one. */
-  decisions: ("signed-in" | "rejected" | "challenge" | "optional" | "unclear")[];
+  decisions: ("signed-in" | "rejected" | "error" | "challenge" | "optional" | "unclear")[];
   /** For `signed-in`: every marker that would be right. Any other marker is wrong. */
   markers?: string[];
   /**
@@ -88,6 +88,7 @@ export const signedIn = (...markers: string[]): JudgeExpected => ({
   markers,
 });
 export const rejected: JudgeExpected = { decisions: ["rejected"] };
+export const siteError: JudgeExpected = { decisions: ["error"] };
 export const optional: JudgeExpected = { decisions: ["optional"] };
 export const unclear: JudgeExpected = { decisions: ["unclear"] };
 
