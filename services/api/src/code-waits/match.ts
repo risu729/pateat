@@ -1,6 +1,7 @@
 import { codeEmailSenderSchema, codeKeywordIn, type CodeWaitSenders } from "@pateat/contracts";
 import { registrableSite } from "@pateat/contracts/site";
 import * as v from "valibot";
+import { chosenIn } from "./choices";
 import { HOST_NAME, maskSource } from "./mask";
 import type { CodeOffer } from "./offer";
 
@@ -20,7 +21,9 @@ type MatchedCode =
   /** `chosen`: the link came through a domain the person always opens (`linkChosen`). */
   | { kind: "link"; url: string; chosen?: true }
   /** An `any` wait's code and link, at least one of them (ADR 0092, delivery 8). */
-  | { kind: "any"; value: string | null; url: string | null; chosen?: true };
+  | { kind: "any"; value: string | null; url: string | null; chosen?: true }
+  /** A `choice` wait's choices the mail names, by their place among them. */
+  | { kind: "choice"; chosen: number[] };
 
 /** The code or link a source gives a wait, before it is sealed with its source. */
 export type MatchedValue = MatchedCode & { via: MatchedVia };
@@ -29,8 +32,10 @@ export type MatchedValue = MatchedCode & { via: MatchedVia };
 export type MatchedWait = {
   site: string;
   channel: "email" | "sms" | "any";
-  kind: "code" | "link" | "any";
+  kind: "code" | "link" | "any" | "choice";
   codeLength: number | null;
+  /** The names of the page's choices, of a `choice` wait alone. */
+  choices?: readonly string[];
   /** The registration, or the request of the page that said its code was sent before it. */
   since: number;
   expires: number;
@@ -184,18 +189,19 @@ function keywordLearned(wait: MatchedWait, offer: CodeOffer, channel: "email" | 
  * Which step the source meets for the wait: steps 1 to 3 of the mail or SMS check, or step
  * 4 when `modelSaidYes`: the model check answered `yes` for this wait. A link comes only
  * from mail that met step 1 or 2, never from an SMS, a learned keyword or a step that asks
- * a model; so a `link` wait never reaches step 3 or 4.
+ * a model; so a `link` wait never reaches step 3 or 4, nor does a `choice` wait, whose mail
+ * would show a stranger's choices in the page.
  */
 function sourceFits(wait: MatchedWait, offer: CodeOffer, modelSaidYes: boolean): Step | undefined {
   if (offer.channel === "mail") {
     if (wait.channel === "sms" || offer.authenticatedDomain === null) return undefined;
     const step = mailStep(offer.authenticatedDomain, wait);
     if (step !== undefined) return step;
-    if (wait.kind === "link") return undefined;
+    if (wait.kind === "link" || wait.kind === "choice") return undefined;
     if (keywordLearned(wait, offer, "email")) return "keyword";
     return modelSaidYes ? "model" : undefined;
   }
-  if (wait.kind === "link" || wait.channel === "email") return undefined;
+  if (wait.kind === "link" || wait.kind === "choice" || wait.channel === "email") return undefined;
   if (textNamesSite(offer.text ?? "", wait.site)) return "site";
   if (senderLearned(offer.sender, wait)) return "learned";
   // A WebOTP line for another host names that host alone.
@@ -248,6 +254,12 @@ function valueOf(
   offer: CodeOffer,
   allowed: { code: boolean; link: "fits" | "chosen" | "none" },
 ): MatchedCode | undefined {
+  if (wait.kind === "choice") {
+    // A mail that also holds a code is a code's: nothing says what its words are for.
+    const chosen =
+      allowed.code && !offer.codes.length ? chosenIn(offer.text ?? "", wait.choices ?? []) : [];
+    return chosen.length ? { kind: "choice", chosen } : undefined;
+  }
   const code = wait.kind !== "link" && allowed.code ? oneCode(wait, offer) : undefined;
   if (wait.kind === "code") return code === undefined ? undefined : { kind: "code", value: code };
   const url =
@@ -283,6 +295,7 @@ export function matchOffer(
   const chosen =
     offer.channel === "mail" &&
     wait.kind !== "code" &&
+    wait.kind !== "choice" &&
     wait.channel !== "sms" &&
     offer.authenticatedDomain !== null &&
     linkChosen(offer.authenticatedDomain, wait);
@@ -300,7 +313,7 @@ export function matchOffer(
  * as nothing tells whose it is; the code beside it, which met its own step, stays.
  */
 export function withoutChosenLink(value: MatchedValue): MatchedValue | undefined {
-  if (value.kind === "code" || !value.chosen) return value;
+  if (value.kind === "code" || value.kind === "choice" || !value.chosen) return value;
   if (value.kind === "link" || value.value === null) return undefined;
   return { kind: "any", value: value.value, url: null, via: value.via };
 }
@@ -317,7 +330,8 @@ export function linkCandidate(
   offer: CodeOffer,
 ): { url: string; domain: string } | undefined {
   if (offer.channel !== "mail" || offer.authenticatedDomain === null) return undefined;
-  if (wait.kind === "code" || wait.channel === "sms" || !inWindow(wait, offer)) return undefined;
+  if (["code", "choice"].includes(wait.kind) || wait.channel === "sms" || !inWindow(wait, offer))
+    return undefined;
   const domain = plainHost(offer.authenticatedDomain);
   if (!v.is(codeEmailSenderSchema, domain) || siteOf(wait.site) !== wait.site) return undefined;
   if (mailStep(domain, wait) !== undefined || linkChosen(domain, wait)) return undefined;

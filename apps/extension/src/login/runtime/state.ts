@@ -11,6 +11,7 @@ import { createLoginWindows } from "./login-windows";
 import { createConfirmState } from "./confirm-state";
 import { sessionValue, trustedRecord } from "../../storage";
 import { CODE_PAGES_KEY, createCodePages } from "./code-pages";
+import type { ChoiceCodeWait } from "./choice-code";
 import { createConfirmCodeState } from "./confirm-code-wait";
 import type { TabProgress } from "../agent-progress";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
@@ -765,6 +766,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     sentCodes,
     firstCodes,
     confirmCodes: createConfirmCodeState(),
+    /** By tab, the wait of a page to choose a mailed password on (`choice-code.ts`). */
+    choiceCodes: new Map<number, ChoiceCodeWait>(),
     codePages: createCodePages(trustedRecord(CODE_PAGES_KEY)),
     codeNotices,
     codeWaits: options.codeWaits,

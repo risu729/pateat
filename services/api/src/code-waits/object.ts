@@ -64,8 +64,10 @@ type WaitRow = {
   site: string;
   title: string;
   channel: "email" | "sms" | "any";
-  kind: "code" | "link" | "any";
+  kind: MatchedWait["kind"];
   code_length: number | null;
+  /** The names of the page's choices as JSON, of a `choice` wait alone, until it ends. */
+  choices: string | null;
   public_key: string;
   /** The site's learned senders and keywords as JSON `CodeWaitSenders`, checked by the route. */
   senders: string;
@@ -133,6 +135,7 @@ const matchedWait = (row: WaitRow): MatchedWait => ({
   channel: row.channel,
   kind: row.kind,
   codeLength: row.code_length,
+  ...(row.choices === null ? {} : { choices: JSON.parse(row.choices) as string[] }),
   since: row.since,
   expires: row.expires,
   senders: JSON.parse(row.senders) as CodeWaitSenders,
@@ -155,10 +158,10 @@ export class CodeWaits extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // A table made before waits held a candidate is dropped: a wait lives ten minutes at most,
+    // A table made before waits held a page's choices is dropped: a wait lives ten minutes at most,
     // and a login whose wait is gone leaves its page to the person.
     const columns = ctx.storage.sql.exec<{ name: string }>("PRAGMA table_info(waits)").toArray();
-    if (columns.length && !columns.some((column) => column.name === "candidate_seq"))
+    if (columns.length && !columns.some((column) => column.name === "choices"))
       ctx.storage.sql.exec("DROP TABLE waits");
     ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS waits (
@@ -169,6 +172,7 @@ export class CodeWaits extends DurableObject<Env> {
         channel TEXT NOT NULL,
         kind TEXT NOT NULL,
         code_length INTEGER,
+        choices TEXT,
         public_key TEXT NOT NULL,
         senders TEXT NOT NULL,
         since INTEGER NOT NULL,
@@ -267,8 +271,9 @@ export class CodeWaits extends DurableObject<Env> {
     const { kty, crv, x, y } = request.publicKey;
     const { email, sms, keywords, links } = request.senders ?? { email: [], sms: [] };
     this.ctx.storage.sql.exec(
-      `INSERT INTO waits (id, device_id, site, title, channel, kind, code_length, public_key,
-        senders, since, expires, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
+      `INSERT INTO waits (id, device_id, site, title, channel, kind, code_length, choices,
+        public_key, senders, since, expires, state)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
       id,
       deviceId,
       request.site,
@@ -276,6 +281,7 @@ export class CodeWaits extends DurableObject<Env> {
       request.channel,
       request.kind,
       request.codeLength ?? null,
+      request.choices ? JSON.stringify(request.choices) : null,
       JSON.stringify({ kty, crv, x, y }),
       JSON.stringify({
         email,
@@ -447,10 +453,13 @@ export class CodeWaits extends DurableObject<Env> {
       const candidate = value ? undefined : linkCandidate(wait, source);
       return value || candidate ? [{ row, value, candidate }] : [];
     });
-    const matches = fitting.flatMap(({ row, value: found }) => {
+    const fits = fitting.flatMap(({ row, value: found }) => {
       const value = found && fitting.length > 1 ? withoutChosenLink(found) : found;
       return value ? [{ row, value }] : [];
     });
+    // Mail that names a page's choices is that page's, whatever link it also holds.
+    const named = fits.filter(({ value }) => value.kind === "choice");
+    const matches = named.length ? named : fits;
     const result = await this.#give(matches, source, options.modelKeywords ?? {});
     if (!matches.length) await this.#propose(fitting, source);
     this.#keepReceipt(source, result, now);
@@ -623,7 +632,7 @@ export class CodeWaits extends DurableObject<Env> {
   override async alarm() {
     const now = Date.now();
     this.ctx.storage.sql.exec(
-      `UPDATE waits SET value = NULL, ${NO_CANDIDATE} WHERE expires <= ?`,
+      `UPDATE waits SET value = NULL, choices = NULL, ${NO_CANDIDATE} WHERE expires <= ?`,
       now,
     );
     this.ctx.storage.sql.exec("DELETE FROM waits WHERE expires + ? <= ?", EXPIRED_KEPT_MS, now);

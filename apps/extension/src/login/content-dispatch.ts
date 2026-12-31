@@ -230,6 +230,10 @@ export function createContentListener(context: ContentSession) {
       watchSentCode(context, command, respond);
       return false;
     }
+    if (command.type === "login.choice-code.choose") {
+      void context.pageWatches.choose(command).then(respond, () => respond({ ok: false }));
+      return true;
+    }
     if (command.type === "login.responses") {
       const quietMs = quietSinceError(context);
       respond(

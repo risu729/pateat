@@ -1,3 +1,4 @@
+import { choiceCodeMessage, choicesHere } from "./choice-code";
 import { codeAskedMessage } from "./code-asked";
 import { confirmCodeAnnounced, confirmCodeMessage, confirmCodesHere } from "./confirm-code";
 import { pageAnnounced, pageMoneyHere, pageMoneyMessage } from "./page-money";
@@ -5,7 +6,7 @@ import type { Runtime } from "./state";
 import type { Sender } from "./types";
 
 // What the tab's top document watches of a page after a login: a code sent to the person
-// (`confirm-code.ts`, `code-asked.ts`) and whether the page may move money (`page-money.ts`).
+// (`confirm-code.ts`, `code-asked.ts`), also one to choose (`choice-code.ts`), and whether the page may move money (`page-money.ts`).
 
 /** A document announces itself, before anything of its admission is waited for. */
 export function watchAnnounced(rt: Runtime, sender: Sender, token: string): void {
@@ -15,8 +16,10 @@ export function watchAnnounced(rt: Runtime, sender: Sender, token: string): void
 
 /** What the answer to its announcement asks it to watch. */
 export async function watchesHere(rt: Runtime, sender: Sender, token: string) {
+  const codes = await confirmCodesHere(rt, sender, token).catch(() => undefined);
   return {
-    ...(await confirmCodesHere(rt, sender, token).catch(() => undefined)),
+    ...codes,
+    ...(await choicesHere(rt, sender, token, codes?.codes !== undefined).catch(() => undefined)),
     ...pageMoneyHere(rt, sender),
   };
 }
@@ -29,4 +32,5 @@ export const watchMessage = (
 ): Promise<void> | undefined =>
   confirmCodeMessage(rt, message, sender) ??
   codeAskedMessage(rt, message, sender) ??
+  choiceCodeMessage(rt, message, sender) ??
   pageMoneyMessage(rt, message, sender);

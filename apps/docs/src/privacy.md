@@ -271,10 +271,14 @@ service is used only by the person who runs it. The extension sends the service:
   title, the sender, and the subject and text with every code and link hidden.
   When a page asks for a code after the login, or when you press a button there
   that may send one, Pateat waits in the same way but does not send the page's
-  title. When a page that says it sent you a code opens before any login, and a
-  login could start there, Pateat waits as for a login, and also sends how many
-  seconds ago the page was opened, 30 at most, so that a code sent just before
-  is found.
+  title. When a page has you choose the pictures or checkboxes that an email
+  names, during a login or after it, Pateat sends the names of all of them with
+  the site, without the page's title, so that the service can compare them with
+  the email. They are deleted with the wait. Nothing is sent from a page that
+  shows an amount or names a transfer, a payment or an order. When a page that
+  says it sent you a code opens before any login, and a login could start there,
+  Pateat waits as for a login, and also sends how many seconds ago the page was
+  opened, 30 at most, so that a code sent just before is found.
 - **Problem reports**
   ([ADR 0066](https://github.com/risu729/pateat/blob/main/docs/adr/0066-problem-lines-sent-to-the-service.md)):
   automatically, each warning and error line of the diagnostics log, and each

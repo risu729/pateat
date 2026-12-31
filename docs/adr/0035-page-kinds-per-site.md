@@ -4316,3 +4316,13 @@ Known limits:
   A page that names money only in plain text without an amount is missed too.
 - A page on which Pateat has no content script, such as a browser error page, is
   not seen. The page known before it then counts as the one before.
+
+## Amendment 2026-12-31: a mailed password that is chosen
+
+A page after the login may show pictures or checkboxes and have the person
+choose the ones that a mail names. Pateat chooses them under the rules of
+[a code sent to the person after the login](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login):
+the same pages, account and recipient check, and no press. One difference is
+that a page where money may move gets no **Fill**, so the person chooses there.
+Decided by the owner on 2026-12-31; the details are in
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-pictures-chosen-by-the-words-of-a-mail).

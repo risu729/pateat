@@ -26,6 +26,7 @@ import {
   type ConfirmCodeAccount,
   type ConfirmCodePage,
 } from "./confirm-code-account";
+import { choiceCodeLeft, choiceCodeMoved, endChoiceCode, recheckChoiceCodes } from "./choice-code";
 import { codeStartOn, learnCodeStart, startsLogin } from "./code-learn";
 import { checkConfirmCode, fillConfirmCode } from "./confirm-code-fill";
 import {
@@ -669,7 +670,7 @@ async function awaitCode(rt: Runtime, wait: ConfirmSentCode): Promise<void> {
   await deliver(rt, wait, result);
 }
 
-const codeOf = (result: Code) => (result.kind === "link" ? null : result.value);
+const codeOf = (result: Code) => ("value" in result ? result.value : null);
 
 /**
  * Types the code, or keeps it: while the page may move money and the person did not press, or
@@ -784,6 +785,7 @@ const PAGES_WITHOUT_FIELD = 2;
  * ({@link noFieldHere}).
  */
 export function confirmCodeMoved(rt: Runtime, live: LiveDocument): void {
+  choiceCodeMoved(rt, live);
   const { tabId, documentId, origin } = live.document;
   const { pages } = rt.confirmCodes;
   const seen = pages.get(tabId);
@@ -818,6 +820,7 @@ export function confirmCodeMoved(rt: Runtime, live: LiveDocument): void {
 export function confirmCodeLeft(rt: Runtime, tabId: number, url: string): void {
   const origin = URL.parse(url)?.origin;
   const site = origin === undefined ? undefined : registrableSite(origin);
+  choiceCodeLeft(rt, tabId, site);
   const wait = confirmCodeIn(rt, tabId);
   const ask = rt.confirmCodes.asking.get(tabId);
   if ((wait && wait.site !== site) || (ask && ask.site !== site))
@@ -827,6 +830,7 @@ export function confirmCodeLeft(rt: Runtime, tabId: number, url: string): void {
 /** A closed or replaced tab takes its wait along. */
 export function forgetConfirmCodes(rt: Runtime, tabId: number, closed: boolean): void {
   endConfirmCodes(rt, { tabId }, "tab-closed", closed);
+  endChoiceCode(rt, tabId, closed ? "closed" : "unwatched");
   const { pages, learning, used, announced, recorded } = rt.confirmCodes;
   pages.delete(tabId);
   learning.delete(tabId);
@@ -846,8 +850,9 @@ export async function recheckConfirmCodes(rt: Runtime, reason: string): Promise<
     ...[...asking].map(([tabId, { confirm }]) => ({ tabId, confirm })),
     ...confirmCodes(rt),
   ];
-  await Promise.all(
-    all.map(async ({ tabId, confirm }) => {
+  await Promise.all([
+    recheckChoiceCodes(rt),
+    ...all.map(async ({ tabId, confirm }) => {
       const live = rt.documents.get(frameKey({ tabId, frameId: 0 }));
       const current =
         live && (await confirmCodeCurrent(rt, live, confirm.account).catch(() => undefined));
@@ -856,5 +861,5 @@ export async function recheckConfirmCodes(rt: Runtime, reason: string): Promise<
       const wait = rt.sentCodes.get(confirm.id);
       if (wait && isConfirmCode(wait)) endConfirmCode(rt, wait, reason);
     }),
-  );
+  ]);
 }

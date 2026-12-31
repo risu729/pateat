@@ -8,6 +8,7 @@ import {
   codeWaitCandidateSchema,
   codeWaitCodeLengthSchema,
   codeWaitCreatedSchema,
+  codeWaitKindSchema,
   codeWaitPlainValueSchema,
   codeWaitRemovedSchema,
   codeWaitRequestSchema,
@@ -50,7 +51,7 @@ const recordedSchema = v.pipe(
       id: v.pipe(v.string(), v.uuid()),
       site: codeWaitSiteSchema,
       channel: v.picklist(["email", "sms", "any"]),
-      kind: v.picklist(["code", "link", "any"]),
+      kind: codeWaitKindSchema,
       /** Its value was handed to its login or page here, which may have typed it since. */
       read: v.optional(v.literal(true)),
     }),
@@ -448,6 +449,8 @@ export function createCodeWaits(options: {
     kind: CodeWaitKind;
     /** The code input's length; one outside the contract's range is left out. */
     codeLength?: number;
+    /** The names of the page's choices, of a `choice` wait alone. */
+    choices?: string[];
     /**
      * When the page that says its code was sent was requested, by this device's clock: a code
      * that came since then is taken too, within `CODE_SENT_GRACE_MS`.
@@ -485,6 +488,7 @@ export function createCodeWaits(options: {
       channel: wait.channel,
       kind: wait.kind,
       ...(codeLength === undefined ? {} : { codeLength }),
+      ...(wait.choices ? { choices: wait.choices } : {}),
       ...(sentWithinMs > 0 ? { sentWithinMs } : {}),
       publicKey: { kty, crv, x, y },
       ...(wait.senders ? { senders: wait.senders } : {}),

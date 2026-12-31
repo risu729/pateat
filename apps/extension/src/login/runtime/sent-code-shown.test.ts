@@ -22,6 +22,7 @@ function runtime(wait: Partial<SentCodeWait> = {}) {
   return {
     attempts: new Map([[1, { metadata: { id: "attempt" } }]]),
     sentCodes: new Map([["attempt", shown]]),
+    choiceCodes: new Map(),
   } as unknown as Runtime;
 }
 

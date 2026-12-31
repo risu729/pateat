@@ -599,6 +599,7 @@ export function forgetResult(result: CodeWaitResult): void {
   if ("status" in result) return;
   if (result.kind === "code") result.value = "";
   else if (result.kind === "link") result.url = "";
+  else if (result.kind === "choice") result.chosen.length = 0;
   else {
     if (result.value !== null) result.value = "";
     if (result.url !== null) result.url = "";

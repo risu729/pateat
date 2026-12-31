@@ -81,14 +81,42 @@ export const codeWaitSendersSchema = v.strictObject({
 export const CODE_SENT_GRACE_MS = 30_000;
 
 export const codeWaitChannelSchema = v.picklist(["email", "sms", "any"]);
+
+/** Characters of a choice's name, and the fewest and most choices of a page (`choice`). */
+export const MAX_CHOICE_NAME = 60;
+export const MIN_CODE_CHOICES = 4;
+export const MAX_CODE_CHOICES = 60;
+
+/** A choice's name, and a word of a mail, as they are compared: width, spaces and case folded. */
+export const choiceName = (text: string): string =>
+  text.normalize("NFKC").replaceAll(/\s+/gu, " ").trim().toLowerCase();
+
+/**
+ * The names of the pictures or checkboxes a page shows to choose a mailed one-time password
+ * from (ADR 0092 amendment of 2026-12-31), in the page's order, each another one.
+ */
+export const codeChoicesSchema = v.pipe(
+  v.array(
+    v.pipe(
+      v.string(),
+      v.maxLength(MAX_CHOICE_NAME),
+      v.check((name) => choiceName(name) !== ""),
+    ),
+  ),
+  v.minLength(MIN_CODE_CHOICES),
+  v.maxLength(MAX_CODE_CHOICES),
+  v.check((names) => new Set(names.map(choiceName)).size === names.length),
+);
+
 /**
  * `code` and `link` wait for that kind of value only. `any` is the `sent` route's wait,
  * registered before the press that sends a mail when the recipe does not yet know whether
  * the next page asks for a code or says a link was sent (ADR 0092, delivery 8): the source
  * gives it its one code, its one link, or both, sealed together, and the page the login
- * reaches takes the one it asks for.
+ * reaches takes the one it asks for. `choice` waits for mail whose one-time password is
+ * words, some of the names of the page's `choices` (amendment of 2026-12-31).
  */
-export const codeWaitKindSchema = v.picklist(["code", "link", "any"]);
+export const codeWaitKindSchema = v.picklist(["code", "link", "any", "choice"]);
 
 export const codeWaitRequestSchema = v.pipe(
   v.strictObject({
@@ -97,6 +125,8 @@ export const codeWaitRequestSchema = v.pipe(
     channel: codeWaitChannelSchema,
     kind: codeWaitKindSchema,
     codeLength: v.optional(codeWaitCodeLengthSchema),
+    /** A `choice` wait's, and only its. */
+    choices: v.optional(codeChoicesSchema),
     /**
      * How long ago the device requested the page that says its code was sent: a source received
      * since then fits, once it is offered. Absent, only one received after the registration.
@@ -109,6 +139,8 @@ export const codeWaitRequestSchema = v.pipe(
     senders: v.optional(codeWaitSendersSchema),
   }),
   v.check((wait) => wait.kind === "code" || wait.codeLength === undefined),
+  v.check((wait) => (wait.kind === "choice") === (wait.choices !== undefined)),
+  v.check((wait) => wait.kind !== "choice" || wait.channel === "email"),
 );
 
 /** `expires` is the service's time in milliseconds since the epoch. */
@@ -193,6 +225,16 @@ export const codeWaitPlainValueSchema = v.variant("kind", [
     }),
     v.check((any) => any.value !== null || any.url !== null, "An any value holds a code or link"),
   ),
+  /** A `choice` wait's value: which of its `choices` the mail names, by their place there. */
+  v.strictObject({
+    kind: v.literal("choice"),
+    chosen: v.pipe(
+      v.array(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_CODE_CHOICES - 1))),
+      v.minLength(2),
+      v.maxLength(MAX_CODE_CHOICES),
+    ),
+    ...codeWaitSourceFields,
+  }),
 ]);
 
 /**

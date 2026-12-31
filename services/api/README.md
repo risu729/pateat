@@ -1074,13 +1074,15 @@ as they were sent. They are deleted as every row is.
 `src/code-waits/` and `src/routes/code-waits.ts`. Each owner has one `CodeWaits`
 Durable Object (`ctx.exports.CodeWaits`, no binding, `idFromName(ownerId)`,
 SQLite storage); D1 holds nothing of it. `POST /v1/code-waits` takes
-`{ site, title, channel, kind, codeLength?, sentWithinMs?, publicKey, senders? }`:
+`{ site, title, channel, kind, codeLength?, choices?, sentWithinMs?, publicKey, senders? }`:
 the page's registrable domain (lowercase, Public Suffix List with its private
 section, no IP address), its title (at most 300 characters), `email`, `sms` or
-`any`, `code` or `link`, the code's length (4 to 10, code waits only), how long
-ago the page that says its code was sent was requested (1 to 30,000 ms), the
-public P-256 ECDH JWK the extension made for this wait, and the site's learned
-senders and keywords from the owner's synced `codeSenders` as
+`any`, `code`, `link` or `choice`, the code's length (4 to 10, code waits only),
+the names of the page's pictures or checkboxes (`choice` waits only, 4 to 60
+different names of at most 60 characters, with `email` alone), how long ago the
+page that says its code was sent was requested (1 to 30,000 ms), the public
+P-256 ECDH JWK the extension made for this wait, and the site's learned senders
+and keywords from the owner's synced `codeSenders` as
 `{ email, sms, keywords?: { email, sms }, links? }`, at most 20 of each (`links`
 are the mail domains of the owner's `linkSenders` for the site): lowercase
 domain names without a trailing dot, never an IP address or a bare public
@@ -1143,20 +1145,28 @@ the site itself, never the sender's and never a code
 and only when the mail fits no other live wait, as a match or a candidate:
 otherwise that link is left out (`withoutChosenLink`), what else matched is
 given as below, and with nothing left the mail is the person's and the waits
-stay `waiting`. Exactly one matching wait is given the value (`handled`); two or
-more become `ambiguous` (`not_applicable`); a matching wait that already holds a
-value becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays
-the person's (`not_applicable`), so fumi still tells the person. Each result is
-kept by `operationId` with its `requestSha256` for seven days: the same pair
-again, or `receipt()`, answers it without matching again; the same `operationId`
-with another hash answers `rejected` without matching or storing, as fumi's
-protocol refuses a changed body under an operation, and `receipt()` answers
-`not_found` for that hash. A new operation whose `expiresAt` (fumi's
-`attempt.expiresAt`) has passed when its claim would start answers
-`retryable_error` with no effect and no result, so fumi may offer the same body
-again. Offers run one at a time (`blockConcurrencyWhile`). If sealing the value
-fails, the wait is spoiled and the source answers `not_applicable`, as nothing
-of it was stored; the failure is caught so the object is never reset.
+stay `waiting`. A `choice` wait takes mail that passed step 1 or 2 and holds no
+code, when its words name two or more of the wait's `choices` (`chosenIn`,
+`src/code-waits/choices.ts`,
+[ADR 0092 amendment of 2026-12-31](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-pictures-chosen-by-the-words-of-a-mail)):
+either one line of nothing but quoted words, or one word on each line, with only
+headings and empty lines between. A word that is no choice, a word given twice
+or a sentence among the words makes the mail match nothing, so the person is
+told of it. Such a match goes before a link wait's match of the same mail.
+Exactly one matching wait is given the value (`handled`); two or more become
+`ambiguous` (`not_applicable`); a matching wait that already holds a value
+becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays the
+person's (`not_applicable`), so fumi still tells the person. Each result is kept
+by `operationId` with its `requestSha256` for seven days: the same pair again,
+or `receipt()`, answers it without matching again; the same `operationId` with
+another hash answers `rejected` without matching or storing, as fumi's protocol
+refuses a changed body under an operation, and `receipt()` answers `not_found`
+for that hash. A new operation whose `expiresAt` (fumi's `attempt.expiresAt`)
+has passed when its claim would start answers `retryable_error` with no effect
+and no result, so fumi may offer the same body again. Offers run one at a time
+(`blockConcurrencyWhile`). If sealing the value fails, the wait is spoiled and
+the source answers `not_applicable`, as nothing of it was stored; the failure is
+caught so the object is never reset.
 
 Mail that matched no wait may still be a waiting wait's **candidate**, for the
 person to say whether its link is opened (`linkCandidate`, the same amendment):
@@ -1183,14 +1193,15 @@ The value is stored only sealed to the wait's key: an ephemeral P-256 ECDH key,
 HKDF-SHA-256 with the wait ID as salt and `pateat code-wait v1` as info, and
 AES-256-GCM over `{ kind: "code", value }`, `{ kind: "link", url }` or, for an
 `any` wait, `{ kind: "any", value, url }` (each `null` when the source gave
-none) with the source's `recipient`, `sender` and `channel` (`email` or `sms`)
-and the matching step that let it through (`via`: `site` for the site's own mail
-or an SMS that names it, WebOTP included, `learned` for a learned sender or
-keyword or for a link alone from one of `links`, `model` for the model check,
-from which the extension learns the sender once its login completes) and, with
-`model`, the `keywords` the model named the site by that the rule of what is
-learned takes (`codeKeywordAllowed`; `modelKeywords`, at most three), which the
-extension learns with the sender. A link from one of `links` is also marked
+none), or `{ kind: "choice", chosen }` with the places of the named choices,
+with the source's `recipient`, `sender` and `channel` (`email` or `sms`) and the
+matching step that let it through (`via`: `site` for the site's own mail or an
+SMS that names it, WebOTP included, `learned` for a learned sender or keyword or
+for a link alone from one of `links`, `model` for the model check, from which
+the extension learns the sender once its login completes) and, with `model`, the
+`keywords` the model named the site by that the rule of what is learned takes
+(`codeKeywordAllowed`; `modelKeywords`, at most three), which the extension
+learns with the sender. A link from one of `links` is also marked
 `chosen: true`. None of it is stored in the clear; `GET` answers
 `{ status: "ready", value: { epk, iv, ciphertext } }`. Neither the text nor a
 code, link, recipient or sender is logged. A held `GET` is woken by any change

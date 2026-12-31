@@ -308,6 +308,7 @@ describe("awaitSentLink", () => {
       persisted: new Map(),
       documents: new Map(),
       sentCodes: new Map([["attempt", wait]]),
+      choiceCodes: new Map(),
       firstCodes: new Map(),
       codeWaits: { awaitCodeWait },
       codeNotices: { add: vi.fn(async () => undefined) },

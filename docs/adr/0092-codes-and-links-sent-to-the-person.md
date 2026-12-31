@@ -3011,3 +3011,114 @@ is judged again.
 
 Tested with synthetic pages, unit and browser tests only. The page's markup is
 not known, and it was not opened for this change.
+
+## Amendment 2026-12-31: pictures chosen by the words of a mail
+
+**Problem.** Some sites do not ask to type the mailed one-time password. The
+page shows pictures or checkboxes, and the mail names some of them in words
+([issue 2553](https://github.com/risu729/pateat/issues/2553)). ANA shows 20
+checkboxes with a picture each on a page after the login. MyJCB shows 15
+pictures, in plain elements with an `alt`, as a step of its login. Pateat found
+no code input there and left both to the person.
+
+**Decision** (owner, 2026-12-31 04:35 UTC, on a card: "Choose, and clear the
+notice too. The server compares. When it could choose, no mail notice comes. In
+return the names of the page's choices are sent to the server."). The other two
+options compared the words on the device, or left the choice to the person. The
+owner had asked on 2026-12-30 (06:03 UTC) that no site is handled specially, so
+one rule serves every site.
+
+The rest is chosen by an agent.
+
+**Which page** (`pageChoices`). All of these hold:
+
+- One set of 4 to 60 checkboxes, or of pictures that are part of no link, button
+  or label, stands together. Each has a name, no two the same after NFKC, case
+  and spaces are folded. A checkbox is named by its label's text, or by the one
+  picture in it, also where the box itself is hidden behind the label. The few
+  of a last row count with the rows before it when they are pictures in elements
+  alike.
+- The form around them, or else the smallest part of the page with a button,
+  has a word for choosing, and the page names a one-time code near them. No
+  button there keeps settings, as "Save" or 「変更」 does.
+- Nothing there takes text, and nothing is chosen yet, neither as a ticked box
+  nor as a copy of a picture elsewhere in the form. A page may mark a chosen
+  picture by its look alone, so a click of the person among them also makes the
+  choice theirs for good.
+- The page shows no amount, and neither it nor a choice names a transfer, a
+  payment or an order. There the person chooses, and no name leaves the page.
+
+It is looked for in the tab's top document only, on a page where Pateat may type
+a code after the login
+([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)),
+and on a page of the site where a login that sent something still runs or is
+watched. Both need the site's setting for verification pages to be `fill`. A
+login through an identity provider is left out.
+
+**What the service gets.** A wait of the new kind `choice` with the names, for
+mail alone, next to the domain and the learned senders as before. The page's
+title is left empty, as a signed-in page's may name the person. The names are
+stored with the wait in the clear and go when it ends or expires, after ten
+minutes at most. They are not logged.
+
+**Which mail** (`chosenIn`). Mail that holds no code, from the site's own
+authenticated domain or a learned sender. A learned keyword or the model never
+lets it through, and the model is not asked about it. fumi offers such mail
+since 2026-12-30, when the subject names a one-time code. The words are read in
+one of two forms, and there must be two or more:
+
+- one line that holds nothing but words in quotation marks or brackets, with no
+  more of them and no bare word around it;
+- one word on each line, in one block or several, each with headings above it,
+  which open with a mark such as `■` or `＜` or end with a colon.
+
+Each word must be the whole name of another choice. A word the page does not
+show, a word given twice or a sentence among the words makes the mail match
+nothing, and so does a part before or after them with a line that is short and
+no sentence, so that no part of a password is chosen. fumi then tells the person
+of the mail, as before.
+
+**What Pateat does.** The service answers fumi `handled`, so no notice comes,
+and gives the device the places of the named choices, sealed as a code is. The
+device reads the page's account anew and compares the mail's recipient with it,
+as for a typed code. Then the page clicks the choices one by one. Before each
+click it reads the choices again, and it stops when their names changed or a
+checkbox did not take its click. At the end exactly the named checkboxes must be
+ticked.
+
+**The button is the person's.** Pateat does not press it, during a login too. On
+a page after the login that is the rule for every code. During a login the
+picked choices can be checked before they are sent, and a wrong password may
+lock the account. A watched login goes on when the person pressed the button.
+
+**When it could not choose** although the mail came, the popup says so once with
+the reason, as fumi told nobody: something was chosen by hand, the page changed,
+the tab was closed, or the mail was for another address.
+
+**Known limits.**
+
+- Choices drawn as buttons, as radio buttons or as a list are not read, and
+  neither are pictures without an `alt` or `aria-label`.
+- Checkboxes labelled with nothing but a digit are not recognized, and a page
+  with more than 300 checkboxes is not read.
+- A word that the page does not show and that reads as a sentence or stands
+  where a heading does cannot be told from one, so a mail with such a word could
+  have the others chosen. The site then refuses them when the person presses the
+  button.
+- The same choices are served once in a document. After a refused try or a
+  resend the page is served again only with other names or in a new document.
+- A link for sign-in in the same mail goes to a login's own wait for a link if
+  the page did not tell its choices yet, as fumi offers a mail once.
+- A picture is no checkbox, so whether the page took its click is not known.
+- A login that shows the choices in the document of its first step, without
+  opening another page, is not looked at, as only a new document or a worker
+  that started again asks the worker what to look for.
+- A page that goes on by itself after the last choice may leave a notice that
+  the page changed.
+- A mail that came more than 30 seconds before the page told its choices is not
+  taken
+  ([amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-before-its-wait)).
+
+Tested with synthetic pages and mail that have the build of the two real ones.
+The reading of the page was also run on ANA's real page in Lustret on 2026-12-31
+and found its 20 names. Nothing was chosen on a real page yet.

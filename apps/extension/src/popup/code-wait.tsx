@@ -97,11 +97,24 @@ const LINK_NOTICE_REASONS = {
   ended: "the login had ended before Pateat could open it",
 } as const satisfies Record<CodeNoticeReason, string>;
 
+/** Why pictures or checkboxes the mail names were not chosen; other reasons read as a code's. */
+const CHOICE_NOTICE_REASONS = {
+  ...NOTICE_REASONS,
+  typed: "you chose on the page",
+  unwatched: "the page changed before Pateat could choose them",
+  closed: "its tab was closed before Pateat could choose them",
+  ended: "Pateat had stopped waiting before it could choose them",
+} as const satisfies Record<CodeNoticeReason, string>;
+
 /** "A code arrived by email but Pateat did not type it: …", in the popup's language. */
 export function codeNoticeText(notice: CodeNotice, t: TFunction): string {
   if (notice.kind === "link")
     return t("A sign-in link arrived by email but Pateat did not open it: {{why}}.", {
       why: t(LINK_NOTICE_REASONS[notice.reason]),
+    });
+  if (notice.kind === "choice")
+    return t("An email named what to choose here but Pateat did not choose it: {{why}}.", {
+      why: t(CHOICE_NOTICE_REASONS[notice.reason]),
     });
   return t(NOTICE[notice.channel], { why: t(NOTICE_REASONS[notice.reason]) });
 }
