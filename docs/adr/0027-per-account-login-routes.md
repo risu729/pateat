@@ -3937,3 +3937,47 @@ A passkey request is left as it was. It holds the settings in which its passkey
 was found, and a change of them during the signature still ends it. The judge of
 a page after a step reads its usernames anew after a settings change, but not
 after the vault was replaced.
+
+## Amendment 2026-12-31: a label that belongs to no control
+
+**Problem.** United's code page
+([#2336](https://github.com/risu729/pateat/issues/2336)) says where its code
+went, and Pateat still took the page as an authenticator app's. The page's
+script (read on 2026-12-31) builds this over the six digit inputs, here without
+its class names and other parts:
+
+```html
+<div role="alert">Enter the verification code sent to … via text.</div>
+<div>
+  <label><span>Enter the verification code sent to … via text.</span></label>
+</div>
+<fieldset>
+  <label><span>Enter code</span></label>
+  <!-- six inputs without a maxlength, named by aria-label -->
+</fieldset>
+```
+
+The first is a live region, which may echo a typed value. The second is a
+`<label>`, and every label was left out of the near texts because the page's
+description carries it as its control's label. This one has no `for` and holds
+no control, so it is nobody's label, and nothing carried the sentence. The judge
+answered `unknown`, a `totp` handler was learned, and each login since ended
+`missing-fact`. The amendment "a sentence far from the code's field" changed
+nothing here, since it leaves out the same elements.
+
+**Decision** (by an agent). A `<label>` without `for` that holds no form control
+is read as any other text near a code field, a page's buttons or a card's frame.
+A label with a `for`, also one that names no element, or around a control stays
+out, and so does every live region.
+
+How the site masks the phone number in that sentence is not known. A text that
+looks like a key or a recovery code is never read, and `XXXXXX1234` or
+`XXXX-1234` looked like one. A number whose digits but the last two to four are
+x's no longer does. It is redacted like any other number.
+
+As with the earlier amendments, the kept `totp` handler is no longer entered on
+such a page. The page is judged again, and a `sent-code` handler is learned
+beside it.
+
+**Limits.** Tested with a synthetic page built from the site's script, not yet
+on the site.

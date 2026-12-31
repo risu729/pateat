@@ -34,15 +34,23 @@ const sentDepth = 12;
 const nearScanLimit = 2000;
 
 /**
+ * A label of a control. Not one that names no control and holds none, as United's code page
+ * writes "Enter the verification code sent to … via text." in a bare `<label>` over its inputs
+ * (ADR 0027 amendment of 2026-12-31): that is a text like any other, which no candidate carries.
+ */
+const controlLabel =
+  "label:is([for], :has(button, input, meter, output, progress, select, textarea))";
+
+/**
  * Elements whose text is never text near a code field: live regions and error messages,
  * which can echo a typed value (ADR 0010), editable text and output boxes, which can
- * show it, controls, labels and links, which the observation describes as candidates,
+ * show it, controls, their labels and links, which the observation describes as candidates,
  * headings, which it already carries, and code-like text (`code`, `pre`, `kbd`,
  * `samp`), which may show a setup key or recovery code. Such an element anywhere above
  * the field, as a page wrapped in a live region, leaves out every text.
  */
 const notNearElements = [
-  "a, button, label, input, select, textarea, output, h1, h2, h3, code, pre, kbd, samp",
+  `a, button, ${controlLabel}, input, select, textarea, output, h1, h2, h3, code, pre, kbd, samp`,
   "[contenteditable]:not([contenteditable='false' i])",
   ...["button", "link", "heading", "textbox", "searchbox", "combobox", "spinbutton"].map(
     (role) => `[role~='${role}' i]`,
@@ -581,6 +589,14 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
 }
 
 /**
+ * A phone or card number whose digits but the last two to four are x's, as `XXXXXX1234`,
+ * `XXX-XXX-1234` and `XXXX-1234`: where a code went, and no key (ADR 0027 amendment of
+ * 2026-12-31). Three or more x's stand first, and no more letters or digits follow.
+ */
+const maskedNumber =
+  /(?<![\p{L}\p{N}-])(?:x{3,}|X{3,})(?:[- .]?(?:x{2,}|X{2,})){0,4}[- .]?\d{2,4}(?![\p{L}\p{N}]|-[\p{L}\p{N}])/gu;
+
+/**
  * Whether a text shows what may be a key or recovery code, as one printed whole or in
  * groups is: a word of ten or more letters and digits that holds both, such as an
  * unspaced setup key; two or more groups of four or five letters and digits joined by
@@ -589,8 +605,9 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
  * more words in a row of four letters and digits of which two or more mix both; or three
  * or more words in a row of four or five capitals and digits of which two or more hold a
  * letter. Invisible format characters, such as a zero-width
- * space inside a key, are read as nothing; an email address is not read at all; and
- * digits alone, such as a phone number after a word, never make one.
+ * space inside a key, are read as nothing; an email address is not read at all, nor is a
+ * number masked with x's up to its last digits ({@link maskedNumber}); and digits alone,
+ * such as a phone number after a word, never make one.
  */
 function keyLike(text: string): boolean {
   // An email address names where a code went, and is no key; digits alone, such as a
@@ -598,7 +615,8 @@ function keyLike(text: string): boolean {
   const normalized = text
     .replace(/\p{Cf}/gu, "")
     .normalize("NFKC")
-    .replace(/\S+@\S+/gu, " ");
+    .replace(/\S+@\S+/gu, " ")
+    .replace(maskedNumber, " ");
   const groups = normalized.match(
     /(?<![A-Za-z0-9-])[A-Za-z0-9]{4,5}(?:-[A-Za-z0-9]{4,5})+(?![A-Za-z0-9-])/gu,
   );

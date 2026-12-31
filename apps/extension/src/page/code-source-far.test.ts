@@ -1,6 +1,7 @@
 import { judgedCodeSource, type LoginObservation } from "@pateat/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { extractSignedInObservation } from "../observation/extract";
+import { labelCodePage } from "./__fixtures__/label-code-page";
 import { codeApprovesOther, codeFieldSource } from "./code-source";
 import { targetCheck } from "./target-state";
 
@@ -222,5 +223,64 @@ describe("a sentence away from the code's field that states that the code was se
       "認証アプリのコードを入力",
     );
     expect(sources()).toEqual(["authenticator", "authenticator"]);
+  });
+});
+
+// United's code page (#2336, ADR 0027 amendment of 2026-12-31).
+describe("a sentence in a label that belongs to no control", () => {
+  const boxes = { by: "code-boxes", value: "6" } as const;
+  const first = () => document.querySelector<HTMLInputElement>("input[inputmode]")!;
+  const said = "Enter the verification code sent to (***) ***-0123 via text.";
+
+  it("says where the code comes from, to the extension and in the page's description", () => {
+    document.body.innerHTML = labelCodePage(said);
+    expect(codeFieldSource(first())).toBe("sent");
+    expect(targetCheck(document, boxes, "totp-code")).toBe("code-sent");
+    expect(targetCheck(document, boxes, "sent-code")).toBe("ok");
+    const observation = observe();
+    expect(judgedCodeSource(observation)).toBe("sent");
+    expect(observation.nearCode?.join(" ")).toContain("Enter the verification code sent to");
+    expect(JSON.stringify(observation)).not.toContain("0123");
+  });
+
+  it.each(["XXXXXX0123", "xxx-xxx-0123", "XXXX-0123", "(XXX) XXX-0123", "*******0123"])(
+    "is read with the number masked as %s, and is no key",
+    (number) => {
+      document.body.innerHTML = labelCodePage(
+        `Enter the verification code sent to ${number} via text.`,
+      );
+      expect(codeFieldSource(first())).toBe("sent");
+      expect(judgedCodeSource(observe())).toBe("sent");
+      expect(JSON.stringify(observe())).not.toContain("0123");
+    },
+  );
+
+  it.each(["XXXX-0123-AB4D", "XK7Q9PLM01", "XXXX0123AB"])(
+    "is not sent beside what may be a key: %s",
+    (key) => {
+      document.body.innerHTML = labelCodePage(`Enter the code sent to you. ${key}`);
+      expect(JSON.stringify(observe().nearCode ?? [])).not.toContain("sent to you");
+    },
+  );
+
+  it("names the authenticator app too", () => {
+    document.body.innerHTML = labelCodePage("Enter the code from your authenticator app.");
+    expect(codeFieldSource(first())).toBe("authenticator");
+    expect(targetCheck(document, boxes, "totp-code")).toBe("ok");
+  });
+
+  it.each([
+    ["names a control", '<label for="remember">', "</label>"],
+    ["names nothing on the page", '<label for="gone">', "</label>"],
+    ["holds a control", "<label>", '<input type="checkbox"></label>'],
+    ["is a live region", '<label role="status">', "</label>"],
+  ])("is not read from one that %s", (_, start, end) => {
+    document.body.innerHTML = labelCodePage("").replace(
+      "<label><span></span></label>",
+      `${start}<span>${said}</span>${end}`,
+    );
+    expect(document.body.textContent).toContain(said);
+    expect(codeFieldSource(first())).toBeUndefined();
+    expect(observe().nearCode?.join(" ") ?? "").not.toContain("sent");
   });
 });

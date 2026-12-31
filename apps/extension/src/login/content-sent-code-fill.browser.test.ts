@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createElement, useState, type ChangeEvent, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { userEvent } from "vitest/browser";
 import { digitCodePage } from "../page/__fixtures__/digit-code-page";
+import { labelCodePage } from "../page/__fixtures__/label-code-page";
 import { letterCodePage } from "../page/__fixtures__/letter-code-page";
 import { observedPath } from "../observation/path";
 import { declineTrust } from "../page/trust-choice";
@@ -396,6 +400,74 @@ describe("the fill of a sent code into boxes nothing names", () => {
     expect(await fill("Q7K2F")).toMatchObject({ ok: false, detail: "code-not-sent" });
     expect(shown().join("")).toBe("");
   });
+});
+
+// United's six React inputs (#2336): each shows its place of one value, and a digit goes to
+// the place that has the focus, which moves on with it.
+it("types a sent code into inputs that keep their digits in one React value", async () => {
+  document.body.innerHTML = labelCodePage(
+    "Enter the verification code sent to (***) ***-0123 via text.",
+  );
+  const row = document.querySelector("fieldset > div:last-child")!;
+  const values: string[] = [];
+  function Boxes() {
+    const [value, setValue] = useState("");
+    const [at, setAt] = useState(0);
+    const put = (digit: string) => {
+      const digits = [...value];
+      digits[at] = digit;
+      values.push(digits.join(""));
+      setValue(digits.join(""));
+    };
+    return Array.from({ length: 6 }, (_, index) =>
+      createElement("input", {
+        key: index,
+        autoComplete: "off",
+        inputMode: "numeric",
+        "aria-label": `Enter code Enter digit ${index + 1} of 6`,
+        value: value[index] ?? "",
+        onFocus: () => setAt(index),
+        onInput: (event: FormEvent<HTMLInputElement>) => {
+          if (/^\d$/u.test(event.currentTarget.value)) setAt(Math.min(at + 1, 5));
+        },
+        onChange: (event: ChangeEvent<HTMLInputElement>) => put(event.target.value),
+      }),
+    );
+  }
+  const root = createRoot(row);
+  flushSync(() => root.render(createElement(Boxes)));
+  uninstall = installLoginContent();
+  await vi.waitFor(() =>
+    expect(sent.some((entry) => typeof entry["token"] === "string")).toBe(true),
+  );
+  const target = { by: "code-boxes" as const, value: "6" };
+  expect(
+    await ask({ type: "login.sent-code.watch", path: path(), target, timeoutMs: 60_000 }),
+  ).toEqual({ ok: true });
+  const answer = await ask({
+    type: "login.execute",
+    operation: {
+      version: 1,
+      attemptId: "attempt-sent-code",
+      operationId: "operation-react",
+      policyRevision: 1,
+      expiresAt: Date.now() + 60_000,
+      document: { origin: self.origin, tabId: 1, frameId: 0, documentId: "document-sent" },
+      stepIndex: 2,
+      step: {
+        kind: "fill",
+        effect: "prepare",
+        path: path(),
+        fields: [{ slot: "sent-code", target }],
+      },
+    },
+    values: [{ slot: "sent-code", value: "482913", secret: "otp" }],
+    code: { submit: { by: "text", value: "Continue" } },
+  });
+  expect(answer).toMatchObject({ ok: true });
+  expect(values.at(-1)).toBe("482913");
+  expect([...row.querySelectorAll("input")].map(({ value }) => value)).toEqual([..."482913"]);
+  root.unmount();
 });
 
 describe("the fill of an authenticator app's code into number inputs nothing lasting names", () => {
