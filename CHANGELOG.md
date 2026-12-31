@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.1](https://github.com/risu729/pateat/compare/v0.13.0...v0.13.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update dependency hono to v5.0.7 ([#2640](https://github.com/risu729/pateat/issues/2640)) ([a6a952d](https://github.com/risu729/pateat/commit/a6a952dc4118152195886b09eea3ac0cda28bb22))
+* **extension:** fill a secret answer after a login from the field named as the question ([#2643](https://github.com/risu729/pateat/issues/2643)) ([fa735a3](https://github.com/risu729/pateat/commit/fa735a301b40a32f7516816a210c3adc01e9ed4f))
+* **extension:** press a page's own keys for any value it takes no keyboard for ([#2641](https://github.com/risu729/pateat/issues/2641)) ([c0f29b3](https://github.com/risu729/pateat/commit/c0f29b375cc4916206938ec73829257a91983f5b)), refs [#1467](https://github.com/risu729/pateat/issues/1467)
+
 ## [0.13.0](https://github.com/risu729/pateat/compare/v0.12.1...v0.13.0) (2026-12-31)
 
 
