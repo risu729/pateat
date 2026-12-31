@@ -485,7 +485,7 @@ export function loginDisplayNames(
 }
 
 /** Slot references a binding can be built from: another item's binding, a generated map, or on a
- * verification page the names alone (`sameNameTemplate`). */
+ * verification page the names alone (`sameNameTemplate`) or the question the page asks. */
 export type LoginBindingTemplate = readonly { slot: string; field: VaultFieldReference }[];
 
 /** A slot's or custom field's name without what a page sets around a label, as the colon of

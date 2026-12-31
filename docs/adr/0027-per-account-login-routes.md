@@ -3963,17 +3963,26 @@ the question shown beside it (`findAnswer` in
 `apps/extension/src/login/runtime/confirm-answer.ts`).
 
 - The comparison is the one of a login that stops at a secret question: a field
-  the person linked to the question first, then the one field that has the whole
-  question as its name. With two such fields, or none, nothing is filled.
+  the person linked to this very question first, then the one field that has the
+  whole question as its name. With two such fields, or none, nothing is filled.
+  A field linked without a question is compared by its whole name too, so a name
+  such as 「秘密の質問」 answers nothing here.
 - A saved binding of the recipe or a slot map of this device that names the slot
   keeps its answer, also when its field is gone. A field that has the slot's own
   name also goes first.
-- Only a field of the item the page is filled for is taken, so an answer linked
-  from another item is left out.
-- The page checks the question again just before the value is typed.
+- Only a field of the item the page is filled for is taken.
+- The value goes to the page as the answer to that question, so it goes only
+  into a text or password input not marked for a sign-in value, and the page
+  checks the question again just before it is typed. A Hidden field that a
+  binding or the map names still goes into a password input whatever the page
+  asks.
+- The wait is the one of any fill, up to 10 seconds, and happens only where the
+  item has a field that could answer. An input that never shows ends the fill as
+  `not-ready`.
 - Nothing is saved, so the page is asked again next time. A field excluded in
   the settings is not taken, and Pateat still does not press the button.
 
 **Limits.** A page with two or more such slots, or one whose field has another
 name than the slot and the question, still needs the map or a choice in the
-popup.
+popup. An answer the site refused here is not remembered, so the next page is
+filled with it again.

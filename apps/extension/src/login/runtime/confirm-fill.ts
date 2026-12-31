@@ -24,6 +24,7 @@ import {
 } from "../wire";
 import { loginSecretKind, loginUsernameFieldId, RemoteReadError } from "../vault";
 import { send } from "./attempt";
+import { detailValue } from "../details";
 import { answerAsk, findAnswer } from "./confirm-answer";
 import { claimConfirm, hasConfirmClaim, type ConfirmStop, type ConfirmWork } from "./confirm-state";
 import {
@@ -279,19 +280,14 @@ export async function fillConfirmation(
     const slots = step.fields.map((field) => field.slot);
     delete work.answer;
     let plan = await confirmPlan(rt, work, recipe, slots);
-    if (
-      !plan &&
-      confirmCurrent(rt, work) &&
-      (await findAnswer(
-        rt,
-        work,
-        recipe,
-        step,
-        found,
-        async () => !(await unready(rt, work, step)),
-      ))
-    )
+    if (!plan && !registers && confirmCurrent(rt, work)) {
+      const answer = await findAnswer(rt, work, recipe, step, found, () => unready(rt, work, step));
+      if (answer !== "found") {
+        stop(confirmCurrent(rt, work) ? answer : "changed");
+        continue;
+      }
       plan = await confirmPlan(rt, work, recipe, slots);
+    }
     if (!plan) {
       stop(confirmCurrent(rt, work) ? "plan" : "changed");
       continue;
@@ -344,9 +340,16 @@ export async function fillConfirmation(
         if (!confirmCurrent(rt, work)) return stop("changed");
         // An identifier its split inputs cannot take never reaches the page (ADR 0089).
         if (field.split && !splitIdentifier(value, field.split)) return stop("value");
+        // Only its question named this field, so the page checks that in any input.
+        const ask = answerAsk(work, field.slot);
+        if (ask) {
+          const answer = detailValue("secret-answer", undefined, value);
+          if (answer === undefined) return stop("value");
+          values.push({ slot: field.slot, value: answer, secret: "answer", question: ask });
+          continue;
+        }
         const question =
-          answerAsk(work, field.slot) ??
-          (secret === "hidden" ? hiddenQuestion(rt, plan, reference.fieldId) : undefined);
+          secret === "hidden" ? hiddenQuestion(rt, plan, reference.fieldId) : undefined;
         values.push({
           slot: field.slot,
           value,

@@ -7,7 +7,7 @@ import {
   type LoginStep,
 } from "@pateat/contracts";
 import type { confirmAccount } from "./confirm-scope";
-import type { ConfirmWork } from "./confirm-state";
+import type { ConfirmStop, ConfirmWork } from "./confirm-state";
 import { answerFields, answerFor } from "./detail-once";
 import { detailOwner } from "./detail-source";
 import type { Runtime } from "./state";
@@ -38,10 +38,12 @@ async function named(rt: Runtime, recipe: LoginRecipe, found: Found, slot: strin
  * Finds the login item's field that answers the secret question the page asks at the step's one
  * custom slot, as a login does (`answerFor`, ADR 0061), and keeps it in `work` for the plans of
  * this fill. The label of the input, as 「秘密のこたえ」, is the slot's name and often the same on
- * every page of the kind, while the field is named after the question. Whether it found one.
+ * every page of the kind, while the field is named after the question. `found`, or why the fill
+ * stops: `plan` when no field or more than one answers it.
  *
- * `ready` waits until the page shows the step's input, and is asked only where the item has a
- * field that could answer. The page compares the names; its text stays there.
+ * `unready` waits until the page shows the step's input and says why it does not, and is asked
+ * only where the item has a field that could answer. The page compares the names; its text
+ * stays there.
  */
 export async function findAnswer(
   rt: Runtime,
@@ -49,23 +51,33 @@ export async function findAnswer(
   recipe: LoginRecipe,
   step: Extract<LoginStep, { kind: "fill" }>,
   found: Found,
-  ready: () => Promise<boolean>,
-): Promise<boolean> {
+  unready: () => Promise<ConfirmStop | undefined>,
+): Promise<"found" | ConfirmStop> {
   const field = customSlot(step);
-  if (!field || (await named(rt, recipe, found, field.slot))) return false;
+  if (!field || (await named(rt, recipe, found, field.slot))) return "plan";
   const owner = detailOwner(rt, work.account, found.catalog);
-  if (!owner) return false;
+  if (!owner) return "plan";
   const { settings } = found.snapshot.snapshot;
   const answers = answerFields(rt, { settings, catalog: found.catalog }, owner);
-  if (!answers.linked.length && !answers.named.length) return false;
-  if (!(await ready())) return false;
-  const answer = await answerFor(rt, work.live, work.live.path, field.target, answers);
-  // A question's answer may be linked from another item, which this fill does not read.
-  if (!answer || answer.source.itemId !== work.account.itemId) return false;
-  const reference = customFieldReference(found.item.fields, answer.source.fieldId);
-  if (!reference) return false;
+  // A field linked without a question is taken by its name as the whole question, as any
+  // other: a part of the page's text, as a label, is no question of a verification page
+  // (`hiddenQuestion`).
+  const linked = answers.linked.filter(({ ask }) => "question" in ask);
+  if (!linked.length && !answers.named.length) return "plan";
+  const waits = await unready();
+  if (waits) return waits;
+  const answer = await answerFor(rt, work.live, work.live.path, field.target, {
+    linked,
+    named: answers.named,
+  });
+  // Only the login item's own fields answer a question; the plan reads no other item.
+  const reference =
+    answer?.source.itemId === work.account.itemId
+      ? customFieldReference(found.item.fields, answer.source.fieldId)
+      : undefined;
+  if (!answer || !reference) return "plan";
   work.answer = { slot: field.slot, field: reference, ask: answer.ask };
-  return true;
+  return "found";
 }
 
 /** What the page must still ask as the value `findAnswer` found for `slot` is typed. */
