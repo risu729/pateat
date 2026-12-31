@@ -50,16 +50,17 @@ const announced = () =>
 const offered = () => sent.filter((message) => message["signIn"] !== undefined);
 
 describe("a read-only field entered on the page's software keyboard (ADR 0067)", () => {
-  it("is ready only for a step that names it as entered on a keypad", async () => {
+  it("is ready beside a keypad, whether or not the step names it", async () => {
     history.replaceState(null, "", "/pin");
     const target = { by: "id", value: "pin" };
     const step = { path: "/pin", require: "writable", targets: [target] };
-    for (const [keypad, ready] of [
-      [[target], true],
-      [undefined, false],
+    for (const [keypad, drawn, ready] of [
+      [[target], true, true],
+      [undefined, true, true],
+      [undefined, false, false],
     ] as const) {
       sent.length = 0;
-      document.body.innerHTML = pinPage();
+      document.body.innerHTML = pinPage(drawn);
       replies.push(() => ({
         ok: false,
         reason: "form-not-ready",

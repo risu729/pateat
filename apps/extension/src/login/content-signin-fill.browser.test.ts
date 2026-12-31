@@ -136,11 +136,37 @@ test("trusted typing before fill protects both the edited field and its replacem
   expect(input("replacement").value).toBe("");
 });
 
-test("a page that takes the value only from its own keys gets it from them (ADR 0067)", async () => {
-  await install('<form><label>Username<input id="username" name="username"></label></form>');
-  const pressed = takeKeysOnly([input("username")]);
-  expect(await fill("username", { value: "90714" })).toMatchObject({ ok: true });
-  expect([input("username").value, pressed.join("")]).toEqual(["90714", "90714"]);
+test.each([false, true])(
+  "a page that takes the value only from its own keys gets it from them (ADR 0067), read-only: %s",
+  async (readOnly) => {
+    await install('<form><label>Username<input id="username" name="username"></label></form>');
+    const pressed = takeKeysOnly([input("username")], { readOnly });
+    expect(await fill("username", { value: "90714" })).toMatchObject({ ok: true });
+    expect([input("username").value, pressed.join("")]).toEqual(["90714", "90714"]);
+  },
+);
+
+test.each([
+  ["its recipe names", { by: "id", value: "pad" }],
+  ["it draws", undefined],
+])("stops at the keys %s once the form would go elsewhere (ADR 0067)", async (_, keypad) => {
+  await install('<main><form><label>PIN<input id="pin" type="password"></label></form></main>');
+  const pressed = takeKeysOnly([input("pin")], {
+    readOnly: true,
+    after: ({ form }) => (form!.action = "https://other.example/x"),
+  });
+  document.querySelector("main > div")!.id = "pad";
+  const step = {
+    kind: "fill",
+    effect: "prepare",
+    path: observedPath(location.pathname),
+    fields: [{ slot: "password", target: { by: "id", value: "pin" }, ...(keypad && { keypad }) }],
+  };
+  expect(
+    await fill("pin", { slot: "password", value: "9071", secret: "password", step }),
+  ).toMatchObject({ ok: false, reason: "cancelled", detail: "keypad-pressed" });
+  // The digit so far does not stay where the person's own press would send it.
+  expect([pressed, input("pin").value]).toEqual([["9"], ""]);
 });
 
 test("a replacement with no shared name remains protected by its logical input kind", async () => {

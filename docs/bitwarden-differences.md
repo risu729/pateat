@@ -603,8 +603,8 @@ Accepted by the owner on 2026-10-23
 
 - The official extension never fills a read-only or disabled field
   ([insert-autofill-content.service.ts](https://github.com/bitwarden/clients/blob/abccf1e342dccba06a3cc635cd4c706defa64a32/apps/browser/src/autofill/services/insert-autofill-content.service.ts#L208-L212))
-  and has no rule for a page's own keys. Pateat types a read-only field whose
-  recipe names the page's keypad by pressing the key that shows each character,
+  and has no rule for a page's own keys. Pateat types a read-only field of a
+  page with a keypad by pressing the key that shows each character,
   and stops without submitting when a character has no single key or the field
   does not take a press. It does the same in any input that is not read-only,
   with any value, when the page cancelled every key typed into it (owner,

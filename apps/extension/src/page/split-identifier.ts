@@ -1,4 +1,5 @@
 import { SPLIT_PART_LENGTH, SPLIT_PARTS } from "@pateat/contracts";
+import { takesCharacters } from "./keypad";
 import { formOf, inputsOf, queryAll } from "./shadow";
 import { autocompleteTokens, visible } from "./targets";
 
@@ -35,7 +36,7 @@ function part(input: HTMLInputElement): boolean {
     input.maxLength <= SPLIT_PART_LENGTH.max &&
     visible(input) &&
     !input.matches(":disabled") &&
-    !input.readOnly
+    takesCharacters(input)
   );
 }
 

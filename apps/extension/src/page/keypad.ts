@@ -8,6 +8,7 @@
 // value or which keys it takes.
 
 import type { LoginKeypadTarget } from "@pateat/contracts";
+import { readOnce } from "./shadow";
 import { autocompleteTokens, findTargets } from "./targets";
 import {
   collapseText,
@@ -380,8 +381,9 @@ function keypadOf(keys: readonly HTMLElement[], all: readonly HTMLElement[]): El
 export function findKeypad(
   document: Document,
   field?: Element,
-  all: readonly HTMLElement[] = keypadKeys(document),
+  all: readonly HTMLElement[] = readOnce(document, keypadKeys),
 ): Element | undefined {
+  if (all.length < KEYPAD_MIN_KEYS) return undefined;
   if (!field) {
     const found = findKeypads(document, all);
     return found.length === 1 ? found[0] : undefined;
@@ -439,7 +441,7 @@ function fieldGroup(field: Element, groups: readonly HTMLElement[][]): HTMLEleme
  */
 export function findKeypads(
   document: Document,
-  all: readonly HTMLElement[] = keypadKeys(document),
+  all: readonly HTMLElement[] = readOnce(document, keypadKeys),
 ): Element[] {
   return keyGroups(all.filter((key) => !otherControl(key)))
     .map((keys) => keypadOf(keys, all))
@@ -503,51 +505,96 @@ export function locateKeypad(
   return keypad && found[0]!.contains(keypad) ? keypad : undefined;
 }
 
-/**
- * Whether the keypad in `container` belongs to `field`: the field's form holds it, or the
- * nearest element that holds both the field and the keypad is neither the body nor the
- * root, as a keypad drawn beside its form in one login box.
- */
-export function besideKeypad(container: Element, field: HTMLInputElement): boolean {
-  const { body, documentElement } = field.ownerDocument;
-  let common: Element | null = field.form ?? field;
-  while (common && !common.contains(container)) common = common.parentElement;
-  return common !== null && common !== body && common !== documentElement;
-}
+const onlyKeypad = (document: Document) => findKeypad(document);
+/** The keypad around `field`, else the document's one, as one laid over the page. */
+export const keypadFor = (field: HTMLInputElement): Element | undefined =>
+  findKeypad(field.ownerDocument, field) ?? readOnce(field.ownerDocument, onlyKeypad);
 
 /**
  * The open keypad the page draws for `field`, an input that is not read-only, so nothing
- * names its keypad beforehand (ADR 0067 amendments of 2026-12-24 and 2026-12-31): the one
- * around it, else the document's one. It need not be beside the field (`besideKeypad`), as it
- * is used only once the page kept every key out.
+ * names its keypad beforehand (ADR 0067 amendments of 2026-12-24 and 2026-12-31).
  */
 export function writableKeypad(field: HTMLInputElement): Element | undefined {
-  const keypad = findKeypad(field.ownerDocument, field) ?? findKeypad(field.ownerDocument);
+  const keypad = keypadFor(field);
   return keypad && keypadOpen(keypad) ? keypad : undefined;
 }
 
-/**
- * Whether `field` may take a keypad's characters: an enabled, empty read-only password
- * input, or one marked for a current password or a one-time code. A read-only field
- * that holds a value, as an email address shown again or a picked date, or another
- * text input, as a search box beside an `A`-`Z` filter bar, is not.
- */
-export function keypadInput(field: HTMLInputElement): boolean {
+/** Inputs Pateat enters on their page's keypad, which hold characters since. */
+const entered = new WeakSet<HTMLInputElement>();
+/** Notes that Pateat enters `field` on the page's keypad (`takesCharacters`). */
+export const noteKeypadEntry = (field: HTMLInputElement): void => void entered.add(field);
+/** Notes that `field` was left empty after all, as when its keys were refused. */
+export const forgetKeypadEntry = (field: HTMLInputElement): void => void entered.delete(field);
+/** Whether what `field` holds may be what Pateat's presses typed, not what the page shows. */
+export const keypadEntered = (field: HTMLInputElement): boolean => entered.has(field);
+
+/** Whether `field` opens a picker, as a date's or a list's, and so takes no typed character. */
+export function opensPicker(field: HTMLInputElement): boolean {
+  const popup = field.getAttribute("aria-haspopup")?.trim().toLowerCase();
+  return (
+    field.matches("[role~='combobox' i]") ||
+    !(popup === undefined || popup === "" || popup === "false")
+  );
+}
+
+/** The input types a keypad's characters may go into. */
+const keypadTypes = new Set(["text", "password", "tel", "number", "email"]);
+
+/** Whether `field` is a password input or marked for a current password or a one-time code. */
+function secretField(field: HTMLInputElement): boolean {
   const tokens = autocompleteTokens(field);
   return (
-    field.readOnly &&
-    !field.matches(":disabled") &&
-    field.value === "" &&
-    (field.type === "password" ||
-      tokens.includes("current-password") ||
-      tokens.includes("one-time-code"))
+    field.type === "password" ||
+    tokens.includes("current-password") ||
+    tokens.includes("one-time-code")
   );
 }
 
 /**
- * Whether `field` is entered on the page's keypad in `container` (`findKeypad`): a
- * `keypadInput` beside it (`besideKeypad`). Whether it shows is the caller's check.
+ * Whether `field` may take a keypad's characters: an enabled, empty read-only input a person
+ * could type text or a number in, but for one that opens a picker (`opensPicker`). A
+ * read-only field that holds a value, as an email address shown again or a picked date, is
+ * not.
+ */
+export function keypadInput(field: HTMLInputElement): boolean {
+  return (
+    field.readOnly &&
+    !field.matches(":disabled") &&
+    field.value === "" &&
+    keypadTypes.has(field.type) &&
+    (secretField(field) || !opensPicker(field))
+  );
+}
+
+/**
+ * Whether `field` is entered on the page's keypad in `container` (`findKeypad`): it is a
+ * `keypadInput`. Keys of letters alone may be an `A`-`Z` filter bar beside a search box, so
+ * they count for a password or code field only. Whether the keypad shows is the caller's
+ * check.
  */
 export function keypadField(field: HTMLInputElement, container: Element | undefined): boolean {
-  return container !== undefined && keypadInput(field) && besideKeypad(container, field);
+  if (container === undefined || !keypadInput(field)) return false;
+  if (secretField(field)) return true;
+  const labels = new Set(keypadKeys(container).map(keyLabel));
+  return keypadDigits.every((digit) => labels.has(digit));
 }
+
+/**
+ * Whether the page has another input its keypad may enter than the read-only `field`, so
+ * the page is told which one the keys are for by a press on it, as a person would.
+ */
+export const sharesKeypad = (field: HTMLInputElement): boolean =>
+  field.readOnly &&
+  [...field.ownerDocument.querySelectorAll("input")].some(
+    (other) => other !== field && other.readOnly && (entered.has(other) || keypadInput(other)),
+  );
+
+/**
+ * Whether `field` takes a value: it is not read-only, or it is entered on the page's keypad,
+ * also once Pateat pressed keys for it.
+ */
+export const takesCharacters = (field: HTMLInputElement): boolean =>
+  !field.readOnly ||
+  entered.has(field) ||
+  // The keypad is looked for only for an input that may take its characters.
+  (keypadInput(field) && keypadField(field, keypadFor(field)));

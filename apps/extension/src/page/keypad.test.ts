@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  besideKeypad,
   findKeypad,
   findKeypads,
   keyLabel,
   keypadCovers,
+  keypadEntered,
   keypadField,
   keypadKeys,
   keypadOpen,
   keypadPosition,
   keysFor,
   locateKeypad,
+  takesCharacters,
 } from "./keypad";
 import { typeOnKeypad } from "./keypad-typing";
 
@@ -338,36 +339,103 @@ describe("locateKeypad and keypadPosition", () => {
   });
 });
 
-describe("besideKeypad and keypadField", () => {
-  it("takes a keypad in the field's form or in one box with it, never one only the body holds", () => {
-    document.body.innerHTML = `<main><section><form><input id="in-form" type="password" readonly>${pad(digits)}</form></section></main>`;
-    const keypad = document.getElementById("pad")!;
-    const field = () => document.querySelector<HTMLInputElement>("input")!;
-    expect(besideKeypad(keypad, field())).toBe(true);
-    document.body.innerHTML = `<main><form><input type="password" readonly></form>${pad(digits)}</main>`;
-    expect(besideKeypad(document.getElementById("pad")!, field())).toBe(true);
-    document.body.innerHTML = `<form><input type="password" readonly></form>${pad(digits)}`;
-    expect(besideKeypad(document.getElementById("pad")!, field())).toBe(false);
+describe("keypadField and takesCharacters", () => {
+  const field = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+
+  it("takes a keypad in the field's form, in one box with it, or laid over the page", () => {
+    for (const html of [
+      `<main><form><input id="pin" type="password" readonly>${pad(digits)}</form></main>`,
+      `<main><form><input id="pin" type="password" readonly></form>${pad(digits)}</main>`,
+      `<form><input id="pin" type="password" readonly></form>${pad(digits)}`,
+      `<form><input id="pin" type="password" readonly></form>${pad(digits, "hidden")}`,
+    ]) {
+      document.body.innerHTML = html;
+      expect(takesCharacters(field("pin")), html).toBe(true);
+    }
+    document.body.innerHTML = '<form><input id="pin" type="password" readonly></form>';
+    expect(takesCharacters(field("pin"))).toBe(false);
   });
 
-  it("is an empty, enabled read-only password or code field beside the keypad only", () => {
+  it("is an empty, enabled read-only input a person could type in, whatever it asks for", () => {
     document.body.innerHTML = `<form><input id="pin" type="password" readonly>
       <input id="email" readonly value="me@example.com"><input id="date" type="text" readonly value="2026-10-23">
       <input id="off" type="password" readonly disabled><input id="open" type="password">
-      <input id="search" type="text" readonly><input id="current" readonly autocomplete="current-password">
-      <input id="code" type="tel" readonly autocomplete="one-time-code">${pad(digits)}</form>`;
+      <input id="member" type="text" readonly><input id="phone" type="tel" readonly>
+      <input id="current" readonly autocomplete="current-password">
+      <input id="code" type="tel" readonly autocomplete="one-time-code">
+      <input id="picker" type="text" readonly aria-haspopup="dialog">
+      <input id="list" type="text" readonly role="combobox">
+      <input id="day" type="date" readonly>${pad(digits)}</form>`;
     const keypad = findKeypad(document);
-    const field = (id: string) =>
-      keypadField(document.querySelector<HTMLInputElement>(`#${id}`)!, keypad);
-    // A read-only text input, as a search box beside an A-Z filter bar, takes no keys.
-    expect(["pin", "email", "date", "off", "open", "search", "current", "code"].map(field)).toEqual(
-      [true, false, false, false, false, false, true, true],
-    );
-    expect(keypadField(document.querySelector<HTMLInputElement>("#pin")!, undefined)).toBe(false);
+    const ids = [...document.querySelectorAll("input")].map((input) => input.id);
+    expect(ids.filter((id) => keypadField(field(id), keypad))).toEqual([
+      "pin",
+      "member",
+      "phone",
+      "current",
+      "code",
+    ]);
+    expect(keypadField(field("pin"), undefined)).toBe(false);
+  });
+
+  it("takes keys of letters alone for a password only, as they may filter a list", () => {
+    document.body.innerHTML = `<form><input id="pin" type="password" readonly>
+      <input id="search" type="text" readonly>${pad([..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"])}</form>`;
+    expect([takesCharacters(field("pin")), takesCharacters(field("search"))]).toEqual([
+      true,
+      false,
+    ]);
   });
 });
 
 describe("typeOnKeypad", () => {
+  it("types into the input it is for when the page's keys go to the one pressed last", async () => {
+    document.body.innerHTML = `<form><input id="member" readonly>
+      <input id="pin" type="password" readonly>${pad(digits)}</form>`;
+    const [member, pin] = document.querySelectorAll("input");
+    let active = member!;
+    for (const input of [member!, pin!]) input.addEventListener("click", () => (active = input));
+    const keypad = document.getElementById("pad")!;
+    keypad.addEventListener("click", (event) => {
+      active.value += (event.target as Element).textContent;
+    });
+    await expect(typeOnKeypad(member!, "123", () => keypad)).resolves.toBeUndefined();
+    await expect(typeOnKeypad(pin!, "907", () => keypad)).resolves.toBeUndefined();
+    expect([member!.value, pin!.value]).toEqual(["123", "907"]);
+  });
+
+  it("keeps a text input its own while the keypad shows letters in place of its digits", async () => {
+    document.body.innerHTML = `<form><input readonly><div><div id="pad"></div>
+      <button type="button">abc</button><button type="button">123</button></div></form>`;
+    const input = document.querySelector("input")!;
+    const keypad = document.getElementById("pad")!;
+    const draw = (characters: string) => {
+      keypad.innerHTML = [...characters]
+        .map((character) => `<button type="button">${character}</button>`)
+        .join("");
+    };
+    draw("0123456789");
+    keypad.parentElement!.addEventListener("click", (event) => {
+      const label = (event.target as Element).textContent!;
+      if (label === "abc") draw("abcdefghijklmnopqrstuvwxyz");
+      else if (label === "123") draw("0123456789");
+      else input.value += label;
+    });
+    const between = () => (takesCharacters(input) ? undefined : ("lost" as const));
+    await expect(typeOnKeypad(input, "ab12", () => keypad, { between })).resolves.toBeUndefined();
+    expect(input.value).toBe("ab12");
+  });
+
+  it("does not count a field as entered once its keys were refused", async () => {
+    document.body.innerHTML = `<form><input type="email" readonly>${pad(digits)}</form>`;
+    const input = document.querySelector("input")!;
+    const beforePress = async () => "not-now" as const;
+    await expect(
+      typeOnKeypad(input, "12", () => document.getElementById("pad")!, { beforePress }),
+    ).resolves.toBe("not-now");
+    expect(keypadEntered(input)).toBe(false);
+  });
+
   it("opens the keypad by pressing the field and presses one key per character as the keys move", async () => {
     const { input, typed } = keypadPage({ open: false });
     const keypad = document.getElementById("pad")!;

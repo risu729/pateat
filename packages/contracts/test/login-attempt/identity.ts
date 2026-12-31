@@ -180,8 +180,8 @@ export function registerAttemptIdentity({
         step: { kind: "fill" },
       });
     });
-    it("never issues or authorizes a keypad fill for a fill-only attempt", () => {
-      // A page's software keyboard may submit at its last press (ADR 0021 D, 0067).
+    it("issues and authorizes a keypad fill for a fill-only attempt, as any ordinary fill", () => {
+      // How often its keys are pressed is the extension's to limit (ADR 0067, 2026-12-31).
       const keypadRecipe: LoginRecipe = {
         ...recipe,
         steps: [
@@ -215,10 +215,10 @@ export function registerAttemptIdentity({
         );
       expect(validateLoginOperation(operation, intent(ready), document, 3, 1001)).toBe(true);
       const fillOnly = { ...ready, fillOnly: true as const };
-      expect(
-        nextLoginOperation(fillOnly, keypadRecipe, document, "fill-one", 1000),
-      ).toBeUndefined();
-      expect(validateLoginOperation(operation, intent(fillOnly), document, 3, 1001)).toBe(false);
+      expect(nextLoginOperation(fillOnly, keypadRecipe, document, "fill-one", 1000)).toEqual(
+        operation,
+      );
+      expect(validateLoginOperation(operation, intent(fillOnly), document, 3, 1001)).toBe(true);
     });
     it("never issues a code fill for a fill-only attempt, nor takes the page's submission of one", () => {
       // A code input may submit at its last digit, as a PIN pad does (ADR 0021 D, ADR 0027).

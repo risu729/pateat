@@ -5,12 +5,16 @@ import { gap, rewrittenInPlace, typeValue, type TypingOptions } from "./enter-va
 import { focusElement } from "./focus";
 import { nextFrame } from "./frames";
 import {
+  forgetKeypadEntry,
   keyLabel,
+  keypadFor,
   keypadOpen,
   keypadReaches,
   keypadSwitch,
   keysFor,
+  noteKeypadEntry,
   pressable,
+  sharesKeypad,
   writableKeypad,
 } from "./keypad";
 import { pageChange } from "./page-change";
@@ -39,12 +43,30 @@ export type KeypadStop =
 
 const valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
 
+/** What `input` holds, whatever the page made of its `value`. */
+const heldBy = (input: HTMLInputElement): string =>
+  valueProperty?.get ? valueProperty.get.call(input) : input.value;
+
+/** What a caller of {@link typeOnKeypad} adds. */
+interface KeypadTyping<Cause extends string> {
+  between?: (() => Cause | undefined) | undefined;
+  beforePress?: (() => Promise<Cause | undefined>) | undefined;
+  beforeLast?: (() => void) | undefined;
+  onPress?: (() => void) | undefined;
+  openMs?: number;
+  pressMs?: number;
+  exact?: boolean | undefined;
+  /** Ends a wait for the page at once, so `between` can say why. */
+  stop?: AbortSignal | undefined;
+}
+
 /**
  * Types `value` into `input` on the page's keypad, which `keypad` looks up again before
  * each use, one press of the key that shows each character, as a person would. A field that already holds characters is
  * refused at once: no key, such as a clear key, is ever pressed but the value's own. The
  * field is focused first, and pressed when the keypad shows no key, as one that opens on
- * focus or click; its keys must show within {@link KEYPAD_OPEN_MS}. Before the first
+ * focus or click, or when another read-only input shares it (`sharesKeypad`), so no key goes
+ * into that one; its keys must show within {@link KEYPAD_OPEN_MS}. Before the first
  * press, every character must have exactly one key a person can press (`keysFor`), else
  * nothing is typed. On a keypad that shows its digits, capitals and small letters
  * apart, the control that shows a character's kind is pressed for it (`keypadSwitch`); each
@@ -70,6 +92,23 @@ export async function typeOnKeypad<Cause extends string>(
   input: HTMLInputElement,
   value: string,
   keypad: () => Element | undefined,
+  options: KeypadTyping<Cause> = {},
+): Promise<Cause | KeypadStop | undefined> {
+  if (heldBy(input) !== "") return "refused";
+  // Before a mode of the keypad changes, which may take its digits away for a while.
+  if (input.readOnly) noteKeypadEntry(input);
+  try {
+    return await pressCharacters(input, value, keypad, options);
+  } finally {
+    if (heldBy(input) === "") forgetKeypadEntry(input);
+  }
+}
+
+/** {@link typeOnKeypad} for a field that is empty. */
+async function pressCharacters<Cause extends string>(
+  input: HTMLInputElement,
+  value: string,
+  keypad: () => Element | undefined,
   {
     between,
     beforePress,
@@ -79,26 +118,20 @@ export async function typeOnKeypad<Cause extends string>(
     pressMs = KEYPAD_PRESS_MS,
     exact = false,
     stop,
-  }: {
-    between?: (() => Cause | undefined) | undefined;
-    beforePress?: (() => Promise<Cause | undefined>) | undefined;
-    beforeLast?: (() => void) | undefined;
-    onPress?: (() => void) | undefined;
-    openMs?: number;
-    pressMs?: number;
-    exact?: boolean | undefined;
-    /** Ends a wait for the page at once, so `between` can say why. */
-    stop?: AbortSignal | undefined;
-  } = {},
+  }: KeypadTyping<Cause>,
 ): Promise<Cause | KeypadStop | undefined> {
-  const current = () => (valueProperty?.get ? valueProperty.get.call(input) : input.value);
-  if (current() !== "") return "refused";
+  const current = () => heldBy(input);
   const characters = [...value];
   const open = () => {
     const container = keypad();
     return container !== undefined && keypadOpen(container);
   };
   focusElement(input);
+  if (sharesKeypad(input) && open()) {
+    await pressElement(input, () => between?.() === undefined);
+    const cause = between?.();
+    if (cause) return cause;
+  }
   if (!open()) {
     const pressed = await pressElement(input, () => between?.() === undefined);
     const cause = between?.();
@@ -214,7 +247,8 @@ export interface KeypadUse<Cause extends string> {
 /**
  * Types `value` into `input` (`typeValue`), and, when the page cancelled every key and left
  * the input empty, presses the keys of the software keyboard the page shows for it
- * (`writableKeypad`, ADR 0067 amendments of 2026-12-24 and 2026-12-31). Every way Pateat puts
+ * (`writableKeypad`, ADR 0067 amendments of 2026-12-24 and 2026-12-31). A read-only input,
+ * which a caller takes only with its keypad (`writable`), gets its value from the keys alone. Every way Pateat puts
  * a value into an input goes through here, whatever the value and the input's type. Without
  * such a keyboard the value stays `refused`.
  */
@@ -229,6 +263,15 @@ export async function typeOrPress<Cause extends string>(
     keys?: KeypadUse<Cause> | undefined;
   } = {},
 ): Promise<Cause | KeypadStop | undefined> {
+  const { allowed, ...pressing } = keys;
+  /** The value goes in by the keys of `keypad`, once the caller allows that. */
+  const press = async (keypad: () => Element | undefined, exact: boolean) => {
+    const refused = (await allowed?.()) ?? typing.between?.();
+    if (refused) return refused;
+    return typeOnKeypad(input, value, keypad, { ...pressing, between: typing.between, exact });
+  };
+  // Its page takes no typing, so no key of the keyboard is sent.
+  if (input.readOnly) return press(() => keypadFor(input), false);
   let keysCancelled = false;
   const stopped = await typeValue(input, value, setter, {
     ...typing,
@@ -237,12 +280,5 @@ export async function typeOrPress<Cause extends string>(
     },
   });
   if (stopped !== "refused" || !keysCancelled || !writableKeypad(input)) return stopped;
-  const { allowed, ...pressing } = keys;
-  const refused = (await allowed?.()) ?? typing.between?.();
-  if (refused) return refused;
-  return typeOnKeypad(input, value, () => writableKeypad(input), {
-    ...pressing,
-    between: typing.between,
-    exact: true,
-  });
+  return press(() => writableKeypad(input), true);
 }

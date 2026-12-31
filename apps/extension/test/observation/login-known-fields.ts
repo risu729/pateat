@@ -55,13 +55,18 @@ export function registerLoginKnownFields({
       const result = extractLoginObservation();
       expect(result.ok && result.observation.complete, html).toBe(false);
     }
-    // A keypad that shares no box with the field but the body belongs to something else.
+    // A keypad laid over the page, outside every box of the field but the body, is the
+    // field's too when the page has no other (amendment of 2026-12-31).
     page(
       `<form><input id="pin" type="password" readonly><button id="go" type="button">Log in</button></form>
       <div id="pad">${keys("0123456789")}</div>`,
     );
-    const apart = extractLoginObservation();
-    expect(apart.ok && apart.observation.complete).toBe(false);
+    expect(
+      summary(observe()).map((candidate) => [candidate.target.value, candidate.keypad]),
+    ).toEqual([
+      ["pin", undefined],
+      ["go", undefined],
+    ]);
   });
 
   it("never sends a software keyboard's key labels or their order, in a label, description or anywhere else (ADR 0067)", () => {

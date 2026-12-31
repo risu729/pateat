@@ -14,9 +14,18 @@ import {
   keypadField,
   keypadKeys,
   keypadPosition,
+  opensPicker,
+  takesCharacters,
 } from "../page/keypad";
 import { autocompleteTokens } from "../page/targets";
-import { closestAcross, composedParent, controlsOf, formOf, queryAll } from "../page/shadow";
+import {
+  closestAcross,
+  composedParent,
+  controlsOf,
+  formOf,
+  queryAll,
+  readOnce,
+} from "../page/shadow";
 import { elementProperty } from "../page/form-native";
 import { tokenSegment } from "./path";
 import { isScriptButton, readOwnInert } from "../page/text";
@@ -76,7 +85,7 @@ const actionControl = (element: HTMLElement) =>
 
 /**
  * Describes one element. With `keypads`, the page's software keyboards (ADR 0067), a
- * visible, enabled, empty read-only field beside its keypad (`keypadField`) is a fill
+ * visible, enabled, empty read-only field with a keypad (`keypadField`) is a fill
  * candidate entered on that keypad instead of a field that cannot be filled, and no
  * label or description holds a key's text.
  */
@@ -94,14 +103,16 @@ export function describe(element: Element, keypads?: Keypads): Found | undefined
     keyed = keypad !== undefined && present === "visible" && keypadField(element, keypad.container);
     if (keyed && keypad)
       keypadLocator = keypad.target ?? keypadPositionTarget(element, keypad.container);
-    if (keyed && !keypadLocator) keyed = false;
     // A `maxlength` of 0 takes no character from anyone, the person's typing and the
     // login's alike, as a read-only field (ADR 0027 amendment of 2026-11-22); the browser
     // ignores it on a number input.
     const untypeable = element.maxLength === 0 && element.type !== "number";
     if (
       !keyed &&
-      (present === "faint" || element.readOnly || untypeable || element.matches(":disabled"))
+      (present === "faint" ||
+        !takesCharacters(element) ||
+        untypeable ||
+        element.matches(":disabled"))
     )
       return { kind: "unsupported", form: formOf(element), field: element, element };
   } else if (present !== "visible") return undefined;
@@ -195,7 +206,6 @@ const secretTokens = new Set(["current-password", "new-password", "one-time-code
  * be typing. So does an empty, disabled, faint or password one, or a picker.
  */
 export function shownValue(field: HTMLInputElement, keypads?: Keypads): boolean {
-  const popup = field.getAttribute("aria-haspopup")?.trim().toLowerCase();
   return (
     field.readOnly &&
     !field.matches(":disabled") &&
@@ -203,8 +213,7 @@ export function shownValue(field: HTMLInputElement, keypads?: Keypads): boolean 
     fillTypes[field.type] !== undefined &&
     field.value !== "" &&
     !autocompleteTokens(field).some((token) => secretTokens.has(token)) &&
-    !field.matches("[role~='combobox' i]") &&
-    (popup === undefined || popup === "" || popup === "false") &&
+    !opensPicker(field) &&
     presence(field) === "visible" &&
     (keypads ? keypads.of(field) : findKeypad(field.ownerDocument, field)) === undefined
   );
@@ -421,7 +430,7 @@ function keypadTarget(
  */
 export function pageKeypads(document: Document, index: LocatorIndex, tokens: boolean): Keypads {
   const own = new Map<Element, Keypad>();
-  const all = keypadKeys(document);
+  const all = readOnce(document, keypadKeys);
   if (all.length < KEYPAD_MIN_KEYS) return { of: () => undefined, keys: new Set() };
   const containers = new Set<Element>(findKeypads(document, all));
   const targets = new Map<Element, LoginKeypadTarget | undefined>();
@@ -436,6 +445,18 @@ export function pageKeypads(document: Document, index: LocatorIndex, tokens: boo
     of: (field) => own.get(field),
     keys: new Set([...containers].flatMap((container) => keypadKeys(container))),
   };
+}
+
+/**
+ * As {@link describeAll}, for a page after the login or a payment page: without the keys of
+ * its software keyboards, which no description carries (ADR 0067), and naming no keypad, as a
+ * fill finds it from the field.
+ */
+export function describeOffKeypads(document: Document, index: LocatorIndex): Found[] {
+  const { keys } = pageKeypads(document, index, false);
+  return describeAll(document, { of: () => undefined, keys }).filter(
+    (entry) => entry.kind !== "candidate" || !keys.has(entry.draft.element),
+  );
 }
 
 /** The keypad's position from `field` (`keypadPosition`), as a locator. */

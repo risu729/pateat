@@ -160,7 +160,7 @@ export function nextLoginOperation(
     // The step that fills the password of an item without one, and every later step, never
     // runs (ADR 0036).
     !beforeStop(metadata, metadata.stepIndex) ||
-    // A fill-only attempt never takes a step with an effect, a keypad or a code (ADR 0021 D).
+    // A fill-only attempt never takes a step with an effect or a code (ADR 0021 D).
     ((metadata.fillOnly === true || metadata.signInFill === true) && fillOnlyStops(step)) ||
     (effectfulStep(step) && metadata.submissions >= stepBudget(metadata))
   )

@@ -37,7 +37,7 @@ export const OBSERVED_TARGETS_MAX = 24;
 /** The document's answer to `login.fill.change`; `timedOut` when only its bound passed. */
 const fillChangeSchema = v.object({ ok: v.boolean(), timedOut: v.optional(v.literal(true)) });
 
-/** Includes no click, keypad, code or fill whose own event advances/submits. */
+/** Includes no click, code or fill whose own event advances/submits. */
 export function isFillAction(step: LoginStep): boolean {
   return step.kind !== "click" && fillOnlyStep(step) !== undefined;
 }

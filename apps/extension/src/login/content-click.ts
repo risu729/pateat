@@ -4,7 +4,6 @@ import { pressElement } from "../page/script-url-click";
 import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "../page/shadow";
 import {
   disabledControl,
-  keyable,
   passwordChoice,
   pressable,
   targetCheck,
@@ -188,18 +187,12 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
     choices.some(([select, option]) => !select.isConnected || select.selectedOptions[0] !== option)
   )
     return fail("cancelled", "field-changed");
-  // A keypad field Pateat filled is read-only, and still a sign-in input of the form
-  // (ADR 0067).
-  const keyed = new Set(
-    formInputs.filter((input) => !writable(input) && fills.has(input) && keyable(input)),
-  );
-  const signIn = (input: HTMLInputElement) => writable(input) || keyed.has(input);
   // The page changed the form under the fill: never send it without its values.
   if (
     unreadyForm(formInputs, {
       filled: (input) => fills.has(input),
       shownBefore: (input) => passwordsBefore?.has(input) === true,
-      writable: signIn,
+      writable,
       submit: step.purpose === "submit",
     })
   )
@@ -232,7 +225,12 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // is what the page shows before it (ADR 0029).
   measureNext();
   context.submitted = {
-    ...submittedPage(document, formInputs.filter(signIn), keyed),
+    ...submittedPage(
+      document,
+      formInputs.filter(writable),
+      // A keypad's input Pateat filled is read-only (ADR 0067).
+      new Set(formInputs.filter((input) => input.readOnly && fills.has(input))),
+    ),
     ...(form ? {} : { own: formInputs.filter((input) => fills.has(input)) }),
   };
   // A CAPTCHA the page shows and that has not passed is left to the person, who

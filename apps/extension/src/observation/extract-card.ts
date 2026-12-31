@@ -3,7 +3,7 @@ import { closestAcross, containsAcross, formOf, queryAll, readingPage } from "..
 import { observedPath, redactsPath } from "./path";
 import { tokenSegment } from "./token-segment";
 import type { Draft, ObservationResult } from "./extract-types";
-import { describeAll, describeSelects, siteSearch } from "./extract-candidates";
+import { describeOffKeypads, describeSelects, siteSearch } from "./extract-candidates";
 import { enabled, fillTypes, maxCandidates, presence, visible } from "./extract-controls";
 import { groupLabel } from "./extract-labels";
 import { locatorIndex, locate, type LocatorIndex } from "./extract-locators";
@@ -132,7 +132,7 @@ function describeCard(document: Document): ObservationResult {
   if (!location) return { ok: false, reason: "unsupported-page" };
   const tokens = redactsPath(location.pathname);
   const index = locatorIndex(document);
-  const inputs: Entry[] = describeAll(document).flatMap((entry) =>
+  const inputs: Entry[] = describeOffKeypads(document, index).flatMap((entry) =>
     entry.kind === "candidate" &&
     fillTypes[entry.draft.role] !== undefined &&
     !siteSearch(entry.draft.element)
