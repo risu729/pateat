@@ -161,8 +161,8 @@ Amended on 2026-12-31 by the owner (04:35 UTC,
 [below](#amendment-2026-12-31-a-page-that-asks-only-for-the-birth-date)): a page
 after the login that asks for nothing but the birth date, to confirm it, is
 filled and also submitted, once per login. It is the one page of this kind on
-which Pateat presses a button. Implemented; the structure of one real page was
-read, but none has been filled yet.
+which Pateat presses a button. Implemented; one real site was passed on
+2026-12-31 (08:10 UTC) with version 0.13.0.
 
 Date: 2026-10-12
 
@@ -4339,8 +4339,9 @@ Decided by the owner on 2026-12-31; the details are in
 
 Implemented. Tested in Chromium on synthetic pages, in the managed build too.
 The structure of one real page of this kind was read on 2026-12-31, and the
-tests hold a page built the same way with neutral names. No real page has been
-filled yet.
+tests hold a page built the same way with neutral names. That page was filled
+and submitted once with version 0.13.0 the same day (08:10 UTC), and the site
+went on to the account page.
 
 Some sites ask for the birth date once more after the login
 ([issue 2591](https://github.com/risu729/pateat/issues/2591)): a page that says
