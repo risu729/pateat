@@ -1696,12 +1696,12 @@ still open on 2026-10-11.
     runs at once ([ADR 0018](adr/0018-recipe-generation-route.md)).
   - [ADR 0035](adr/0035-page-kinds-per-site.md) (owner, 2026-10-12 21:30 UTC)
     gives these pages the kind `confirm`, which Pateat only fills, never presses
-    (but for the birth date page below), and which each profile sets per site to
-    `fill` or `off`, next to `sign-in` (`auto` or `fill`, so Pateat can be used
-    as autofill only) and `personal-details`. Its delivery 1 is in
-    [phase 2](#phase-2-use-it-and-fix-what-comes-up). Delivery 2's profile
-    defaults, site overrides, extension editors and multi-page fill-only
-    `sign-in` are implemented (November 2026;
+    (but for the pages below that only confirm the person), and which each
+    profile sets per site to `fill` or `off`, next to `sign-in` (`auto` or
+    `fill`, so Pateat can be used as autofill only) and `personal-details`. Its
+    delivery 1 is in [phase 2](#phase-2-use-it-and-fix-what-comes-up). Delivery
+    2's profile defaults, site overrides, extension editors and multi-page
+    fill-only `sign-in` are implemented (November 2026;
     [implementation and limits](adr/0035-page-kinds-per-site.md#implementation-of-delivery-2)).
     The person presses every button; edited fields, code inputs and software
     keyboards are left alone. Tests use synthetic pages and accounts, so
@@ -1717,12 +1717,14 @@ still open on 2026-10-11.
     nothing but the birth date, to confirm it, is filled and also submitted
     since 2026-12-31
     ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-asks-only-for-the-birth-date);
-    synthetic tests only, one of them built as a real page is). Separate session
-    claims fence unknown deliveries and worker restart; generation, manual-login
-    concurrency, recipe and vault freshness are checked independently.
-    Independent synthetic validation and review remain required;
-    installed-Chrome and real-account evidence are still open. Delivery 4,
-    personal details outside a login, remains unimplemented.
+    synthetic tests only, one of them built as a real page is). So is, once per
+    login, a page that only confirms the person by a password or a secret answer
+    ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-only-confirms-the-person);
+    synthetic tests only). Separate session claims fence unknown deliveries and
+    worker restart; generation, manual-login concurrency, recipe and vault
+    freshness are checked independently. Independent synthetic validation and
+    review remain required; installed-Chrome and real-account evidence are still
+    open. Delivery 4, personal details outside a login, remains unimplemented.
 - The toolbar popup's part of synced vault policy is implemented (2026-11-12):
   it reports items waiting for field review and repairs stopped custom-field
   bindings through document-scoped choices, saving only after confirmed

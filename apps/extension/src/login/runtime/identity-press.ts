@@ -1,0 +1,254 @@
+import * as v from "valibot";
+import type { LoginAttemptMetadata, LoginStep } from "@pateat/contracts";
+import { newId } from "@pateat/contracts/ids";
+import type { IdentityValue } from "../../page/identity-page";
+import { loginFillsUsername } from "../vault";
+import {
+  identityLookResultSchema,
+  identityPressResultSchema,
+  type AskedQuestion,
+  type executionResultSchema,
+  type LoginSecretKind,
+} from "../wire";
+import { report, send } from "./attempt";
+import { confirmCurrent, type confirmPlan } from "./confirm-scope";
+import type { ConfirmWork } from "./confirm-state";
+import {
+  barringClaim,
+  claimPress,
+  settlePress,
+  type PressClaim,
+  type PressKey,
+} from "./identity-claims";
+import type { Runtime } from "./state";
+import type { LiveDocument } from "./types";
+
+// The press after the fill of a page that only confirms who the person is, by a password or a
+// secret answer (ADR 0035 amendment of 2026-12-31; owner, 2026-12-31 13:13 UTC). The fill itself
+// is every verification page's (`confirm-fill.ts`); this decides before it whether the page is
+// one to press, keeps that, and has the document press once. Whatever is in doubt leaves the page
+// filled and the button to the person, with the reason in the log.
+
+/** The press of one confirmation fill, in memory only and without the value. */
+export type IdentityWork = {
+  id: string;
+  /** `typed` once the document may ask for the press, `pressed` once it may press. */
+  stage: "typing" | "typed" | "pressed";
+};
+/** A press the tab made last, until its page is known to have taken or refused the value. */
+export type IdentityPressed = {
+  id: string;
+  claim: PressClaim;
+  origin: string;
+  documentId: string;
+  /** The first page the tab showed after it, which may be the site's sign-in page. */
+  next?: { documentId: string; path: string };
+};
+
+type Fill = Extract<LoginStep, { kind: "fill" }>;
+type Plan = NonNullable<Awaited<ReturnType<typeof confirmPlan>>>;
+type Execution = v.SafeParseResult<typeof executionResultSchema>;
+type Outcome = "submitted" | "fill-only" | "shown-again";
+
+function log(rt: Runtime, live: LiveDocument, outcome: Outcome, reason?: string): void {
+  const { tabId, origin } = live.document;
+  report(rt, live.document, {
+    type: "identity-page",
+    tabId,
+    origin,
+    outcome,
+    ...(reason ? { reason } : {}),
+  });
+}
+
+/** The value of a fill's one field, as the page is asked about it: by its vault field's name. */
+function valueOf(
+  plan: Plan,
+  fieldId: string,
+  value: { secret?: LoginSecretKind | undefined; question?: AskedQuestion | undefined },
+): IdentityValue | undefined {
+  if (value.secret === "password") return { password: true };
+  const { connection, account, item } = plan;
+  if (loginFillsUsername(connection, account.itemId, fieldId)) return undefined;
+  const name = item.fields.find((field) => field.id === fieldId)?.name?.trim();
+  return name && name.length <= 200
+    ? { name, ...(value.question ? { question: value.question } : {}) }
+    : undefined;
+}
+
+/**
+ * Whether the page `work` is about to fill gets its button pressed too, asked before anything is
+ * typed: a page of the tab's own confirmed login, in its top document, that only confirms the
+ * person by the fill's one value, was reached by links or addresses alone, and did not get this
+ * value before. That it gets it now is kept first. Undefined when it is only filled, and
+ * `refused` when typing alone would send a value again that the site refused.
+ */
+export async function preparePress(
+  rt: Runtime,
+  work: ConfirmWork,
+  plan: Plan,
+  step: Fill,
+  values: readonly {
+    slot: string;
+    secret?: LoginSecretKind | undefined;
+    question?: AskedQuestion | undefined;
+  }[],
+) {
+  const { pageReach } = rt.options;
+  const { live, parent } = work;
+  if (!pageReach || !parent || work.pick || work.shown) return undefined;
+  const fillOnly = (reason: string) => {
+    log(rt, live, "fill-only", reason);
+    return undefined;
+  };
+  const { tabId, frameId, documentId, origin } = live.document;
+  if (frameId !== 0) return fillOnly("frame");
+  const [field, ...more] = step.fields;
+  const [first] = values;
+  const fieldId = plan.binding.slots.find(({ slot }) => slot === field?.slot)?.fieldId;
+  if (!field || !first || !fieldId || more.length || field.split || field.characters)
+    return fillOnly("fields");
+  const { connectionId, itemId } = work.account;
+  const key: PressKey = {
+    login: parent.id,
+    tabId,
+    account: JSON.stringify([origin, connectionId, itemId]),
+    path: live.path,
+    fieldId,
+  };
+  const barring = barringClaim(rt, key);
+  if (barring) {
+    // The same page asks again right after it: the site refused the value.
+    const again = barring.state === "sent" && barring.login === parent.id;
+    if (again) {
+      await settlePress(rt, barring, "refused");
+      rt.identityPresses.delete(tabId);
+      log(rt, live, "shown-again");
+    } else fillOnly(barring.state === "refused" ? "refused-before" : "sent-before");
+    return barring.state === "refused" && barring.itself ? ("refused" as const) : undefined;
+  }
+  const value = valueOf(plan, fieldId, first);
+  if (!value) return fillOnly("unnamed");
+  const id = newId();
+  const looked = v.safeParse(
+    identityLookResultSchema,
+    await send(rt, live, {
+      type: "login.identity.look",
+      pressId: id,
+      path: live.path,
+      origin,
+      target: field.target,
+      value,
+    }).catch(() => undefined),
+  );
+  if (!looked.success) return fillOnly("unreachable");
+  if (!looked.output.ok) return fillOnly(looked.output.reason);
+  const reach = await pageReach.of(tabId, { documentId, path: live.path });
+  if (reach !== "link") return fillOnly(`reached-${reach}`);
+  if (!confirmCurrent(rt, work)) return fillOnly("changed");
+  const claim = await claimPress(rt, key).catch(() => undefined);
+  if (!claim) return fillOnly("claim");
+  const press: IdentityWork = { id, stage: "typing" };
+  work.press = press;
+  const pressed = () => press.stage === "pressed";
+  let typing = false;
+  let ended = false;
+  const end = async (outcome: Outcome, reason: string | undefined, itself = false) => {
+    ended = true;
+    if (outcome === "submitted" || itself) {
+      rt.identityPresses.set(tabId, { id, claim, origin, documentId });
+      if (itself) await settlePress(rt, claim, "sent", true);
+    } else await settlePress(rt, claim, "unsent");
+    log(rt, live, outcome, reason);
+  };
+  return {
+    /** The value goes to the page now. */
+    typing: () => {
+      typing = true;
+    },
+    /** Has the document press, once the fill went in. */
+    run: async (typed: string, expiresAt: number, username: string | undefined) => {
+      press.stage = "typed";
+      const command = {
+        type: "login.identity.press",
+        pressId: id,
+        expiresAt,
+        value: typed,
+        ...(username ? { account: { username } } : {}),
+      };
+      const answer = v.safeParse(
+        identityPressResultSchema,
+        await send(rt, live, command)
+          .catch(() => undefined)
+          .finally(() => {
+            command.value = "";
+            if (command.account) command.account.username = "";
+          }),
+      );
+      // Without an answer the page left, as the press has it do, or by itself before that.
+      if (!answer.success)
+        await (pressed() ? end("submitted", undefined) : end("fill-only", "page-left", true));
+      else if (answer.output.ok)
+        await end(
+          "submitted",
+          answer.output.itself ? "by-itself" : undefined,
+          answer.output.itself === true,
+        );
+      else await end("fill-only", answer.output.reason);
+    },
+    /** The fill ended, with the document's answer to it when it was sent one. */
+    done: async (response: Execution | undefined) => {
+      delete work.press;
+      if (ended) return;
+      if (!typing) await end("fill-only", "changed");
+      // A page that left while the value was typed, as at its last key, may have sent it.
+      else if (!response?.success) await end("fill-only", "page-left", true);
+      else if (response.output.reason === "submitted") await end("submitted", "by-itself", true);
+      else await end("fill-only", response.output.ok ? "kept" : "not-filled");
+    },
+  };
+}
+
+/**
+ * The tab's top document announced itself. The first one at another path took the value, unless
+ * it turns out to be the site's sign-in page (`identitySignedOut`).
+ */
+export function identityMoved(rt: Runtime, { document, path }: LiveDocument): void {
+  const { tabId, documentId, origin } = document;
+  const pressed = rt.identityPresses.get(tabId);
+  if (!pressed) return;
+  const { claim, next } = pressed;
+  if (next) {
+    if (next.documentId !== documentId || next.path !== path) rt.identityPresses.delete(tabId);
+    return;
+  }
+  if (origin === pressed.origin && path === claim.path) return;
+  pressed.next = { documentId, path };
+  void settlePress(rt, claim, "passed");
+}
+
+/**
+ * The site signed the tab out of `login`: its sign-in form shows on `live`. Right after a value
+ * was sent, that is how the site refused it, so the next login does not send it again.
+ */
+export function identitySignedOut(
+  rt: Runtime,
+  login: LoginAttemptMetadata,
+  live: LiveDocument,
+): void {
+  const { tabId } = live.document;
+  const pressed = rt.identityPresses.get(tabId);
+  if (pressed?.claim.login !== login.id) return;
+  rt.identityPresses.delete(tabId);
+  void settlePress(rt, pressed.claim, "refused");
+  log(rt, live, "shown-again", "signed-out");
+}
+
+/** The page showed an error in place after the press `id`. */
+export function identityRefused(rt: Runtime, live: LiveDocument, id: string): void {
+  const pressed = rt.identityPresses.get(live.document.tabId);
+  if (pressed?.id !== id || pressed.documentId !== live.document.documentId) return;
+  rt.identityPresses.delete(live.document.tabId);
+  void settlePress(rt, pressed.claim, "refused");
+  log(rt, live, "shown-again", "error");
+}

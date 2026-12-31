@@ -1,5 +1,4 @@
 import { fieldWords } from "@pateat/contracts";
-import { cardHintInput } from "../observation/card-words";
 import { amountIn } from "./amount";
 import {
   birthDateFields,
@@ -19,7 +18,7 @@ import {
   showsError,
   titlesBefore,
   wholeText,
-  type BirthDateContent,
+  type PageContent,
 } from "./birth-date-parts";
 import {
   accountArea,
@@ -31,22 +30,21 @@ import {
   provesConfirming,
   withoutLayout,
 } from "./birth-date-words";
+import {
+  asksBeside,
+  isValueControl,
+  oneButton,
+  ownerOf,
+  shownFields,
+  type OneButton,
+} from "./form-ask";
 import { inChrome, siteNames, titleParts } from "./money";
 import { sameWords } from "./money-signs";
 import { presenceMiss } from "./presence";
-import {
-  closestAcross,
-  composedParent,
-  containsAcross,
-  formOf,
-  queryAll,
-  readingPage,
-} from "./shadow";
+import { composedParent, formOf, queryAll, readingPage } from "./shadow";
 import { overlaid } from "./sign-in-layer";
 import { unsolvedCaptcha } from "./sign-in-state";
-import { codeMarked } from "./target-state";
 import { visible } from "./targets";
-import { buttonText, controlName, isButton, isScriptButton, scriptControls } from "./text";
 
 // A page after the login that asks for nothing but the birth date, to confirm it (ADR 0035
 // amendment of 2026-12-31; owner, 2026-12-31 04:35 UTC: Pateat fills it and submits it). Nothing
@@ -61,36 +59,12 @@ export interface BirthDatePage {
   form: HTMLFormElement | null;
 }
 
-/** A field, also a checkbox drawn by its label alone, or an element that acts as one. */
-const fieldKinds =
-  "input, select, textarea, [contenteditable]:not([contenteditable='false' i]), [role='textbox' i], [role='combobox' i], [role='listbox' i], [role='checkbox' i], [role='radio' i], [role='switch' i], [role='spinbutton' i]";
-const notFields = ["hidden", "submit", "button", "image", "reset"];
-const isDateControl = (element: Element): element is DateControl =>
-  element instanceof HTMLInputElement || element instanceof HTMLSelectElement;
-
-function shownFields(document: Document): HTMLElement[] {
-  return queryAll<HTMLElement>(document, fieldKinds).filter((element) => {
-    if (!(element instanceof HTMLElement)) return false;
-    if (element instanceof HTMLInputElement) {
-      if (notFields.includes(element.type)) return false;
-      if ([...(element.labels ?? [])].some(visible) && ["checkbox", "radio"].includes(element.type))
-        return true;
-    }
-    return visible(element);
-  });
-}
-
-const ownerOf = (element: HTMLElement): Element | null =>
-  isDateControl(element) || element instanceof HTMLTextAreaElement || isButton(element)
-    ? formOf(element)
-    : closestAcross(element, "form");
-
 /** The date's inputs, all that their form asks for, or all that the content asks for outside one. */
 interface DateForm {
   asked: HTMLElement[];
   fields: BirthDateField[];
   form: HTMLFormElement | null;
-  content: BirthDateContent;
+  content: PageContent;
 }
 
 /** The page's one form that asks for a birth date and nothing else, whatever the page says. */
@@ -98,7 +72,7 @@ function dateForm(document: Document): DateForm | undefined {
   const asked = shownFields(document);
   const forms = new Map<HTMLFormElement | null, DateControl>();
   for (const field of asked)
-    if (isDateControl(field) && !inChrome(field) && !forms.has(formOf(field)))
+    if (isValueControl(field) && !inChrome(field) && !forms.has(formOf(field)))
       forms.set(formOf(field), field);
   const found = [...forms].flatMap(([form, first]): DateForm[] => {
     const content = contentAround(first);
@@ -106,7 +80,7 @@ function dateForm(document: Document): DateForm | undefined {
     const own = asked.filter(
       (field) => ownerOf(field) === form && (form !== null || inContent(content, field)),
     );
-    const fields = own.every(isDateControl) ? birthDateFields(own) : undefined;
+    const fields = own.every(isValueControl) ? birthDateFields(own) : undefined;
     return fields ? [{ asked, fields, form, content }] : [];
   });
   return found.length === 1 ? found[0] : undefined;
@@ -125,83 +99,19 @@ export const birthDateState = (document: Document): "asked" | "refused" | undefi
   });
 
 /** Whether the page asks for anything beside the date that is a secret, or belongs to its task. */
-function asksMore({ asked, fields, content }: DateForm): boolean {
-  return asked.some((field) => {
-    if (fields.some(({ control }) => control === field)) return false;
-    if (field instanceof HTMLInputElement && (field.type === "password" || codeMarked(field)))
-      return true;
-    if (isDateControl(field) && cardHintInput(field)) return true;
-    // Another form is sent alone; a field outside every form may go with the date.
-    return ownerOf(field) === null && inContent(content, field);
-  });
-}
-
-const submits = (element: HTMLElement): boolean =>
-  (element instanceof HTMLButtonElement && element.type === "submit") ||
-  (element instanceof HTMLInputElement && ["submit", "image"].includes(element.type));
-/** All that a button is called: its text, its accessible name and its tooltip. */
-const labelsOf = (button: HTMLElement): string[] =>
-  [
-    buttonText(button),
-    controlName(button),
-    button.getAttribute("aria-label"),
-    button.getAttribute("title"),
-  ].flatMap((name) => name?.trim() || []);
-
-/** The part of the page that holds the date's inputs and a button: their form, or around them. */
-function partAround(
-  { fields, form }: DateForm,
-  buttons: readonly HTMLElement[],
-): Element | undefined {
-  if (form) return form;
-  const inputs = fields.map(({ control }) => control);
-  for (let part = composedParent(inputs[0]!); part; part = composedParent(part)) {
-    const around = part;
-    if (
-      inputs.every((input) => containsAcross(around, input)) &&
-      buttons.some((button) => containsAcross(around, button))
-    )
-      return around;
-  }
-  return undefined;
-}
+const asksMore = (date: DateForm): boolean =>
+  asksBeside(date.asked, controlsOf(date), date.content);
 
 /**
- * The one button that sends the date, whose name says nothing else: the form's only submit
- * button, or, where no native one submits it, its only button, but for those that only leave
- * the page. Any other button of the content must not be for another task.
+ * The one button that sends the date, whose name says nothing else ({@link oneButton}). Any
+ * other button of the content must not be for another task.
  */
-function submitOf(
-  document: Document,
-  date: DateForm,
-): { button: HTMLElement; part: Element } | undefined {
-  const { form, content } = date;
-  const shown = queryAll<HTMLElement>(document, `button, input, a, ${scriptControls}`).filter(
-    (element) =>
-      (isButton(element) ? element.type !== "reset" : isScriptButton(element)) && visible(element),
-  );
-  const part = partAround(date, shown);
-  if (!part) return undefined;
-  const forward = shown.filter((entry) => {
-    const names = labelsOf(entry);
-    return !names.length || !names.every(onlyLeaves);
+const submitOf = (document: Document, date: DateForm): OneButton | undefined =>
+  oneButton(document, date.content, date.form, controlsOf(date), {
+    leaves: onlyLeaves,
+    sends: onlySends,
+    other: otherPurpose,
   });
-  const own = forward.filter((button) =>
-    form ? ownerOf(button) === form : ownerOf(button) === null && containsAcross(part, button),
-  );
-  const native = form ? own.filter(submits) : [];
-  const [button, ...more] = native.length ? native : own;
-  if (
-    !button ||
-    more.length ||
-    presenceMiss(button) !== undefined ||
-    !labelsOf(button).length ||
-    !labelsOf(button).every(onlySends) ||
-    forward.some((entry) => inContent(content, entry) && labelsOf(entry).some(otherPurpose))
-  )
-    return undefined;
-  return { button, part };
-}
 
 /** The words of an address's path, query and hash. */
 function addressWords(address: URL): string {
@@ -231,7 +141,7 @@ function addressWords(address: URL): string {
 function asksToConfirm(
   document: Document,
   { fields, form, content }: DateForm,
-  { button, part: around }: { button: HTMLElement; part: Element },
+  { button, part: around }: OneButton,
   leave: readonly Element[],
 ): boolean {
   const first = fields[0]!.control;

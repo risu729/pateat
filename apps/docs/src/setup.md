@@ -215,18 +215,31 @@ pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 **Off** leaves the page alone. Pateat fills only ordinary empty, untouched
 fields; buttons, authenticator app codes, read-only fields and fields that
 advance or submit as you type stay with you. Review the form and press its
-button yourself.
+button yourself, except on the two kinds of page below.
 
-One page is different: when a site asks for nothing but your birth date after
-that login, to confirm it, Pateat under **Fill only** fills it in and also
-presses the page's button. It takes the birth date you linked to the login item,
-or else a field of that item named as a birth date, or else the one in your
-identities and secure notes when they all hold the same date. Some sites hold
-another birth date; save that one in a field of the site's login item. Pateat
-does this once per login. If the page shows again, shows an error or signs you
-out, the site refused the date, and the page is left to you. It is also left to
-you when it already shows an error, asks for anything else, or does not clearly
-say that it only confirms your birth date.
+A page that only confirms who you are is also submitted: one with a single
+field, for your password, a second password or a secret answer, whose heading or
+title says that it confirms you, and whose button says no more than "Confirm",
+"Continue" or the like. Pateat presses that button once per login, and only when
+you came to the page by links or by its address, with no form sent and no other
+button pressed on the way. It leaves the button to you when the page names a
+transfer, an order, a deletion, a cancellation, a change, a registration or a
+setting, shows an amount, an error or a CAPTCHA, or when anything is unclear. A
+wrong value is sent once. If the page then shows again, the site refused the
+value, and Pateat does not send it again. Pateat may miss a purpose that a page
+names in other words or only in a picture; set **Verification while signed in**
+to **Off** for a site where nothing should be submitted.
+
+The other kind asks for your birth date: when a site asks for nothing but your
+birth date after that login, to confirm it, Pateat under **Fill only** fills it
+in and also presses the page's button. It takes the birth date you linked to the
+login item, or else a field of that item named as a birth date, or else the one
+in your identities and secure notes when they all hold the same date. Some sites
+hold another birth date; save that one in a field of the site's login item.
+Pateat does this once per login. If the page shows again, shows an error or
+signs you out, the site refused the date, and the page is left to you. It is
+also left to you when it already shows an error, asks for anything else, or does
+not clearly say that it only confirms your birth date.
 
 An item that asks for the master password asks again for each verification page,
 and fills that page once you enter it. If a master password window for another

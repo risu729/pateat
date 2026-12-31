@@ -311,6 +311,13 @@ export const LOG_EVENTS = {
     level: "info",
     fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
   },
+  // A verification page after the login, asked whether it only confirms the person (ADR 0035
+  // amendment of 2026-12-31): whether its button was pressed or why not, never a text of the
+  // page. Kept on the device.
+  "login.identity-page": {
+    level: "info",
+    fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
+  },
   "login.code-wait": {
     level: "info",
     fields: {

@@ -16,7 +16,8 @@ import {
 import { visible } from "./targets";
 import { collapseText, isButton, renderedText, shown } from "./text";
 
-// The parts of a page that asks for the birth date (ADR 0035 amendment of 2026-12-31): the
+// The parts of a page that asks for the birth date, or for another value that confirms who the
+// person is (`identity-page.ts`, ADR 0035 amendments of 2026-12-31): the
 // content its inputs stand in, what stands beside it on every page of a site, the texts of the
 // content, and the errors it shows.
 
@@ -27,7 +28,7 @@ const asides = "aside, [role='complementary' i], dialog, [role$='dialog' i]";
 const besides = `${asides}, nav, [role='navigation' i], [role='menu' i], [role='search' i], search`;
 const lists = "ul, ol, menu, [role='list' i]";
 /** Names a site gives to what it shows beside each page's content. */
-const besideNames =
+export const besideNames =
   /\b(?:footer|nav|navbar|sidenav|sidebar|cookies?|newsletter|chat|chatbot|drawer)\b/iu;
 const menuNames = /\b(?:side|sidenav|sidebar|nav|navbar|menu|drawer)\b/iu;
 const namesOf = (element: Element) =>
@@ -40,8 +41,8 @@ const namesOf = (element: Element) =>
 /** Whether a list is a menu: it holds two or more links that lead elsewhere, or is named so. */
 const isMenu = (list: Element) => leading(list) >= 2 || menuNames.test(namesOf(list));
 
-/** The content around the date's inputs, and what stands in it beside them on each page. */
-export interface BirthDateContent {
+/** The content around a form's inputs, and what stands in it beside them on each page. */
+export interface PageContent {
   root: Element;
   beside: ReadonlySet<Element>;
 }
@@ -52,7 +53,10 @@ export interface BirthDateContent {
  * itself stands beside the content or in a dialog, whose page behind it is not the one that
  * asks.
  */
-export function contentAround(input: DateControl): BirthDateContent | undefined {
+export function contentAround(
+  input: HTMLElement,
+  { names = besideNames }: { names?: RegExp } = {},
+): PageContent | undefined {
   if (inChrome(input) || closestAcross(input, asides)) return undefined;
   const document = input.ownerDocument;
   const main = closestAcross(input, "main, [role='main' i]");
@@ -73,7 +77,7 @@ export function contentAround(input: DateControl): BirthDateContent | undefined 
       for (const sibling of parent ? elementProperty(parent, "children") : []) {
         if (sibling === at || queryAll(sibling, "h1").length) continue;
         const { position } = document.defaultView!.getComputedStyle(sibling);
-        if (["fixed", "sticky"].includes(position) || besideNames.test(namesOf(sibling)))
+        if (["fixed", "sticky"].includes(position) || names.test(namesOf(sibling)))
           beside.add(sibling);
       }
     }
@@ -81,7 +85,7 @@ export function contentAround(input: DateControl): BirthDateContent | undefined 
 }
 
 /** Whether `element` stands in the content, and not in what is beside it. */
-export function inContent({ root, beside }: BirthDateContent, element: Element): boolean {
+export function inContent({ root, beside }: PageContent, element: Element): boolean {
   if (!containsAcross(root, element)) return false;
   for (let at: Element | null = element; at && at !== root; at = composedParent(at))
     if (beside.has(at)) return false;
@@ -132,7 +136,7 @@ const sentences = (text: string): string[] =>
  */
 export function sentencesOf(
   part: Element,
-  { beside }: BirthDateContent,
+  { beside }: PageContent,
   { until, leave = [] }: { until?: Element; leave?: Iterable<Element> } = {},
 ): string[] | undefined {
   const alone = [
@@ -150,7 +154,7 @@ export function sentencesOf(
 }
 
 /** The text of the content with its links and buttons, for the amounts it shows. */
-export const wholeText = ({ root, beside }: BirthDateContent): string =>
+export const wholeText = ({ root, beside }: PageContent): string =>
   renderedText(root, readLimit, { leave: beside }) ?? "";
 
 const attribute = (element: Element, name: string) =>
@@ -200,11 +204,7 @@ function styled(element: Element): string[] {
  * What the pictures in `part` of the content say, and with `drawn` also the text that styles
  * draw there.
  */
-export function picturedIn(
-  part: Element,
-  content: BirthDateContent,
-  { drawn = false } = {},
-): string[] {
+export function picturedIn(part: Element, content: PageContent, { drawn = false } = {}): string[] {
   const own = (element: Element) => inContent(content, element);
   return [
     ...queryAll(part, pictures).filter(own).flatMap(pictureNames),
@@ -218,7 +218,7 @@ export function picturedIn(
 const regions =
   "main, section, article, fieldset, [role='main' i], [role='region' i], [role='group' i], [role='form' i]";
 /** The names given to the form and to the regions around `input`. */
-export function regionNames(input: DateControl, form: Element | null): string[] {
+export function regionNames(input: HTMLElement, form: Element | null): string[] {
   const names = form ? [givenName(form)] : [];
   for (let at = composedParent(input); at; at = composedParent(at))
     if (at !== form && Element.prototype.matches.call(at, regions)) names.push(givenName(at));
@@ -236,7 +236,7 @@ interface TextBlock {
 /** The texts before `input` in `part` of the content, but those of `leave`, links and buttons. */
 function textBlocks(
   part: Element,
-  content: BirthDateContent,
+  content: PageContent,
   input: DateControl,
   leave: readonly Element[],
 ): TextBlock[] {
@@ -289,7 +289,7 @@ const titleLimit = 80;
  * directly before the part.
  */
 export function titlesBefore(
-  content: BirthDateContent,
+  content: PageContent,
   part: Element,
   input: DateControl,
   leave: readonly Element[],
@@ -321,8 +321,8 @@ export function titlesBefore(
  * a picture, has its accessible name; one that has none either is an empty text, of no known kind.
  */
 export function headingsOf(
-  content: BirthDateContent,
-  input: DateControl,
+  content: PageContent,
+  input: HTMLElement,
 ): { heads: string[]; others: string[] } {
   const document = input.ownerDocument;
   const names = siteNames(document);
@@ -348,10 +348,21 @@ const errorPlaces = `${errorNames}, [class*='validation' i], [data-valmsg-for], 
 const wrongMarks = ".has-error, .is-invalid, .input-validation-error, [aria-invalid='true' i]";
 const alerts = "[role~='alert' i], [aria-live='assertive' i]";
 
+/** Which sentences a page says to ask for its value, and which that one was wrong. */
+export interface ErrorWords {
+  asks: (text: string) => boolean;
+  refuses: (text: string) => boolean;
+}
+const birthDateErrors: ErrorWords = {
+  asks: (text) => birthDateSaying(text) !== undefined,
+  refuses: saysError,
+};
+
 /** The elements that show an error beside the inputs, or a place for one that has a text. */
 export function errorElements(
-  content: BirthDateContent,
+  content: PageContent,
   inputs: readonly DateControl[],
+  { asks }: ErrorWords = birthDateErrors,
 ): Element[] {
   const named = inputs.flatMap((input) =>
     (input.getAttribute("aria-errormessage") ?? "")
@@ -364,7 +375,7 @@ export function errorElements(
       queryAll(element, "input, select, textarea, button").length === 0 &&
       !isButton(element) &&
       sentences(renderedText(element, readLimit, { separator: "\n" }) ?? "").some(
-        (text) => birthDateSaying(text) === undefined,
+        (text) => !asks(text),
       ),
   );
 }
@@ -375,7 +386,11 @@ export function errorElements(
  * jQuery Validate do, or a sentence of the content says so. What the page asks for, repeated in
  * an alert, is no error, nor is its title, which some sites announce so.
  */
-export function showsError(content: BirthDateContent, inputs: readonly DateControl[]): boolean {
+export function showsError(
+  content: PageContent,
+  inputs: readonly DateControl[],
+  words: ErrorWords = birthDateErrors,
+): boolean {
   const [first] = inputs;
   if (!first) return false;
   const document = first.ownerDocument;
@@ -384,14 +399,14 @@ export function showsError(content: BirthDateContent, inputs: readonly DateContr
     inputs.some(
       (input) => closestAcross(input, wrongMarks) !== null || input.validity.customError,
     ) ||
-    errorElements(content, inputs).length > 0 ||
+    errorElements(content, inputs, words).length > 0 ||
     queryAll<HTMLElement>(document, alerts).some((alert) => {
       const text = renderedText(alert, readLimit, { separator: "\n" }) ?? "";
       return (
         text.replaceAll(/\s+/gu, " ").trim() !== document.title.trim() &&
-        sentences(text).some((sentence) => birthDateSaying(sentence) === undefined)
+        sentences(text).some((sentence) => !words.asks(sentence))
       );
     }) ||
-    said?.some(saysError) === true
+    said?.some(words.refuses) === true
   );
 }

@@ -7,6 +7,7 @@ import {
   START_HANDLER_KINDS,
 } from "@pateat/contracts";
 import { entryMisses, otherMisses } from "../../page/account-list";
+import { pressKinds } from "../../page/identity-signs";
 import { moneySignsSchema } from "../../page/money-signs";
 import { id, path } from "./primitives";
 import { loginReadinessSchema, shownLaterSchema, startMissSchema } from "./readiness";
@@ -353,7 +354,8 @@ export const readySchema = v.strictObject({
   choices: v.optional(v.literal(true)),
   /**
    * A login ran in this tab, so the document says what each page it shows says of money
-   * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30).
+   * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30) and how it was reached
+   * (`pageReachSchema`, amendment of 2026-12-31).
    */
   pageMoney: v.optional(v.literal(true)),
 });
@@ -371,6 +373,17 @@ export const pageMoneySchema = v.strictObject({
   pressed: v.optional(v.literal(true)),
   back: v.optional(v.literal(true)),
 });
+/**
+ * How the page a top document shows on `path` was reached (ADR 0035 amendment of 2026-12-31): how
+ * the browser came to show the document, that it shows another path in place, or what kind of
+ * thing was pressed on it. No text, link or address is sent.
+ */
+const reachMessage = { version: v.literal(1), type: v.literal("login.document.page-reach"), path };
+export const pageReachSchema = v.union([
+  v.strictObject({ ...reachMessage, shown: v.picklist(["navigate", "reload", "back"]) }),
+  v.strictObject({ ...reachMessage, moved: v.picklist(["on", "back"]) }),
+  v.strictObject({ ...reachMessage, press: v.picklist([...pressKinds, "form"]) }),
+]);
 /**
  * The top document shows, on `path`, a page that asks only for the birth date (ADR 0035
  * amendment of 2026-12-31): `empty`, to confirm it, so that Pateat may fill it; `refused`, with
@@ -490,4 +503,23 @@ export const birthDateAuthorizeSchema = v.strictObject({
   fillId: id,
   stage: v.picklist(["type", "press"]),
   destinations: v.pipe(v.array(v.pipe(v.string(), v.maxLength(8192))), v.maxLength(32)),
+});
+/**
+ * Asks, right before the one button of a page that only confirms the person is pressed, whether
+ * `login.identity.press` may still do so and may send its form to `destinations`, the ones off
+ * the document's origin (ADR 0035 amendment of 2026-12-31).
+ */
+export const identityAuthorizeSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.identity.authorize"),
+  token: id,
+  pressId: id,
+  destinations: v.pipe(v.array(v.pipe(v.string(), v.maxLength(8192))), v.maxLength(32)),
+});
+/** The page shows an error in place after its button was pressed: it refused the value. */
+export const identityRefusedSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.identity.refused"),
+  token: id,
+  pressId: id,
 });

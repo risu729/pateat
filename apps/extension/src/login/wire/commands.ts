@@ -358,6 +358,43 @@ export const commandSchema = v.variant("type", [
     account: v.optional(v.strictObject({ username: v.pipe(v.string(), v.maxLength(4096)) })),
   }),
   /**
+   * Whether the page on `path` only confirms who the person is by `value` in the one field
+   * `target` names, still empty (ADR 0035 amendment of 2026-12-31). From then on the document
+   * notes whether the page sends its form by itself.
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.identity.look"),
+    token: id,
+    pressId: id,
+    path,
+    origin: loginOriginSchema,
+    target: loginFieldTargetSchema,
+    /** The login's password, or the vault field by its name and the question it answers. */
+    value: v.union([
+      v.strictObject({ password: v.literal(true) }),
+      v.strictObject({
+        name: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+        question: v.optional(questionSchema),
+      }),
+    ]),
+  }),
+  /**
+   * Presses the one button of the page that `login.identity.look` found, once, now that Pateat
+   * typed `value` into its field. The document reads the page anew and asks right before it
+   * presses (`identityAuthorizeSchema`).
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.identity.press"),
+    token: id,
+    pressId: id,
+    expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+    value: v.pipe(v.string(), v.minLength(1), v.maxLength(4096)),
+    /** The login item's username: the page must not show another account. */
+    account: v.optional(v.strictObject({ username: v.pipe(v.string(), v.maxLength(4096)) })),
+  }),
+  /**
    * Which of the login item's answer fields, each by its name or by the question the owner
    * confirmed for it, is the secret question shown beside `target` (ADR 0061); page text
    * never leaves the document.

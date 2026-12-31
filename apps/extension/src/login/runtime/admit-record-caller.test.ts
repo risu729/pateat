@@ -121,6 +121,7 @@ function harness(entry = record()) {
     firstCodes: new Map(),
     rejectedAsks: new Set(),
     birthDates: { submitted: new Map() },
+    identityPresses: new Map(),
     stoppedAsks: new Set(),
     restarts: new Set(),
     askFills: new Set(),

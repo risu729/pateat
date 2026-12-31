@@ -12,7 +12,9 @@ import type { AskedQuestion } from "../wire";
 import type { ConfirmVisit, LiveDocument } from "./types";
 import type { Runtime } from "./state";
 import type { ConfirmPick } from "./confirm-pick-scope";
+import type { IdentityWork } from "./identity-press";
 import { frameKey } from "./steps";
+import { MAX_PRESS_CLAIMS, pressClaimSchema, type PressClaim } from "./identity-claims";
 
 const KEY = "session:pateat.confirm-fills.v1" as const;
 const proofSchema = v.strictObject({
@@ -34,6 +36,7 @@ const claimSchema = v.strictObject({
 const schema = v.strictObject({
   proofs: v.pipe(v.array(proofSchema), v.maxLength(100)),
   claims: v.pipe(v.array(claimSchema), v.maxLength(512)),
+  presses: v.optional(v.pipe(v.array(pressClaimSchema), v.maxLength(MAX_PRESS_CLAIMS))),
 });
 type Proof = v.InferOutput<typeof proofSchema>;
 type Claim = v.InferOutput<typeof claimSchema>;
@@ -125,6 +128,8 @@ export type ConfirmWork = {
    * nothing else names (`findAnswer`), and what the page must still ask as it is typed.
    */
   answer?: LoginBindingTemplate[number] & { ask: AskedQuestion };
+  /** The press that follows the fill of a page that only confirms the person. */
+  press?: IdentityWork;
   /** Where a fill that stopped stopped, for its log row only (ADR 0035 delivery 3). */
   stoppedAt?: ConfirmStop;
   cancelled: boolean;
@@ -164,6 +169,8 @@ export function createConfirmState() {
   const state = {
     proofs: [] as Proof[],
     claims: [] as Claim[],
+    /** Which values went to a page that only confirms the person (`identity-claims.ts`). */
+    presses: [] as PressClaim[],
     work: new Map<number, ConfirmWork>(),
     /** Each tab's latest **Fill** press from the popup, in memory only. */
     picks: new Map<number, ConfirmPick>(),
@@ -204,6 +211,7 @@ export function createConfirmState() {
       }
       state.proofs = parsed.output.proofs;
       state.claims = parsed.output.claims;
+      state.presses = parsed.output.presses ?? [];
       return undefined;
     })
     .catch(() => {
@@ -212,11 +220,12 @@ export function createConfirmState() {
   return state;
 }
 
-async function write(rt: Runtime): Promise<void> {
+export async function writeConfirmState(rt: Runtime): Promise<void> {
   const state = rt.confirmFill;
   state.queue = state.queue.then(async () => {
     if (!state.healthy) throw new Error("confirmation-storage-failed");
-    await storage.setItem(KEY, { proofs: state.proofs, claims: state.claims });
+    const { proofs, claims, presses } = state;
+    await storage.setItem(KEY, { proofs, claims, ...(presses.length ? { presses } : {}) });
     return undefined;
   });
   try {
@@ -254,7 +263,7 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
     connectionId: metadata.account.connectionId,
     itemId: metadata.account.itemId,
   });
-  await write(rt);
+  await writeConfirmState(rt);
   rt.options.cardPage?.ready(metadata.document.tabId);
 }
 
@@ -270,7 +279,7 @@ export async function claimBirthDate(rt: Runtime, id: string): Promise<boolean> 
   const proof = rt.confirmFill.proofs.find((entry) => entry.id === id);
   if (!rt.confirmFill.healthy || !proof || proof.birthDate) return false;
   proof.birthDate = true;
-  await write(rt);
+  await writeConfirmState(rt);
   return true;
 }
 
@@ -361,7 +370,7 @@ export async function releaseConfirmClaim(rt: Runtime, key: string): Promise<voi
   const state = rt.confirmFill;
   const before = state.claims.length;
   state.claims = state.claims.filter((entry) => entry.key !== key);
-  if (state.claims.length !== before) await write(rt);
+  if (state.claims.length !== before) await writeConfirmState(rt);
 }
 
 /** Claim before any read/delivery; an unknown acknowledgement is never replayed. */
@@ -382,7 +391,7 @@ export async function claimConfirm(rt: Runtime, work: ConfirmWork, key: string):
     document: work.live.document,
     ...(top === undefined ? {} : { top }),
   });
-  await write(rt);
+  await writeConfirmState(rt);
   return !work.cancelled && state.work.get(work.live.document.tabId) === work;
 }
 
@@ -478,7 +487,7 @@ function dropPick(rt: Runtime, tabId: number): void {
 function update(rt: Runtime, change: (state: { proofs: Proof[]; claims: Claim[] }) => boolean) {
   void rt.confirmFill.loaded
     .then(async () => {
-      if (change(rt.confirmFill)) await write(rt);
+      if (change(rt.confirmFill)) await writeConfirmState(rt);
       return undefined;
     })
     .catch(() => undefined);
@@ -505,6 +514,7 @@ export function forgetConfirmTab(rt: Runtime, tabId: number): void {
   rt.birthDates.work.delete(tabId);
   rt.birthDates.submitted.delete(tabId);
   rt.birthDates.waiting.delete(tabId);
+  rt.identityPresses.delete(tabId);
   update(rt, (state) => {
     const proofs = state.proofs.filter((entry) => entry.tabId !== tabId);
     const claims = state.claims.filter((entry) => entry.tabId !== tabId);

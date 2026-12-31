@@ -68,17 +68,17 @@ const helping = gi(
 /** A person's age, as in "Are you 18?", "18+" and "18 years required", which is no help. */
 const asksAge = /\bare\s+you\b|\byou(?:'re|\s+are)\s+\d|\b\d{1,3}\s*(?:\+|(?:years?|yrs?)\b)/iu;
 
-const straight = (text: string) =>
+export const straight = (text: string) =>
   text
     .normalize("NFKC")
     .replaceAll(/[\u2018\u2019]/gu, "'")
     .replaceAll(/[\u201C\u201D]/gu, '"')
     .replaceAll(/\s+/gu, " ")
     .trim();
-const without = (text: string, ...words: RegExp[]) =>
+export const without = (text: string, ...words: RegExp[]) =>
   words.reduce((left, word) => left.replaceAll(word, " "), text);
 const nothingIn = (text: string) => !/[\p{L}\p{N}]/u.test(text);
-const has = (words: RegExp, text: string) => text.search(words) !== -1;
+export const has = (words: RegExp, text: string) => text.search(words) !== -1;
 
 /**
  * Words of anything else a page may want a birth date for: to end, change, share, sign, ask for
@@ -110,7 +110,7 @@ export const ofOthers = (raw: string): boolean =>
   has(othersWords, without(straight(raw), /\bpatient\s+(?:privacy|confidentiality)\b/giu));
 
 /** What holds only in some case, as "If your date of birth is wrong, …". */
-const conditions =
+export const conditions =
   /\b(?:if|when|in case|should)\b[^,.;]*|[^。、]*(?:場合|ときは|時は)(?:は|に)?/giu;
 /** Whether a sentence says that a value was refused, or that few attempts are left. */
 export function saysError(raw: string): boolean {

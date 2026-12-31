@@ -11,17 +11,13 @@ import {
 import { birthDatePage, birthDateState } from "../page/birth-date-page";
 import { fillBaseline, rejectsFill } from "../page/fill-checks";
 import { fillTouched } from "../page/fill-edits";
-import {
-  clickDestinations,
-  formDestinations,
-  submitterDestinations,
-} from "../page/form-destination";
 import { nextFrame } from "../page/frames";
 import { settled } from "../page/quiet";
 import { pressElement } from "../page/script-url-click";
 import { stopSiteValues } from "../page/site-values";
 import { disabledControl } from "../page/target-state";
 import { sendMessage } from "../messaging/protocol";
+import { otherOrigins, pressable, pressDestinations } from "./content-press-ready";
 import { enter, lookOnChange, offerQuietMs, offerWaitMs, pagePath } from "./content-dom";
 import type { birthDateFillResultSchema, commandSchema } from "./wire";
 
@@ -126,22 +122,6 @@ export function createBirthDateWatch(context: Context, top = window.top === wind
 /** The page sent its form before Pateat pressed anything. */
 const submitted: Result = { ok: true, itself: true };
 
-/** Resolves true once `button` can be pressed, or false at `until`: a page may wait for the date. */
-function pressable(button: HTMLElement, until: number): Promise<boolean> {
-  if (!disabledControl(button)) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const end = (usable: boolean) => {
-      clearTimeout(limit);
-      watch.stop();
-      resolve(usable);
-    };
-    const watch = lookOnChange(document, () => {
-      if (!disabledControl(button)) end(true);
-    });
-    const limit = setTimeout(() => end(false), Math.max(0, until - Date.now()));
-  });
-}
-
 /**
  * Types the date into the page's inputs and presses its one button. The page is read anew
  * before each input and right before the press, its words too, and must stay the same but for the
@@ -181,13 +161,7 @@ export async function fillBirthDate(context: Context, command: Command): Promise
     const controls = fields.map(({ control }) => control);
     if (!untouched(fields)) return refused("edited");
     if (!fields.every((field) => fitsDate(field, date))) return refused("value-unfit");
-    // Every control that can submit the form counts, as a pressed Enter uses its default
-    // button (ADR 0051).
-    const destinations = () => [
-      ...controls.flatMap((control) => formDestinations(control, "fill")),
-      ...submitterDestinations(controls),
-      ...clickDestinations(button),
-    ];
+    const destinations = () => pressDestinations(controls, button);
     const before = destinations();
     if (before.some((entry) => entry.kind === "refused")) return refused("destination");
     const same = (typing = false) => {
@@ -211,9 +185,7 @@ export async function fillBirthDate(context: Context, command: Command): Promise
         token: context.token,
         fillId: command.fillId,
         stage,
-        destinations: [
-          ...new Set(before.flatMap((entry) => (entry.kind === "other-origin" ? [entry.url] : []))),
-        ],
+        destinations: otherOrigins(before),
       }).catch(() => undefined)) === true;
     const otherAccount = () =>
       username !== undefined &&

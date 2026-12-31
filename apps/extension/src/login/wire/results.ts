@@ -6,6 +6,7 @@ import {
   logoutTargetSchema,
 } from "@pateat/contracts";
 import { entryMisses, type ListMiss } from "../../page/account-list";
+import { identityMisses } from "../../page/identity-signs";
 import { alertMisses } from "../../page/sign-in-state";
 import { hostList, href, id, targetCheckSchema, targetStateSchema } from "./primitives";
 import { LATER_MISSES } from "./readiness";
@@ -422,6 +423,38 @@ export const birthDateFillResultSchema = v.variant("ok", [
       // After it was typed.
       "value-refused",
       "button-disabled",
+      "not-pressed",
+    ]),
+  }),
+]);
+/**
+ * The answer to `login.identity.look` (ADR 0035 amendment of 2026-12-31): whether the page only
+ * confirms who the person is, or why it is not known to (`IdentityMiss`); `field-missing` when
+ * the field is not the only one its target names. Nothing of the page's text is in it.
+ */
+export const identityLookResultSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true) }),
+  v.strictObject({
+    ok: v.literal(false),
+    reason: v.picklist([...identityMisses, "field-missing", "destination", "page-changed"]),
+  }),
+]);
+/**
+ * The answer to `login.identity.press`: the button was pressed, or the page sent its form
+ * `itself` once the value was in, or why neither.
+ */
+export const identityPressResultSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true), itself: v.optional(v.literal(true)) }),
+  v.strictObject({
+    ok: v.literal(false),
+    reason: v.picklist([
+      ...identityMisses,
+      "edited",
+      "other-account",
+      "page-changed",
+      "value-refused",
+      "button-disabled",
+      "not-allowed",
       "not-pressed",
     ]),
   }),

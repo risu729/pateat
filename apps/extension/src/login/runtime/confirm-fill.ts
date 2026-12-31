@@ -40,6 +40,7 @@ import { authorizeConfirmCode } from "./confirm-code-fill";
 import { readAfterLogin } from "./field-read";
 import { authorizeMovedCode } from "./moved-code";
 import { pageAsksForCode } from "./confirm-code-wait";
+import { preparePress } from "./identity-press";
 import { heldSettings } from "./plan-2";
 import { OBSERVED_TARGETS_MAX } from "./sign-in-fill";
 import { accountDestinationRefusal } from "./step-destination";
@@ -54,7 +55,10 @@ import type { Runtime } from "./state";
 import type { LiveDocument, Sender } from "./types";
 
 type Fill = Extract<LoginStep, { kind: "fill" }>;
-/** A safe fill on this path; no button, keypad, code or effectful input is executable. */
+/**
+ * A safe fill on this path; no button, keypad, code or effectful input is executable. The button
+ * of a page that only confirms the person is no recipe's step (`identity-press.ts`).
+ */
 export function confirmationSteps(
   recipe: LoginRecipe,
   path: string,
@@ -318,6 +322,8 @@ export async function fillConfirmation(
       question?: AskedQuestion;
     }[] = [];
     let account: { username: string } | undefined;
+    let press: Exclude<Awaited<ReturnType<typeof preparePress>>, "refused">;
+    let answered: v.SafeParseResult<typeof executionResultSchema> | undefined;
     const read = (fieldId: string) =>
       readAfterLogin(
         rt,
@@ -363,6 +369,9 @@ export async function fillConfirmation(
         if (!confirmCurrent(rt, work)) return stop("changed");
         if (value) account = { username: value };
       }
+      const prepared = await preparePress(rt, work, plan, step, values);
+      if (prepared === "refused") return stop("value");
+      press = prepared;
       const latest = await confirmPlan(rt, work, recipe, slots);
       // The later plan read everything again, so a sync since the earlier one is no change.
       if (!latest || !sameAuthority(plan, latest) || !latest.fence()) return stop("changed");
@@ -381,6 +390,7 @@ export async function fillConfirmation(
         expiresAt: Date.now() + LOGIN_OPERATION_MS,
       };
       work.operation = operation;
+      press?.typing();
       const response = v.safeParse(
         executionResultSchema,
         await send(rt, work.live, {
@@ -390,6 +400,7 @@ export async function fillConfirmation(
           ...(account ? { account } : {}),
         }).catch(() => undefined),
       );
+      answered = response;
       if (!confirmCurrent(rt, work)) return stop("changed");
       const ok =
         response.success &&
@@ -398,12 +409,15 @@ export async function fillConfirmation(
         response.output.documentId === work.live.document.documentId;
       // The evaluation rows are logged when the fill settles (`settleConfirmFill`).
       if (!ok) return stop("delivery");
-      return response.output.mutation === "none" ? "kept" : "filled";
+      if (response.output.mutation === "none") return "kept";
+      await press?.run(values[0]?.value ?? "", operation.expiresAt, account?.username);
+      return "filled";
     } catch (error) {
       // A remote vault did not give a value: nothing went to the page.
       if (!(error instanceof RemoteReadError)) throw error;
       return stop(confirmCurrent(rt, work) ? "value" : "changed");
     } finally {
+      await press?.done(answered);
       for (const value of values) value.value = "";
       if (account) account.username = "";
       delete work.operation;

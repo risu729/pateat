@@ -92,6 +92,7 @@ import {
 } from "./passkey";
 import { decideReverification, leftLogin } from "./passkey-reverify";
 import { installPageMoney } from "./page-money";
+import { installPageReach } from "./page-reach";
 import { passkeyAnsweredStep } from "./passkey-answered-step";
 import { openedElsewhere } from "./passkey-unasked";
 import type { PageRead, ReverificationPage } from "../../passkeys/runtime-shared";
@@ -590,6 +591,7 @@ function startRuntime(rt: Runtime) {
   installSsoLifecycle(rt);
   installLoginWindows(rt);
   installPageMoney(rt);
+  installPageReach(rt);
   browser.tabs.onRemoved.addListener((tabId) => forgetTab(rt, tabId, true));
   // A tab or popup window opened meanwhile may ask for the passkey itself (ADR 0034). Chrome
   // names no opener for a popup window, so one counts for each tab with a login.

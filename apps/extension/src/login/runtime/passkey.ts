@@ -163,7 +163,10 @@ export function passkeyAnswered(
   const running = recordFor(rt, tabId, siteOrigin);
   const outside = !running || terminal(running) || idle(running);
   // The page that got a running login's answer is that login's own (ADR 0035, 2026-12-30).
-  if (running && !outside) void rt.options.pageMoney?.loginActed(tabId, running.id, true);
+  if (running && !outside) {
+    void rt.options.pageMoney?.loginActed(tabId, running.id, true);
+    void rt.options.pageReach?.loginActed(tabId);
+  }
   // The login of the tab's origin signed with its own item's passkey (ADR 0055, amended
   // 2026-11-18); one that just completed takes it as its second factor.
   // A login whose tab moved to the page that asked, on another origin, is the tab's own.

@@ -7,7 +7,7 @@ import {
 } from "@pateat/contracts";
 import type { Runtime } from "./state";
 import { selfSubmitStep } from "./steps";
-import type { Execution, KeypadPress } from "./types";
+import type { Execution, KeypadPress, LiveDocument } from "./types";
 
 /**
  * Whether the step, once delivered, may send the site a credential Pateat typed: a submit,
@@ -56,11 +56,13 @@ export function noteCredentialSent(
   operation: LoginOperation,
   press?: Pick<KeypadPress, "stepIndex">,
 ): void {
-  const { credentialSent, signingIn, pageMoney } = rt.options;
-  if (!(credentialSent || signingIn || pageMoney)) return;
+  const { credentialSent, signingIn, pageMoney, pageReach } = rt.options;
+  if (!(credentialSent || signingIn || pageMoney || pageReach)) return;
   const sends = sendsCredential(run, operation, press);
   // The page is the login's own, so what it says of money names the site (ADR 0035).
   void pageMoney?.loginActed(run.live.document.tabId, run.metadata.id, sends);
+  // What it leads to is reached by the login alone (ADR 0035 amendment of 2026-12-31).
+  void pageReach?.loginActed(run.live.document.tabId, topPageOf(run.live));
   if (!sends) return;
   const { account, pageOrigin } = run.metadata;
   const origins = new Set([account.origin, pageOrigin ?? account.origin]);
@@ -72,6 +74,10 @@ export function noteCredentialSent(
       // Never changes the login.
     }
 }
+
+/** The document as the tab's page, unless it is a frame's. */
+const topPageOf = ({ document: { frameId, documentId }, path }: LiveDocument) =>
+  frameId === 0 ? { documentId, path } : undefined;
 
 /** Tells `options.signingIn` that `login` at `origins` may be signing in now (ADR 0095). */
 export function noteSigningIn(rt: Runtime, login: string, origins: Iterable<string>): void {
@@ -92,5 +98,6 @@ export function notePersonSubmitted(rt: Runtime, document: LoginDocument): void 
   if (!sameLoginDocument(run.live.document, document)) return;
   const { id, account, pageOrigin } = run.metadata;
   void rt.options.pageMoney?.loginActed(document.tabId, id, true);
+  void rt.options.pageReach?.loginActed(document.tabId, topPageOf(run.live));
   noteSigningIn(rt, id, new Set([account.origin, pageOrigin ?? account.origin]));
 }

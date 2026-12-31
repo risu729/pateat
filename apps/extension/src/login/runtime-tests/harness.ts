@@ -265,6 +265,8 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       codeWaits?: Parameters<typeof createLoginRuntime>[1]["codeWaits"];
       /** Whether the tab's pages may move money (ADR 0035 amendment of 2026-12-30). */
       pageMoney?: Parameters<typeof createLoginRuntime>[1]["pageMoney"];
+      /** How the tab's pages were reached (ADR 0035 amendment of 2026-12-31). */
+      pageReach?: Parameters<typeof createLoginRuntime>[1]["pageReach"];
     } = {},
   ) {
     const customFields = (fields: CustomField[]) =>
@@ -540,6 +542,7 @@ export function createRuntimeTestHarness(fake: ReturnType<typeof createBrowserFa
       ...(live.sso ? { sso: live.sso } : {}),
       ...(live.codeWaits ? { codeWaits: live.codeWaits } : {}),
       ...(live.pageMoney ? { pageMoney: live.pageMoney } : {}),
+      ...(live.pageReach ? { pageReach: live.pageReach } : {}),
       ...(live.badge
         ? { badge: live.badge }
         : live.spin

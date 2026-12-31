@@ -51,6 +51,7 @@ export {
   codeFieldSchema,
   codePressSchema,
   pageMoneySchema,
+  pageReachSchema,
   codeAskedSchema,
   choiceCodeSchema,
   codeTypedSchema,
@@ -69,6 +70,8 @@ export {
   detailAuthorizeSchema,
   birthDateShownSchema,
   birthDateAuthorizeSchema,
+  identityAuthorizeSchema,
+  identityRefusedSchema,
 } from "./wire/messages";
 export { commandSchema } from "./wire/commands";
 export {
@@ -93,6 +96,8 @@ export {
   entryInspectResultSchema,
   entryPressResultSchema,
   birthDateFillResultSchema,
+  identityLookResultSchema,
+  identityPressResultSchema,
   timedOutLookResultSchema,
   timedOutPressResultSchema,
   logoutClickResultSchema,

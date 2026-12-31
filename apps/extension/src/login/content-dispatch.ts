@@ -235,6 +235,14 @@ export function createContentListener(context: ContentSession) {
       void fillBirthDate(context, command).then(respond, () => respond({ ok: false }));
       return true;
     }
+    if (command.type === "login.identity.look" || command.type === "login.identity.press") {
+      const { lookIdentity, pressIdentity } = context.pageWatches;
+      // The value and the username never leave this handler.
+      void (
+        command.type === "login.identity.look" ? lookIdentity(command) : pressIdentity(command)
+      ).then(respond, () => respond({ ok: false }));
+      return true;
+    }
     // The watch of a sent code's input runs until the login ends, its bound or the person's
     // typing; the code's fill reads what it saw (ADR 0092).
     if (command.type === "login.sent-code.watch") {
@@ -854,6 +862,7 @@ export function createContentListener(context: ContentSession) {
       );
       return false;
     }
+    context.pageWatches.loginActs();
     executeNative(context, command, respond);
     return true;
   };

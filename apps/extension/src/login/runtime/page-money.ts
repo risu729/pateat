@@ -12,7 +12,7 @@ import type { Sender } from "./types";
 // of the login's site report.
 
 /** The top document that sent a message, as the browser names it. */
-function topPage(sender: Sender) {
+export function topPage(sender: Sender) {
   const { tab, frameId, documentId, url } = sender;
   const origin = senderDocumentOrigin(sender);
   if (
@@ -28,7 +28,7 @@ function topPage(sender: Sender) {
 }
 
 /** The sites of the tab's logins, also ended ones; a login its page signed out is forgotten. */
-function loginSites(rt: Runtime, tabId: number): Set<string | undefined> {
+export function loginSites(rt: Runtime, tabId: number): Set<string | undefined> {
   const running = rt.attempts.get(tabId)?.metadata;
   const kept = [...rt.persisted.values()].filter(({ document }) => document.tabId === tabId);
   return new Set(
