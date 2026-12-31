@@ -8,6 +8,7 @@ import { frameKey } from "./steps";
 import { createSsoState } from "./sso-state";
 import { createSsoChoiceController } from "../sso-choice";
 import { createLoginWindows } from "./login-windows";
+import type { BirthDateWork, SubmittedBirthDate, WaitingBirthDate } from "./confirm-birth-date";
 import { createConfirmState } from "./confirm-state";
 import { sessionValue, trustedRecord } from "../../storage";
 import { CODE_PAGES_KEY, createCodePages } from "./code-pages";
@@ -768,6 +769,16 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     confirmCodes: createConfirmCodeState(),
     /** By tab, the wait of a page to choose a mailed password on (`choice-code.ts`). */
     choiceCodes: new Map<number, ChoiceCodeWait>(),
+    birthDates: {
+      /** By tab, the fill of a page that asks only for the birth date (ADR 0035). */
+      work: new Map<number, BirthDateWork>(),
+      /** By tab, the last such page that was submitted, until the tab shows another path. */
+      submitted: new Map<number, SubmittedBirthDate>(),
+      /** By tab, the page that got no date for a reason that may pass (`birthDatesChanged`). */
+      waiting: new Map<number, WaitingBirthDate>(),
+      /** Has the tab's page looked at again; set as the runtime starts (`watchBirthDate`). */
+      look: (_tabId: number): void => undefined,
+    },
     codePages: createCodePages(trustedRecord(CODE_PAGES_KEY)),
     codeNotices,
     codeWaits: options.codeWaits,

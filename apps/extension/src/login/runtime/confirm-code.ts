@@ -14,6 +14,7 @@ import {
   type CodeFieldMessage,
 } from "../wire";
 import { send } from "./attempt";
+import { birthDatesChanged } from "./birth-date-signal";
 import {
   confirmCodeAccount,
   confirmCodeCurrent,
@@ -842,9 +843,11 @@ export function forgetConfirmCodes(rt: Runtime, tabId: number, closed: boolean):
 /**
  * The settings, a pause or the vault may have changed what the waits stood on: each whose
  * page or account no longer allows it ends, and such a registration under way is dropped, or
- * its wait ends when the service answered meanwhile.
+ * its wait ends when the service answered meanwhile. A page that got no birth date for such a
+ * reason is looked at again.
  */
 export async function recheckConfirmCodes(rt: Runtime, reason: string): Promise<void> {
+  birthDatesChanged(rt);
   const { asking } = rt.confirmCodes;
   const all = [
     ...[...asking].map(([tabId, { confirm }]) => ({ tabId, confirm })),

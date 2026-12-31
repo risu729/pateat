@@ -57,6 +57,7 @@ function harness() {
     repromptAsking: new Map(),
     repromptGrants: new Map(),
     repromptWaiting: new Map(),
+    birthDates: { work: new Map(), waiting: new Map() },
     manualStarts: new Map([[1, pending]]),
     picked: new Map([[1, pick]]),
   };

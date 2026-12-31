@@ -180,6 +180,11 @@ export function nextProgress(
   // What the page or a frame of it says beside a login that runs or failed is not about it.
   if (before && !before.asking && before.state !== "not_started") return undefined;
   if (report.type === "generation") return afterGeneration(before, report);
+  // After the login no login runs, so the page is told of as one that nothing starts on.
+  if (report.type === "birth-date")
+    return report.outcome === "unlinked" || report.outcome === "shown-again"
+      ? { state: "not_started", reason: code(DETAIL, "birth-date") }
+      : undefined;
   if (report.type !== "refused" || report.unrelated || SILENT.has(report.reason)) return undefined;
   const { reason, detail } = report;
   if (reason !== "not-started") return { state: "not_started", reason: code(reason, detail) };
@@ -188,6 +193,7 @@ export function nextProgress(
     (before?.state === "not_started" &&
       (before.reason === USERNAME_TOO_LONG ||
         REGISTRATION.has(before.reason) ||
+        before.reason.startsWith(DETAIL) ||
         before.reason.startsWith("generation-")));
   return SILENT_DETAILS.has(detail ?? "") || (known && NO_RECIPE.has(detail ?? ""))
     ? undefined

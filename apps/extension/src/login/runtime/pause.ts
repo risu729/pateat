@@ -1,4 +1,5 @@
 import { cancelSso } from "./sso/flow";
+import { birthDatesChanged } from "./birth-date-signal";
 import { personPick } from "./page-permission";
 import {
   isPasskeyBrowserSite,
@@ -287,6 +288,8 @@ function announceUnpaused(rt: Runtime, ids: ReadonlySet<number>, resumed: boolea
   for (const id of ids) {
     // A choice offered because of the pause ends; the page's announcement decides anew.
     const hadChoice = rt.pending.get(id)?.paused === true;
+    // So is a page after the login that got no birth date for the pause (ADR 0035).
+    birthDatesChanged(rt, id);
     if (hadChoice) clearChoice(rt, id);
     // Every frame announces again, so the site's pages log in at once; after a pause
     // that ran out by itself, those still refused as paused do.

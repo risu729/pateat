@@ -43,7 +43,8 @@ const amountPatterns = [
   new RegExp(String.raw`\b(?:${[...wordCodes].join("|")})\s?\d[\d\s]*[.,]\d{2}`, "u"),
   /(?:\b(?:amount|total|subtotal)(?:\s(?:amount|due|payable|to pay|price|cost))*\b|金額|合計|料金|手数料|(?:請求|支払)額)\s?(?:\([^)]{0,10}\))?[^\d\p{L}]{0,10}\d/iu,
 ];
-const amountIn = (text: string) => {
+/** Whether a text holds an amount of any currency {@link amountPatterns} reads. */
+export const amountIn = (text: string): boolean => {
   const folded = text.normalize("NFKC");
   return amountPatterns.some((pattern) => pattern.test(folded));
 };

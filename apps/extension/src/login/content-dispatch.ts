@@ -34,6 +34,7 @@ import { loginFormInputs } from "../page/picture-check";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
 import { changedSincePress, quietSinceError, replacedPressed } from "./content-responses";
+import { fillBirthDate } from "./content-birth-date";
 import { detailFill } from "./content-detail-fill";
 import { matchingUsername, sharedSiteValue, siteUntouched, siteValue } from "../page/site-values";
 import { commandSchema, LOGIN_STEP_WAIT_MS, reconnectSchema } from "./wire";
@@ -222,6 +223,16 @@ export function createContentListener(context: ContentSession) {
     if (command.type === "login.detail.fill") {
       // The values and the username never leave this handler.
       void detailFill(context, command).then(respond, () => respond({ ok: false }));
+      return true;
+    }
+    if (command.type === "login.birth-date.watch") {
+      context.pageWatches.signedIn();
+      respond({ ok: true });
+      return false;
+    }
+    if (command.type === "login.birth-date.fill") {
+      // The date and the username never leave this handler.
+      void fillBirthDate(context, command).then(respond, () => respond({ ok: false }));
       return true;
     }
     // The watch of a sent code's input runs until the login ends, its bound or the person's

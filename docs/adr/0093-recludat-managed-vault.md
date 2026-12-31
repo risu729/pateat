@@ -555,6 +555,13 @@ details:
   another page. It outlives a restart of the service worker, as the watched
   login does not look for the detail again.
 - It names kinds of detail only, never a value, an item or a field.
+- Since 2026-12-31 the same reason is sent for a page after the login that asks
+  only for the birth date
+  ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-asks-only-for-the-birth-date)),
+  when no field gives one that Pateat may use, or the site refused the one that
+  was submitted: the same page showed again, an error, or the sign-in page. No
+  login runs then, so the state is `not_started`, and another page withdraws the
+  notice.
 
 ### Amendment: A platform authenticator for sites that ask for one (2026-12-30)
 

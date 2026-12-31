@@ -33,13 +33,13 @@ const repeatWording =
 const repeatAffix =
   /^(?:r|re|cfm|conf|confirm|confirmation|check|verify|repeat|retype|reenter|again|kakunin)$/u;
 /** Words of a page that changes, resets or edits what an account that exists has. */
-const changeWording =
+export const changeWording =
   /変更|更新(?!情報|日|履歴)|編集|修正|訂正|再設定|再発行|リセット|忘れ|期限(?:が)?切れ|\b(?:reset(?:ting)?|chang(?:e|ing)|updat(?:e|ing)|renew(?:al)?|edit(?:ing)?|modif(?:y|ying)|expired|forgot(?:ten)?|recover(?:y)?)\b/iu;
 /** A new password, for a text that is no field's: "New customer" registers. */
 const newPasswordWording =
   /\bnew (?:\w+ ){0,2}pass ?(?:word|code|phrase)s?\b|新(?:しい|規)?\s*(?:の\s*)?パスワード/iu;
 /** An account someone else made for the person, or that the person makes for someone else. */
-const othersAccountWording =
+export const othersAccountWording =
   /招待|有効化|初回ログイン|初期パスワード|(?:ユーザー?|メンバー|アカウント|スタッフ|社員|従業員|担当者|管理者)\s*[のを]?\s*(?:新規)?追加|(?:スタッフ|社員|従業員)\s*[のを]?\s*(?:新規)?登録|\b(?:invit(?:e[sd]?|ations?)|activat(?:e|ion|ing))\b|\badd (?:(?:an?|new|another) )*(?:team )?(?:users?|members?|accounts?|admins?|administrators?|staff|employees?|customers?)\b|\bregister (?:(?:an?|new|another) )+(?:users?|employees?)\b|\bcreate (?:(?:an?|new) )*(?:user|member|admin|administrator|employee)\b(?! (?:account|profile|id)\b)|^\s*new (?:user|member)\s*$/iu;
 /** Words of a secret other than an account's password, wherever they stand. */
 const protectWording =
@@ -52,7 +52,7 @@ const ownPasswordInput = /\b(?:vault|archive|zip)\b/iu;
 const passwordWording = /パスワード|\bpass ?(?:word|code|phrase)s?\b/iu;
 const pinWording = /暗証番号|\bpin\b/iu;
 /** Words of a page that registers someone. 「パスワード登録」 only sets a password. */
-const registerWording = new RegExp(
+export const registerWording = new RegExp(
   `${creationText.source}|(?<!パスワード[のを]?\\s*)登録(?!済|情報|内容)|入会|応募|エントリー|申し?込|開設|サイン ?アップ|\\b(?:regist(?:er|ration|ering)?|signup|apply|entry|join|enroll?(?:ment)?|get started|new (?:account|customer|member))\\b`,
   "iu",
 );

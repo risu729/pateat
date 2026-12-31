@@ -78,6 +78,7 @@ import { clearChoice, revive } from "./choice";
 import { type Sender } from "./types";
 import { endManual } from "./manual-scope";
 import { linkOfferMoved } from "./link-offer";
+import { watchBirthDate } from "./birth-date-watch";
 import { confirmCodeLeft, recheckConfirmCodes } from "./confirm-code";
 import { removeLeftoverCodes } from "./sent-code-shown";
 import { identifierStartKey } from "./identifier-start";
@@ -112,6 +113,7 @@ export { LOGIN_SITE_WAIT_ALARM, LOGIN_WINDOWS_ALARM } from "./constants";
  */
 export function createLoginRuntime(settings: SettingsRuntime, options: LoginRuntimeOptions) {
   const rt = createRuntimeState(settings, options);
+  rt.birthDates.look = (tabId) => watchBirthDate(rt, tabId);
   startRuntime(rt);
   /**
    * The site count's way to the vault (ADR 0021): the same vault-replacement hold an

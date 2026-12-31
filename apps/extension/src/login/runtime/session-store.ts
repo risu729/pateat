@@ -2,6 +2,7 @@ import { endHandoffChoice, ssoChild } from "./sso-state";
 import { liftHandoffFence } from "./sso/handoff";
 import { parseAttemptMetadata, type LoginAttemptMetadata } from "@pateat/contracts";
 import { storage } from "wxt/utils/storage";
+import { watchBirthDate } from "./birth-date-watch";
 import { forgetConfirmProof, rememberConfirmAuthentication } from "./confirm-state";
 import { recordKey } from "./steps";
 import { terminal } from "./attempt-state";
@@ -119,6 +120,7 @@ export async function keepRecord(
     await rememberConfirmAuthentication(rt, metadata).catch(() => {
       rt.confirmFill.healthy = false;
     });
+  watchBirthDate(rt, metadata.document.tabId);
 }
 
 /**

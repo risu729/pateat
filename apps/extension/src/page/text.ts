@@ -430,8 +430,9 @@ export function shown(element: Element, opacity = true): element is HTMLElement 
  * line-break opportunity never separates words: a `<wbr>` adds nothing, and format
  * characters such as a zero-width space or soft hyphen are left out, so
  * `taro@<wbr>example.com` and `taro@\u200Bexample.com` read as `taro@example.com`. With `separator`, block and `<br>` boundaries are that character,
- * removed from the text itself, so a caller can split the text into its blocks. With
- * `until`, only the text before that element is read.
+ * removed from the text itself, so a caller can split the text into its blocks, and elements
+ * matching `breaks`, also fields without text, end a block too. With `until`, only the text
+ * before that element is read.
  */
 export function renderedText(
   root: Element,
@@ -441,12 +442,14 @@ export function renderedText(
     skip,
     leave,
     separator = " ",
+    breaks,
     until,
   }: {
     everyElement?: boolean;
     skip?: string | undefined;
     leave?: ReadonlySet<Element> | undefined;
     separator?: string;
+    breaks?: string;
     until?: Element;
   } = {},
 ): string | undefined {
@@ -475,6 +478,8 @@ export function renderedText(
     if (type !== Node.ELEMENT_NODE) continue;
     const element = node as Element;
     if (element === until) break;
+    const broken = breaks !== undefined && Element.prototype.matches.call(element, breaks);
+    if (broken) text += separator;
     if (
       textless.has(elementProperty(element, "tagName")) ||
       !shown(element) ||
@@ -486,7 +491,7 @@ export function renderedText(
     if (name === "br" && isHtmlNamespace(element)) text += separator;
     else if (
       name !== "wbr" &&
-      (everyElement || !view?.getComputedStyle(element).display.startsWith("inline"))
+      (everyElement || broken || !view?.getComputedStyle(element).display.startsWith("inline"))
     ) {
       text += separator;
       pending.push(undefined);

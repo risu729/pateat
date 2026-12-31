@@ -19,6 +19,8 @@ const proofSchema = v.strictObject({
   origin: v.string(),
   connectionId: v.string(),
   itemId: v.string(),
+  /** A page that asks for the birth date got it after this login (amendment of 2026-12-31). */
+  birthDate: v.optional(v.literal(true)),
 });
 const claimSchema = v.strictObject({
   key: v.string(),
@@ -249,6 +251,22 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
   rt.options.cardPage?.ready(metadata.document.tabId);
 }
 
+/** Whether a page after the login `id` already got the birth date, also before a restart. */
+export const birthDateGiven = (rt: Runtime, id: string): boolean =>
+  rt.confirmFill.proofs.some((entry) => entry.id === id && entry.birthDate === true);
+
+/**
+ * Keeps that a page after the login `id` gets the birth date, before it does: once per login,
+ * whatever becomes of it. False when one had it before, or when that cannot be kept.
+ */
+export async function claimBirthDate(rt: Runtime, id: string): Promise<boolean> {
+  const proof = rt.confirmFill.proofs.find((entry) => entry.id === id);
+  if (!rt.confirmFill.healthy || !proof || proof.birthDate) return false;
+  proof.birthDate = true;
+  await write(rt);
+  return true;
+}
+
 /**
  * Whether the login's tab still shows the page it left when a tab it opened proved the
  * sign-in (ADR 0022 amendment of 2026-12-26): a step of that finished login, whose form still
@@ -477,6 +495,9 @@ export function forgetConfirmTab(rt: Runtime, tabId: number): void {
   cancelConfirm(rt, tabId);
   dropPick(rt, tabId);
   dropDocuments(rt, (key) => !key.startsWith(`${tabId} `));
+  rt.birthDates.work.delete(tabId);
+  rt.birthDates.submitted.delete(tabId);
+  rt.birthDates.waiting.delete(tabId);
   update(rt, (state) => {
     const proofs = state.proofs.filter((entry) => entry.tabId !== tabId);
     const claims = state.claims.filter((entry) => entry.tabId !== tabId);

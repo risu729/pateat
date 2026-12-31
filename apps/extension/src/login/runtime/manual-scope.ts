@@ -1,4 +1,5 @@
 import { sameLoginDocument, type LoginDocument } from "@pateat/contracts";
+import { birthDatesChanged } from "./birth-date-signal";
 import type { ManualStatus } from "../manual-wire";
 import type { PickedAccount } from "./session-schemas";
 import type { LiveDocument } from "./types";
@@ -102,6 +103,7 @@ export function endManual(
   if (pick && pick.attemptId === undefined && rt.picked.get(tabId) === pick)
     rt.picked.delete(tabId);
   delete request.pick;
+  birthDatesChanged(rt, tabId);
   delete request.timer;
   request.status = reason
     ? { requestId: request.status.requestId, state: "blocked", reason: reason.slice(0, 100) }

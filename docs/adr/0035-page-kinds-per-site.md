@@ -154,7 +154,15 @@ Amended on 2026-12-30 by the owner (06:04 UTC,
 [below](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)): a passkey
 that a site asks for again after the login is answered right after a press on
 the page, with the item that logged in, but not on a transfer or order page nor
-on the page after one. Implemented; tested on synthetic pages only.
+on the page after one. Implemented; one real site was answered on 2026-12-30
+(13:20 UTC) with version 0.11.1.
+
+Amended on 2026-12-31 by the owner (04:35 UTC,
+[below](#amendment-2026-12-31-a-page-that-asks-only-for-the-birth-date)): a page
+after the login that asks for nothing but the birth date, to confirm it, is
+filled and also submitted, once per login. It is the one page of this kind on
+which Pateat presses a button. Implemented; the structure of one real page was
+read, but none has been filled yet.
 
 Date: 2026-10-12
 
@@ -4326,3 +4334,199 @@ the same pages, account and recipient check, and no press. One difference is
 that a page where money may move gets no **Fill**, so the person chooses there.
 Decided by the owner on 2026-12-31; the details are in
 [ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-pictures-chosen-by-the-words-of-a-mail).
+
+## Amendment 2026-12-31: a page that asks only for the birth date
+
+Implemented. Tested in Chromium on synthetic pages, in the managed build too.
+The structure of one real page of this kind was read on 2026-12-31, and the
+tests hold a page built the same way with neutral names. No real page has been
+filled yet.
+
+Some sites ask for the birth date once more after the login
+([issue 2591](https://github.com/risu729/pateat/issues/2591)): a page that says
+"Confirm date of birth", with three inputs for the day, the month and the
+year, and one button. It comes after the login is confirmed, so no `detail`
+handler of [ADR 0061](0061-personal-details-during-a-login.md) runs, and it
+shows no sign-in input, so no recipe is made of it. It was left to the person.
+
+The owner decided on 2026-12-31 (04:35 UTC, decision card "may Pateat fill the
+fields of a page after the login that asks only for the birth date?"): **"Fill
+and also submit."** The card said that the page then passes by itself, and that
+a wrong value is sent once before anyone sees it. This is an exception to
+["Pateat never presses on it"](#implementation-of-delivery-3), for this page
+alone. The details below were chosen by an agent.
+
+**Where.** In the tab's top document, on the origin of a login of Pateat's that
+is confirmed in this tab, while **Verification while signed in** is `fill`, the
+site is neither paused nor excluded, and no login, SSO flow, account switch or
+other fill is at work in the tab. The page is known by its own words and inputs
+alone: no recipe, no model call and no site's name takes part.
+
+**Which page.** The page must itself say that it confirms the birth date, in
+words that say nothing else. A page that only does not say otherwise is not
+enough, since "Confirm your date of birth" also stands on a page that deletes
+the account or shares records. All of these must hold, and any doubt leaves the
+page to the person (`apps/extension/src/page/birth-date-*.ts`):
+
+- One form of the content asks for one birth date and nothing else: three inputs
+  or selects, each naming the year, the month or the day in its label, hint,
+  name or `autocomplete` and with room for it, or one input named as a birth
+  date that is of the type `date` or whose format the page states. Inputs whose
+  names disagree, or a date whose order of day and month is not said, count as
+  doubt. Every word of an input's `name`, `id` and labels must be a birth
+  date's, a part's or a word without meaning, as `input`; `PassportIssueDay`
+  refuses.
+- The smallest part of the content around the inputs that asks for the birth
+  date before them holds only sentences of known kinds. A sentence is known when
+  nothing is left of it once the words such pages use are taken out. The kinds
+  are: it asks to confirm, verify or enter the birth date; it confirms who the
+  person is; the birth date's name; how to write a date, with an example, or
+  that it is required (never that it is optional, or an age, as "Are you 18?");
+  a reason that names security, or that personal data or privacy is protected;
+  and whom to contact for help. Any other sentence refuses, so "To cancel,
+  confirm your date of birth" and 「退会するため生年月日を入力してください」 do.
+- One of these sentences, or a heading, proves the purpose: it asks for the
+  birth date and confirms or verifies, or says that the site holds the date
+  already, or it confirms the person's identity. "Enter your date of birth"
+  alone does not, nor beside a reason, as "For your security".
+- Each heading of the content confirms the birth date or the person too, is the
+  birth date's name, or is only the site's name (a link to its root, or the same
+  words as such a link or its metadata) or the account area's, as "My account".
+  Any other heading refuses. A heading without a text is read by its accessible
+  name, and refuses without one.
+- A title need not be a heading. A text before the part above, larger or bolder
+  than the sentence that asks, and a text of up to 80 characters directly before
+  that part, must be of a known kind or such a name too. So must the names given
+  to the form and to the regions around the inputs (`aria-label`,
+  `aria-labelledby`), and what pictures, SVG texts and styles (`::before`,
+  `::after`) say in that part.
+- Nothing else names another purpose or another person: the rest of the content,
+  its pictures and buttons, a heading above it, the title, and the path, query
+  and hash of the page, of its form and of its button (`formaction`). This
+  second guard is a list of words, such as deleting, cancelling, consenting,
+  sharing, signing, requesting, linking and changing. The title is only read
+  against the page, never for it.
+- It shows no error ([below](#what-counts-as-an-error)), no amount in its
+  content, no unsolved CAPTCHA, no frame in the form, and nowhere a password,
+  code or card input.
+- Every field is empty, no layer lies over it, and the person typed in none.
+- One button sends the form, and its text, accessible name and tooltip say only
+  that, as "Submit", "Continue" and "Confirm" do. A button that says "Cancel",
+  "Close" or "Back" and nothing more may stand beside it and is never pressed;
+  "Close account" refuses.
+
+The content is the page's `<main>`, or without one the page but its fixed
+layers, footer, cookie notice, chat and the like. Navigation, asides, menus and
+dialogs are left out of it. What stands outside, such as a newsletter's field or
+a delivery price, does not refuse the page. Inputs in a dialog are left to the
+person, as the page behind the dialog says what it is for.
+
+**Whose date.** Of the login item's birth date, by the order of
+[ADR 0061](0061-personal-details-during-a-login.md#amendment-2026-12-31-the-login-items-own-field-goes-first):
+the owner's confirmed link, else the login item's own field, else the identities
+and secure notes when all of them give the same date. Another item with
+Bitwarden's re-prompt is left to the person, on any site, unless the login
+already holds the master password: no window asks for it here. The login item
+itself is left only where it asks for the password on this site. No link is
+saved from such a fill.
+
+**The fill.** The document tells the service worker only that it shows such a
+page, once it is loaded and its DOM has been quiet for a second, or for five
+seconds at most. The worker finds the date and sends it to the document, which
+types each part, checks that every part holds, waits for a button that the page
+still disables, and presses it once. It asks the worker right before it types
+and again right before it presses. The worker then reads the page, the settings
+and the vault anew, and the destination of the form is checked as for every fill
+([ADR 0051](0051-form-destinations-by-item-uri-match.md)). The document reads
+the whole page again at each of these steps, its words too. It does not press
+when a part was not taken, the page shows an error, the page shows another
+account, or anything else of the page changed. While it types, an error does not
+stop it yet, as a page may say that the parts not typed yet are missing. What
+was typed by then stays, for the person to look at.
+
+A page may submit its form itself at the last digit. The document hears the
+form's `submit` event, counts the date as sent and does not press. A script that
+calls `form.submit()` causes no such event, and its page may stay for a while.
+It does make a `formdata` event, as does one that reads the form by
+`new FormData(form)` to send it by `fetch`. Once the whole date is in, that
+event counts as sent too, so a page that only reads its form then is left unsent
+to the person. When the page is gone before the document could answer, the log
+says `page-left`.
+
+**A reason that may pass.** When nothing was typed yet because something else
+worked in the tab, the site was paused, the settings or the item did not allow
+it, or the vault did not answer, the page is looked at again once that may have
+changed: a login, SSO flow, account switch, the person's own start or another
+fill ended in the tab, a pause ended, or the settings or the vault changed. No
+timer does so. One document is looked at again ten times at most, as a vault
+that fails may count its own failure as a change. Each such reason is in the
+log.
+
+**Once per login.** Before anything is typed, the login's proof in
+`session:pateat.confirm-fills.v1` keeps that its one fill was used. Whatever
+becomes of it, no page gets a date again before the next login in the tab, also
+after a restart of the worker. When that cannot be kept, nothing is typed.
+
+**A refused date.** The date counts as refused when the tab's next page, at the
+same path, asks for a birth date again, whether its inputs are empty or hold the
+values, when the submitted document itself shows an error beside the form, or
+when the site signed the tab out: its sign-in form shows on the first page after
+the submit, and [ADR 0062](0062-log-in-again-after-a-logout.md) releases the
+login for another one. It is then not filled again unasked in this browser
+session, as for a refused candidate during a login. The owner's link is not
+removed for it, as the page may ask again for another reason. This needs the
+worker that submitted the page: after a restart nothing says so.
+
+### What counts as an error
+
+- `aria-invalid="true"` on an input, a custom validity message, or a class that
+  marks an input or a box around it as wrong (`has-error`, `is-invalid`,
+  `input-validation-error`).
+- A text in an alert (`role="alert"` or `aria-live="assertive"`), anywhere on
+  the page.
+- A text in a place for errors in the content: an element named by
+  `aria-errormessage`, with `data-valmsg-for` or `data-valmsg-summary`, or with
+  a class or ID that says error, invalid, danger or validation. So the messages
+  of jQuery Validate and ASP.NET count, which have no role.
+- A sentence of the content that says that a value was wrong, or that few
+  attempts are left.
+
+What the page asks for, repeated in such a place, is no error, and neither is a
+sentence for a case, as "If your date of birth is wrong, contact us". An error
+that only a picture or a color shows, or one in other words outside such places,
+is not seen as an error. In the smallest part around the inputs it refuses the
+page all the same, as a sentence of no known kind.
+
+**What is told.** The agent of a managed browser learns that a date is missing
+or was refused
+([ADR 0093](0093-recludat-managed-vault.md#amendment-the-agent-learns-which-detail-is-missing-2026-12-30)).
+The log's `login.birth-date` line names only the outcome and stays on the
+device. The date is never logged or stored.
+
+Known limits:
+
+- A wrong date is sent once.
+- A page that sends the date itself by a `fetch` it makes from the inputs,
+  without a `FormData` of the form, tells of nothing, so its button is pressed
+  too.
+- A site that signs the tab out after another page of its own, as one that says
+  so, is not known to have refused the date.
+- A right date counts as refused when the site shows a page of its own at the
+  same path after the submit and the person then logs out. It is not filled
+  unasked again in that browser session.
+- Another purpose is missed when it stands in a text of plain size with another
+  sentence between it and the form, or in one after the form, in words the list
+  does not hold.
+- A purpose word in the query, as in a return address, leaves the page to the
+  person.
+- The words are known in English and Japanese only.
+- A page in a frame, on another origin of the login's site, or in a tab where
+  Pateat did not log in is left to the person.
+- A year of two digits, a birth date without a day, eras such as 昭和, and a
+  list that is no `<select>` are not filled.
+- A page that a recipe already fills as a verification
+  ([delivery 3](#implementation-of-delivery-3)) is filled by it first, and then
+  not submitted, as its fields are not empty any more.
+- A site that shows the page again under another path is not known to have
+  refused the date, and one that shows it again without an error in the document
+  that was submitted neither.

@@ -205,12 +205,14 @@ function provenLogins(rt: Runtime, live: LiveDocument): LoginAttemptMetadata[] {
 
 /**
  * The item's authority on the page now, or undefined when the vault, the settings or the
- * item's URIs no longer give it, or it asks for the master password, which no wait asks for.
+ * item's URIs no longer give it, or it asks for the master password, which no wait asks for,
+ * unless the login already holds it (`verified`).
  */
 export async function eligibleItem(
   rt: Runtime,
   { live, snapshot }: ConfirmCodePage,
   account: ConfirmCodeAccount["account"],
+  verified = false,
 ) {
   const scoped = await liveScope(rt, snapshot, live, account);
   if ("reason" in scoped) return undefined;
@@ -226,7 +228,7 @@ export async function eligibleItem(
     (connection.state !== undefined && !["ready", "review-required"].includes(connection.state)) ||
     connection.quarantinedItemIds?.includes(item.id) ||
     (connection.provider === "bitwarden" && !connection.snapshotId) ||
-    itemAsksForMasterPassword(settings, item, live.url)
+    (!verified && itemAsksForMasterPassword(settings, item, live.url))
   )
     return undefined;
   return { connection, item, fieldIds: use.fieldIds };

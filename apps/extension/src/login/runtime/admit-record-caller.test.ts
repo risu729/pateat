@@ -120,6 +120,7 @@ function harness(entry = record()) {
     sentCodes: new Map(),
     firstCodes: new Map(),
     rejectedAsks: new Set(),
+    birthDates: { submitted: new Map() },
     stoppedAsks: new Set(),
     restarts: new Set(),
     askFills: new Set(),

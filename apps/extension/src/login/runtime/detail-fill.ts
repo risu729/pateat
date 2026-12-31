@@ -1,7 +1,6 @@
 import * as v from "valibot";
 import {
   attemptPlan,
-  detailKey,
   detailQuestionKey,
   detailSourceFieldKey,
   sameDetailOwner,
@@ -10,8 +9,6 @@ import {
   sameLoginTarget,
   detailFieldInputs,
   resolveDetailSourceField,
-  customFieldReference,
-  detailLinkSchema,
   addRefusedDetails,
   isOnceDetail,
   namesSecretAnswer,
@@ -20,29 +17,21 @@ import {
   type DetailLink,
   type LoginFieldTarget,
   type SignInDetail,
-  type LoginAccount,
   type LoginDocument,
   type LoginRecipe,
   type LocalSettings,
   type VaultCatalog,
-  type VaultConnectionMetadata,
   type VaultItemMetadata,
 } from "@pateat/contracts";
 import { askedText, type LoginSecretKind, type AskedQuestion } from "../wire";
-import { RemoteReadError, type LoginFieldSource } from "../vault";
 import {
   detailCandidates,
-  detailFieldIds,
   detailFieldLabel,
   detailFieldValues,
   detailValue,
-  givingFields,
   isPersonalDetail,
   linkedField,
-  MAX_DETAIL_CANDIDATES,
-  savedDetailLink,
   savedDetailLinks,
-  type DetailCandidate,
   type DetailFillValue,
   type DetailOwner,
   unlinkedDetail,
@@ -61,12 +50,21 @@ import { report, current, send, saveSession, loginElsewhere } from "./attempt";
 import { allowed } from "./plan-2";
 import { detailSite } from "./master-password";
 import { observe } from "./reconcile";
-import { readField } from "./field-read";
+import {
+  declineProposal,
+  detailOwner,
+  detailSource,
+  keepRefused,
+  linkRefused,
+  loginReader,
+  acceptLink,
+  readDetail,
+  refusalKey,
+} from "./detail-source";
 import {
   answerFields,
   answerFor,
   keepProposed,
-  refusedOnce,
   refuseLinked,
   refuseValue,
   withoutChosen,
@@ -75,217 +73,7 @@ import { quietly } from "./session-store";
 import { lastPressed } from "./steps";
 import type { Runtime } from "./state";
 
-// A secret question's answer has a link per question field; the other details one each.
-export const refusalKey = (
-  _rt: Runtime,
-  owner: DetailOwner,
-  detail: SignInDetail,
-  field?: DetailSourceField,
-) => detailKey(owner, detail, field);
-
-/**
- * Whether the site refused the value of `owner`'s link for `detail`, so no login uses the link:
- * one still to be removed, or one refused in a private window, which stays in the settings.
- */
-export const linkRefused = (
-  rt: Runtime,
-  owner: DetailOwner,
-  detail: SignInDetail,
-  field?: DetailSourceField,
-): boolean => {
-  const key = refusalKey(rt, owner, detail, field);
-  return rt.refusedDetails.has(key) || rt.refusedProposals.has(key);
-};
-
-/** Lets logins use a link again that the person chose once more. */
-export function acceptLink(
-  rt: Runtime,
-  owner: DetailOwner,
-  detail: SignInDetail,
-  field?: DetailSourceField,
-): void {
-  const key = refusalKey(rt, owner, detail, field);
-  rt.refusedDetails.delete(key);
-  rt.refusedProposals.delete(key);
-}
-
-/**
- * The link a login makes from a field that gives a birth date or phone number without one
- * (`givingFields`, ADR 0061): its item and the field, a custom one by its reference.
- * Undefined when the field has no reference.
- */
-export function proposedLink(
-  _rt: Runtime,
-  connection: VaultConnectionMetadata,
-  owner: DetailOwner,
-  detail: SignInDetail,
-  source: { itemId: string; fieldId: string },
-): DetailLink | undefined {
-  const item = connection.items.find((entry) => entry.id === source.itemId);
-  const reference = source.fieldId.startsWith("custom.")
-    ? item && customFieldReference(item.fields, source.fieldId)
-    : source.fieldId;
-  const field = v.safeParse(detailLinkSchema.entries.source.entries.field, reference);
-  return field.success
-    ? {
-        ...owner,
-        detail,
-        source: { itemId: source.itemId, field: field.output },
-      }
-    : undefined;
-}
-
 const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
-
-/** A refused proposal of the login item's `detail` from one field (`refusedProposals`). */
-export const proposalKey = (_rt: Runtime, link: DetailLink) =>
-  JSON.stringify([
-    detailKey(link, link.detail),
-    link.source.itemId,
-    detailSourceFieldKey(link.source.field),
-  ]);
-
-/**
- * Keeps a login from filling `link`'s field unasked again in this browser session (ADR
- * 0061), once the site refused it or the person removed it. The popup still offers it. The
- * oldest of the 256 kept go first.
- */
-export function declineProposal(rt: Runtime, link: DetailLink): void {
-  keepRefused(rt, proposalKey(rt, link));
-}
-
-/** Keeps `key` among the refusals of this browser session, which are never synced. */
-export function keepRefused(rt: Runtime, key: string): void {
-  rt.refusedProposals.delete(key);
-  rt.refusedProposals.add(key);
-  if (rt.refusedProposals.size > 256)
-    rt.refusedProposals.delete(rt.refusedProposals.values().next().value!);
-}
-
-/**
- * The fields a login may fill a birth date or phone number from without a link
- * (`givingFields`), read as the fill reads them. Another item than the login's with
- * Bitwarden's re-prompt is not read to choose, on any site, unless the login holds the
- * master password, so nothing is read when it is one of several. The result is kept while
- * the candidates and the vault stay the same, so the fill after the input's choice reads only
- * its own field. Empty when the values read allow no fill, undefined when none can tell.
- */
-async function readGivingFields(
-  rt: Runtime,
-  run: Execution,
-  { settings, catalog }: Pick<Authorized, "settings" | "catalog">,
-  { owner, connection }: NonNullable<ReturnType<typeof detailOwner>>,
-  detail: SignInDetail,
-): Promise<DetailCandidate[] | undefined> {
-  if (!isPersonalDetail(detail)) return undefined;
-  const candidates = detailCandidates(
-    settings,
-    catalog,
-    connection,
-    detail,
-    { host: new URL(owner.origin).hostname, loginItemId: owner.itemId },
-    MAX_DETAIL_CANDIDATES + 1,
-  );
-  // More than are ever read for one detail: one left out may give another value.
-  if (!candidates.length || candidates.length > MAX_DETAIL_CANDIDATES) return undefined;
-  const ids = candidates.map(({ itemId, fieldId }) => [itemId, fieldId]);
-  const key = JSON.stringify([detail, connection.snapshotId, ids]);
-  const known = run.givingFields?.get(key);
-  if (known) return known;
-  const { verified } = detailSite(rt, run.metadata.id, connection.id, run.live.url);
-  const reprompted = new Set(
-    connection.items.flatMap(({ id, reprompt }) =>
-      reprompt && !verified && id !== owner.itemId ? [id] : [],
-    ),
-  );
-  // The login item's own whole phone number is used whatever another item holds.
-  const own = detail === "phone-number" && candidates[0]!.itemId === owner.itemId;
-  if (!own && candidates.some(({ itemId }) => reprompted.has(itemId)))
-    return candidates.length === 1 ? candidates : undefined;
-  let unread = false;
-  const giving = await givingFields(
-    detail,
-    candidates,
-    async ({ itemId, fieldId }) => {
-      const read =
-        current(rt, run) && !reprompted.has(itemId)
-          ? await readDetail(
-              (request) => readField(rt, run, request, itemId !== owner.itemId),
-              run.metadata.account,
-              connection,
-              detail,
-              itemId,
-              fieldId,
-            ).catch(() => undefined)
-          : undefined;
-      unread ||= read === undefined;
-      return read?.[0];
-    },
-    owner.itemId,
-  );
-  if (unread) return giving.length ? giving : undefined;
-  (run.givingFields ??= new Map()).set(key, giving);
-  return giving;
-}
-
-/**
- * The field a login fills `detail` from (ADR 0061): its saved link's, unless the site
- * refused it; else, for a birth date or phone number without a link the device may read,
- * the first field that gives it, while no other gives another value (`readGivingFields`,
- * owner 2026-11-21 10:12 UTC), with the link it makes, unless the site refused that value in
- * this browser session. `unreadable` when the fields were read and allow no fill.
- */
-export async function detailSource(
-  rt: Runtime,
-  run: Execution,
-  authorized: Pick<Authorized, "settings" | "catalog">,
-  found: NonNullable<ReturnType<typeof detailOwner>>,
-  detail: Exclude<SignInDetail, "secret-answer">,
-): Promise<{ itemId: string; fieldId: string; proposed?: DetailLink } | "unreadable" | undefined> {
-  const { owner, connection } = found;
-  const link = savedDetailLink(authorized.settings, owner, detail);
-  // A refused link's value is not filled again, from its field or as the only one.
-  if (link && linkRefused(rt, owner, detail)) return undefined;
-  const linked = link && linkedField(authorized.settings, authorized.catalog, connection, link);
-  // A link the device may no longer read, as one to another site's login item, gives
-  // way to a field that gives the detail.
-  if (linked) return linked;
-  const fields = await readGivingFields(rt, run, authorized, found, detail);
-  if (!fields) return undefined;
-  if (!fields.length) return "unreadable";
-  const giving = fields.flatMap(({ itemId, fieldId }) => {
-    const proposed = proposedLink(rt, connection, owner, detail, { itemId, fieldId });
-    return proposed ? [{ itemId, fieldId, proposed }] : [];
-  });
-  // Fields that give the same value are refused together.
-  return giving.some(
-    ({ proposed }) =>
-      rt.refusedProposals.has(proposalKey(rt, proposed)) ||
-      refusedOnce(rt, authorized.settings, connection, proposed),
-  )
-    ? undefined
-    : giving[0];
-}
-
-/** The login item a run's links belong to, or none while its vault account is unknown. */
-export function detailOwner(
-  _rt: Runtime,
-  login: Pick<LoginAccount, "connectionId" | "itemId" | "origin">,
-  catalog: VaultCatalog,
-): { owner: DetailOwner; connection: VaultConnectionMetadata } | undefined {
-  const connection = catalog.connections.find((entry) => entry.id === login.connectionId);
-  if (!connection?.userId) return undefined;
-  return {
-    owner: {
-      origin: login.origin,
-      provider: connection.provider,
-      server: connection.server,
-      userId: connection.userId,
-      itemId: login.itemId,
-    },
-    connection,
-  };
-}
 
 /** Reports a `login.handler` outcome about a `detail` handler (ADR 0061). */
 export function reportDetail(
@@ -330,6 +118,7 @@ export async function detailInput(
   const found = detailOwner(rt, run.metadata.account, authorized.catalog);
   if (!found) return undefined;
   const answers = answerFields(rt, authorized, found);
+  const reader = loginReader(rt, run);
   const site = detailSite(rt, run.metadata.id, found.connection.id, run.live.url);
   const asked = handler.fields.flatMap((field, index) => {
     const { detail } = field;
@@ -368,7 +157,7 @@ export async function detailInput(
       if (!current(rt, run)) return undefined;
       continue;
     }
-    const source = await detailSource(rt, run, authorized, found, detail);
+    const source = await detailSource(rt, reader, authorized, found, detail);
     if (!current(rt, run)) return undefined;
     if (!source || source === "unreadable") continue;
     // A linked item with Bitwarden's re-prompt is read only once this login holds the
@@ -855,41 +644,6 @@ export async function settleDetails(
 }
 
 /**
- * The vault values a detail's value is made from (`detailFieldIds`), read with `fields` one
- * after another from `itemId`; undefined when any read fails. An expired one is thrown:
- * nothing went to the page yet, so the caller may try the fill again.
- */
-export async function readDetail(
-  fields: LoginFieldSource,
-  login: LoginAccount,
-  connection: VaultConnectionMetadata,
-  detail: SignInDetail,
-  itemId: string,
-  fieldId: string,
-): Promise<[string, ...string[]] | undefined> {
-  const read: string[] = [];
-  for (const id of detailFieldIds(detail, fieldId)) {
-    let value: string | undefined;
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      value = await fields({ account: { ...login, itemId }, connection, fieldId: id });
-    } catch (error) {
-      if (error instanceof RemoteReadError && error.expired) {
-        read.fill("");
-        throw error;
-      }
-      value = undefined;
-    }
-    if (value === undefined) {
-      read.fill("");
-      return undefined;
-    }
-    read.push(value);
-  }
-  return read as [string, ...string[]];
-}
-
-/**
  * The value an entered `detail` handler's fill types (ADR 0061): read from the linked
  * field and made into what the input asks for, in this worker, so the whole phone number
  * never reaches the page, nor the whole card number except for a `card-number` input.
@@ -913,6 +667,7 @@ export async function detailFill(
   const field = handler?.kind === "detail" && at !== undefined ? handler.fields[at] : undefined;
   const found = detailOwner(rt, run.metadata.account, authorized.catalog);
   if (!field || !found || index === undefined || handler?.kind !== "detail") return "unavailable";
+  const reader = loginReader(rt, run);
   let source: Awaited<ReturnType<typeof detailSource>>;
   let question: Awaited<ReturnType<typeof answerFor>>;
   if (field.detail === "secret-answer") {
@@ -926,7 +681,7 @@ export async function detailFill(
     );
     if (!current(rt, run)) return "unavailable";
     source = question?.source;
-  } else source = await detailSource(rt, run, authorized, found, field.detail);
+  } else source = await detailSource(rt, reader, authorized, found, field.detail);
   if (!source || !current(rt, run)) return "unavailable";
   // An only field that could not be read to choose it is read by now, and gives nothing.
   if (source === "unreadable") return source;
@@ -945,7 +700,7 @@ export async function detailFill(
   )
     return "unavailable";
   const read = await readDetail(
-    (request) => readField(rt, run, request, itemId !== run.metadata.account.itemId),
+    (request) => reader.read(request, itemId !== run.metadata.account.itemId),
     run.metadata.account,
     authorized.connection,
     field.detail,

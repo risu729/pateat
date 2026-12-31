@@ -94,9 +94,12 @@ export function anyCodeRefused(document: Document, fields: readonly HTMLInputEle
   )
     return true;
   const text = readBehindModal(document, () => renderedText(document.body, refusalLimit)) ?? "";
+  return text.length > refusalLimit || saysRefused(text);
+}
+/** Whether a text says that what was typed was refused, or asks for it once more. */
+export function saysRefused(text: string): boolean {
   const words = text.normalize("NFKC").replaceAll("\u2019", "'").replaceAll(/\s+/gu, " ");
   return (
-    text.length > refusalLimit ||
     refusedWords.test(words.replaceAll(harmlessWords, " $1 ")) ||
     refusedPhrases.test(words.replaceAll(" ", "").replaceAll(harmlessPhrases, ""))
   );

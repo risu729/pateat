@@ -180,7 +180,7 @@ function cellHeaderText(input: Element, keys?: ReadonlySet<Element>): string | u
  * The text the page itself ties to an input: its `aria-labelledby`, `aria-label` or `label`
  * elements, never a text that only stands near it, as {@link fieldLabel} also reads.
  */
-export function ownLabel(input: HTMLInputElement): string {
+export function ownLabel(input: HTMLInputElement | HTMLSelectElement): string {
   return (
     referencedText(input, idList(input, "aria-labelledby")) ??
     uncutText(input.getAttribute("aria-label")) ??

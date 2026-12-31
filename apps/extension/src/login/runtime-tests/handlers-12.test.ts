@@ -471,8 +471,18 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
       expect(detailReads(h).at(-1)).toEqual([itemId, ownField]);
     }, 10_000);
 
+    it("fills the login item's own, whatever the others hold", async () => {
+      const { h } = several({ ...own("090-0000-5678"), ...number });
+      expect(await h.hello()).toEqual({ ok: true });
+      await signedIn();
+      expect(filled()).toEqual(["5678"]);
+      expect(detailReads(h)).toEqual([
+        [itemId, ownField],
+        [itemId, ownField],
+      ]);
+    }, 10_000);
+
     it.each<[string, Record<string, string | (() => Promise<never>)>]>([
-      ["give different digits", { ...own("090-0000-5678"), ...number }],
       ["include an unclear one", { ...own("下4桁 5678"), ...number }],
       ["give no number", { ...own(memo), "identity.phone": "none yet" }],
       [
@@ -489,7 +499,7 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
       );
     });
 
-    it("reads none while one has Bitwarden's re-prompt", async () => {
+    it("reads only the login item's own while another has Bitwarden's re-prompt", async () => {
       const { h } = several(
         { ...own(memo), ...number },
         { items: [{ ...phoneOnly, reprompt: true as const }] },
@@ -497,7 +507,7 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
       expect(await h.hello()).toEqual({ ok: true });
       await left();
       expect(filled()).toEqual([]);
-      expect(detailReads(h)).toEqual([]);
+      expect(detailReads(h)).toEqual([[itemId, ownField]]);
     });
 
     it("fills a saved link's field without reading the others", async () => {

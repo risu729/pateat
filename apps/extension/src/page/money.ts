@@ -26,7 +26,7 @@ const parts = "article, aside, dialog, main, section, [role='main' i], [role$='d
  * its footer. The `<header>` and `<footer>` of a part of the page, as of `<main>` or a dialog,
  * are that part's own.
  */
-function inChrome(element: Element): boolean {
+export function inChrome(element: Element): boolean {
   if (
     closestAcross(
       element,
@@ -52,7 +52,7 @@ function toRoot(link: Element): boolean {
 }
 
 /** Whether a heading is only a link to the site's root, inside or around it. */
-function isLogo(heading: Element): boolean {
+export function isLogo(heading: Element): boolean {
   const around = closestAcross(heading, "a[href]");
   if (around) return toRoot(around);
   const links = queryAll(heading, "a[href]").filter(toRoot);
@@ -65,7 +65,8 @@ function isLogo(heading: Element): boolean {
 /** Whether a link leads somewhere, unlike a script's or one that stays on the page. */
 const leads = (link: Element) =>
   !isScriptButton(link) && hrefOf(link) !== "" && !hrefOf(link).startsWith("#");
-const leading = (area: Element) => queryAll(area, "a[href]").filter(leads).length;
+/** How many links of `area` lead somewhere. */
+export const leading = (area: Element) => queryAll(area, "a[href]").filter(leads).length;
 
 /**
  * Whether a script link only opens a part of a menu: it stands among two or more links that
@@ -86,7 +87,7 @@ function opensMenu(link: Element): boolean {
 }
 
 /** The names a site gives itself on the page: in its metadata, and on the links to its root. */
-function siteNames(document: Document): Set<string> {
+export function siteNames(document: Document): Set<string> {
   const metadata = queryAll(
     document,
     "meta[property='og:site_name' i], meta[name='application-name' i]",
@@ -101,7 +102,7 @@ function siteNames(document: Document): Set<string> {
 }
 
 /** A title's parts, as in 「振込 | 〇〇銀行」; most name the site or a part of it. */
-const titleParts = (title: string): string[] =>
+export const titleParts = (title: string): string[] =>
   title.normalize("NFKC").split(/[|:;>»›–—―【】]|\s-|-\s/u);
 
 const editable =

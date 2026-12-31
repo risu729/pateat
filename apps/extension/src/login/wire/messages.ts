@@ -371,6 +371,20 @@ export const pageMoneySchema = v.strictObject({
   pressed: v.optional(v.literal(true)),
   back: v.optional(v.literal(true)),
 });
+/**
+ * The top document shows, on `path`, a page that asks only for the birth date (ADR 0035
+ * amendment of 2026-12-31): `empty`, to confirm it, so that Pateat may fill it; `refused`, with
+ * an error; or `asked`, in any other way, as with the values back in its inputs. No text or
+ * field of it is sent. The answer is false when a page that is `empty` was not filled for a
+ * reason that may pass.
+ */
+export const birthDateShownSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.document.birth-date"),
+  token: id,
+  path,
+  shows: v.picklist(["empty", "asked", "refused"]),
+});
 export const reconnectSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.reconnect"),
@@ -462,5 +476,18 @@ export const detailAuthorizeSchema = v.strictObject({
   type: v.literal("login.detail.authorize"),
   token: id,
   fillId: id,
+  destinations: v.pipe(v.array(v.pipe(v.string(), v.maxLength(8192))), v.maxLength(32)),
+});
+/**
+ * Asks, right before the birth date is typed (`type`) and again right before the page's one
+ * button is pressed (`press`), whether `login.birth-date.fill` may still do so, and may send its
+ * form to `destinations`, the ones off the document's origin (ADR 0035 amendment of 2026-12-31).
+ */
+export const birthDateAuthorizeSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.birth-date.authorize"),
+  token: id,
+  fillId: id,
+  stage: v.picklist(["type", "press"]),
   destinations: v.pipe(v.array(v.pipe(v.string(), v.maxLength(8192))), v.maxLength(32)),
 });

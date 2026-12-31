@@ -21,13 +21,15 @@ import {
   askedSource,
   confirmedQuestion,
   forgetDetail,
+  reportDetail,
+} from "./detail-fill";
+import {
   keepRefused,
   linkRefused,
   proposalKey,
   proposedLink,
-  reportDetail,
   type detailOwner,
-} from "./detail-fill";
+} from "./detail-source";
 import { itemRevision } from "./refused-passwords";
 import { quietly } from "./session-store";
 import type { Runtime } from "./state";

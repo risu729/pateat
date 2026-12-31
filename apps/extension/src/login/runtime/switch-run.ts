@@ -18,6 +18,7 @@ import { terminal, idle } from "./attempt-state";
 import { siteHeldElsewhere, hostsOnSite } from "./entry-press";
 import { siteCandidates } from "./choice-save";
 import { report, send, spinning, saveSession } from "./attempt";
+import { birthDatesChanged } from "./birth-date-signal";
 import { type LiveDocument } from "./types";
 import { SWITCH_CHECK_MS, SWITCH_POLL_MS, SWITCH_SETTLE_MS, SWITCH_QUIET_MS } from "./constants";
 import { quietly, forget } from "./session-store";
@@ -118,6 +119,7 @@ async function switchStart(
   void runSwitch(rt, live, site, before, request).finally(() => {
     rt.switchesRunning.delete(tab.id);
     if (rt.switchTabs.get(tab.id) === tab) rt.switchTabs.delete(tab.id);
+    birthDatesChanged(rt, tab.id);
   });
   return { ok: true };
 }
