@@ -3,8 +3,9 @@
 Status: accepted by the owner on 2026-10-23 at 12:27 UTC, who chose option B of
 the proposal: treat the account as signed in, leave the page as it is and press
 nothing. Implemented (local tests and a paid judge benchmark on hand-built
-pages; not checked on a real site). A first version that pressed a learned
-button (option A, below) was built ahead of the decision under the owner's
+pages; one real site was checked on 2026-12-31, see
+[Consequences](#consequences)). A first version that pressed a learned button
+(option A, below) was built ahead of the decision under the owner's
 2026-10-23 rule to set the phases aside and decide afterwards ("ignore the
 phases for now, go ahead on reasonable assumptions, and decide afterwards") and
 was replaced before merging. The proposal, in Japanese, is
@@ -133,6 +134,10 @@ Before this ADR (read from the code on 2026-10-23):
   screen; the person dismisses it. Each login that meets the prompt makes one
   judge call, which counts toward the recipe's daily judgement limit; past it
   the page is `judgement-limit`, which completes unconfirmed as before.
+- Seen on a real site on 2026-12-31 (12:34 UTC, version 0.13.0, the owner's
+  Chrome): after the sign-in UNIQLO asked to register a phone number for
+  two-step verification, with 「登録する」 and 「スキップ」. The judge answered
+  `optional`, the login completed as signed in, and neither button was pressed.
 - A recipe whose logins always land on the prompt never gets a marker, so each
   such login sends the page to the judge instead of completing locally.
 - A model error that answers `optional` for a real challenge with no input (an
