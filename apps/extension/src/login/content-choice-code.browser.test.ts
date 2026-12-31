@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { observedPath } from "../observation/path";
 import { installLoginContent } from "./content";
+import { createChoiceCode } from "./content-choice-code";
 
 // A mailed one-time password that is chosen on the page (ADR 0092 amendment of 2026-12-31), as
 // the document sees it: it names the choices once the worker asks, and clicks those the worker
@@ -139,6 +140,37 @@ describe("choices of a mailed password in a document", () => {
     await looked();
     expect(said()).toEqual([names, "chosen"]);
     expect(clicks).toEqual([]);
+  });
+
+  it("are told once more to a worker that started again, which still hears of a click", async () => {
+    document.body.innerHTML = html;
+    const code = createChoiceCode({ token: "synthetic", cancelled: false }, { top: true });
+    const expected: unknown[] = [];
+    // More often than a document tells of different choices.
+    for (let time = 0; time < 12; time++) {
+      code.answered(true);
+      expected.push(names);
+      // eslint-disable-next-line no-await-in-loop
+      await vi.waitFor(() => expect(said()).toEqual(expected));
+    }
+    code.answered(true);
+    await userEvent.click(document.querySelector("label")!);
+    expect(said()).toContain("chosen");
+    code.answered(true);
+    await looked();
+    expect(said().at(-1)).toBe("chosen");
+    code.stop();
+  });
+
+  it("are told to be gone also as the worker starts again", async () => {
+    document.body.innerHTML = html;
+    const code = createChoiceCode({ token: "synthetic", cancelled: false }, { top: true });
+    code.answered(true);
+    await vi.waitFor(() => expect(said()).toEqual([names]));
+    code.answered(true);
+    document.body.innerHTML = "";
+    await vi.waitFor(() => expect(said()).toEqual([names, "gone"]));
+    code.stop();
   });
 
   it("are told of again after they were gone for a while", async () => {

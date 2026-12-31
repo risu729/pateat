@@ -40,31 +40,64 @@ function quotedIn(line: string): Quoted | undefined {
     : undefined;
 }
 
-/** The one line of quoted words, with no more of them on the lines around it. */
-function quotedPlaces(lines: readonly string[], known: ReadonlyMap<string, number>): number[] {
-  const filled = lines.filter((line) => line !== "").map(quotedIn);
-  const rows = filled.flatMap((row, index) =>
-    row?.words.some((word) => known.has(choiceName(word))) ? [{ row, index }] : [],
-  );
-  const [only] = rows;
-  if (!only?.row.alone || rows.length > 1) return [];
-  const beside = [filled[only.index - 1], filled[only.index + 1]];
-  return beside.some((other) => other?.open === only.row.open) ? [] : places(only.row.words, known);
-}
-
-/** Lines between empty ones: without the headings above them, and whether there are any. */
-type Block = { headed: boolean; body: string[] };
+/** Lines between empty ones: the headings above them, and the rest. */
+type Block = { heads: string[]; body: string[]; lines: string[] };
 function blocksOf(lines: readonly string[], isWord: (line: string) => boolean): Block[] {
   const blocks: string[][] = [[]];
   for (const line of lines)
     if (line === "") blocks.push([]);
-    else blocks.at(-1)!.push(line);
-  return blocks.map((block) => {
-    const drawn = block.filter((line) => !RULE.test(line));
-    const start = drawn.findIndex((line) => isWord(line) || !HEADING.test(line));
-    const above = start === -1 ? drawn.length : start;
-    return { headed: above > 0, body: drawn.slice(above) };
-  });
+    else if (!RULE.test(line)) blocks.at(-1)!.push(line);
+  return blocks
+    .filter((block) => block.length > 0)
+    .map((block) => {
+      const start = block.findIndex((line) => isWord(line) || !HEADING.test(line));
+      const above = start === -1 ? block.length : start;
+      return { heads: block.slice(0, above), body: block.slice(above), lines: block };
+    });
+}
+
+/** Whether a line may be a word the page does not show: short, and no sentence or note. */
+const wordish = (line: string, longest: number) =>
+  line.length <= Math.max(longest * 2, 10) && !/^※|[。.!！?？]$/u.test(line);
+
+/**
+ * The one line of quoted words. None where more of them follow or stand before it, in its part
+ * of the mail or the next ones, or where a word without marks stands beside it.
+ */
+function quotedPlaces(
+  blocks: readonly Block[],
+  known: ReadonlyMap<string, number>,
+  longest: number,
+): number[] {
+  const rows = blocks.flatMap(({ lines }, block) =>
+    lines.flatMap((line, index) => {
+      const row = quotedIn(line);
+      return row?.words.some((word) => known.has(choiceName(word))) ? [{ row, block, index }] : [];
+    }),
+  );
+  const [only] = rows;
+  if (!only?.row.alone || rows.length > 1) return [];
+  const own = blocks[only.block]!.lines;
+  const others = blocks
+    .slice(Math.max(0, only.block - 1), only.block + 2)
+    .flatMap(({ lines }) => lines)
+    .filter((line) => line !== own[only.index])
+    .map(quotedIn);
+  const more = others.some(
+    (row) =>
+      row !== undefined &&
+      (row.open === only.row.open ||
+        (row.alone && (row.words.length > 1 || /["\u{201C}「『]/u.test(row.open)))),
+  );
+  // The pictures themselves may stand beside their names.
+  const word = [own[only.index - 1], own[only.index + 1]].some(
+    (line) =>
+      line !== undefined &&
+      !HEADING.test(line) &&
+      !/\p{Extended_Pictographic}/u.test(line) &&
+      wordish(line, longest),
+  );
+  return more || word ? [] : places(only.row.words, known);
 }
 
 /**
@@ -72,36 +105,41 @@ function blocksOf(lines: readonly string[], isWord: (line: string) => boolean): 
  * or none where that is not plain. Either one line holds only quoted words, or each word
  * stands on a line of its own; there must be two or more, each another choice's name. Lines of
  * their own may come in several blocks, as pictures and then numbers do, each with headings
- * above it. A part of a password is never chosen: a word the page does not show, any other line
- * among the words, a word given twice or quoted words on more lines make it none, and so does
- * a part before or after them whose lines are all as short as a word.
+ * above it. So that no part of a password is chosen, a word the page does not show, any other
+ * line among the words, a word given twice or more quoted words nearby make it none, and so
+ * does a part before or after them with a line that may be a word. A word that reads as a
+ * sentence or as a heading cannot be told from one.
  */
 export function chosenIn(text: string, choices: readonly string[]): number[] {
   const known = new Map(choices.map((name, place) => [choiceName(name), place]));
+  const longest = Math.max(...choices.map((name) => name.length));
   const lines = text.split(/\r\n|[\n\r\u2028\u2029]/u).map((line) => line.trim());
   const wordOf = (line: string) =>
     [line, line.replace(BULLET, "")].find((word) => known.has(choiceName(word)));
   const isWord = (line: string) => wordOf(line) !== undefined;
   const isQuoted = (line: string) =>
     quotedIn(line)?.words.some((word) => known.has(choiceName(word))) === true;
-  if (lines.some(isQuoted)) return lines.some(isWord) ? [] : quotedPlaces(lines, known);
-  const blocks = blocksOf(lines, isWord).filter(({ headed, body }) => headed || body.length > 0);
+  const blocks = blocksOf(lines, isWord);
+  if (lines.some(isQuoted)) return lines.some(isWord) ? [] : quotedPlaces(blocks, known, longest);
   const first = blocks.findIndex(({ body }) => body.some(isWord));
   if (first === -1) return [];
   const last = blocks.findLastIndex(({ body }) => body.some(isWord));
-  const words = blocks.slice(first, last + 1).flatMap(({ body }) => body);
-  const longest = Math.max(...choices.map((name) => name.length));
-  const short = (block: Block | undefined) =>
-    block?.body.every((line) => line.length <= longest) === true;
-  const filled = ({ body }: Block) => body.length > 0;
+  const named = blocks.slice(first, last + 1);
+  // A title and what a part holds, as `■One-time password` and `＜Pictures＞`; more, or a marked
+  // line under `Code:`, may be words.
+  const odd = ({ heads }: Block) =>
+    heads.length > 2 || (heads.length === 2 && /[:：]$/u.test(heads[0]!));
+  const unsure = ({ heads, body }: Block) =>
+    body.some((line) => wordish(line, longest)) || (body.length === 0 && heads.length > 1);
+  // One heading alone belongs to the part under it.
+  const filled = ({ heads, body }: Block) => body.length > 0 || heads.length > 1;
   const before = blocks.slice(0, first).findLast(filled);
   const after = blocks.slice(last + 1).find(filled);
-  // A name alone above the first heading is who the mail is for.
-  const cut = short(after) || (short(before) && (before!.headed || !blocks[first]!.headed));
-  return cut
-    ? []
-    : places(
-        words.map((line) => wordOf(line) ?? line),
-        known,
-      );
+  // One line above the first heading is who the mail is for.
+  const name = before?.lines.length === 1 && blocks[first]!.heads.length > 0;
+  if (named.some(odd) || (after && unsure(after)) || (before && !name && unsure(before))) return [];
+  return places(
+    named.flatMap(({ body }) => body).map((line) => wordOf(line) ?? line),
+    known,
+  );
 }

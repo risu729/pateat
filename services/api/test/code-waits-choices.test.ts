@@ -48,6 +48,8 @@ const quoted = `Hello,
 
 ◆Valid until 12:00`;
 
+const end = "\n\nThank you for using our service.";
+
 describe("the words a mail names", () => {
   it("reads words on lines of their own, in several blocks", () => {
     expect(chosenIn(lines, choices)).toEqual(at("Lamp", "ノコギリ", "Two", "Four"));
@@ -64,7 +66,7 @@ describe("the words a mail names", () => {
   });
 
   it.each([
-    ["width and case", "Your code\n\nＬＡＭＰ\nkite", ["Lamp", "Kite"]],
+    ["width and case", "This is your code.\n\nＬＡＭＰ\nkite", ["Lamp", "Kite"]],
     ["a heading that ends with a colon", "Code:\nLamp\nKite", ["Lamp", "Kite"]],
     ["bullets", "Code:\n・Lamp\n- Kite\n1. Boat", ["Lamp", "Kite", "Boat"]],
     ["the reader's name above", "Taro\n\n■Code\nLamp\nKite", ["Lamp", "Kite"]],
@@ -98,6 +100,26 @@ describe("the words a mail names", () => {
       "a headed part of other words before them",
       "＜Pictures＞\nHorn\nFish\n\n＜Numbers＞\nOne\nTwo",
     ],
+    [
+      "a note right under words the page does not show",
+      "＜Pictures＞\nKite\nLamp\n\n＜Numbers＞\nNo.7\nNo.8\n※Valid for 24 hours from now.",
+    ],
+    [
+      "longer words after them",
+      `＜Pictures＞\nKite\nLamp\n\n＜Numbers＞\nNumber 7\nNumber 8${end}`,
+    ],
+    [
+      "other words under a sentence before them",
+      `Here are the pictures to choose.\nHorn\nFish\n\nKite\nLamp${end}`,
+    ],
+    ["two short lines above the heading", `Horn\nFish\n\n＜Numbers＞\nOne\nTwo${end}`],
+    ["bracketed words after them", `Code:\nKite\nLamp\n\n[Fish]\n[Horn]${end}`],
+    ["marked words after them", `Code:\nKite\nLamp\n\n■Numbers\n■7\n■8${end}`],
+    ["a bracketed word above them", `Code:\n[Fish]\nKite\nLamp${end}`],
+    ["a marked word above them", `Code:\n●Fish\n・Kite\n・Lamp${end}`],
+    ["quoted words under another heading", "「Kite」「Lamp」\nNumbers:\n「No.7」「No.8」"],
+    ["quoted words in other marks", "「Kite」「Lamp」\n『Fish』『Horn』"],
+    ["a bare word beside the quoted ones", "「Kite」「Lamp」\nHorn"],
     ["a sign among the words", "Code:\nKite\n☆\nLamp"],
     ["a word in brackets among them", "Code:\nKite\n[Fish]\nLamp"],
     ["another bullet among them", "Code:\n・Kite\n●Fish\n・Lamp"],

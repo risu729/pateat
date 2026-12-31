@@ -26,8 +26,8 @@ export interface PageChoices {
   started: boolean;
 }
 
-/** One thing to choose: the checkbox, or the picture, that a click chooses. */
-type Choice = { name: string; element: HTMLElement; chosen: boolean };
+/** One thing to choose: the checkbox, or the picture, that a click chooses; `drawn` is by a picture. */
+type Choice = { name: string; element: HTMLElement; chosen: boolean; drawn: boolean };
 
 /** What a click does something else on than choosing. */
 const otherControls =
@@ -36,7 +36,7 @@ const otherControls =
 const choosing = /\b(?:select|choose|pick|tap|click)\b|選択|選ん|選び|タップ|クリック/iu;
 /** What a button says beside choices that are kept as settings, per language. */
 const keeping =
-  /\b(?:save|apply|add|remove|delete|update|change|unsubscribe|revoke)\b|保存|適用|追加|削除|変更|更新|解除|設定/iu;
+  /\b(?:save|apply|add|remove|delete|update|change|unsubscribe|revoke)\b|保存|適用|追加(?!認証)|削除|変更|更新|解除|設定/iu;
 /** A page with more checkboxes is a list to work on, and is not read. */
 const MAX_CHECKBOXES = 300;
 /** How much of the choices' part of the page is read for such words. */
@@ -58,7 +58,8 @@ function checkboxChoice(input: HTMLInputElement): Choice | undefined {
     collapseText(input.getAttribute("aria-label") ?? "") ||
     collapseText(text) ||
     (drawn.length === 1 ? pictureName(drawn[0]!) : "");
-  return { name, element: input, chosen: input.checked };
+  const drawnName = drawn.length === 1 && name === pictureName(drawn[0]!);
+  return { name, element: input, chosen: input.checked, drawn: drawnName };
 }
 
 /** A picture that is no part of a link, a button or a label. */
@@ -68,13 +69,14 @@ function pictureChoice(picture: HTMLElement): Choice | undefined {
     picture,
     "[aria-checked='true'], [aria-selected='true'], [aria-pressed='true']",
   );
-  return { name: pictureName(picture), element: picture, chosen: marked !== null };
+  return { name: pictureName(picture), element: picture, chosen: marked !== null, drawn: true };
 }
 
 /**
  * The choices that stand together, at least {@link MIN_CODE_CHOICES} under one element, by that
- * element, but no copies of others, as a page may show what was chosen. The few of a last row
- * count with the rows before it when they stand in elements alike.
+ * element, but no copies of others, as a page may show what was chosen. The few pictures of a
+ * last row count with the rows before it when they stand in elements alike; a checkbox in words
+ * may as well be another question, as whether to remember the browser.
  */
 function grouped(choices: readonly Choice[]): { choice: Choice; under: Element }[] {
   const counts = new Map<Element, number>();
@@ -99,7 +101,7 @@ function grouped(choices: readonly Choice[]): { choice: Choice; under: Element }
   for (const [under, group] of groups.toSorted(([, a], [, b]) => b.length - a.length)) {
     const names = group.map(({ choice }) => choiceName(choice.name));
     const alike = ({ choice }: { choice: Choice }) =>
-      shapes.get(under)?.has(shape(choice.element, under)) === true;
+      choice.drawn && shapes.get(under)?.has(shape(choice.element, under)) === true;
     if (names.every((name) => known.has(name))) continue;
     if (group.length < MIN_CODE_CHOICES && !group.every(alike)) continue;
     for (const [index, entry] of group.entries()) {
@@ -226,10 +228,11 @@ export async function chooseHere(
     // eslint-disable-next-line no-await-in-loop -- the page's own work of one choice at a time
     await nextTask();
   }
-  const after = readingPage(() => read(document));
-  const ticked = (after?.choices ?? []).every(
-    ({ element, chosen: on }, place) =>
-      !(element instanceof HTMLInputElement) || on === chosen.includes(place),
+  // A page may disable the rest once enough are ticked, so they are compared by their names.
+  const wanted = new Set(chosen.map((place) => choiceName(names[place]!)));
+  const ticked = (readingPage(() => read(document))?.choices ?? []).every(
+    ({ element, name, chosen: on }) =>
+      !(element instanceof HTMLInputElement) || on === wanted.has(choiceName(name)),
   );
   return ticked && stands();
 }

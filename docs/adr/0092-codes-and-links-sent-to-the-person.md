@@ -3036,7 +3036,8 @@ The rest is chosen by an agent.
   or label, stands together. Each has a name, no two the same after NFKC, case
   and spaces are folded. A checkbox is named by its label's text, or by the one
   picture in it, also where the box itself is hidden behind the label. The few
-  of a last row count with the rows before it when they stand in elements alike.
+  of a last row count with the rows before it when they are pictures in elements
+  alike.
 - The form around them, or else the smallest part of the page with a button,
   has a word for choosing, and the page names a one-time code near them. No
   button there keeps settings, as "Save" or 「変更」 does.
@@ -3067,15 +3068,15 @@ since 2026-12-30, when the subject names a one-time code. The words are read in
 one of two forms, and there must be two or more:
 
 - one line that holds nothing but words in quotation marks or brackets, with no
-  more of them on the lines around it;
+  more of them and no bare word around it;
 - one word on each line, in one block or several, each with headings above it,
   which open with a mark such as `■` or `＜` or end with a colon.
 
 Each word must be the whole name of another choice. A word the page does not
 show, a word given twice or a sentence among the words makes the mail match
-nothing, and so does a part before or after them whose lines are all as short as
-a word: a part of a password is never chosen. fumi then tells the person of the
-mail, as before.
+nothing, and so does a part before or after them with a line that is short and
+no sentence, so that no part of a password is chosen. fumi then tells the person
+of the mail, as before.
 
 **What Pateat does.** The service answers fumi `handled`, so no notice comes,
 and gives the device the places of the named choices, sealed as a code is. The
@@ -3100,6 +3101,10 @@ the tab was closed, or the mail was for another address.
   neither are pictures without an `alt` or `aria-label`.
 - Checkboxes labelled with nothing but a digit are not recognized, and a page
   with more than 300 checkboxes is not read.
+- A word that the page does not show and that reads as a sentence or stands
+  where a heading does cannot be told from one, so a mail with such a word could
+  have the others chosen. The site then refuses them when the person presses the
+  button.
 - The same choices are served once in a document. After a refused try or a
   resend the page is served again only with other names or in a new document.
 - A link for sign-in in the same mail goes to a login's own wait for a link if

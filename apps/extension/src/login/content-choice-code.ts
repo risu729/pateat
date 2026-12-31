@@ -5,7 +5,7 @@ import { lookOnChange, pagePath } from "./content-dom";
 import type { commandSchema } from "./wire";
 
 type Choose = Extract<v.InferOutput<typeof commandSchema>, { type: "login.choice-code.choose" }>;
-/** How often one document tells of choices: a page that keeps changing them is left alone. */
+/** How many different choices one document tells of: a page that keeps changing them is left alone. */
 const MAX_TOLD = 10;
 
 /**
@@ -21,9 +21,11 @@ export function createChoiceCode(
 ) {
   let watching: { later: () => void; stop: () => void } | undefined;
   let told: { path: string; message: string } | undefined;
+  /** The worker started again and knows no choices, so the same are told once more. */
+  let again = false;
   let working = false;
   let touched = false;
-  let count = 0;
+  const different = new Set<string>();
   /** The choices of a path that are the person's now. */
   const over = new Map<string, string>();
 
@@ -53,8 +55,10 @@ export function createChoiceCode(
     if (told && (told.path !== path || told.message !== message || choices?.started))
       leave(told.path === path && choices?.started === true);
     if (!choices || message === undefined || choices.started) return;
-    if (told || over.get(path) === message || count >= MAX_TOLD) return;
-    count += 1;
+    if ((told && !again) || over.get(path) === message) return;
+    if (!different.has(message) && different.size >= MAX_TOLD) return;
+    different.add(message);
+    again = false;
     told = { path, message };
     tell(path, { names: choices.names });
   }
@@ -80,8 +84,7 @@ export function createChoiceCode(
     answered(asked: true | undefined): void {
       if (!top) return;
       if (!asked) return stop();
-      // A worker that started again has the page announce itself and knows no choices.
-      told = undefined;
+      again = true;
       listen();
       watching ??= lookOnChange(document, look);
       watching.later();

@@ -151,6 +151,13 @@ describe("rows of choices", () => {
       expect(pageChoices(document)?.names).toEqual(all);
     }
   });
+  it("leave out a lone checkbox in elements like the choices'", () => {
+    const list = names.map((name) => `<label><input type="checkbox">${name}</label>`).join("");
+    show(`<form onsubmit="return false"><h4>Choose what your one-time code names.</h4>
+      <div>${list}</div><div><label><input type="checkbox" checked>Remember this browser</label></div>
+      <button>Go</button></form>`);
+    expect(pageChoices(document)).toEqual({ names, money: false, started: false });
+  });
   it("leave out a picture that stands apart", () => {
     const all = rows(5, `<div class="logo">${image("Our bank")}</div>`);
     expect(pageChoices(document)?.names).toEqual(all);
@@ -201,6 +208,17 @@ describe("choosing", () => {
     $("#c3").checked = true;
     expect(await chooseHere(document, names, [0], always)).toBe(false);
     expect(ticked()).toEqual(["c3"]);
+  });
+
+  it("does so where the page disables the rest once enough are ticked", async () => {
+    show(boxes());
+    const all = [...document.querySelectorAll<HTMLInputElement>("li input")];
+    for (const box of all)
+      box.addEventListener("change", () => {
+        for (const other of all) other.disabled = !other.checked && ticked().length >= 2;
+      });
+    expect(await chooseHere(document, names, [1, 6], always)).toBe(true);
+    expect(ticked()).toEqual(["c1", "c6"]);
   });
 
   it("fails where the page keeps only the last one ticked", async () => {
