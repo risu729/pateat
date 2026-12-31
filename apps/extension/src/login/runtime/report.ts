@@ -847,12 +847,14 @@ export type LoginReport = (
        * A verification page after the login, asked whether it only confirms the person (ADR 0035
        * amendment of 2026-12-31): `submitted`; `fill-only` with why its button was not pressed;
        * `shown-again` when it showed again or an error after it was submitted, or, with
-       * `signed-out`, the site's sign-in page did. Never the value or a text of the page.
+       * `signed-out`, the site's sign-in page did. Of a page that confirms them by their passkey:
+       * `press` when its button may be pressed, or `no-press` with why not. Never the value or a
+       * text of the page.
        */
       type: "identity-page";
       tabId: number;
       origin: string;
-      outcome: "submitted" | "fill-only" | "shown-again";
+      outcome: "submitted" | "fill-only" | "shown-again" | "press" | "no-press";
       reason?: string;
     }
   | {

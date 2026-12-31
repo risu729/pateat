@@ -86,6 +86,24 @@ function partAround(
   return undefined;
 }
 
+/**
+ * Every button the page shows, whatever it is for, but those that only empty a form. With `says`
+ * only those whose raw text or name matches it, which is read before anything of the layout.
+ */
+export const shownButtons = (document: Document, says?: RegExp): HTMLElement[] =>
+  queryAll<HTMLElement>(document, `button, input, a, ${scriptControls}`).filter(
+    (element) =>
+      (!says ||
+        [
+          element.textContent,
+          ...["value", "alt", "aria-label", "title"].map((name) => element.getAttribute(name)),
+          // Its name stands elsewhere on the page.
+          ...(element.hasAttribute("aria-labelledby") ? [controlName(element)] : []),
+        ].some((text) => says.test(text ?? ""))) &&
+      (isButton(element) ? element.type !== "reset" : isScriptButton(element)) &&
+      visible(element),
+  );
+
 /** The one button that sends a form, and the part of the page that holds both. */
 export interface OneButton {
   button: HTMLElement;
@@ -127,10 +145,7 @@ export function oneButton(
 ): OneButton | undefined {
   const [first] = fields;
   const isKey = keypad && first ? keypadOf(document, first) : () => false;
-  const shown = queryAll<HTMLElement>(document, `button, input, a, ${scriptControls}`).filter(
-    (element) =>
-      (isButton(element) ? element.type !== "reset" : isScriptButton(element)) && visible(element),
-  );
+  const shown = shownButtons(document);
   const part = partAround(form, fields, shown);
   if (!part) return undefined;
   const forward = shown.filter((entry) => {

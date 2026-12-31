@@ -18,13 +18,14 @@ import { changeWording, registerWording } from "./registration-page";
 const endWords = new RegExp(
   [
     "削除|退会|休会|解約|脱退|廃止|閉鎖|休止|停止|中止|終了|抹消|消去|破棄|初期化|凍結|失効|無効化|解除",
-    "キャンセル|取り?消|取り?下げ|撤回|辞退|元に(?:は)?戻[せすりし]|脱会|中断|消滅|喪失|消え(?:ます|る|て)|オーダー|入札|課金|引き?落と?し|オフに|失い(?:ます)|失われ|譲渡|返金|返品|返却|移管|名義|出品",
+    "キャンセル|取り?消|取り?下げ|撤回|辞退|元に(?:は)?戻[せすりし]|脱会|中断|消滅|喪失|消え(?:ます|る|て)|オーダー|入札|課金|引き?落と?し|オフに|失い(?:ます)|失われ|譲渡|返金|返品|返却|移管|名義|出品|投票|申告|無くなり|なくなり|(?:全|すべての)[^。]{0,6}ログアウト",
     String.raw`\b(?:delet|eras|remov|clos(?:e|ing|ure)|cancel|deactivat|terminat|disabl|suspend|unsubscrib|withdr[ae]w|revok|wip(?:e|ing)|purg|unlink|disconnect|export|undo|irreversibl|permanent|regenerat|publish|paus|refund|archiv|discard|freez|frozen|bids?\b|bidding)\w*`,
     String.raw`\b(?:turn(?:s|ed|ing)?|switch(?:ed|ing)?)\s+(?:\w+\s+){0,4}?off\b`,
     String.raw`\b(?:leav(?:e|ing)|end(?:s|ing)?)\s+(?:the|this|our|your|my)\b|\blos(?:e|ing)\s+(?:access|all|your)\b`,
     String.raw`\bauthori[sz](?:e|es|ing)\s+(?:\w+\s+){0,3}?(?:apps?|applications?|access)\b|\bgrant(?:s|ing)?\s+(?:\w+\s+){0,2}?access\b`,
     String.raw`\b(?:not|cannot|can't)\s+be\s+reversed\b|\bno\s+longer\s+be\b|\b(?:be|is|are)\s+lost\b|\b(?:is|are)\s+final\b`,
     String.raw`\bstop(?:s|ping)?\s+(?:the|this|our|your|my)\b|\b(?:plan|membership|subscription|trial|service)s?\s+(?:will\s+)?ends?\b`,
+    String.raw`\b(?:replac|lodg)(?:e|es|ed|ing)\b|\bfunds\b|\blogged\s+out\s+(?:on|of|from)\s+all\b|\b(?:be|is|are)\s+gone\b|\blinks?\s+your\b`,
     String.raw`\bmak(?:e|ing)\s+(?:\w+\s+){1,4}?public\b|\bsign(?:s|ing)?\s+out\s+(?:of\s+all|everywhere)\b`,
   ].join("|"),
   "iu",
@@ -264,7 +265,7 @@ export function saysWrong(raw: string): boolean {
   const text = without(withoutSessionEnd(said), lockWarning, conditions, securityReason, onceMore);
   return (
     saysRefused(text) ||
-    /\block(?:ed|out)\b|ロック|見つかりません|入力(?:内容|項目)?を(?:ご|再)?確認(?:して)?(?:くだ|下)さい|\bnot\s+found\b/iu.test(
+    /\block(?:ed|out)\b|(?<!画面)ロック|見つかりません|入力(?:内容|項目)?を(?:ご|再)?確認(?:して)?(?:くだ|下)さい|\bnot\s+found\b/iu.test(
       text,
     )
   );

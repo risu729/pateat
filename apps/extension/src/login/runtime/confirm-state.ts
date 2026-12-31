@@ -515,6 +515,7 @@ export function forgetConfirmTab(rt: Runtime, tabId: number): void {
   rt.birthDates.submitted.delete(tabId);
   rt.birthDates.waiting.delete(tabId);
   rt.identityPresses.delete(tabId);
+  rt.passkeyPresses.delete(tabId);
   update(rt, (state) => {
     const proofs = state.proofs.filter((entry) => entry.tabId !== tabId);
     const claims = state.claims.filter((entry) => entry.tabId !== tabId);

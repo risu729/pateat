@@ -168,6 +168,12 @@ filled and also submitted, once per login. It is the one page of this kind on
 which Pateat presses a button. Implemented; one real site was passed on
 2026-12-31 (08:10 UTC) with version 0.13.0.
 
+Amended on 2026-12-31 by the owner (13:16 UTC,
+[below](#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey)):
+a page after the login that only confirms the person by their passkey gets its
+one button pressed, and the passkey it then asks for is answered. Implemented;
+not yet tried on a real site.
+
 Date: 2026-10-12
 
 ## Context
@@ -4194,6 +4200,9 @@ details ([issue 2561](https://github.com/risu729/pateat/issues/2561)). Pateat
 handed the request to the browser. In Lustret's browser nobody answers there, so
 the page waited for good.
 
+Since 2026-12-31 one press of Pateat's own counts too, on a page that
+[only confirms the person by their passkey](#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey).
+
 The owner decided on 2026-12-30 (06:04 UTC): "Answer after a press: only right
 after you or the AI pressed a button, Pateat answers with the passkey of the
 item that logged in. It does not answer on a transfer or order page, nor on the
@@ -4738,3 +4747,95 @@ Known limits:
   press, it stays unknown that the value was refused.
 - That a value was refused under another path is known only while the worker
   that sent it runs, and once the page there has a recipe.
+
+## Amendment 2026-12-31: a page that confirms the person by their passkey
+
+Implemented. Tested in Chromium, in the runtime and in a managed browser on
+synthetic pages only; not yet tried on a real site.
+
+Qantas shows a page before the member's details that says "Verify it's you with
+your Passkey" and waits for a press of its one button, "VERIFY"
+([issue 2635](https://github.com/risu729/pateat/issues/2635)). It has no field
+and no form, so nothing filled it and the
+[amendment above](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
+did not press it. Once an agent pressed the button, the passkey was answered
+([2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)).
+
+The owner decided on 2026-12-31 (13:16 UTC): **the identity check passes by
+itself with the passkey used for the login**, so both the press and the answer
+after it are Pateat's. The rule is one for every site. A passkey that a page
+asks for with no press at all is still handed on; that is another question. The
+details below were chosen by an agent.
+
+**Which page** (`apps/extension/src/page/passkey-page.ts`). It is read with the
+rules and words of the page with a field, so an amount, an error, a CAPTCHA or a
+word of another purpose leaves it to the person. In place of what is said of the
+field, all of these hold:
+
+- The content shows no field, and no password or code is asked for anywhere.
+- A heading, the page's own part of the title or the button names a passkey, or
+  a sentence says that one is used. None of them speaks of making, changing or
+  losing one, offers to start with one or says that one failed.
+- The passkey is not only one of the ways ("you can also use a passkey",
+  「パスキーも使えます」), and no heading, title or sentence names another, as a
+  code, an SMS, a mail, a notification, a link, a call, a card or a question:
+  the button may start that one, and a code would be sent.
+- Exactly one button only confirms or goes on ("Verify", "Continue", 確認する),
+  alone or with the passkey named in it (「パスキーで認証する」). The words are
+  a list of what a button may say, not of what it may not, so "Sign with
+  passkey" and 「パスキーで送信する」 are left alone. So are "Submit", "Send"
+  and 「送信」, as nothing was typed that they could send.
+- Every other button of the content only leaves the page or offers another way
+  ("See options", "Use password instead", 「別の方法を選ぶ」). "Not now" is none
+  of these, also as a link: it belongs to an offer to make a passkey.
+- The button is not disabled, hidden or covered, and its form, if it has one, is
+  sent to the page's own origin.
+
+**When it is pressed.** The tab's top document looks for such a page once a
+login of its origin signed in there, and asks the worker when the page has said
+the same for a second, digits left out, as a countdown changes every second
+(`login.document.passkey-page`, `login/content-passkey-page.ts`). The worker
+allows it when all of these hold (`login/runtime/passkey-page.ts`):
+
+- The login is confirmed in this tab and its item holds a passkey. Without one
+  the press would only open the browser's own dialog. For the same reason a site
+  whose passkeys the browser answers is left alone.
+- **Verification while signed in** is `fill`, and nothing is paused.
+- Links or addresses alone led to the page, by the record of the amendment
+  above.
+- The page and the one before it move no money, by the rules for a passkey asked
+  again. The request after the press would be refused there anyway.
+
+The document then reads the page again and presses, unless the person or an
+agent clicked or typed on it meanwhile.
+
+**Once.** Before the press, the page is recorded as reached by a pressed button,
+and its path as one that was pressed, in session storage. So it is not pressed
+again until a link leads to it once more: not after a reload, a restarted worker
+or a failed passkey, nor after another login that the site led back from. This
+needs no claim per login: no secret is sent that a site could count as wrong.
+
+**The answer.** The worker keeps the press in memory. The first request
+after it that names its credentials is treated as one after a press of the
+person's, when it comes from that document and path within ten seconds,
+with every check of 2026-12-30. When the document was allowed to press but did
+not, as the person was faster, that one request is still answered so.
+
+**The log** is `login.identity-page`: `press`, or `no-press` with the reason.
+
+Known limits:
+
+- A page that a button opened, or that follows a sent form, is left to the
+  person.
+- A page that names the passkey only in a picture, or in another language than
+  Japanese or English, is left to the person.
+- So is one that also says what to do about a lost passkey or whom to call or
+  mail for help, and one whose button says more than the list, as "Verify and
+  view details".
+- So is one whose heading only says "Verify with your passkey", which a sign-in
+  says too.
+- A page that offers a passkey, or starts another way, in words that none of the
+  lists hold may be pressed. The browser then asks the person before it makes a
+  passkey.
+- When the page changes between the worker's answer and the press, it is not
+  pressed, and not tried again.

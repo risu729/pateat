@@ -241,14 +241,18 @@ export const identityButton = (
     keypad: true,
   });
 
-/** What stands beside the words of a page that only confirms: an amount, an error, a CAPTCHA. */
+/**
+ * What stands beside the words of a page that only confirms: an amount, an error, a CAPTCHA.
+ * `harmless` names the texts of an alert that say nothing of a value.
+ */
 export function identityHindrance(
   content: PageContent,
   part: Element,
   inputs: readonly HTMLInputElement[],
+  harmless: (text: string) => boolean = () => false,
 ): "amount" | "error" | "captcha" | undefined {
   // An alert that is no title says something of a value, whatever its words.
-  if (showsError(content, inputs, { asks: () => false, refuses: saysWrong })) return "error";
+  if (showsError(content, inputs, { asks: harmless, refuses: saysWrong })) return "error";
   // A frame in the form may ask for something of its own, as a CAPTCHA does.
   if (
     unsolvedCaptcha(content.root.ownerDocument, inputs) ||

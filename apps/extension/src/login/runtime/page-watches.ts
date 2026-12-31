@@ -5,6 +5,7 @@ import { confirmCodeAnnounced, confirmCodeMessage, confirmCodesHere } from "./co
 import { identityMessage } from "./identity-authorize";
 import { pageAnnounced, pageMoneyHere, pageMoneyMessage } from "./page-money";
 import { pageReachMessage, reachAnnounced } from "./page-reach";
+import { passkeyPageMessage } from "./passkey-page";
 import type { Runtime } from "./state";
 import type { Sender } from "./types";
 
@@ -12,7 +13,7 @@ import type { Sender } from "./types";
 // (`confirm-code.ts`, `code-asked.ts`), also one to choose (`choice-code.ts`), whether the page
 // may move money (`page-money.ts`), how it was reached (`page-reach.ts`), one that asks only for
 // the birth date (`confirm-birth-date.ts`) and one that only confirms who the person is by
-// another value (`identity-press.ts`).
+// another value (`identity-press.ts`) or by their passkey (`passkey-page.ts`).
 
 /** A document announces itself, before anything of its admission is waited for. */
 export function watchAnnounced(rt: Runtime, sender: Sender, token: string): void {
@@ -43,4 +44,5 @@ export const watchMessage = (
   pageMoneyMessage(rt, message, sender) ??
   pageReachMessage(rt, message, sender) ??
   identityMessage(rt, message, sender) ??
+  passkeyPageMessage(rt, message, sender) ??
   birthDateMessage(rt, message, sender);

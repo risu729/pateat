@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPasskeyRuntime, type PasskeySource } from "../../passkeys/runtime";
 import { createPageMoney, PAGE_MONEY_KEY } from "../page-money";
+import { createPageReach, PAGE_REACH_KEY } from "../page-reach";
+import type { LoginReport } from "../runtime/report";
 import { noMoneySigns, wordDigest, type MoneySigns } from "../../page/money-signs";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -53,10 +55,14 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     fake.state.openTabs = [1];
   });
 
-  const start = (overrides: Parameters<typeof harness>[0] = {}) => {
+  const start = (overrides: Parameters<typeof harness>[0] = {}, passkey = true) => {
+    const reports: LoginReport[] = [];
+    const pageReach = createPageReach(sessionValue(PAGE_REACH_KEY));
     const h = harness(overrides, {
-      passkeys: async () => ({ passkey: true, discoverable: false }),
+      passkeys: async () => ({ passkey, discoverable: false }),
       pageMoney: createPageMoney(sessionValue(PAGE_MONEY_KEY)),
+      pageReach,
+      report: (entry) => reports.push(entry),
     });
     const source = {
       candidates: vi.fn<PasskeySource["candidates"]>(async () => ({
@@ -83,7 +89,7 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
       decideReverification: h.login.decideReverification,
       report,
     });
-    return { ...h, source, passkeys, report };
+    return { ...h, source, passkeys, report, reports, pageReach };
   };
   type Started = ReturnType<typeof start>;
   const status = () =>
@@ -321,6 +327,164 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     const h = start();
     expect(await show(h, "menu", "/menu", none)).not.toHaveProperty("pageMoney");
     expect(fake.state.session["pateat.page-money.v1"]).toBeUndefined();
+  });
+
+  // A page that asks for the passkey once its button is pressed (ADR 0035 amendment of
+  // 2026-12-31 on passkey pages, #2635): Pateat presses it once, and its press counts as one.
+  describe("on a page that only confirms the person by their passkey", () => {
+    const reach = (h: Started, documentId: string, path: string, what: Record<string, unknown>) =>
+      h.login.handle(
+        { version: 1, type: "login.document.page-reach", path, ...what },
+        page(documentId, path),
+      );
+    /** The tab shows a page that also says how it was reached and what is pressed on it. */
+    async function visit(h: Started, documentId: string, path: string, press?: string) {
+      await show(h, documentId, path);
+      await reach(h, documentId, path, { shown: "navigate" });
+      await tells(h, documentId, path, none, press !== undefined);
+      if (press) await reach(h, documentId, path, { press });
+    }
+    /** The login, then a page with a link that is pressed, then the page that asks. */
+    async function open(h: Started, press = "link") {
+      await signIn(h);
+      await visit(h, "menu", "/menu", press);
+      await visit(h, "details", "/details");
+    }
+    const mayPress = (
+      h: Started,
+      { signs = none, token = "synthetic-token", id = "details" } = {},
+    ) =>
+      h.login.handle(
+        { version: 1, type: "login.document.passkey-page", token, path: "/details", signs },
+        page(id, "/details"),
+      );
+    const said = (h: Started) =>
+      h.reports.flatMap((entry) =>
+        entry.type === "identity-page" ? [`${entry.outcome} ${entry.reason}`] : [],
+      );
+
+    it("is pressed once, and its request then answered with the login's item", async () => {
+      const h = start();
+      await open(h);
+      expect(await ask(h, { click: false })).toEqual(handedOn("confirm-fill"));
+      expect(await mayPress(h)).toBe(true);
+      expect(await ask(h, { click: false })).toMatchObject({ kind: "assertion" });
+      expect(h.source.candidates.mock.calls.map((call) => call[3])).toEqual([
+        { connectionId, itemId },
+      ]);
+      // One press is one answer, and the page is not pressed again, also after a reload.
+      expect(await ask(h, { click: false })).toEqual(handedOn("confirm-fill"));
+      expect(await mayPress(h)).toBeUndefined();
+      await reach(h, "details", "/details", { shown: "reload" });
+      expect(await mayPress(h)).toBeUndefined();
+      expect(said(h)).toEqual([
+        "press passkey",
+        "no-press reached-acted",
+        "no-press reached-acted",
+      ]);
+    });
+    it("is pressed again once a link led to it anew", async () => {
+      const h = start();
+      await open(h);
+      expect(await mayPress(h)).toBe(true);
+      await visit(h, "menu-again", "/menu", "link");
+      await visit(h, "details-anew", "/details");
+      expect(await mayPress(h, { id: "details-anew" })).toBe(true);
+    });
+    it("is not pressed again after another login that no link follows", async () => {
+      const h = start();
+      await open(h);
+      expect(await mayPress(h)).toBe(true);
+      const { pageReach } = h;
+      await pageReach.announced(1, { documentId: "login-again", path: "/signin" });
+      await pageReach.shown(1, { documentId: "login-again", path: "/signin" }, "navigate");
+      await pageReach.loginActed(1);
+      await visit(h, "details-again", "/details");
+      expect(await mayPress(h, { id: "details-again" })).toBeUndefined();
+      await visit(h, "menu-again", "/menu", "link");
+      await visit(h, "details-anew", "/details");
+      expect(await mayPress(h, { id: "details-anew" })).toBe(true);
+    });
+    it("is allowed once when it asks twice at a time", async () => {
+      const h = start();
+      await open(h);
+      const answers = await Promise.all([mayPress(h), mayPress(h)]);
+      expect(answers.filter(Boolean)).toHaveLength(1);
+    });
+    it("answers one request after its press, whoever made it", async () => {
+      const h = start();
+      await open(h);
+      expect(await mayPress(h)).toBe(true);
+      expect(await ask(h)).toMatchObject({ kind: "assertion" });
+      expect(await ask(h, { click: false })).toEqual(handedOn("confirm-fill"));
+    });
+    it("answers no request of another path", async () => {
+      const h = start();
+      await open(h);
+      expect(await mayPress(h)).toBe(true);
+      expect(await ask(h, { click: false, path: "/other" })).toEqual(handedOn("confirm-fill"));
+    });
+    it.each(["button", "form", "ending", "other"])(
+      "is left to the person after a press of another kind (%s)",
+      async (press) => {
+        const h = start();
+        await open(h, press);
+        expect(await mayPress(h)).toBeUndefined();
+        expect(await ask(h, { click: false })).toEqual(handedOn("confirm-fill"));
+      },
+    );
+    it("answers no request of another document, nor one that comes late", async () => {
+      const h = start();
+      await open(h);
+      expect(await mayPress(h)).toBe(true);
+      expect(await ask(h, { click: false, documentId: "other" })).toEqual(handedOn("confirm-fill"));
+      const now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockReturnValue(now + 10_001);
+      expect(await ask(h, { click: false })).toEqual(handedOn("confirm-fill"));
+      clock.mockRestore();
+    });
+    it("is not pressed where money moves, or by a document that is not the tab's", async () => {
+      const h = start();
+      await open(h);
+      expect(await mayPress(h, { signs: order })).toBeUndefined();
+      expect(await mayPress(h, { token: "another-token" })).toBeUndefined();
+      expect(said(h)).toEqual(["no-press money-here"]);
+    });
+    it("is not pressed when the login's item holds no passkey", async () => {
+      const h = start({}, false);
+      await open(h);
+      expect(await mayPress(h)).toBeUndefined();
+      expect(said(h)).toEqual(["no-press no-passkey"]);
+    });
+    it("is not pressed on a site whose passkeys the browser answers", async () => {
+      const h = start({ passkeyBrowserSites: [{ hostname: new URL(origin).hostname }] });
+      await open(h);
+      expect(await mayPress(h)).toBeUndefined();
+      expect(await ask(h, { click: false })).toEqual(handedOn("confirm-fill"));
+    });
+    it("waits for a pause to end, which is said once", async () => {
+      const h = start();
+      await open(h);
+      await setPause(h, true);
+      expect(await mayPress(h)).toBe(false);
+      expect(await mayPress(h)).toBe(false);
+      expect(said(h)).toEqual(["no-press not-allowed"]);
+      const looks = () =>
+        fake.state.messages.filter(
+          (message) => (message as { type?: string }).type === "login.birth-date.watch",
+        ).length;
+      const before = looks();
+      await setPause(h, false);
+      await vi.waitFor(() => expect(looks()).toBeGreaterThan(before));
+      expect(await mayPress(h)).toBe(true);
+    });
+    it("follows the setting of pages after the login", async () => {
+      const h = start({
+        pagePermissionDefaults: { "sign-in": "auto", confirm: "off", "personal-details": "fill" },
+      });
+      await open(h);
+      expect(await mayPress(h)).toBe(false);
+    });
   });
 
   // Until its result is confirmed, and for 30 seconds in the document it completed in, a login

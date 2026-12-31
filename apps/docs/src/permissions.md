@@ -69,7 +69,8 @@ in for that same account, and on a page that may move money only when you press
 **Fill the code** in the popup. Verification autofill fills ordinary empty,
 untouched fields and presses nothing, except on a page after that login that
 only confirms who you are, by a password, a secret answer or your birth date,
-which it also submits, once per login; **Fill** may
+which it also submits, once per login, and one that does so by your passkey,
+whose one button it presses; **Fill** may
 also replace a value Pateat
 itself put in earlier, unless you edited it since. A value a page script changes
 without telling the browser of an edit may be replaced too. It does not

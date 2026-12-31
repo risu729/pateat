@@ -5,6 +5,7 @@ import { createConfirmCode } from "./content-confirm-code";
 import { createIdentityPage } from "./content-identity-page";
 import { createPageMoneyWatch } from "./content-page-money";
 import { createPageReachWatch } from "./content-page-reach";
+import { createPasskeyPageWatch } from "./content-passkey-page";
 import type { readySchema } from "./wire";
 
 /**
@@ -13,7 +14,8 @@ import type { readySchema } from "./wire";
  * that is chosen, not typed (`createChoiceCode`), and whether the page may move money
  * (`createPageMoneyWatch`) and how it was reached (`createPageReachWatch`), and commands of
  * their own for a page that asks only for the birth date (`createBirthDateWatch`) and for one
- * that only confirms who the person is by another value (`createIdentityPage`).
+ * that only confirms who the person is by another value (`createIdentityPage`) or by their
+ * passkey (`createPasskeyPageWatch`).
  */
 export function createPageWatches(
   context: { token: string; readonly cancelled: boolean },
@@ -25,15 +27,17 @@ export function createPageWatches(
   const reach = createPageReachWatch(top);
   const birthDate = createBirthDateWatch(context, top);
   const identity = createIdentityPage(context);
+  const passkey = createPasskeyPageWatch(context, reach.told, top);
   return {
     age: code.age,
     choose: choice.choose,
     /** A login does a step here: what is pressed after it says how the next page is reached. */
     loginActs: () => void reach.told(),
-    /** A login signed in here: looks for a page that asks for the birth date. */
+    /** A login signed in here: looks for a page that asks for the birth date or the passkey. */
     signedIn(): void {
       void reach.told();
       birthDate.look();
+      passkey.look();
     },
     /** Says whether the page only confirms the person, once the worker knows how it was reached. */
     lookIdentity: async (command: Parameters<typeof identity.look>[0]) => {
@@ -55,6 +59,7 @@ export function createPageWatches(
       reach.stop();
       birthDate.stop();
       identity.stop();
+      passkey.stop();
     },
   };
 }
