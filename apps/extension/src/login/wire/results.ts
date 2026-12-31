@@ -402,6 +402,31 @@ export const entryPressResultSchema = v.strictObject({
   reason: v.optional(v.picklist(["page-changed", "target-changed", "cancelled"])),
 });
 /**
+ * The answer to `login.birth-date.fill` (ADR 0035 amendment of 2026-12-31): the button was
+ * pressed, or the page sent its form `itself` once the date was in, or why neither. Of the date
+ * it says nothing.
+ */
+export const birthDateFillResultSchema = v.variant("ok", [
+  v.strictObject({ ok: v.literal(true), itself: v.optional(v.literal(true)) }),
+  v.strictObject({
+    ok: v.literal(false),
+    reason: v.picklist([
+      // Before anything was typed.
+      "edited",
+      "value-unfit",
+      "destination",
+      "other-account",
+      // At any time.
+      "page-changed",
+      "not-allowed",
+      // After it was typed.
+      "value-refused",
+      "button-disabled",
+      "not-pressed",
+    ]),
+  }),
+]);
+/**
  * The answer to `login.timed-out.look` (ADR 0031 amendment of 2026-12-28): whether the page is
  * such a notice, with its URL and its control's `href`, which a button has none of; not `ok`
  * when it was cancelled or never became quiet.

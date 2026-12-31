@@ -32,7 +32,8 @@ import {
   confirmReprompt,
   sameAuthority,
 } from "./confirm-scope";
-import { confirmedQuestion, detailOwner } from "./detail-fill";
+import { confirmedQuestion } from "./detail-fill";
+import { detailOwner } from "./detail-source";
 import { authorizeConfirmCode } from "./confirm-code-fill";
 import { readAfterLogin } from "./field-read";
 import { authorizeMovedCode } from "./moved-code";

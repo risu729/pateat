@@ -214,6 +214,18 @@ pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 fields; buttons, authenticator app codes, software keyboards and fields that
 advance or submit as you type stay with you. Review the form and press its
 button yourself.
+
+One page is different: when a site asks for nothing but your birth date after
+that login, to confirm it, Pateat under **Fill only** fills it in and also
+presses the page's button. It takes the birth date you linked to the login item,
+or else a field of that item named as a birth date, or else the one in your
+identities and secure notes when they all hold the same date. Some sites hold
+another birth date; save that one in a field of the site's login item. Pateat
+does this once per login. If the page shows again, shows an error or signs you
+out, the site refused the date, and the page is left to you. It is also left to
+you when it already shows an error, asks for anything else, or does not clearly
+say that it only confirms your birth date.
+
 An item that asks for the master password asks again for each verification page,
 and fills that page once you enter it. If a master password window for another
 account is already open, Pateat asks for this account after it closes. If you

@@ -1,6 +1,7 @@
 import { browser } from "wxt/browser";
 import { documentKey, frameKey } from "./steps";
 import { publish, saveSession } from "./attempt";
+import { birthDatesChanged } from "./birth-date-signal";
 import { quietly } from "./session-store";
 import {
   confirmRecipeOn,
@@ -583,8 +584,11 @@ export function runConfirmWork(
   let reconnected = false;
   let answered: GenerationOutcome | undefined;
   const finish = () => {
-    if (rt.confirmFill.work.get(ctx.document.tabId) !== work) return;
-    rt.confirmFill.work.delete(ctx.document.tabId);
+    const current = rt.confirmFill.work.get(ctx.document.tabId);
+    if (current === work) rt.confirmFill.work.delete(ctx.document.tabId);
+    // A page that asks only for the birth date waits for a tab where nothing else works.
+    if (!current || current === work) birthDatesChanged(rt, ctx.document.tabId);
+    if (current !== work) return;
     // A card verification form of the page waited for the tab (ADR 0035 amendment of
     // 2026-12-25).
     rt.options.cardPage?.ready(ctx.document.tabId);

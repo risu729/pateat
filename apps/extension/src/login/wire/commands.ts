@@ -335,6 +335,36 @@ export const commandSchema = v.variant("type", [
     account: v.optional(v.strictObject({ username: v.pipe(v.string(), v.maxLength(4096)) })),
   }),
   /**
+   * A login of the top document's origin signed in here: the document says from now on when it
+   * shows a page that asks only for the birth date to confirm it (`birthDateShownSchema`).
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.birth-date.watch"),
+    token: id,
+  }),
+  /**
+   * Types the birth date into the inputs of a page on `path` that asks for nothing else, and
+   * presses its one button, once (ADR 0035 amendment of 2026-12-31). The document finds both
+   * itself, and asks before it types and before it presses (`birthDateAuthorizeSchema`).
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.birth-date.fill"),
+    token: id,
+    fillId: id,
+    path,
+    origin: loginOriginSchema,
+    expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+    date: v.strictObject({
+      year: v.pipe(v.string(), v.regex(/^\d{4}$/u)),
+      month: v.pipe(v.string(), v.regex(/^\d{2}$/u)),
+      day: v.pipe(v.string(), v.regex(/^\d{2}$/u)),
+    }),
+    /** The login item's username: the page must not show another account. */
+    account: v.optional(v.strictObject({ username: v.pipe(v.string(), v.maxLength(4096)) })),
+  }),
+  /**
    * Which of the login item's answer fields, each by its name or by the question the owner
    * confirmed for it, is the secret question shown beside `target` (ADR 0061); page text
    * never leaves the document.

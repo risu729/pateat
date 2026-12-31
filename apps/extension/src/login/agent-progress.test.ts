@@ -231,6 +231,28 @@ describe("a detail that Pateat cannot fill from the vault", () => {
   });
 });
 
+describe("a page after the login that asks only for the birth date", () => {
+  const unlinked = notStarted("detail-unlinked:birth-date");
+  const birthDate = (outcome: Extract<LoginReport, { type: "birth-date" }>["outcome"]) =>
+    ({ type: "birth-date", ...page, outcome }) as const;
+
+  it.each<[string, TabProgress | undefined, LoginReport, TabProgress | undefined]>([
+    ["names the detail that no field gives", undefined, birthDate("unlinked"), unlinked],
+    ["names it for a date that the site refused", undefined, birthDate("shown-again"), unlinked],
+    ["says nothing of one that was submitted", undefined, birthDate("submitted"), undefined],
+    ["says nothing of one that stopped", undefined, birthDate("stopped"), undefined],
+    ["says nothing beside a login that runs", running, birthDate("unlinked"), undefined],
+    [
+      "keeps the detail when the page also has no recipe",
+      unlinked,
+      refused("not-started", "no-recipe-on-path"),
+      undefined,
+    ],
+  ])("%s", (_label, before, report, next) => {
+    expect(nextProgress(before, report)).toEqual(next);
+  });
+});
+
 describe("what the agent is told of a page where no login runs", () => {
   it.each<[string, LoginReport, TabProgress | null | undefined]>([
     [

@@ -54,16 +54,14 @@ import { frameKey, sameInputs } from "./steps";
 import { tabAttempt, recordFor } from "./hold";
 import { type LiveDocument } from "./types";
 import {
-  detailOwner,
   confirmedQuestion,
   askOf,
   askedSource,
   sameLink,
-  declineProposal,
-  readDetail,
   sameQuestion,
   writeDetailLinks,
 } from "./detail-fill";
+import { detailOwner, declineProposal, readDetail } from "./detail-source";
 import { detailSite, askDetailPassword } from "./master-password";
 import { report, send, saveSession } from "./attempt";
 import { quietly } from "./session-store";

@@ -62,6 +62,7 @@ function page(candidates: unknown[]) {
     options: {},
     generation: {},
     documents: new Map([["1:0", live]]),
+    birthDates: { work: new Map(), waiting: new Map() },
     manualStarts: new Map(),
     picked: new Map(),
     passwordAsks: new Map(),

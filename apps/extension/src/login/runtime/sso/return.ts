@@ -1,5 +1,6 @@
 // The RP return of an SSO flow: reading the RP page the tab came back to after the IdP, and
 // completing the flow on its evidence (ADR 0026, amendments of 2026-11-20).
+import { birthDatesChanged } from "../birth-date-signal";
 import * as v from "valibot";
 import {
   getItemEligibility,
@@ -200,6 +201,7 @@ async function completeSso(
     work.ended = true;
     if (rt.sso.flows.get(live.document.tabId) === work) rt.sso.flows.delete(live.document.tabId);
   }
+  birthDatesChanged(rt, live.document.tabId);
   await rt.sso.write();
   // A page read once more after it was told to wait (`settleReturn`) waits no longer.
   if (live.reason === "sso-in-progress") {

@@ -92,6 +92,12 @@ a secret question's answer and the account's whole phone number without a
 confirmed link, each value once
 ([amendment](#amendment-2026-12-30-a-secret-answer-and-a-whole-phone-number-without-a-link)).
 
+Amended on 2026-12-31 by the owner (04:32 and 04:34 UTC): a birth date in the
+login item goes before the identity's, as some sites hold another birth date
+([amendment](#amendment-2026-12-31-the-login-items-own-field-goes-first)). A
+page after the login that asks only for the birth date is filled too, by
+[ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-asks-only-for-the-birth-date).
+
 Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
 (owner, 03:57 UTC, implemented): a login whose site shows a failure no longer
@@ -1350,3 +1356,34 @@ is not opened, so its input gets the number with the code. A country said only
 by a picture without a name, or in a language other than English, Japanese and
 the page's own, is not read. The judge's new wording has not been measured with
 a paid run.
+
+## Amendment 2026-12-31: the login item's own field goes first
+
+Implemented; synthetic tests only.
+
+The owner decided on 2026-12-31 (04:32 and 04:34 UTC) where personal details
+come from: the one item that keeps them together, the identity, and not a field
+in every login item. But some sites were registered with another birth date. So
+**a birth date field in the login item goes first**, whatever the identity
+holds.
+
+Until now a login without a confirmed link filled nothing when the two differed
+([amendment of 2026-12-30](#amendment-2026-12-30-a-field-counts-only-with-a-value-that-gives-the-detail)).
+Now, once a field of the login item gives the detail, the other items are not
+asked:
+
+- The order is a confirmed link, then the login item's own field, then the
+  identities and secure notes, whose values must still agree.
+- The rule of 2026-12-30 still decides whether a field gives the detail. When
+  two fields of the login item disagree, or one of them is unclear, nothing is
+  filled. When none of them gives it, the other items decide as before.
+- A refused value stays refused: an identity's field that the site refused and
+  that holds the login item's value keeps that value from being sent again.
+- An identity with Bitwarden's re-prompt no longer holds up a login whose own
+  item gives the detail, as it is not read.
+
+An agent applied the same rule to the last four digits of a phone number
+(`phone-last-4`), so that all three details follow one rule: a whole phone
+number was already taken from the login item first. A phone field in a login
+item is that site's number for the same reason. The owner has not confirmed this
+part.

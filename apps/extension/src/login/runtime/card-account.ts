@@ -11,15 +11,8 @@ import { terminal } from "./attempt-state";
 import { confirmCodeAccount, confirmPageNow } from "./confirm-code-account";
 import { confirmCodeIn } from "./confirm-code-wait";
 import { confirmBusy, hasConfirmAuthentication, pressPending } from "./confirm-state";
-import {
-  acceptLink,
-  detailOwner,
-  linkRefused,
-  refusalKey,
-  removeRefused,
-  sameLink,
-  writeDetailLinks,
-} from "./detail-fill";
+import { removeRefused, sameLink, writeDetailLinks } from "./detail-fill";
+import { acceptLink, detailOwner, linkRefused, refusalKey } from "./detail-source";
 import { recordFor, switchingElsewhere, tabAttempt } from "./hold";
 import { manualPending } from "./manual-scope";
 import { itemMatchesUrl } from "./plan";

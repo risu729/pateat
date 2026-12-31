@@ -305,6 +305,12 @@ export const LOG_EVENTS = {
     level: "info",
     fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
   },
+  // A page after the login that asks only for the birth date (ADR 0035 amendment of
+  // 2026-12-31): how it ended, never anything of the date. Kept on the device.
+  "login.birth-date": {
+    level: "info",
+    fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
+  },
   "login.code-wait": {
     level: "info",
     fields: {

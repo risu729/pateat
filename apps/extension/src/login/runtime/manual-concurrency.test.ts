@@ -71,6 +71,7 @@ function harness() {
     pending: new Map(),
     picked: new Map(),
     movedAccounts: new Map(),
+    birthDates: { work: new Map(), waiting: new Map() },
     manualStarts: new Map(),
     admitting: new Map(),
     hellos: new Map(),

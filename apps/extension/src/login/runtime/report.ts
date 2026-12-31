@@ -830,6 +830,19 @@ export type LoginReport = (
       reason?: string;
     }
   | {
+      /**
+       * A page after the login that asks only for the birth date (ADR 0035 amendment of
+       * 2026-12-31): `submitted`; `stopped` with why it was not; `unlinked` when no vault field
+       * gives one Pateat may use; `shown-again` when the page showed again or an error after
+       * it was submitted, or, with `signed-out`, the site's sign-in page did. Never anything of the date.
+       */
+      type: "birth-date";
+      tabId: number;
+      origin: string;
+      outcome: "submitted" | "stopped" | "unlinked" | "shown-again";
+      reason?: string;
+    }
+  | {
       type: "handler";
       tabId: number;
       origin: string;

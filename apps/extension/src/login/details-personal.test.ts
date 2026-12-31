@@ -74,15 +74,22 @@ const candidates = (items: VaultItemMetadata[], detail: "phone-last-4" | "birth-
 const giving = async (
   held: [VaultItemMetadata, string | undefined][],
   detail: LoginDetail = "phone-last-4",
+  refused: string[] = [],
 ) => {
   const connection = vault(held.map(([entry]) => entry));
   const catalog: VaultCatalog = { connections: [connection] };
   const found = detailCandidates(policy(connection), catalog, connection, detail, page);
   const read: string[] = [];
-  const fields = await givingFields(detail, found, async ({ itemId }) => {
-    read.push(itemId);
-    return held.find(([entry]) => entry.id === itemId)![1];
-  });
+  const fields = await givingFields(
+    detail,
+    found,
+    async ({ itemId }) => {
+      read.push(itemId);
+      return held.find(([entry]) => entry.id === itemId)![1];
+    },
+    page.loginItemId,
+    ({ itemId }) => refused.includes(itemId),
+  );
   return { fills: fields.map(({ itemId }) => itemId), read };
 };
 const phone = "090-0000-1234";
@@ -148,17 +155,17 @@ describe("a birth date or phone number (ADR 0061)", () => {
     [
       "every field while all give the same digits",
       [
-        [login, "+81 90 0000 1234"],
-        [identity, phone],
-        [note, memo],
+        [login, memo],
+        [identity, "+81 90 0000 1234"],
+        [note, phone],
       ],
-      ["login", "identity"],
+      ["identity", "note"],
     ],
     [
       "none of fields that give different digits",
       [
-        [login, "090-0000-5678"],
-        [identity, phone],
+        [identity, "090-0000-5678"],
+        [note, phone],
       ],
       [],
     ],
@@ -184,6 +191,35 @@ describe("a birth date or phone number (ADR 0061)", () => {
     ["the only field, even one that cannot be read yet", [[identity, undefined]], ["identity"]],
   ])("is filled without a link from %s", async (_label, held, expected) => {
     expect((await giving(held)).fills).toEqual(expected);
+  });
+
+  // Some sites were registered with another birth date (owner, 2026-12-31 04:34 UTC).
+  it.each<[LoginDetail, string, string]>([
+    ["birth-date", "1990-04-01", "1991-05-02"],
+    ["phone-last-4", "090-0000-5678", phone],
+  ])("takes a %s from the login item's own field first", async (detail, own, other) => {
+    const birth = item("login", [password, custom(0, "生年月日"), custom(1, "電話番号")]);
+    const held = (value: string): [VaultItemMetadata, string][] => [
+      [identity, other],
+      [note, other],
+      [birth, value],
+    ];
+    expect(await giving(held(own), detail)).toEqual({ fills: ["login"], read: ["login"] });
+    // A field without one leaves it to the others.
+    expect((await giving(held("ask"), detail)).fills).toEqual(["identity", "note"]);
+    // One that may hold another value than it says is the person's to check.
+    expect((await giving(held("2024 or 下4桁 5678"), detail)).fills).toEqual([]);
+  });
+
+  it("takes the login item's own field with the field that gave the same refused value", async () => {
+    const birth = item("login", [password, custom(0, "生年月日")]);
+    const held = (value: string): [VaultItemMetadata, string][] => [
+      [birth, "1990-04-01"],
+      [identity, value],
+    ];
+    const given = (value: string) => giving(held(value), "birth-date", ["identity"]);
+    expect((await given("1990年4月1日")).fills).toEqual(["login", "identity"]);
+    expect((await given("1991-05-02")).fills).toEqual(["login"]);
   });
 
   it("compares birth dates however they are written", async () => {

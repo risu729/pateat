@@ -28,6 +28,7 @@ import type { SsoResolvedChoice } from "../../sso-choice";
 import { ssoIdpResultSchema } from "../../sso-operation-wire";
 import { LOGIN_STEP_WAIT_MS } from "../../wire/constants";
 import { send, publish, reportAttempt } from "../attempt";
+import { birthDatesChanged } from "../birth-date-signal";
 import { keep, quietly } from "../session-store";
 import { choiceAccount, itemMatchesUrl } from "../plan";
 import { noteSigningIn } from "../credential-sent";
@@ -115,6 +116,7 @@ export function cancelSso(
   clearTimeout(work.timer);
   clearTimeout(work.settling);
   rt.sso.flows.delete(tabId);
+  birthDatesChanged(rt, tabId);
   rt.sso.native.delete(tabId);
   holdInterrupted(rt, tabId, work);
   // A flow whose sign-in was already recorded ends its IdP login signed in too.

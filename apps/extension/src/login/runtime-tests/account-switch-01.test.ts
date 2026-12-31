@@ -507,6 +507,33 @@ describe("account switching from the popup (ADR 0063)", () => {
     // The tab's login stays: the sign-in page shown later is no switch's.
     expect(attempts()).toMatchObject([{ account: { itemId }, state: "authenticated" }]);
   });
+  it("has a page that waited for the birth date looked at again (ADR 0035)", async () => {
+    const answer = Promise.withResolvers<void>();
+    const logout = {
+      recipes: vi.fn(async () => []),
+      generate: vi.fn<LogoutService["generate"]>(async () => {
+        await answer.promise;
+        return { outcome: "abstained", reason: "no-logout-control" };
+      }),
+    };
+    const { h, reports } = await signedIn({ logout });
+    fake.state.extracted = { logout: homePage };
+    await switchTo(h);
+    await vi.waitFor(() => expect(logout.generate).toHaveBeenCalled());
+    const shows = { type: "login.document.birth-date", path: "/home", shows: "empty" };
+    expect(
+      await h.login.handle(
+        { version: 1, token: "synthetic-token", ...shows },
+        sender({ documentId: "home", url: homeUrl, tab: { id: 1, incognito: false } }),
+      ),
+    ).toBe(false);
+    const looks = () =>
+      fake.state.messages.filter((entry) => entry.type === "login.birth-date.watch").length;
+    const before = looks();
+    answer.resolve();
+    await vi.waitFor(() => expect(reports().at(-1)).toMatchObject({ stage: "end" }));
+    await vi.waitFor(() => expect(looks()).toBe(before + 1));
+  });
   it("stops after three clicks when the site still shows the account", async () => {
     const stuck = logoutRecipe([
       { target: target("account-menu"), purpose: "menu" },

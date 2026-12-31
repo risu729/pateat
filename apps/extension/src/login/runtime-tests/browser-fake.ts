@@ -96,6 +96,8 @@ export function createBrowserFake() {
     gone: new Set<string>(),
     /** Frames that show no document anymore; `login.frame.present` to them fails. */
     goneFrames: new Set<number>(),
+    /** What a page that asks for the birth date does with its fill (ADR 0035, 2026-12-31). */
+    onBirthDate: undefined as undefined | ((message: Record<string, unknown>) => Promise<unknown>),
     /** Replaces the answer to `login.frame.present`, as a frame that is slow to answer. */
     onPresent: undefined as undefined | ((frameId: number | undefined) => Promise<unknown>),
     /** Every runtime's tab-closed listener, so a test can close its tabs afterwards. */
@@ -575,6 +577,7 @@ export function createBrowserFake() {
         if (state.stay && String(message["type"]).startsWith("login.stay."))
           return state.stay(message);
         if (message["type"] === "login.code.gone" && state.codeGone) return state.codeGone();
+        if (message["type"] === "login.birth-date.fill") return state.onBirthDate?.(message);
         if (message["type"] === "login.switch") return state.switchReply;
         if (message["type"] === "login.detail.fill") return state.detailFillReply ?? { ok: true };
         if (message["type"] === "login.choose") return state.chosen;

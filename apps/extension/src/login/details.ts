@@ -670,35 +670,36 @@ export function unlinkedDetail(
  * while all of them give the same one and none is unclear. `read` answers a candidate's value,
  * or undefined when it cannot be read. Such a candidate may give another value, so then none
  * of several may be filled; an only candidate still may, as its fill reads it again or asks for
- * the master password first. None for any other detail. A whole phone number that the login
- * item `loginItemId` gives is the one the site knows, so no other item is read then (amendment
- * of 2026-12-30).
+ * the master password first. None for any other detail. What a field of the login item
+ * `loginItemId` gives is what the site knows, as some sites have another birth date (owner,
+ * 2026-12-31 04:34 UTC), so no other item is read then (amendment of 2026-12-31), but one whose
+ * field the site `refused`: it stands beside the login item's while it gives the same value, as
+ * that one was refused too.
  */
 export async function givingFields(
   detail: LoginDetail,
   candidates: readonly DetailCandidate[],
   read: (candidate: DetailCandidate) => Promise<string | undefined>,
-  loginItemId?: string,
+  loginItemId: string,
+  refused: (candidate: DetailCandidate) => boolean = () => false,
 ): Promise<DetailCandidate[]> {
   if (!isPersonalDetail(detail)) return [];
   const giving: DetailCandidate[] = [];
   let given: string | undefined;
   for (const candidate of candidates) {
     // The login item's own fields come first (`detailCandidates`).
-    if (
-      detail === "phone-number" &&
-      loginItemId !== undefined &&
-      giving[0]?.itemId === loginItemId &&
-      candidate.itemId !== loginItemId
-    )
-      break;
+    const decided = giving[0]?.itemId === loginItemId && candidate.itemId !== loginItemId;
+    if (decided && !refused(candidate)) continue;
     // Serial reads through the shared vault host, as for a fill.
     // eslint-disable-next-line no-await-in-loop
     const value = await read(candidate);
     if (value === undefined) return candidates.length === 1 ? [candidate] : [];
     const said = unlinkedDetail(detail, value, candidate.fieldLabel);
     if (said === "none") continue;
-    if (said === "unclear" || (given !== undefined && said.gives !== given)) return [];
+    if (said === "unclear" || (given !== undefined && said.gives !== given)) {
+      if (decided) continue;
+      return [];
+    }
     given = said.gives;
     giving.push(candidate);
   }

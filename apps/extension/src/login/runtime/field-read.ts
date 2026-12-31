@@ -61,14 +61,16 @@ export function readField(
  * Reads one field for a page after the login (ADR 0035), where no step can be tried again:
  * the page is filled once at most. A remote read that ran out of time gave nothing to the
  * page, so it is made once more. The source refuses that read when `shown` gives no document.
+ * `detail` as for {@link readField}.
  */
 export async function readAfterLogin(
   rt: Runtime,
   request: LoginFieldRequest,
   attemptId: string,
   shown: () => LiveDocument | undefined,
+  detail = false,
 ): Promise<string | undefined> {
-  const read = () => rt.fields(request, pageScope(rt, attemptId, shown));
+  const read = () => rt.fields(request, { detail, ...pageScope(rt, attemptId, shown) });
   try {
     return await read();
   } catch (error) {

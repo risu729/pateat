@@ -530,6 +530,17 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
           },
           { source },
         );
+      else if (report.type === "birth-date")
+        void logger.log(
+          "login.birth-date",
+          {
+            origin: report.origin,
+            url: report.url,
+            outcome: report.outcome,
+            reason: report.reason,
+          },
+          { source },
+        );
       else if (report.type === "repair")
         void logger.log(
           "recipe.repair",

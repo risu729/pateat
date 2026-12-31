@@ -67,6 +67,8 @@ export {
   destinationCheckSchema,
   charactersRequestSchema,
   detailAuthorizeSchema,
+  birthDateShownSchema,
+  birthDateAuthorizeSchema,
 } from "./wire/messages";
 export { commandSchema } from "./wire/commands";
 export {
@@ -90,6 +92,7 @@ export {
   termsHostsResultSchema,
   entryInspectResultSchema,
   entryPressResultSchema,
+  birthDateFillResultSchema,
   timedOutLookResultSchema,
   timedOutPressResultSchema,
   logoutClickResultSchema,

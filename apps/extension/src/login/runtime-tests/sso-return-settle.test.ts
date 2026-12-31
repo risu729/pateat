@@ -66,6 +66,14 @@ describe("an RP page that stays and proves nothing before the IdP was seen", () 
     expect(h.work.parent?.state).toBe("authenticated");
     expect(h.work.parent?.unconfirmed).toBeUndefined();
   });
+  it("has a page that waited for the birth date looked at again (ADR 0035)", async () => {
+    const h = await cameBack();
+    h.rt.birthDates.waiting.set(7, { documentId: "rp-home", reason: "busy", looks: 1 });
+    const look = vi.spyOn(h.rt.birthDates, "look");
+    identities.set("rp-home", "match");
+    await settle();
+    expect(look.mock.calls).toEqual([[7]]);
+  });
   /** The page shows the SSO layout's marker, or the pressed entry, among what it reads. */
   const shows = (id: string) => {
     const base = delivery.getMockImplementation()!;
