@@ -33,7 +33,9 @@ since [ADR 0007](0007-existing-passkey-assertions.md) was amended that day. The
 [refusal amendment](#amendment-a-passkey-request-that-is-not-answered-2026-12-30)
 tells a page at once that its passkey request is not answered. The
 [start amendment](#amendment-fewer-reads-before-a-login-starts-2026-12-30)
-leaves out repeated reads while a page is admitted. This amends
+leaves out repeated reads while a page is admitted. The
+[reuse amendment](#amendment-recludat-reuses-a-provider-read-for-5-seconds-2026-12-31)
+lets a login notice a change of the vault up to 5 seconds late. This amends
 [ADR 0001](0001-local-login-boundary.md),
 [ADR 0007](0007-existing-passkey-assertions.md) and
 [ADR 0021](0021-account-choice-outside-settings.md) for the managed backend
@@ -709,6 +711,23 @@ and is not tried again. The next request reads the vault anew. A change in the
 second or so after Recludat's read no longer withdraws the signature. The
 removed read after the signature could still see it. An account revoked at
 Recludat meanwhile still gets none.
+
+### Amendment: Recludat reuses a provider read for 5 seconds (2026-12-31)
+
+A login still took about 20 seconds in Lustret's browser, and most of the rest
+was Recludat reading the account from the provider for each request
+([issue 2593](https://github.com/risu729/pateat/issues/2593)). On December 31 at
+04:35 UTC the owner chose that Recludat uses such a read again for 5 seconds
+from its start, knowing that a login then notices a change of the vault up to 5
+seconds late.
+
+The extension asks as often as before. Where the amendments above say that the
+vault is read anew, the managed browser can now get the state of up to 5 seconds
+earlier. That applies to an edit in another Bitwarden client. A change made
+through Recludat and a revocation of the enrollment are still seen at once,
+because Recludat confirms its own stored state every time
+([Recludat's design](https://github.com/risu729/recludat/blob/main/docs/design.md#one-provider-read-for-5-seconds)).
+The ordinary extension, which holds its own vault, does not change.
 
 ### Amendment: Catalog reuse (2026-12-20)
 
