@@ -74,7 +74,7 @@ async function byDeadline<T>(running: Promise<T>, deadline: AbortSignal): Promis
  * that the extra call never takes the last slot from the one that decides; in the same
  * budget, under the same credential, slot and spend rules, and logged as its own row. Clef's
  * `yes` decides, and takes Claude's keywords only when Claude also answered `yes` before
- * `deadline`; otherwise it comes with none. Without Clef's `yes`, Claude's answer decides,
+ * `deadline`, or before Clef where Clef answered later; otherwise it comes with none. Without Clef's `yes`, Claude's answer decides,
  * as it would after Clef; a Claude call that found no free slot is asked again then.
  *
  * Each request log row keeps the site, the title, the channel, the answer and how many
@@ -90,7 +90,7 @@ export async function askCodeSource(
   request: Omit<CodeSourceRequest, "abortSignal">,
   options: {
     deadline: AbortSignal;
-    /** Ends the calls themselves; not before `deadline`. */
+    /** Ends the calls themselves: after `deadline`, or once no answer is needed any more. */
     lateDeadline: AbortSignal;
     waitUntil: (promise: Promise<unknown>) => void;
     /** The wait's site has no learned keyword on the source's channel. */

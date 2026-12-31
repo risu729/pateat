@@ -676,8 +676,13 @@ describe("FumiOffer: the model check", () => {
       const ctx = {
         exports,
         waitUntil: (promise: Promise<unknown>) => {
-          // The first call kept is Clef's: the budget ends once its answer is in.
-          if (!kept.length) void promise.then(() => setTimeout(() => budget.abort()));
+          // The first call kept is Clef's: the budget ends once its answer is in and Claude,
+          // asked beside it, has the request.
+          if (!kept.length)
+            void Promise.all([
+              promise,
+              vi.waitFor(() => expect(fakes.messages).toHaveLength(1)),
+            ]).then(() => setTimeout(() => budget.abort()));
           kept.push(promise);
         },
       };
@@ -714,18 +719,17 @@ describe("FumiOffer: the model check", () => {
 
     it("leaves a code given in time to its wait when another wait's yes comes late", async () => {
       const device = await fumiOwner();
-      const [quick, slow] = [
-        await register(device, { site: "quick.example", title: "Quick" }),
-        await register(device, { site: "slow.example", title: "Slow" }),
-      ];
+      // A keyword of each site's mail, so Clef is asked alone about both.
+      const senders = { email: [], sms: [], keywords: { email: ["Mizuho"], sms: [] } };
+      const quick = await register(device, { site: "quick.example", title: "Quick", senders });
+      const slow = await register(device, { site: "slow.example", title: "Slow", senders });
       const { budget, kept, ctx, clock, settled } = cutShort();
       const { promise: late, resolve } = Promise.withResolvers<unknown>();
       fakes.clef = (input) =>
         JSON.stringify(input).includes("slow.example") ? late : Promise.resolve(clefSays(0.95));
       const body = await anthropicMail();
       const answered = takeFumiOffer(env, ctx, body, clock);
-      // The quick wait's Clef call is the first that ends.
-      await vi.waitFor(() => expect(kept).not.toEqual([]));
+      // Of the two calls only the quick wait's can end now.
       await vi.waitFor(() => expect(fakes.runs).toHaveLength(2));
       await Promise.race(kept);
       await new Promise((done) => setTimeout(done));
