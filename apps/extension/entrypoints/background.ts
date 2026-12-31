@@ -12,7 +12,7 @@ import {
 import { bindingProfileScope } from "../src/login/runtime/binding-review-state";
 import { reportLeavesLog } from "../src/login/runtime/report";
 import { createRecipeRepairs } from "../src/login/repair";
-import { createPageMoney, PAGE_MONEY_KEY } from "../src/login/page-money";
+import { pageRecords } from "../src/login/page-records";
 import { createLoginSites } from "../src/login/sites";
 import {
   combineFieldSources,
@@ -561,7 +561,7 @@ export default defineBackground(() => {
     sso: ssoSource,
     // ADR 0092: a `sent-code` handler waits for the code on the paired service.
     codeWaits,
-    pageMoney: createPageMoney(sessionValue(PAGE_MONEY_KEY)),
+    ...pageRecords(),
     bindingScope: async (snapshot) =>
       bindingProfileScope(await settingsBaseStorage.read(), snapshot, await service.connection()),
     bindingSnapshotCurrent: managed?.vault.snapshotCurrent ?? connections.snapshotCurrent,

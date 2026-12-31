@@ -22,6 +22,7 @@ import { probeRecipe } from "../dummy";
 import { explicitlyPicked, pagePermission, personPick } from "./page-permission";
 import { terminal } from "./attempt-state";
 import { birthDateSignedOut } from "./confirm-birth-date";
+import { identitySignedOut } from "./identity-press";
 import { codeUnsent, forgetSentCode } from "./sent-code";
 import { asksForSentCode } from "./sent-code-page";
 import { dropCodeStart } from "./code-start";
@@ -215,6 +216,7 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     if (rt.attempts.get(tabId)?.metadata.id === released.id) rt.attempts.delete(tabId);
     forgetSentCode(rt, released.id);
     birthDateSignedOut(rt, released, ctx.live);
+    identitySignedOut(rt, released, ctx.live);
     const unpicked = rt.picked.get(tabId)?.attemptId === released.id && rt.picked.delete(tabId);
     // The page that corrected it is never filled with an account again.
     const rejectedPage = documentKey(released.document);

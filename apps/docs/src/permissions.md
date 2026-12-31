@@ -67,13 +67,14 @@ popup's **Fill** uses the account you choose, once, for the page you are on. A
 code sent to you by email or SMS that a page asks for after the login is typed
 in for that same account, and on a page that may move money only when you press
 **Fill the code** in the popup. Verification autofill fills ordinary empty,
-untouched fields and presses nothing, except on a page that asks only for your
-birth date after that login, which it also submits, once per login; **Fill** may
+untouched fields and presses nothing, except on a page after that login that
+only confirms who you are, by a password, a secret answer or your birth date,
+which it also submits, once per login; **Fill** may
 also replace a value Pateat
 itself put in earlier, unless you edited it since. A value a page script changes
 without telling the browser of an edit may be replaced too. It does not
-authorize a transfer, order, account change or other action; you review the form
-and press its button yourself. It requests no additional Chrome permission.
+authorize a transfer, order, account change or other action; you review such a
+form and press its button yourself. It requests no additional Chrome permission.
 
 [SSO sign-in](./setup.md#sso-sign-in) uses the same site access. It stays in one
 tab, with one selected provider account and an origin from that account's own

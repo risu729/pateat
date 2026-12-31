@@ -74,6 +74,7 @@ export const LOCAL_ONLY_EVENTS = [
   "login.timed-out",
   "settings.popup-accounts",
   "login.birth-date",
+  "login.identity-page",
 ] as const;
 /**
  * The flags that keep a line on the device (ADR 0066): each line of a fill-only login of a

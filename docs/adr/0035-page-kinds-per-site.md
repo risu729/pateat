@@ -4,7 +4,9 @@ Status: accepted by the owner on 2026-10-12: the request at 15:54 UTC
 ("classify, and let profiles hold permissions", "per site"), then 21:11 to 21:30
 UTC in the design thread (`sign-in` can be limited to filling, login-time values
 belong to `sign-in`, re-verification is not split by kind for now, Pateat never
-presses on it, logs for evaluation, and the answers to the proposal's seven
+presses on it (since 2026-12-31 it does where a page
+[only confirms the person](#amendment-2026-12-31-a-page-that-only-confirms-the-person)),
+logs for evaluation, and the answers to the proposal's seven
 questions). The proposal was reviewed against the code by subagents before each
 round. Deliveries 1 to 3 are implemented
 ([delivery 1](#implementation-of-delivery-1),
@@ -196,10 +198,17 @@ A page that asks for something Pateat could fill has one of three kinds:
 | `pageKind`         | Pages                                                                                                                                                                                                                     | Values                                              |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `sign-in`          | A login and the pages that continue it: second factors, account lists, sign-in entries, values asked during the login such as エポスNet's card security code or a birth date, and a sign-in again after a session expired | `auto`: fill and press, as today. `fill`: fill only |
-| `confirm`          | A verification asked while signed in, before an action: a secret question, a password asked again, a transaction password                                                                                                 | `fill`: fill only. `off`: nothing                   |
+| `confirm`          | A verification asked while signed in, before an action: a secret question, a password asked again, a transaction password                                                                                                 | `fill`: fill only¹. `off`: nothing                  |
 | `personal-details` | Personal data in a form other than a login, such as a registration, address or profile form                                                                                                                               | `fill`: fill only. `off`: nothing                   |
 
-- Pateat never presses a button on a `confirm` page (owner, 21:21 UTC).
+¹ Since 2026-12-31 a page that only confirms the person is also pressed, once
+per login
+([amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)).
+
+- Pateat never presses a button on a `confirm` page (owner, 21:21 UTC). The
+  [amendment of 2026-12-31](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
+  excepts pages that only confirm the person, and replaces the condition below
+  with rules on the page's words.
   Splitting `confirm` into actions that cannot be undone (transfers, orders,
   account deletion, a changed email address or password, turning off two-step
   verification) and the rest, and pressing on the rest, is proposed again only
@@ -267,11 +276,14 @@ A passkey request that names its credentials, from a tab whose Pateat login of
 the origin finished with no logout detected since, is `confirm` (owner, 21:29
 UTC). Under `off` it is handed to the browser or Bitwarden. Under `fill` it is
 handed on too: an answer completes the verification as a press would, and Pateat
-never presses on a `confirm` page (derived from that rule, not asked
-separately). The same request after a login made in another tab or before a
-browser restart cannot be told apart and is answered as today. A request of the
-document the login completed in, within 30 seconds of the completion, is the
-login's second factor instead and is answered with its item
+never presses on a `confirm` page (derived from that rule, not asked separately;
+both changed since, by the amendments of
+[2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login) and
+[2026-12-31](#amendment-2026-12-31-a-page-that-only-confirms-the-person)). The
+same request after a login made in another tab or before a browser restart
+cannot be told apart and is answered as today. A request of the document the
+login completed in, within 30 seconds of the completion, is the login's second
+factor instead and is answered with its item
 ([ADR 0029, amended 2026-11-17](0029-local-sign-in-state.md#amendment-a-second-factor-after-an-early-completion-2026-11-17)).
 
 ### Fill only (`sign-in` set to `fill`)
@@ -660,10 +672,12 @@ decisions:
   keyboards, effectful inputs and clicks remain with the person, except that a
   code sent to the person is typed by the rule of the
   [amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login),
-  which no recipe takes part in. Confirmation
-  filling neither judges, learns handlers, detects a logout, starts a login nor
-  saves an account or binding. Passkey re-verification was still delegated
-  in both modes; since the
+  which no recipe takes part in, and that since 2026-12-31 the one button of a
+  page that
+  [only confirms the person](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
+  is pressed once. Confirmation filling neither judges, learns handlers, detects
+  a logout, starts a login nor saves an account or binding. Passkey
+  re-verification was still delegated in both modes; since the
   [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)
   `fill` answers it right after a press.
 - A missing recipe can be generated before the authenticated record's normal
@@ -689,9 +703,11 @@ decisions:
   So such a page is now filled by itself, without a press, when it comes back
   `confirm` or `unclear` and `confirm` is `fill` for it, which is the default:
   the automatic fill of this delivery, with the confirmed login's account,
-  pressing nothing. Where `confirm` is `off`, the page is still classified once
-  and nothing fills it, and the popup offers no **Fill** there. No SSO offer
-  acts on the page while it waits for its classification (`confirmClassifies`).
+  pressing nothing but the button of a page that
+  [only confirms the person](#amendment-2026-12-31-a-page-that-only-confirms-the-person).
+  Where `confirm` is `off`, the page is still classified once and nothing fills
+  it, and the popup offers no **Fill** there. No SSO offer acts on the page
+  while it waits for its classification (`confirmClassifies`).
 - Every delivery rechecks the original authentication, exact document and
   top-page identity, site access, pause/private-window policy, account and field
   eligibility, URI matching, master-password requirements, settings/profile
@@ -994,7 +1010,8 @@ The details below are the agent's choices, not confirmed by the owner:
   to generation, when a field it maps is in a form `passwordChangeForm` counts,
   whatever its confirmation question answered
   ([ADR 0083](0083-clef-first-for-sign-in-forms.md)): it only answers `sign-in`.
-- A `confirm` page is never pressed, so **Update My Account** is not clicked;
+- A `confirm` page that changes something is never pressed, so **Update My
+  Account** is not clicked;
   the recipe still names it as its action, as for any verification page.
 - The synthetic corpus gains an English and a Japanese account form answered
   `confirm` with the current password alone, and a reset form that abstains. A
@@ -4366,11 +4383,14 @@ handler of [ADR 0061](0061-personal-details-during-a-login.md) runs, and it
 shows no sign-in input, so no recipe is made of it. It was left to the person.
 
 The owner decided on 2026-12-31 (04:35 UTC, decision card "may Pateat fill the
-fields of a page after the login that asks only for the birth date?"): **"Fill
-and also submit."** The card said that the page then passes by itself, and that
-a wrong value is sent once before anyone sees it. This is an exception to
-["Pateat never presses on it"](#implementation-of-delivery-3), for this page
-alone. The details below were chosen by an agent.
+fields of a page after the login that asks only for the birth date?"):
+**"Fill and also submit."** The card said that the page then passes by itself,
+and that a wrong value is sent once before anyone sees it. This is an exception
+to ["Pateat never presses on it"](#implementation-of-delivery-3), for this page
+alone; the
+[next amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
+makes both one rule: a page that only confirms the person is pressed once. The
+details below were chosen by an agent.
 
 **Where.** In the tab's top document, on the origin of a login of Pateat's that
 is confirmed in this tab, while **Verification while signed in** is `fill`, the
@@ -4542,7 +4562,179 @@ Known limits:
   list that is no `<select>` are not filled.
 - A page that a recipe already fills as a verification
   ([delivery 3](#implementation-of-delivery-3)) is filled by it first, and then
-  not submitted, as its fields are not empty any more.
+  not submitted, as its fields are not empty any more. The
+  [next amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
+  presses it then only when it has one field that names the vault field typed
+  into it.
 - A site that shows the page again under another path is not known to have
   refused the date, and one that shows it again without an error in the document
   that was submitted neither.
+
+## Amendment 2026-12-31: a page that only confirms the person
+
+Implemented. Tested in Chromium and in the runtime on synthetic pages only; not
+yet tried on a real site.
+
+Some sites ask for a secret answer, the password or a second password once more
+after the login, before they show the account's data
+([issue 2634](https://github.com/risu729/pateat/issues/2634)). Pateat filled the
+value and left the button to the person, although pressing it only says who the
+person is. The same question asked by a passkey is answered since
+[2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login), and
+the birth date's page is submitted since the
+[amendment above](#amendment-2026-12-31-a-page-that-asks-only-for-the-birth-date).
+
+The owner approved the proposal on 2026-12-31 (13:13 UTC): **on pages after the
+login that only confirm the person, whether by a secret answer, a password or a
+second password, Pateat fills the value and presses the button once.** With the
+birth date this is one rule: a page that only confirms the person is pressed
+once, and every other `confirm` page is filled only. Each kind of page keeps its
+own words, since a birth date is also asked for where nobody is confirmed.
+
+**What it replaces.** This ADR said that pressing is "proposed again only after
+the evaluation below shows that the kinds can be told apart". The evaluation was
+the `confirm` pages of the production `inference_log` from 2026-11-03 to
+2026-12-31. The model does not tell them apart well enough: it answered
+`irreversible: no` for a settings page whose button says 「確定する」. The
+headings and buttons do: nine pages that only confirm say so in both, and the
+pages that change or delete something name it in their heading, title or button.
+So word rules on the device decide, not the model, and doubt leaves the page
+filled only. A wrong press on a page that acts is the failure that matters; a
+press too few costs the person one click.
+
+**Which page.** All of these must hold
+(`apps/extension/src/page/identity-page.ts`, `identity-words.ts`):
+
+- It is the tab's top document, not a frame or a dialog, on the origin of a
+  login of Pateat's that is confirmed in this tab, and **Verification while
+  signed in** is `fill`. A fill the person asked for with **Fill**, or one of a
+  tab where Pateat did not log in, is not pressed.
+- Its form shows one field and nothing else to fill or tick, and Pateat typed
+  its value just now. A value that was there already, or that the person edited,
+  is not sent.
+- The login's password goes only where the page asks for a password and names no
+  other secret, as 取引, 第2, 暗証 or PIN: the service puts the login's password
+  in place of a custom field it does not know. Any other value goes only where
+  the field, its heading or its question names the vault field, and no other
+  secret. A username is never sent so.
+- One button sends the form, and its whole text is 確認, 確認する,
+  確認して続ける, 認証, 再認証, 本人確認, 次へ, 続ける, 送信, "Confirm",
+  "Confirm password", "Verify", "Continue", "Submit" or "Send". 「確定」,
+  「変更する」, 「保存」 and 「削除」 are not among them.
+- A heading or the title says that the page confirms: 本人確認, 認証, "Confirm
+  access" and the like, or the 確認 of a password, a passcode, a 暗証番号, a
+  secret, its question or answer, a 合言葉, or of the vault field by its own
+  name. The 確認 of anything else, as 「返金の確認」 or 「ご注文内容の確認」, is
+  what an act goes through once more, and "Enter your password" is what a
+  sign-in says too. Nor does the page confirm the person when it lets someone
+  or something else in: 「アプリの認証」, 「外部サービス認証」, "Confirm access
+  to" or "for" a name.
+- The heading, title, button, body, and the address the form is sent to name no
+  transfer, order, deletion, leaving, pausing, resetting, cancellation, change,
+  update, registration, setting, link to another service, consent, permission,
+  export, plan, subscription or the like, in Japanese or English, nor that
+  something cannot be undone. The body is read by the same words as the
+  headings. The content shows no amount, no error and no CAPTCHA. That the
+  account is locked once the value is wrong a few times is a warning, no error;
+  an error beside it in the same sentence still counts.
+- No trail or list of steps that leads to the page names such a purpose:
+  「ホーム > 退会手続き > 本人確認」. It is read with its links, wherever it
+  stands, when it is named so (`breadcrumb`, `steps`, パンくず), is an ordered
+  list with `aria-current`, or has an entry without a link that says 本人確認.
+- The form does not tell the site to end, delete or pay something: by a hidden
+  field named `action`, `mode`, `type` or the like, by its button's name or
+  value, an `<input>` button's too, by a link in the content that gives an end
+  up, such as 「退会をやめる」, or by Rails' `_method`.
+  A path or an address in a hidden field is not read.
+
+The site's header, navigation and footer, and links and buttons of the content,
+are not body text, as they name 退会 or 設定 on every page of a site. So are the
+words for the value the site holds (「登録済みのパスワード」,
+「設定した秘密の質問」), for a forgotten one, that a session or the login ends
+after some minutes or without any action, and that the site offers its service
+safely (an agent's reading of the rule, without which it would hardly ever
+apply). Only a session or the login may be what ends there and only the service
+what is offered: 「10分で退会処理が終了します」 names an end. Of a title, the
+parts after the page's own name are a site's slogan: they are read as body text,
+but for what a point site exchanges its points for. A shop's 「お買い物」 is
+left out of the body and of the slogan, never of a heading or the page's own
+name. The query of an address is never read: it may name the page that comes
+next. The page's own path and fragment are read only for a deletion, an end, a
+payment or an order.
+
+**How it was reached.** The page must have been reached by links or addresses
+alone since the login, or since the last page that a link opened: a form sent or
+a button pressed in a page's content may be the act that the page confirms. A
+link that names a withdrawal, a deletion, a transfer or an order does not count,
+while 「登録情報変更」 does: the page after it is where the change is made. A
+button that names such an end, also one of the site's header or a link without
+an address, counts as such a link, and so does one that shows the question in
+place. Neither a button or a form on the page after it nor a login in between
+resets that, only a link that leads away; a login resets any other button. A
+link that only leads on, as 「次へ」, 「こちら」, 「本人確認へ」 or "Next step",
+passes on what came before it. A press in a frame, which the page does not hear,
+and a list that was changed leave it unknown how the next page is reached. The
+tab's top document reports only the kind of what was pressed
+(`login.document.page-reach`, `page/pressed.ts`), and only in a tab where Pateat
+logged in, to `session:pateat.page-reach.v1` (`login/page-reach.ts`). It holds
+no text, link or address. What is not known, as after the browser's Back or a
+page that said nothing, is not pressed. No permission was added for it. The
+space bar on a link only scrolls the page, so it counts as no press.
+
+**The press.** The fill stays the one of
+[delivery 3](#implementation-of-delivery-3), with its checks. Before it types,
+the worker asks the document whether it shows such a page
+(`login.identity.look`), and keeps the claim. After it, the document waits until
+the page is quiet, reads all of it again, waits for a button that the page still
+disables and asks the worker (`login.identity.authorize`), which reads the
+vault, the settings, how the page was reached and the form's destination
+([ADR 0051](0051-form-destinations-by-item-uri-match.md)) anew. Then it presses
+once (`login/content-identity-page.ts`, `login/runtime/identity-press.ts`). A
+page that sends its form by itself counts as sent and is not pressed. A value
+that goes in by the page's own keys
+([ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key))
+is pressed like any other, unless the page took it at the last key; the keys
+themselves are none of the form's buttons. So is an answer found by the question
+the page asks.
+
+**Once.** One login, page path and vault field is sent once. The claim is kept
+in `session:pateat.confirm-fills.v1` before the value is typed, so a restarted
+worker does not send it again; when it cannot be kept, nothing is typed or
+pressed.
+When the next page is the same one, or asks for the same vault field under
+another path, when the page shows an error in place after the press, or when the
+site signs the tab out right after it, the value counts as refused, for both
+paths: no later login of the browser session sends it there, though it is
+still filled for the person. So does it when one other page, as one that only
+shows the error, leads back to the page of the press, even if the value had gone
+through. Where typing alone sends it, it is not typed
+either.
+
+**The log** has `login.identity-page`, on the device only: `submitted`,
+`fill-only` with the reason, or `shown-again`. No text of the page and nothing
+of the value is in it.
+
+Known limits:
+
+- A wrong value is sent once.
+- A page opened by a link that names its purpose only in words the list does not
+  hold, or in a picture or another language, is pressed.
+- Pages whose heading names a change or a deletion, as AIRDO's for card details,
+  and pages opened by a button stay filled only.
+- So does a site whose session outlives the tab's login: Pateat did not log in
+  there, and does not know how the page was reached.
+- A form with a second field stays filled only, even when that is a box such as
+  "Trust this device", and so does a button that says 「認証する」 or
+  「次へ進む」.
+- A page that sends the value by a `fetch` it makes from the input, without a
+  `FormData` of the form, tells of nothing, so its button is pressed too.
+- A page about two-step verification stays filled only, as it may turn it off.
+- So does a page that names a change it leads to, as "to change your registered
+  data, enter your secret answer" or a trail through 登録情報変更.
+- A link pressed before the tab's first login is not known: the page after that
+  login counts as reached by the login, also when the link named an end.
+- A trail that is no list and is not named so is not read.
+- When a page that only shows the error is left for anywhere but the page of the
+  press, it stays unknown that the value was refused.
+- That a value was refused under another path is known only while the worker
+  that sent it runs, and once the page there has a recipe.

@@ -42,6 +42,7 @@ import { answerConfirming } from "./admit-confirming";
 import { linkOfferMoved } from "./link-offer";
 import { reviewWindows } from "./login-windows";
 import { birthDateMoved } from "./birth-date-watch";
+import { identityMoved } from "./identity-press";
 import { confirmCodeMoved } from "./confirm-code";
 import { noteNextDocument } from "./lapsed-watch";
 import { settleFrames } from "./admit-frames";
@@ -290,6 +291,7 @@ export async function admit(
   // So does a code's wait of a page after a login (ADR 0035, 2026-12-25).
   if (document.frameId === 0) confirmCodeMoved(rt, live);
   if (document.frameId === 0) birthDateMoved(rt, live);
+  if (document.frameId === 0) identityMoved(rt, live);
   agentPageShown(rt, live);
   // The tab that opened this one, and its login that had submitted by now (ADR 0022).
   if (document.frameId === 0) noteOpenedTab(rt, live, openerTabId);

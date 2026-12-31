@@ -423,6 +423,8 @@ async function authorize(
   if (!asks()) return false;
   if (request.stage === "press") {
     work.stage = "pressed";
+    // What the page leads to was reached by a pressed button.
+    void rt.options.pageReach?.acted(tabId);
     return true;
   }
   work.stage = "typing";

@@ -36,6 +36,7 @@ import { type LiveUriMatcher } from "../../vault/site-candidates";
 import { type LoginPauses } from "../pause";
 import { type RecipeRepairs } from "../repair";
 import type { PageMoney } from "../page-money";
+import type { PageReach } from "../page-reach";
 import type { LoginSites } from "../sites";
 import type { PasskeyItem } from "../../passkeys/runtime";
 import { type LoginFieldSource, type PageUsernameSource } from "../vault";
@@ -377,6 +378,12 @@ export type LoginRuntimeOptions = {
    * the login needs to know (ADR 0035 amendment of 2026-12-30); without it none is answered.
    */
   pageMoney?: PageMoney;
+  /**
+   * How the page of a tab with a login was reached, which pressing the button of a page that only
+   * confirms the person needs to know (ADR 0035 amendment of 2026-12-31); without it such a page
+   * is only filled.
+   */
+  pageReach?: PageReach;
   /**
    * Codes that came for a wait and were not typed, which the popup says once (ADR 0092);
    * without them they are kept in `storage.session` under `CODE_NOTICES_KEY`.
