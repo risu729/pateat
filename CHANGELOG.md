@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/risu729/pateat/compare/v0.11.5...v0.12.0) (2026-12-31)
+
+
+### Features
+
+* choose the pictures a mailed one-time password names ([#2624](https://github.com/risu729/pateat/issues/2624)) ([ea06b84](https://github.com/risu729/pateat/commit/ea06b84c022716800de22db5d4e20800d2231fd9))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ai to v7.1.23 ([#2620](https://github.com/risu729/pateat/issues/2620)) ([5c450e2](https://github.com/risu729/pateat/commit/5c450e2565632b5108c4342d61a55ff6020af915))
+* **deps:** update recludat to v1.27.6 ([#2623](https://github.com/risu729/pateat/issues/2623)) ([ea28811](https://github.com/risu729/pateat/commit/ea288119e9915728e919966621b167c95d61eae8))
+
 ## [0.11.5](https://github.com/risu729/pateat/compare/v0.11.4...v0.11.5) (2026-12-30)
 
 
