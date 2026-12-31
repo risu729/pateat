@@ -167,11 +167,14 @@ export async function askCodeSource(
   });
   void decided.then(() => settleClaude(undefined));
   let clefSaidYes = false;
+  // What Claude has answered so far: a Clef `yes` that comes late still takes its keywords.
+  let besideClef: CheckResult;
+  void claude.then((result) => (besideClef = result));
   const decide = async (): Promise<CodeSourceAnswer | undefined> => {
     const sure = answerOf(await byDeadline(decided, lateDeadline));
     if (sure?.answer === "yes") {
       clefSaidYes = true;
-      const named = answerOf(await byDeadline(claude, deadline));
+      const named = answerOf((await byDeadline(claude, deadline)) ?? besideClef);
       return { answer: "yes", keywords: named?.answer === "yes" ? named.keywords : [] };
     }
     const beside = await byDeadline(claude, lateDeadline);

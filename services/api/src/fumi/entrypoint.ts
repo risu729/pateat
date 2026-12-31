@@ -70,6 +70,21 @@ export type OfferContext = {
  */
 export const CLAIM_RESERVE_MS = 400;
 
+/** A wait and what the model check answered for it. */
+type WaitAnswer = readonly [waitId: string, answer: CodeSourceAnswer | undefined];
+
+/** The waits answered `yes` for and their keywords, as `CodeWaits` takes them. */
+function saidYes(answers: readonly WaitAnswer[]) {
+  const modelSaidYes: string[] = [];
+  const modelKeywords: Record<string, string[]> = {};
+  for (const [waitId, answer] of answers) {
+    if (answer?.answer !== "yes") continue;
+    modelSaidYes.push(waitId);
+    if (answer.keywords.length) modelKeywords[waitId] = answer.keywords;
+  }
+  return { modelSaidYes, modelKeywords };
+}
+
 /** The clock of `takeFumiOffer`: the time, and a signal that aborts after `ms`. */
 export type OfferClock = { now(): number; deadline(ms: number): AbortSignal };
 
@@ -119,18 +134,14 @@ export async function takeFumiOffer(
   const waits = codeWaitsOf(codeWaitsNamespace(ctx), ownerId);
   const { expiresAt } = offer.attempt;
   const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
-  const modelSaidYes: string[] = [];
-  const modelKeywords: Record<string, string[]> = {};
-  const take = (waitId: string, answer: CodeSourceAnswer | undefined) => {
-    if (answer?.answer !== "yes") return;
-    modelSaidYes.push(waitId);
-    if (answer.keywords.length) modelKeywords[waitId] = answer.keywords;
-  };
-  const late: Promise<void>[] = [];
+  const inTime: WaitAnswer[] = [];
+  const late: Promise<WaitAnswer>[] = [];
+  /** Ends the calls whose answer nothing can use any more. */
+  const unneeded = new AbortController();
   const budget = Math.min(MODEL_CHECK_MS, expiresAt - clock.now() - CLAIM_RESERVE_MS);
   if (questions.length && budget > 0) {
     const signal = clock.deadline(budget);
-    const lateDeadline = clock.deadline(LATE_CHECK_MS);
+    const lateDeadline = AbortSignal.any([clock.deadline(LATE_CHECK_MS), unneeded.signal]);
     const masked = (text: string) => maskSource(text, offer.input.signIn);
     const mail = source.channel === "mail";
     const checks = await Promise.all(
@@ -155,26 +166,29 @@ export async function takeFumiOffer(
         ),
       ),
     );
-    questions.forEach((question, index) => {
+    questions.forEach(({ waitId }, index) => {
       const check = checks[index];
-      take(question.waitId, check?.answer);
-      if (check?.late) late.push(check.late.then((answer) => take(question.waitId, answer)));
+      if (check?.late) late.push(check.late.then((answer) => [waitId, answer] as const));
+      else inTime.push([waitId, check?.answer]);
     });
   }
   const result: CodeOfferResult = await waits.offer(source, {
-    modelSaidYes,
-    modelKeywords,
+    ...saidYes(inTime),
     expiresAt,
   });
   if (late.length && result === "not_applicable") {
-    const inTime = modelSaidYes.length;
     const giveLate = async () => {
-      await Promise.all(late);
-      if (modelSaidYes.length > inTime)
-        await waits.offerLate(source, { modelSaidYes, modelKeywords });
+      const answers = await Promise.all(late);
+      if (!answers.some(([, answer]) => answer?.answer === "yes")) return;
+      try {
+        await waits.offerLate(source, saidYes([...inTime, ...answers]));
+      } catch {
+        // The code stays with the person, who has fumi's notice. No error's message is logged.
+        console.error("Late code offer failed");
+      }
     };
     ctx.waitUntil(giveLate());
-  }
+  } else unneeded.abort();
   return receiptOf(request, result);
 }
 

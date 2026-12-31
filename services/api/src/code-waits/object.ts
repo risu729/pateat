@@ -153,6 +153,8 @@ const matchedWait = (row: WaitRow): MatchedWait => ({
 export class CodeWaits extends DurableObject<Env> {
   /** Held `GET`s per wait, woken when the wait's state changes. */
   readonly #listeners = new Map<string, Set<() => void>>();
+  /** The operations `offerLate` has looked at, while the object is in memory. */
+  readonly #lateGiven = new Set<string>();
   /** `whenHeld` calls not yet answered. */
   readonly #heldWatchers = new Set<{ id: string; count: number; resolve: () => void }>();
 
@@ -471,6 +473,10 @@ export class CodeWaits extends DurableObject<Env> {
       const stored = this.#receipt(source.operationId);
       if (stored?.request_sha256 !== source.requestSha256 || stored.result !== "not_applicable")
         return;
+      // Two attempts of one operation at once would each bring the answer, and the second would
+      // spoil the wait the first gave the code to.
+      if (this.#lateGiven.has(source.operationId)) return;
+      this.#lateGiven.add(source.operationId);
       const said = options.modelSaidYes ?? [];
       const { matches } = this.#matching(checked.output, said, Date.now());
       await this.#give(matches, checked.output, options.modelKeywords ?? {});

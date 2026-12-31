@@ -573,7 +573,9 @@ fumi's docs are silent; not confirmed by the owner:
   set as low as 1 ms) less 400 ms for the claim when that is less; with no
   budget left no model is asked. An SMS with a WebOTP line is never asked about.
   A wait whose check gave no answer does not match; the others are matched as
-  usual.
+  usual. An answer after the budget may still give the code since the
+  [amendment of 2026-12-31](#amendment-2026-12-31-a-model-check-that-answers-late),
+  which applies to the 3,500 ms wherever this ADR names them.
 - **Only fumi's Worker is answered** (2026-12-25, asked for by the owner, the
   details chosen by an agent). `offer()` and `receipt()` take the OIDC token
   that Cloudflare signs for the calling Worker as their second argument, and
@@ -1297,7 +1299,9 @@ or more) answers the check. Below that Claude decides, the `no` range (0.3 or
 less) included. While the site has no learned keyword on the channel, that is
 the Claude call already running beside Clef, made again when the owner's other
 calls left it no slot; afterwards Claude is asked once Clef has answered. Both
-stay within the same 3,500 ms. The request log still keeps Clef's
+stay within the same 3,500 ms (since the
+[amendment of 2026-12-31](#amendment-2026-12-31-a-model-check-that-answers-late)
+an answer after them may still count). The request log still keeps Clef's
 probability; the row's outcome is now `abstained` for a low one.
 
 **Why.** A wrong `no` leaves the person to type the code and teaches neither the
@@ -3152,14 +3156,15 @@ as before when the budget ends. A check still running then goes on, up to 15
 seconds from its start. When fumi was told `not_applicable` and a late answer is
 `yes`, the code goes to the wait it matches, by the same rules: two waits are
 both made ambiguous, and one that already holds a value is spoiled. It is sealed
-with the keywords Claude named, so the site's next SMS needs no model. When
-several checks are late, all of them are waited for first, so that two late
+with the keywords Claude named by then, so the site's next SMS needs no model.
+When several checks are late, all of them are waited for first, so that two late
 `yes` still count as two.
 
 **What stays.** The stored result is what fumi was told, also for a repeated
 offer. The person therefore still gets fumi's notice of a code that Pateat then
-types. A source that another wait took in time is not looked at again. The code
-is held in the Worker's memory for those seconds and is stored only sealed.
+types. A source that another wait took in time is not looked at again, and the
+calls still running for it are ended. The code is held in the Worker's memory
+for those seconds and is stored only sealed.
 
 **Not chosen.**
 
