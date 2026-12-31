@@ -8,6 +8,7 @@ import {
   namesStepOnly,
   type LoginMarkerTarget,
 } from "@pateat/contracts";
+import { boxInput, codeInput } from "../login/inputs";
 import type { TargetCheck, TargetRequirement, TargetState } from "../login/wire";
 import { presence, presenceMiss } from "../observation/extract";
 import { authenticatorChoice } from "./authenticator-choice";
@@ -20,6 +21,7 @@ import { isClickLayer, showsStep } from "./overlaid-control";
 import { ownLabel } from "../observation/extract-labels";
 import { headsPasskeyButton } from "../observation/extract-passkey";
 import { visible } from "./code-submission";
+import { coveredByPanel } from "./sign-in-layer";
 import { autocompleteTokens, findTargets } from "./targets";
 import { closestAcross, flatContains, queryAll } from "./shadow";
 import { dialogOf, openModals, shown as rendered } from "./text";
@@ -64,6 +66,21 @@ export function codeMarked(element: Element | undefined): boolean {
     ["text", "tel", "number"].includes(element.type) &&
     tokens.every((token) => token === "off") &&
     namesCodeInput([ownLabel(element), element.placeholder])
+  );
+}
+/** Whether an input takes a one-time code by its own words, marks or length. */
+export const takesCode = (element: Element): element is HTMLInputElement =>
+  element instanceof HTMLInputElement &&
+  (codeMarked(element) || codeInput(element) || boxInput(element));
+/**
+ * Whether a panel that asks for a one-time code is drawn over `element`: what a click at its
+ * centre lands on lies in a part of the page that does not hold `element` and shows a writable
+ * code input ({@link takesCode}). Lenovo ID keeps
+ * its password form rendered and lays such a panel over it (ADR 0029 amendment of 2026-12-31).
+ */
+export function behindCodePanel(element: Element): boolean {
+  return coveredByPanel(element, (panel) =>
+    queryAll<HTMLInputElement>(panel, "input").some((input) => takesCode(input) && writable(input)),
   );
 }
 /**
@@ -327,7 +344,8 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
 /**
  * One target's state in `document`: `unique` when it matches one element that is what
  * `require` asks for (a shown writable input, a shown enabled button, any shown element, an
- * input of a kind Pateat fills other than a code input, or such an input shown; with
+ * input of a kind Pateat fills other than a code input, or such an input shown and not behind
+ * a panel that asks for a code, {@link behindCodePanel}; with
  * `described-writable` or `described-clickable`, a writable input or a clickable button
  * that is also visible as the page's description reads it; with `password-choice`, a shown
  * control that names the password choice, {@link passwordChoice}, ADR 0048; with
@@ -381,7 +399,7 @@ export function targetState(
     (require === "described-clickable" && !(clickable(element, { fragment }) && described())) ||
     (require === "shown" && !shown) ||
     (require === "input" && !signInInput(element)) ||
-    (require === "shown-input" && !(signInInput(element) && shown)) ||
+    (require === "shown-input" && !(signInInput(element) && shown && !behindCodePanel(element))) ||
     (require === "input-unless-modal" &&
       !(signInInput(element) && (shown || !closedBehindModal(element)))) ||
     (require === "input-unless-closed-dialog" &&

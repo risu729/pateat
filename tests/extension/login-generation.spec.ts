@@ -13,6 +13,7 @@ import type { LoginRecipeDocument } from "../../packages/contracts/src/index";
 import { registerRecipeLearning } from "./login-generation/recipe-learning-cases";
 import { registerContinuations } from "./login-generation/continuation-cases";
 import { registerEntryPages } from "./login-generation/entry-page-cases";
+import { registerCodePanel } from "./login-generation/code-panel-cases";
 import { registerDigitCode } from "./login-generation/digit-code-cases";
 import { registerLayoutRepair } from "./login-generation/layout-repair-cases";
 import { registerLetterCode } from "./login-generation/letter-code-cases";
@@ -381,6 +382,15 @@ registerLetterCode({
 });
 
 registerDigitCode({
+  site,
+  username,
+  password,
+  SETTLE_MS,
+  syntheticClaude,
+  connect,
+});
+
+registerCodePanel({
   site,
   username,
   password,

@@ -109,3 +109,19 @@ export function overlaid(input: HTMLInputElement | HTMLSelectElement): boolean {
     ![...(input.labels ?? [])].some((label) => flatContains(label, hit))
   );
 }
+
+/**
+ * Whether what a click at the centre of `element` lands on lies in a panel drawn over it: an
+ * element around the click's target that does not hold `element` and that `panel` accepts, as
+ * the layer Lenovo ID lays over its password form to ask for a code (#2334). One whose centre
+ * lies outside the viewport is not read as covered, as no click there says what is drawn.
+ */
+export function coveredByPanel(element: Element, panel: (around: Element) => boolean): boolean {
+  const box = element.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return false;
+  let around = hitAt(element.ownerDocument, box.x + box.width / 2, box.y + box.height / 2);
+  if (around && flatContains(element, around)) return false;
+  for (; around && !flatContains(around, element); around = flatParent(around))
+    if (panel(around)) return true;
+  return false;
+}

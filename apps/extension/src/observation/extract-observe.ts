@@ -174,19 +174,23 @@ export function observe(
  * a signed-in page they may show the account, and on a page without a login form they
  * hold its sign-in entry (ADR 0031). An open modal's few controls, read on a signed-in
  * page, come before the page behind it, so the judge still sees the modal on a long
- * page. The rank reads only the page's structure, never words of one language. `observe`
- * lists the controls kept in document order again.
+ * page. The controls in `first` come before them all, as a code's button must not be lost
+ * behind a header of 48 links. The rank reads only the page's structure, never words of one
+ * language. `observe` lists the controls kept in document order again.
  */
 export function byLandmark<Entry extends { draft: Draft }>(
   entries: readonly Entry[],
   modals: readonly Element[] = [],
+  first: ReadonlySet<Element> = new Set(),
 ): Entry[] {
   const rank = (element: Element) =>
-    closestAcross(element, landmarks)
-      ? 2
-      : modals.some((modal) => containsAcross(modal, element))
-        ? 1
-        : 0;
+    first.has(element)
+      ? 3
+      : closestAcross(element, landmarks)
+        ? 2
+        : modals.some((modal) => containsAcross(modal, element))
+          ? 1
+          : 0;
   // A stable sort keeps document order within each rank.
   return entries
     .map((entry) => ({ entry, rank: rank(entry.draft.element) }))

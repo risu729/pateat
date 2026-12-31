@@ -9,6 +9,7 @@ import {
 import { authenticatorChoice } from "../page/authenticator-choice";
 import { splitCodeOf } from "../page/code-submission";
 import { passwordFormPlace } from "../page/password-form-field";
+import { behindCodePanel, takesCode } from "../page/target-state";
 import { autocompleteTokens } from "../page/targets";
 import { closestAcross, composedOrder, queryAll, readingPage } from "../page/shadow";
 import { observedPath } from "./path";
@@ -118,11 +119,19 @@ export function extractSignedInObservation(
   return readingPage(() => readBehindModal(document, () => describeSignedIn(document, known)));
 }
 
+/** How many buttons after a code field are described before the page's header. */
+const maxCodeButtons = 3;
+
 function describeSignedIn(document: Document, known: readonly LoginTarget[]): ObservationResult {
   const location = document.location;
   if (!location) return { ok: false, reason: "unsupported-page" };
 
-  const found = describeAll(document);
+  // A field a panel that asks for a code is drawn over is no field of the page shown (ADR
+  // 0029 amendment of 2026-12-31).
+  const found = describeAll(document).filter((entry) => {
+    const field = entry.kind === "unsupported" ? entry.field : entry.draft.element;
+    return !(field instanceof HTMLInputElement && behindCodePanel(field));
+  });
   // One gap is reported; any gap makes it incomplete.
   let gap: ObservationGap | undefined;
   let disabledLeftOut = false;
@@ -341,12 +350,27 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
       ? [{ form: closestAcross(draft.element, "form") as HTMLFormElement | null, draft, target }]
       : [];
   });
-  const ranked = byLandmark(
-    [...markersFound, ...widgetsFound].sort((left, right) =>
-      composedOrder(left.draft.element, right.draft.element),
-    ),
-    openModals(document),
+  const ordered = [...markersFound, ...widgetsFound].sort((left, right) =>
+    composedOrder(left.draft.element, right.draft.element),
   );
+  // The buttons right after a code field are kept however long the page's header is: the judge
+  // must see the one that submits the code (ADR 0029 amendment of 2026-12-31).
+  const codeButtons = new Set(
+    fieldsFound
+      .filter(({ draft: { element } }) => takesCode(element))
+      .flatMap((field) =>
+        ordered
+          .filter(
+            ({ form, draft: { element, role } }) =>
+              role === "button" &&
+              form === field.form &&
+              composedOrder(field.draft.element, element) < 0,
+          )
+          .slice(0, maxCodeButtons)
+          .map(({ draft: { element } }) => element),
+      ),
+  );
+  const ranked = byLandmark(ordered, openModals(document), codeButtons);
   const fieldsShown = [...fieldsFound, ...selectsFound].slice(0, maxCandidates);
   const chosen = [
     ...fieldsShown,

@@ -4760,6 +4760,10 @@ A judged page's description also holds, in a code input's form, an enabled
 submit button that is transparent under its drawing, marked `transparent`, which
 only a code's `submit` may name (`transparentSubmits`,
 [ADR 0092 amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-send-button-beside-the-codes-input)).
+It leaves out a field that a panel asking for a one-time code is drawn over, and
+describes the first three buttons after a code's field before the header's
+controls
+([ADR 0029 amendment of 2026-12-31](adr/0029-local-sign-in-state.md#amendment-a-code-panel-over-the-sign-in-form-2026-12-31)).
 A form exposes each named control as a property that hides the form's own member
 of that name, inherited ones such as `contains`, `isConnected` or `getAttribute`
 too, and a document does the same with its named images, forms, embeds, objects

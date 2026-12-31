@@ -3001,3 +3001,71 @@ after the login settled as unknown, some 3 seconds after the press, as a slow
 504 may be. Pateat does nothing to pass a site's bot protection, so a sign-in
 that a site refuses to a managed browser stays with the person. Tested on
 synthetic pages only.
+
+## Amendment: a code panel over the sign-in form (2026-12-31)
+
+Status: chosen by an agent for
+[#2334](https://github.com/risu729/pateat/issues/2334), not confirmed by the
+owner; implemented.
+
+**Problem.** Lenovo ID (`https://account.lenovo.com/jp/ja/account/login/`, the
+owner's Chrome on build a0542af, 2026-12-31 12:32 UTC) took the password and
+asked for a code on the same path, in the same document. The site's script and
+styles, read the same day, show how: the password form stays rendered, and an
+absolutely placed `<div>` with a white background is laid over it:
+
+```html
+<div class="signIn">
+  <input type="password" id="inputField" autocomplete="new-password" />
+  <button>ログイン</button>
+  <div class="popupotp"><!-- position: absolute; inset 0; z-index: 999 -->
+    <h2>認証コードの入力</h2>
+    <input type="text" id="mfa-fields-code" name="code" />
+    <label for="mfa-fields-code">認証コード</label>
+    <button aria-disabled="true">提出する</button>
+  </div>
+</div>
+```
+
+The password input counted as shown (S1), so the page was read as the sign-in
+page. The judge was never asked, no `totp` handler was learned, and the login
+ended `unknown-submit` ten minutes later with the code's input empty.
+
+**Decision.**
+
+- A sign-in input under a panel that asks for a code does not count as shown
+  (`behindCodePanel`, read for `shown-input` in
+  `apps/extension/src/page/target-state.ts`). It is under one when what a click
+  at its centre lands on lies in a part of the page that does not hold the
+  input and shows a writable input for a one-time code: one that names itself a
+  code's, is marked `one-time-code`, is a short numeric field or is a box of a
+  split code.
+- So S1 is gone and S3 stands. The page is read as one that hides its form to
+  ask for a code
+  ([amendment of 2026-11-22](#amendment-a-hidden-sign-in-form-beside-a-code-input-2026-11-22)),
+  goes to the judge, and completes the login only on the judge's own
+  `signed-in`, as the covered input still counts as a hidden one.
+- The page's description leaves the covered input out. The service refuses a
+  page that shows a field the recipe fills.
+- The first three buttons after a code's field, in the same form or like it in
+  none, are described before the header's controls. Lenovo's header alone has
+  more links than the 48 controls a description holds, and the button that
+  submits the code would be left out.
+
+A layer without such an input, as a loading layer over the form after the press,
+changes nothing: the form under it may come back.
+
+**Alternatives.** Counting any covered input as gone would take a loading layer
+for a page without the form. Taking a code input beside the sign-in form for S3
+would also take a refused password's form with a code field of its own
+([amendment of 2026-12-25](#amendment-2026-12-25-an-input-that-names-itself-a-one-time-codes-is-s3)).
+
+**Limits.** An input whose centre lies outside the viewport is not read as
+covered, since a hit test says nothing there. Buttons under the panel are still
+described.
+
+The page does not say where its code comes from, so the item's TOTP is typed
+(owner decision of 2026-10-13 in [ADR 0027](0027-per-account-login-routes.md)).
+Where Lenovo mails the code, the panel also shows 「コードを再送する」, which
+reads as a sent code, and no TOTP is typed there. Tested on synthetic pages with
+the site's structure; not yet checked on Lenovo ID.
