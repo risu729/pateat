@@ -6,9 +6,9 @@ import { visible } from "./code-submission";
 import { findKeypad, keypadField } from "./keypad";
 import { pictureCheck } from "./picture-check";
 import { characterMember } from "./chosen-characters";
-import { boxInput } from "../login/inputs";
+import { boxInput, shortNumericInput } from "../login/inputs";
 import { robotCheckPage } from "./robot-check-page";
-import { codeMarked } from "./target-state";
+import { behindCodePanel, codeMarked } from "./target-state";
 import { autocompleteTokens } from "./targets";
 import { collapseText, readBehindModal, renderedText } from "./text";
 import { elementProperty } from "./form-native";
@@ -348,7 +348,8 @@ export function submittedPage(
  * or more shown password inputs (a password change or a registration), where the current
  * password must never go. Inputs outside any form count as one form. A read-only password
  * input counts when it is entered on the page's software keyboard (`keypadField`,
- * ADR 0067), as a PIN page shown again after a wrong PIN.
+ * ADR 0067), as a PIN page shown again after a wrong PIN. One that a panel asking for a code is
+ * drawn over is not shown (`behindCodePanel`, ADR 0029 amendment of 2026-12-31).
  */
 function showsPassword(document: Document): boolean {
   // The keypad is looked for once, and only for a read-only password input.
@@ -360,7 +361,8 @@ function showsPassword(document: Document): boolean {
   const passwords = queryAll<HTMLInputElement>(document, "input").filter(
     (input) =>
       (input.type === "password" || autocompleteTokens(input).includes("current-password")) &&
-      (writableInput(input) || keyed(input)),
+      (writableInput(input) || keyed(input)) &&
+      !behindCodePanel(input),
   );
   return passwords.some(
     (input) =>
@@ -383,9 +385,7 @@ export function shownCodeInputs(document: Document): HTMLInputElement[] {
     queryAll<HTMLInputElement>(document, "input").filter(
       (input) =>
         (autocompleteTokens(input).includes("one-time-code") ||
-          ((input.inputMode === "numeric" || input.type === "tel" || input.type === "number") &&
-            input.maxLength >= 1 &&
-            input.maxLength <= 10) ||
+          shortNumericInput(input) ||
           boxInput(input)) &&
         writableInput(input) &&
         !characterMember(input),

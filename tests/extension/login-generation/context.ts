@@ -40,3 +40,5 @@ export type LetterCodeContext = Pick<
 >;
 
 export type DigitCodeContext = LetterCodeContext;
+
+export type CodePanelContext = LetterCodeContext;
