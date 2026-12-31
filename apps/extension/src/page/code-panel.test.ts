@@ -68,6 +68,22 @@ describe("a panel that asks for a code over the sign-in form (ADR 0029, 2026-12-
     expect(state()).toBe("unusable");
   });
 
+  it("never hides the form for a code's field that S3 does not count", () => {
+    const field = `<label for="c">Verification code</label><input id="c" maxlength="0">`;
+    page(signIn(codePanel("", field), "current-password"));
+    expect(state()).toBe("unique");
+    expect(pageSigns(document)).toMatchObject({ password: true, code: false });
+  });
+
+  it("does not describe a select under it", () => {
+    const region = `<select id="region"><option>JP<option>US</select>`;
+    const roles = () => describedPage().candidates.map(({ role }) => role);
+    page(signIn(`<div style="position:absolute; top:200px">${region}</div>`));
+    expect(roles()).toContain("select");
+    page(signIn(`<div style="position:absolute; top:200px">${region}</div>${codePanel()}`));
+    expect(roles()).not.toContain("select");
+  });
+
   it("reads a panel in a shadow tree", () => {
     page(signIn(`<div id="host" style="position:absolute; inset:0"></div>`));
     document.querySelector("#host")!.attachShadow({ mode: "open" }).innerHTML = codePanel();

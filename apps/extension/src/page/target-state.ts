@@ -22,6 +22,7 @@ import { isClickLayer, showsStep } from "./overlaid-control";
 import { ownLabel } from "../observation/extract-labels";
 import { headsPasskeyButton } from "../observation/extract-passkey";
 import { visible } from "./code-submission";
+import { characterMember } from "./chosen-characters";
 import { coveredByPanel } from "./sign-in-layer";
 import { autocompleteTokens, findTargets } from "./targets";
 import { closestAcross, flatContains, queryAll } from "./shadow";
@@ -86,9 +87,17 @@ export const takesCode = (element: Element): element is HTMLInputElement =>
  */
 export function behindCodePanel(element: Element): boolean {
   return coveredByPanel(element, (panel) =>
-    queryAll<HTMLInputElement>(panel, "input").some((input) => takesCode(input) && writable(input)),
+    queryAll<HTMLInputElement>(panel, "input").some(
+      (input) => takesCode(input) && countsAsCode(input),
+    ),
   );
 }
+/**
+ * What S3 asks of a code's input besides its kind (`shownCodeInputs`): one S3 does not count must
+ * not hide the sign-in form, or a page with neither would read as signed in.
+ */
+const countsAsCode = (input: HTMLInputElement) =>
+  writable(input) && (input.maxLength !== 0 || input.type === "number") && !characterMember(input);
 /**
  * A shown input of a kind Pateat fills that is neither disabled nor read-only.
  * `:disabled` includes a disabled fieldset, with the browser's first-legend exception.

@@ -130,8 +130,7 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   // 0029 amendment of 2026-12-31).
   const found = describeAll(document).filter((entry) => {
     const field = entry.kind === "unsupported" ? entry.field : entry.draft.element;
-    const typed = field instanceof HTMLInputElement || field instanceof HTMLSelectElement;
-    return !(typed && behindCodePanel(field));
+    return !(field instanceof HTMLInputElement && behindCodePanel(field));
   });
   // One gap is reported; any gap makes it incomplete.
   let gap: ObservationGap | undefined;
@@ -294,7 +293,9 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   const fieldsFound = counted.filter(({ draft }) => !placed.has(draft.element));
   // A select is no sign-in field: one without a lasting locator, or past the limit, is
   // left out (ADR 0061).
-  const selectsFound = located(describeSelects(document)).slice(0, maxSelects);
+  const selectsFound = located(
+    describeSelects(document).filter(({ draft: { element } }) => !behindCodePanel(element)),
+  ).slice(0, maxSelects);
   if (fieldsFound.length > maxCandidates) gap ??= "too-many-fields";
   // A field nothing can locate is left out unless it may be a sign-in field, as a search
   // box with no ID or a password change form's fields are not (S2 of ADR 0029: a new

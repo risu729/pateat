@@ -3040,7 +3040,8 @@ ended `unknown-submit` ten minutes later with the code's input empty.
   input and shows a writable input for a one-time code: one that names itself a
   code's, is marked `one-time-code`, or is a short numeric field or a box of a
   split code whose label names no other value, as "ZIP code" does. A covered
-  password input is no shown one for S2 either.
+  password input is no shown one for S2 either. The code's input must be one S3
+  counts, so a page never loses the form without showing a code.
 - So S1 is gone and S3 stands. The page is read as one that hides its form to
   ask for a code
   ([amendment of 2026-11-22](#amendment-a-hidden-sign-in-form-beside-a-code-input-2026-11-22)),
@@ -3066,7 +3067,11 @@ would also take a refused password's form with a code field of its own
 - the input's centre lies outside the viewport, where a hit test says nothing;
 - another layer lies over the panel itself, as a spinner while the code is
   checked or a cookie banner;
-- the panel lets clicks through (`pointer-events: none`) or is in a frame.
+- the panel lets clicks through (`pointer-events: none`) or is in a frame;
+- the code's field is known only by its length and labelled with a word that may
+  name another value, as "Passcode" or 「確認番号」 may;
+- the code is split into boxes that take letters, and neither they nor the
+  covered form are in a `<form>`.
 
 Buttons under the panel are still described. Where more than three buttons
 follow the code's field and the header fills the description, the one that
