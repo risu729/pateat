@@ -130,12 +130,15 @@ describe("a split identifier's login fill", () => {
     expect([...new Set(inputs)]).toEqual(["no1", "no2", "no3"]);
   });
 
-  it("presses the keys of a page that takes them only from its own (ADR 0067)", async () => {
-    await install(boxes([4, 4, 5], '<button name="next">Next</button>'));
-    takeKeysOnly([...document.querySelectorAll("input")]);
-    expect(await fill("1234-5678-12345")).toEqual({ ok: true, mutation: "possible" });
-    expect(typed()).toEqual(["1234", "5678", "12345"]);
-  });
+  it.each([false, true])(
+    "presses the keys of a page that takes them only from its own (ADR 0067), read-only: %s",
+    async (readOnly) => {
+      await install(boxes([4, 4, 5], '<button name="next">Next</button>'));
+      takeKeysOnly([...document.querySelectorAll("input")], { readOnly });
+      expect(await fill("1234-5678-12345")).toEqual({ ok: true, mutation: "possible" });
+      expect(typed()).toEqual(["1234", "5678", "12345"]);
+    },
+  );
 
   it("takes a number without hyphens, in full-width digits, or with a shorter last part", async () => {
     for (const [value, parts] of [

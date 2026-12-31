@@ -115,47 +115,54 @@ const digits = (attributes: string) =>
   ).join("");
 const button = '<button id="go" type="button" disabled>Continue</button>';
 
-describe("a code of a page that takes it only from the keys it draws (ADR 0067)", () => {
-  const form = (inputs: string) =>
-    `<form>${inputs}<button id="go" type="button">OK</button></form>`;
-  const one = '<input id="d0" data-digit autocomplete="one-time-code" maxlength="6">';
-  const boxes = () => [...document.querySelectorAll<HTMLInputElement>("[data-digit]")];
+describe.each([
+  ["an input", false],
+  ["a read-only input", true],
+])(
+  "a code of a page that takes it into %s only from the keys it draws (ADR 0067)",
+  (_kind, readOnly) => {
+    const form = (inputs: string) =>
+      `<form>${inputs}<button id="go" type="button">OK</button></form>`;
+    const one = '<input id="d0" data-digit autocomplete="one-time-code" maxlength="6">';
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>("[data-digit]")];
 
-  it.each([
-    ["one input", one],
-    ["six inputs", digits('maxlength="1"')],
-  ])("goes into %s, for the button to send", async (_, inputs) => {
-    await install(form(inputs));
-    const pressed = takeKeysOnly(boxes());
-    expect(await fillCode("d0")).toMatchObject({ ok: true });
-    expect([values().join(""), pressed.join("")]).toEqual(["123456", "123456"]);
-  });
-
-  it("is submitted when the page sends it at its last key", async () => {
-    await install(form(one));
-    document.querySelector("form")!.addEventListener("submit", (event) => event.preventDefault());
-    const pressed = takeKeysOnly(boxes(), {
-      after: (input) => {
-        if (input.value.length < 6) return;
-        input.form!.requestSubmit();
-        input.value = "";
-      },
+    it.each([
+      ["one input", one],
+      ["six inputs", digits('maxlength="1"')],
+    ])("goes into %s, for the button to send", async (_, inputs) => {
+      await install(form(inputs));
+      const pressed = takeKeysOnly(boxes(), { readOnly });
+      expect(await fillCode("d0")).toMatchObject({ ok: true });
+      expect([values().join(""), pressed.join("")]).toEqual(["123456", "123456"]);
     });
-    expect(await fillCode("d0")).toMatchObject({ ok: false, reason: "submitted" });
-    expect(pressed.join("")).toBe("123456");
-  });
 
-  it("is not taken for submitted when a digit has two keys", async () => {
-    await install(form(one));
-    const pressed = takeKeysOnly(boxes(), { keys: "87531426099" });
-    expect(await fillCode("d0", "123956")).toMatchObject({
-      ok: false,
-      reason: "fill-rejected",
-      detail: "keypad-key-missing",
+    it("is submitted when the page sends it at its last key", async () => {
+      await install(form(one));
+      document.querySelector("form")!.addEventListener("submit", (event) => event.preventDefault());
+      const pressed = takeKeysOnly(boxes(), {
+        readOnly,
+        after: (input) => {
+          if (input.value.length < 6) return;
+          input.form!.requestSubmit();
+          input.value = "";
+        },
+      });
+      expect(await fillCode("d0")).toMatchObject({ ok: false, reason: "submitted" });
+      expect(pressed.join("")).toBe("123456");
     });
-    expect([values(), pressed]).toEqual([[""], []]);
-  });
-});
+
+    it("is not taken for submitted when a digit has two keys", async () => {
+      await install(form(one));
+      const pressed = takeKeysOnly(boxes(), { keys: "87531426099", readOnly });
+      expect(await fillCode("d0", "123956")).toMatchObject({
+        ok: false,
+        reason: "fill-rejected",
+        detail: "keypad-key-missing",
+      });
+      expect([values(), pressed]).toEqual([[""], []]);
+    });
+  },
+);
 
 describe("a totp handler's code (ADR 0027 amendment of 2026-11-07)", () => {
   it("types one digit into each of six inputs without maxlength, as on Epic Games", async () => {

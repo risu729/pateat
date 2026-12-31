@@ -18,6 +18,7 @@ import { ownCodeDestination, saysCodeSentAlready } from "./own-code-destination"
 import { emailCodeChoice } from "./email-code-choice";
 import { codeFieldSource, codeRefused } from "./code-source";
 import { fillWrote } from "./fill-edits";
+import { takesCharacters } from "./keypad";
 import { isClickLayer, showsStep } from "./overlaid-control";
 import { ownLabel } from "../observation/extract-labels";
 import { headsPasskeyButton } from "../observation/extract-passkey";
@@ -99,12 +100,16 @@ export function behindCodePanel(element: Element): boolean {
 const countsAsCode = (input: HTMLInputElement) =>
   writable(input) && (input.maxLength !== 0 || input.type === "number") && !characterMember(input);
 /**
- * A shown input of a kind Pateat fills that is neither disabled nor read-only.
+ * A shown input of a kind Pateat fills that is not disabled, nor read-only but for one entered
+ * on the page's software keyboard (`takesCharacters`, ADR 0067).
  * `:disabled` includes a disabled fieldset, with the browser's first-legend exception.
  */
 export function writable(element: Element | undefined): element is HTMLInputElement {
   return (
-    textInput(element) && visible(element) && !element.matches(":disabled") && !element.readOnly
+    textInput(element) &&
+    visible(element) &&
+    !element.matches(":disabled") &&
+    takesCharacters(element)
   );
 }
 /**

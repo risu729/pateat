@@ -189,8 +189,9 @@ export async function typeKeypad(
   native: NativeStep,
   { form, keypadOf }: FillForm,
   { field, index, input, value }: FieldTyping,
+  passiveCurrent: () => boolean,
 ) {
-  const { context, step, effects, nativeCancelled, fail } = native;
+  const { context, operation, step, effects, nativeCancelled, fail } = native;
   // One press per character on the page's keypad (ADR 0067); a stop is
   // never followed by another press. A keypad field passed `keyable`, so it is
   // an input, never a split date's select.
@@ -210,6 +211,8 @@ export async function typeKeypad(
     // must stay the same input.
     between: () => {
       if (nativeCancelled()) return "document-cancelled";
+      if (!passiveCurrent()) return "form-changed";
+      if (operation.signInFill && !untouched(window, [input])) return "field-changed";
       if (pagePath() !== step.path) return "page-changed";
       if (!input.isConnected) return "field-gone";
       const now = matches(field.target);

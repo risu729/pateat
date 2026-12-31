@@ -36,7 +36,7 @@ import {
   leftOutInputs,
   markerWidgets,
   markerWidgetTarget,
-  describeAll,
+  describeOffKeypads,
   maxSelects,
   describeSelects,
   shownValue,
@@ -126,9 +126,10 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
   const location = document.location;
   if (!location) return { ok: false, reason: "unsupported-page" };
 
+  const index = locatorIndex(document);
   // A field a panel that asks for a code is drawn over is no field of the page shown (ADR
   // 0029 amendment of 2026-12-31).
-  const found = describeAll(document).filter((entry) => {
+  const found = describeOffKeypads(document, index).filter((entry) => {
     const field = entry.kind === "unsupported" ? entry.field : entry.draft.element;
     return !(field instanceof HTMLInputElement && behindCodePanel(field));
   });
@@ -151,7 +152,6 @@ function describeSignedIn(document: Document, known: readonly LoginTarget[]): Ob
     } else if (fillTypes[entry.draft.role]) fieldEntries.push(entry);
     else if (entry.draft.role !== "checkbox") markers.push(entry);
   }
-  const index = locatorIndex(document);
   const header = headerText(document);
   const headerWords = shownWords(header);
   // A marker's locator is stored and must match every later sign-in, so text with a

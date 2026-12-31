@@ -273,6 +273,8 @@ export function watchCodeSubmission(
   const page = input.ownerDocument;
   const matches = (target: LoginTarget) => findTargets(page, target);
   const form = formOf(input);
+  // One the page's own keys enter is read-only all along (ADR 0067).
+  const lockedBefore = input.readOnly;
   let typedAt: number | undefined;
   /** When the button was first seen enabled once the code went in. */
   let enabledAt: number | undefined;
@@ -367,7 +369,11 @@ export function watchCodeSubmission(
       if (sent() || observedPath(page.location.pathname) !== path) return true;
       const fields = matches(field);
       if (fields.length !== 1 || fields[0] !== input || !input.isConnected) return true;
-      if (input.matches(":disabled") || input.readOnly || closestAcross(input, "[inert]"))
+      if (
+        input.matches(":disabled") ||
+        (input.readOnly && !lockedBefore) ||
+        closestAcross(input, "[inert]")
+      )
         return true;
       if (input.value === "") return true;
       if (

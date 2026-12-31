@@ -39,7 +39,9 @@ tested the same way.
 fills the kept card also in a tab where no login ran, when the page tells whose
 session it is.
 Deliveries 2 and 3 conservatively leave code
-inputs and software keyboards to the person;
+inputs and software keyboards to the person (software keyboards until
+2026-12-31,
+[ADR 0067](0067-software-keyboard-entry.md#read-only-inputs));
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
 has Pateat type a mailed or texted code after the login. Delivery 3's session
 scope and conservative input limits are recorded below. Amends
@@ -572,7 +574,7 @@ implementation choices within it, not additional owner decisions:
   account, vault, field, destination, tab, frame and document checks still apply
   on every page.
 - Every button, effectful fill and software keyboard remains untouched (since
-  2026-12-31, the keys of a page that cancels every key typed are pressed,
+  2026-12-31, a software keyboard's keys are pressed,
   [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
   Code
   inputs remain empty even for a learned TOTP handler: the present schema cannot

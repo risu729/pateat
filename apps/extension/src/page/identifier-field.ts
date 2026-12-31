@@ -7,8 +7,9 @@ import { fieldLabel, groupLabel } from "../observation/extract-labels";
 import { codeFieldSource } from "./code-source";
 import { pageAsksForCode } from "./code-step";
 import { visible } from "./code-submission";
+import { takesCharacters } from "./keypad";
 import { autocompleteTokens } from "./targets";
-import { closestAcross, formOf, inputsOf, queryAll } from "./shadow";
+import { closestAcross, formOf, inputsOf, queryAll, readingPage } from "./shadow";
 import { groupStem, splitGroups } from "./split-identifier";
 import { fillTouched } from "./fill-edits";
 import { presence } from "./presence";
@@ -222,7 +223,7 @@ const fieldNames: ReadonlySet<string> = new Set([
 ]);
 
 function writable(input: HTMLInputElement): boolean {
-  return visible(input) && !input.matches(":disabled") && !input.readOnly;
+  return visible(input) && !input.matches(":disabled") && takesCharacters(input);
 }
 
 /** A search box, by its type, its landmark or its words. */
@@ -264,6 +265,10 @@ function signUpForm(input: HTMLInputElement): boolean {
  * autofill field name on any part, is `sole` when it names an identifier (`groupNamed`).
  */
 export function identifierInput(document: Document): "sole" | "email" | undefined {
+  return readingPage(() => readIdentifier(document));
+}
+
+function readIdentifier(document: Document): "sole" | "email" | undefined {
   const inputs = queryAll<HTMLInputElement>(document, "input").filter(
     (input) => textTypes.has(input.type) && writable(input) && !searchField(input),
   );

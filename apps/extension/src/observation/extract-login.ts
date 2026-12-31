@@ -290,9 +290,7 @@ function readLogin(
         ) &&
         !(
           entry.kind === "candidate" &&
-          ((entry.draft.keypad &&
-            entry.draft.element instanceof HTMLInputElement &&
-            filled(entry.draft.element)) ||
+          ((entry.draft.element instanceof HTMLInputElement && filled(entry.draft.element)) ||
             keys.has(entry.draft.element))
         ),
     );

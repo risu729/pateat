@@ -156,14 +156,17 @@ describe("the popup's fill of a card value or a PIN (ADR 0061)", () => {
     expect(input.value).toBe("4000000000000002");
   });
 
-  it("takes a card's security code from the keys of a page that cancels the keyboard", async () => {
-    const input = await page(codeInput);
-    const pressed = takeKeysOnly([input]);
-    let submitted = 0;
-    document.querySelector("form")!.addEventListener("submit", () => (submitted += 1));
-    expect(await fill({ value: "907", secret: "card-code" })).toEqual({ ok: true });
-    expect([input.value, pressed, submitted]).toEqual(["907", ["9", "0", "7"], 0]);
-  });
+  it.each([false, true])(
+    "takes a card's security code from the keys of a page that cancels the keyboard, read-only: %s",
+    async (readOnly) => {
+      const input = await page(codeInput);
+      const pressed = takeKeysOnly([input], { readOnly });
+      let submitted = 0;
+      document.querySelector("form")!.addEventListener("submit", () => (submitted += 1));
+      expect(await fill({ value: "907", secret: "card-code" })).toEqual({ ok: true });
+      expect([input.value, pressed, submitted]).toEqual(["907", ["9", "0", "7"], 0]);
+    },
+  );
 
   it("presses no key of a page whose keys lack a digit of the code", async () => {
     const input = await page(codeInput);

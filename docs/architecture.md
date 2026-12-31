@@ -2184,15 +2184,17 @@ ordinal, or a numbered character, letter or digit such as
 placeholder or description that names one. A fill-only login, a sign-in fill, a
 confirmation fill and the popup's **Fill** never fill such a field.
 
-An input whose page cancels the `keydown` of every character takes its value
-from the software keyboard the page then shows, one press per character,
-whatever the value, the input's type and the fill are (`typeOrPress`,
+An input whose page cancels the `keydown` of every character, or keeps it
+read-only, takes its value from the page's software keyboard, one press per
+character, whatever the value, the input's type and the fill are (`typeOrPress`,
 [ADR 0067](adr/0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
 In a login, a comparison with the shown account that was left to the click is
 made before the first key, once the page has settled, and the worker is told of
-the first press. "Software keyboard" elsewhere in this document, as something a
-fill-only login, a sign-in fill or a confirmation fill leaves to the person,
-means a field its recipe names as entered on one.
+the first press. A fill the person did not start (a fill-only login, a sign-in
+fill, a confirmation fill) presses keys for the same fields of a page at most
+once in 10 minutes in a tab (`mayPressKeys`), since the page may submit at the
+last one. A read-only input counts as writable only while the page has a
+software keyboard for it (`takesCharacters`).
 
 Native inputs and buttons must not match the browser's `:disabled` pseudo-class
 before being filled, entered through a software keypad or clicked. A disabled
@@ -7421,7 +7423,7 @@ button still shows beside a revealed password, the established same-button
 replacement checks apply instead. Already learned detail handlers fill ordinary
 writable inputs without selecting their radio buttons, also when their page
 shows later in the same document: the content script's wait answers once their
-elements show as well as the next step's. Software keyboards, fields marked as
+elements show as well as the next step's. Fields marked as
 advancing/submitting and TOTP/code fields remain empty: the current recipe
 cannot prove that entering their last digit will not submit, even when it also
 names a button. This conservative limit also applies to learned code handlers.
@@ -7450,7 +7452,7 @@ pick, and a pause each end the previous passive attempt and start from the
 current page; a new document that also shows the next field ready, as a form
 posted back to its own path does, goes on to fill it instead. The document also
 refuses a passive fill command that asks for a click, an effectful fill, a
-keypad, a code, or a choice, whatever the background sent. As Bitwarden's
+code, or a choice, whatever the background sent. As Bitwarden's
 page-load autofill fills only empty fields, a passive fill keeps a password the
 page or person already entered. The edit recorder also keeps each edited field's
 bare kind, such as a text input, so one edit leaves every field of that kind in
@@ -7476,29 +7478,28 @@ confirmation filling refuses until the worker restarts instead. A released
 record drops its proof, and a replaced tab carries it over with the record.
 
 Only an ordinary preparing fill is executable on a `confirm` or `unclear` page
-under `confirm: fill`. Nonempty or edited inputs, codes, software keyboards,
-effectful fields and buttons are left to the person. No judge, logout detection,
-handler learning, account remembering or binding save runs. The normal
-master-password requirement, item/field policy, URI matching and form
-destination checks still apply. Passive sign-in and confirmation fills also
-check every form submitter's destination, including hidden/default buttons and
-external form-associated button/image controls. The destinations that need the
-background's word or are refused must remain unchanged after awaited
-authorization and before each field mutation or typing continuation; a
-same-origin button the page adds or removes meanwhile, as a show-password button
-rendered on input, changes nothing. A change stops the fill and puts the values
-its unedited inputs had before it back. Passive fills recheck operation
-authority after DOM/account readiness, before the first mutation. A
-master-password window opened for a confirmation holds no tab; once the vault
-accepts the password for the same account, the document's next announcement on
-the same path fills once, with the same recipe, within the step wait; any other
-announcement drops the answer. A window answered for another account is followed
-by one for this account, and an unavailable one asks again at the next
-announcement. A window the person closed is not reopened for that document and
-path, including the latest 16 pages a tab left. `confirm: off` fills nothing and
-leaves a passkey asked for again to the browser. Under `fill` such a request is
-[answered right after a press](#existing-passkeys), but not where money may
-move.
+under `confirm: fill`. Nonempty or edited inputs, codes, effectful fields and
+buttons are left to the person. No judge, logout detection, handler learning,
+account remembering or binding save runs. The normal master-password
+requirement, item/field policy, URI matching and form destination checks still
+apply. Passive sign-in and confirmation fills also check every form submitter's
+destination, including hidden/default buttons and external form-associated
+button/image controls. The destinations that need the background's word or are
+refused must remain unchanged after awaited authorization and before each field
+mutation or typing continuation; a same-origin button the page adds or removes
+meanwhile, as a show-password button rendered on input, changes nothing. A
+change stops the fill and puts the values its unedited inputs had before it
+back. Passive fills recheck operation authority after DOM/account readiness,
+before the first mutation. A master-password window opened for a confirmation
+holds no tab; once the vault accepts the password for the same account, the
+document's next announcement on the same path fills once, with the same recipe,
+within the step wait; any other announcement drops the answer. A window answered
+for another account is followed by one for this account, and an unavailable one
+asks again at the next announcement. A window the person closed is not reopened
+for that document and path, including the latest 16 pages a tab left. `confirm:
+off` fills nothing and leaves a passkey asked for again to the browser. Under
+`fill` such a request is [answered right after a press](#existing-passkeys), but
+not where money may move.
 
 A new eligible page is offered for ordinary recipe generation before admission
 would return `logged-in`, including a recognised secret-answer field. The

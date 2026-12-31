@@ -235,7 +235,7 @@ export async function passiveRecheck(
 
 /**
  * Whether a sign-in fill's command asks for more than filling ordinary fields or checking
- * the page: a click, an effectful fill, a keypad, a code, a choice, an account list or an
+ * the page: a click, an effectful fill, a code, a choice, an account list or an
  * account switch. The document refuses it whatever the background sent.
  */
 export function beyondSignInFill(command: Execute): boolean {

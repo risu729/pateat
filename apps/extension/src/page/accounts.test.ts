@@ -7,6 +7,7 @@ import {
   shownAccounts,
   shownPasskeyAccount,
 } from "./accounts";
+import { noteKeypadEntry } from "./keypad";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -110,6 +111,15 @@ describe("showsOtherAccount", () => {
 });
 
 describe("formAccounts", () => {
+  it("reads no account from an input Pateat entered on the page's keys (ADR 0067)", () => {
+    document.body.innerHTML = `<form id="login">
+      <input name="email" readonly value="other@example.com"></form>`;
+    const form = document.getElementById("login") as HTMLFormElement;
+    expect(formAccounts(document, form)).toEqual(["other@example.com"]);
+    noteKeypadEntry(form.querySelector("input")!);
+    expect(formAccounts(document, form)).toEqual([]);
+  });
+
   it("adds the address a form keeps in a hidden or read-only identifier input, never a typed one", () => {
     document.body.innerHTML = `<form id="login"><h2>Welcome back</h2>
         <input type="hidden" name="email" value="kept@example.com">

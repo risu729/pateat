@@ -47,7 +47,10 @@ again.
 Amended on 2026-12-31 by the owner (12:37 UTC,
 [below](#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)):
 the keys the 2026-12-24 amendment lets a login press for a password take any
-value, in any kind of input and in every fill.
+value, in any kind of input and in every fill. The same day, the read-only
+inputs this record began with lost their limits too
+([below](#read-only-inputs)): the kind of field, the keypad's place on the page
+and the fills that leave them to the person.
 
 Date: 2026-10-23
 
@@ -170,7 +173,8 @@ image's `alt`, or only as an image.
   is no submission: the step stops with `keypad-pressed`. A stop never presses
   again, never presses a clear key and never clicks the submit button. A key
   that shows its character only as an image without `alt` is never used.
-- **A fill-only login presses no key.** A fill-only login after a logout (ADR
+- **A fill-only login presses no key** (until 2026-12-31,
+  [below](#read-only-inputs)). A fill-only login after a logout (ADR
   0021 D) ends before a fill on a keypad, as before a step with an effect, since
   a press may submit, as a PIN pad does at its last digit; the contracts refuse
   such a step for it.
@@ -212,8 +216,8 @@ image's `alt`, or only as an image.
   [2026-12-24 amendment](#amendment-2026-12-24-a-password-input-whose-page-cancels-every-key).
   Without one, a value that needs that half is refused before the first press.
   When the shown half lacks every digit and 26 letters, the page has no keypad.
-- After a logout, a keypad login is left to the person, as the fill-only login
-  ends before the keypad.
+- After a logout, a keypad login was left to the person, as the fill-only login
+  ended before the keypad, until 2026-12-31 ([below](#read-only-inputs)).
 - An advance whose next step on the same path is a keypad field is not confirmed
   by that field, which the in-place check reads as writable inputs only (ADR
   0013).
@@ -444,8 +448,7 @@ page in the same tab when any fill pressed them in the last 10 minutes
 (`mayPressKeys`, an agent's choice). The person can still choose the account in
 the popup, which starts a login. A code sent to the person has its own rule for
 being typed once. What stays: a page that submits by itself at the last key does
-so before the person reviews a form that **Fill only** filled. A field the
-recipe itself names as entered on a keypad is still left out of these fills.
+so before the person reviews a form that **Fill only** filled.
 
 **What still holds.** The input must take the value in the first place, by its
 type and length, so a password never goes into an input that shows it. The page
@@ -474,3 +477,52 @@ fills above. EPOS Net's public script on the markup of its page, with an
 invented code in a local Chromium: the code before this change failed as the
 owner saw, and this one typed all three digits. Nothing was sent to the site.
 The check in an installed Chrome on a real login is still to be done.
+
+### Read-only inputs
+
+The same decision applies to the inputs this record began with, whose page keeps
+them read-only. Until now only a password input, or one marked for a current
+password or a one-time code, took a keypad, only one that shared a form or a box
+below the body with it, and only in a login that presses buttons. A fill-only
+login, a sign-in fill, a confirmation fill, a page after the login and the
+popup's **Fill** left it to the person. Now:
+
+- Any empty, enabled read-only input a person could type text or a number in
+  counts as writable when the page has a keypad for it (`takesCharacters`), the
+  keypad around it or else the document's only one, as one laid over the page
+  is. Every check that asks whether an input can be filled reads that one
+  function, so each fill takes such an input wherever it takes a writable one, a
+  split identifier's parts, a split code's boxes and a secret's chosen
+  characters included.
+- `typeOrPress` sends such an input no key of the keyboard and goes straight to
+  the page's keys. A recipe need not name the keypad; one that does is used as
+  before.
+- `fillOnlyStep` and the confirmation fill no longer refuse a field its recipe
+  names as entered on a keypad. The limit of once in 10 minutes above holds for
+  it, since its first press asks the worker too.
+- Every description of a page carries such an input: a login page's with the
+  keypad's locator when it has one, a page's after the login and a payment
+  page's as any other field, without the keys of the page's keypads.
+- When several read-only inputs share an open keypad, the input is pressed
+  before its first key, as its page may send the keys to the input pressed last.
+
+Two guards stay, since without them a value could go where no one types. An
+input that opens a picker (`role="combobox"` or `aria-haspopup`) is no keypad's
+field, and an input that is neither a password's nor a code's needs a key for
+each of the ten digits, so an `A`-`Z` filter bar beside a read-only search box
+and a calendar's days are no keypad. A read-only input whose keypad is not in
+the document until the input is pressed is still left to the person: nothing
+tells it from one that only shows a value.
+
+Such an input that already holds characters is never cleared, so a second
+**Fill** in the popup is refused until the page empties it, where it would
+replace the value of an ordinary input.
+
+An input Pateat entered this way stays writable once it holds characters, and
+what it holds is not read as an account the page shows
+([ADR 0049](0049-start-at-a-later-step.md)). A code input that was read-only
+before the code went in is no sign that the page is sending the code
+([ADR 0027](0027-per-account-login-routes.md)).
+
+Checked with synthetic pages only, in browser and runtime tests; no real site
+with such an input was tried.

@@ -1653,15 +1653,14 @@ still open on 2026-10-11.
   field unchanged stops after its first press; a keypad is named by an `id`,
   `data-testid` or class only it has, else by its position from the field;
   letters-only keyboards count; date pickers, pagination and `A`-`Z` index bars
-  are kept out by structural guards. Only a read-only password input, or one
-  marked for a current password or a one-time code, takes a keypad; a fill-only
-  login after a logout presses no key of such a field; and a keypad whose page
-  submits by itself is taken as a code that does. Since 2026-12-24 (owner), an
-  input whose page cancels every key is entered on its keypad too, whatever goes
-  into it (since 2026-12-31), and a keypad that shows digits, capitals and small
-  letters apart is switched. A PIN or card code asked in an ordinary input is
-  the [phase 2](#phase-2-use-it-and-fix-what-comes-up) item on personal details
-  asked during a login.
+  are kept out by structural guards. A keypad whose page submits by itself is
+  taken as a code that does. Since 2026-12-31 (owner), any read-only input a
+  person could type in takes a keypad, in every fill. Since 2026-12-24 (owner),
+  an input whose page cancels every key is entered on its keypad too, whatever
+  goes into it (since 2026-12-31), and a keypad that shows digits, capitals and
+  small letters apart is switched. A PIN or card code asked in an ordinary input
+  is the [phase 2](#phase-2-use-it-and-fix-what-comes-up) item on personal
+  details asked during a login.
 - Done (local tests and a judge benchmark only, not checked on a real site):
   optional confirmation pages after a login, such as GitHub's "Verify your
   two-factor authentication (2FA) settings" or an "Add a passkey?" offer, which
