@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.2](https://github.com/risu729/pateat/compare/v0.13.1...v0.13.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **extension:** fill read-only fields from the page's own keys in every fill ([#2646](https://github.com/risu729/pateat/issues/2646)) ([03802ce](https://github.com/risu729/pateat/commit/03802ce2b4534007195d808fdd3dfd0a3b865822)), refs [#1467](https://github.com/risu729/pateat/issues/1467)
+* **login:** do not take a communication error page for a refused sign-in ([#2648](https://github.com/risu729/pateat/issues/2648)) ([e6d3ab0](https://github.com/risu729/pateat/commit/e6d3ab08ec956eb3a73654af9796200ad8a7ae93))
+* **login:** read a code page's sentence in a label that belongs to no control ([#2637](https://github.com/risu729/pateat/issues/2637)) ([25a49a3](https://github.com/risu729/pateat/commit/25a49a3d74b64dbae75b1b8941cecf90c5c7798c))
+* **login:** read a code panel laid over the sign-in form ([#2638](https://github.com/risu729/pateat/issues/2638)) ([7485c73](https://github.com/risu729/pateat/commit/7485c732c3eab6f943f8aa238ff91bc83418c28e))
+* **sync:** hold settings documents of up to 768 KiB ([#2650](https://github.com/risu729/pateat/issues/2650)) ([826944c](https://github.com/risu729/pateat/commit/826944cddc81415b9f119fb605998da97029b270))
+
 ## [0.13.1](https://github.com/risu729/pateat/compare/v0.13.0...v0.13.1) (2026-12-31)
 
 
