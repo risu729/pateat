@@ -3120,5 +3120,12 @@ the tab was closed, or the mail was for another address.
   ([amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-before-its-wait)).
 
 Tested with synthetic pages and mail that have the build of the two real ones.
-The reading of the page was also run on ANA's real page in Lustret on 2026-12-31
-and found its 20 names. Nothing was chosen on a real page yet.
+On 2026-12-31 version 0.12.0 chose the pictures on ANA's real page in Lustret,
+seven seconds after the page opened: exactly the six that the mail named, with
+no notice of the mail and no press.
+
+MyJCB's page is not checked with a real choice. MyJCB asks for a new
+registration once its password was issued a few times (three were enough)
+without being verified, as its mail warns. So a test login there must not stop
+before the button, and a login that a person or an agent leaves at that page
+counts against the limit too.
