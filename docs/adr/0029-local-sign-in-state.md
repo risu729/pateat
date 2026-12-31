@@ -3144,6 +3144,7 @@ error words on the device would need a list for each language.
 - An error shown beside the sign-in form is still a failure sign (F2), as a
   session that expired is by the owner's acceptance above: it is read on the
   device, which does not tell the two apart.
-- Tested on synthetic pages with a stand-in for the model. The new instructions
-  have not been measured with the model, and the change has not been checked on
-  EPOS Net yet.
+- The model (`claude-opus-5-5`) answered all 14 synthetic pages it was measured
+  on as expected: three errors, seven refusals and four other pages (owner
+  approved the run, 2026-12-31). The change has not been checked on EPOS Net
+  yet.
