@@ -190,8 +190,9 @@ describe("the birth date a page after the login gets", () => {
     expect(fills.map(({ date }) => date)).toEqual([parts]);
     expect(allowed).toEqual([true, true]);
     expect(outcomes(reports)).toEqual(["submitted"]);
+    // The years as values of their own: a timestamp such as 1798723619907 may hold the digits.
     expect(JSON.stringify([reports, fake.state.session, fake.state.storage])).not.toMatch(
-      /199[01]/u,
+      /(?<![\w-])199[01](?:\d{4})?(?!\w)/u,
     );
   });
 
