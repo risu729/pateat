@@ -41,7 +41,9 @@ tested the same way.
 fills the kept card also in a tab where no login ran, when the page tells whose
 session it is.
 Deliveries 2 and 3 conservatively leave code
-inputs and software keyboards to the person;
+inputs and software keyboards to the person (software keyboards until
+2026-12-31,
+[ADR 0067](0067-software-keyboard-entry.md#read-only-inputs));
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
 has Pateat type a mailed or texted code after the login. Delivery 3's session
 scope and conservative input limits are recorded below. Amends
@@ -584,7 +586,7 @@ implementation choices within it, not additional owner decisions:
   account, vault, field, destination, tab, frame and document checks still apply
   on every page.
 - Every button, effectful fill and software keyboard remains untouched (since
-  2026-12-31, the keys of a page that cancels every key typed are pressed,
+  2026-12-31, a software keyboard's keys are pressed,
   [ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key)).
   Code
   inputs remain empty even for a learned TOTP handler: the present schema cannot
@@ -4618,35 +4620,65 @@ press too few costs the person one click.
   確認して続ける, 認証, 再認証, 本人確認, 次へ, 続ける, 送信, "Confirm",
   "Confirm password", "Verify", "Continue", "Submit" or "Send". 「確定」,
   「変更する」, 「保存」 and 「削除」 are not among them.
-- A heading or the title says that the page confirms: 本人確認, 〜の確認, 認証,
-  "Confirm access" and the like, but not 「ご注文内容の確認」, which an order
-  goes through once more, nor "Enter your password", which a sign-in says too.
+- A heading or the title says that the page confirms: 本人確認, 認証, "Confirm
+  access" and the like, or the 確認 of a password, a passcode, a 暗証番号, a
+  secret, its question or answer, a 合言葉, or of the vault field by its own
+  name. The 確認 of anything else, as 「返金の確認」 or 「ご注文内容の確認」, is
+and "Enter your password" is what a
+  sign-in says too. Nor does the page confirm the person when it lets someone
+  or something else in: 「アプリの認証」, 「外部サービス認証」, "Confirm access
+  to" or "for" a name.
 - The heading, title, button, body, and the address the form is sent to name no
-  transfer, order, deletion, leaving, cancellation, change, update, registration
-  or setting, in Japanese or English. The content shows no amount, no error and
-  no CAPTCHA.
+  transfer, order, deletion, leaving, pausing, resetting, cancellation, change,
+  update, registration, setting, link to another service, consent, permission,
+  export, plan, subscription or the like, in Japanese or English, nor that
+  something cannot be undone. The body is read by the same words as the
+  headings. The content shows no amount, no error and no CAPTCHA. That the
+  account is locked once the value is wrong a few times is a warning, no error;
+  an error beside it in the same sentence still counts.
+- No trail or list of steps that leads to the page names such a purpose:
+  「ホーム > 退会手続き > 本人確認」. It is read with its links, wherever it
+  stands, when it is named so (`breadcrumb`, `steps`, パンくず), is an ordered
+  list with `aria-current`, or has an entry without a link that says 本人確認.
+- The form does not tell the site to end, delete or pay something: by a hidden
+  field named `action`, `mode`, `type` or the like, by its button's name or
+  value, an `<input>` button's too, by a link in the content that gives an end
+  up, such as 「退会をやめる」, or by Rails' `_method`.
+  A path or an address in a hidden field is not read.
 
 The site's header, navigation and footer, and links and buttons of the content,
 are not body text, as they name 退会 or 設定 on every page of a site. So are the
 words for the value the site holds (「登録済みのパスワード」,
-「設定した秘密の質問」), for a forgotten one, and a shop's 「お買い物」 (an
-agent's reading of the rule, without which it would hardly ever apply). Of a
-title, the parts after the page's own name are a site's slogan and are read as
-body text. The query of an address is never read: it may name the page that
-comes next. The page's own path is read only for a deletion, an end, a payment
-or an order.
+「設定した秘密の質問」), for a forgotten one, that a session or the login ends
+after some minutes or without any action, and that the site offers its service
+safely (an agent's reading of the rule, without which it would hardly ever
+apply). Only a session or the login may be what ends there and only the service
+what is offered: 「10分で退会処理が終了します」 names an end. Of a title, the
+parts after the page's own name are a site's slogan: they are read as body text,
+but for what a point site exchanges its points for. A shop's 「お買い物」 is
+left out of the body and of the slogan, never of a heading or the page's own
+name. The query of an address is never read: it may name the page that comes
+next. The page's own path and fragment are read only for a deletion, an end, a
+payment or an order.
 
 **How it was reached.** The page must have been reached by links or addresses
 alone since the login, or since the last page that a link opened: a form sent or
 a button pressed in a page's content may be the act that the page confirms. A
 link that names a withdrawal, a deletion, a transfer or an order does not count,
 while 「登録情報変更」 does: the page after it is where the change is made. A
-link that only says 「次へ」 or 「こちら」 passes on what came before it. The
+button that names such an end, also one of the site's header or a link without
+an address, counts as such a link, and so does one that shows the question in
+place. Neither a button or a form on the page after it nor a login in between
+resets that, only a link that leads away; a login resets any other button. A
+link that only leads on, as 「次へ」, 「こちら」, 「本人確認へ」 or "Next step",
+passes on what came before it. A press in a frame, which the page does not hear,
+and a list that was changed leave it unknown how the next page is reached. The
 tab's top document reports only the kind of what was pressed
 (`login.document.page-reach`, `page/pressed.ts`), and only in a tab where Pateat
 logged in, to `session:pateat.page-reach.v1` (`login/page-reach.ts`). It holds
 no text, link or address. What is not known, as after the browser's Back or a
-page that said nothing, is not pressed. No permission was added for it.
+page that said nothing, is not pressed. No permission was added for it. The
+space bar on a link only scrolls the page, so it counts as no press.
 
 **The press.** The fill stays the one of
 [delivery 3](#implementation-of-delivery-3), with its checks. Before it types,
@@ -4658,16 +4690,23 @@ vault, the settings, how the page was reached and the form's destination
 ([ADR 0051](0051-form-destinations-by-item-uri-match.md)) anew. Then it presses
 once (`login/content-identity-page.ts`, `login/runtime/identity-press.ts`). A
 page that sends its form by itself counts as sent and is not pressed. A value
-that is typed on a page's own keypad is not typed after a login at all, and so
-not pressed.
+that goes in by the page's own keys
+([ADR 0067](0067-software-keyboard-entry.md#amendment-2026-12-31-any-value-in-any-input-whose-page-cancels-every-key))
+is pressed like any other, unless the page took it at the last key; the keys
+themselves are none of the form's buttons. So is an answer found by the question
+the page asks.
 
 **Once.** One login, page path and vault field is sent once. The claim is kept
 in `session:pateat.confirm-fills.v1` before the value is typed, so a restarted
-worker does not send it again; when it cannot be kept, the page is only filled.
-When the next page is the same one, when the page shows an error in place after
-the press, or when the site signs the tab out right after it, the value counts
-as refused: no later login of the browser session sends it there, though it is
-still filled for the person. Where typing alone sends it, it is not typed
+worker does not send it again; when it cannot be kept, nothing is typed or
+pressed.
+When the next page is the same one, or asks for the same vault field under
+another path, when the page shows an error in place after the press, or when the
+site signs the tab out right after it, the value counts as refused, for both
+paths: no later login of the browser session sends it there, though it is
+still filled for the person. So does it when one other page, as one that only
+shows the error, leads back to the page of the press, even if the value had gone
+through. Where typing alone sends it, it is not typed
 either.
 
 **The log** has `login.identity-page`, on the device only: `submitted`,
@@ -4689,3 +4728,12 @@ Known limits:
 - A page that sends the value by a `fetch` it makes from the input, without a
   `FormData` of the form, tells of nothing, so its button is pressed too.
 - A page about two-step verification stays filled only, as it may turn it off.
+- So does a page that names a change it leads to, as "to change your registered
+  data, enter your secret answer" or a trail through 登録情報変更.
+- A link pressed before the tab's first login is not known: the page after that
+  login counts as reached by the login, also when the link named an end.
+- A trail that is no list and is not named so is not read.
+- When a page that only shows the error is left for anywhere but the page of the
+  press, it stays unknown that the value was refused.
+- That a value was refused under another path is known only while the worker
+  that sent it runs, and once the page there has a recipe.

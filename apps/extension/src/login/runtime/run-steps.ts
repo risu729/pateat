@@ -260,8 +260,7 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       if (!current(rt, run) || run.metadata.state !== "ready") return;
     }
     // A fill-only login stops before anything that may advance or submit, and before a
-    // fill on a software keyboard or of a TOTP code, which the page may act on as a PIN
-    // pad does at its last digit (ADR 0021 D, 0067).
+    // TOTP code, which the page may act on at its last digit (ADR 0021 D).
     if (run.metadata.fillOnly && (!upcoming || fillOnlyStops(upcoming))) {
       await endFillOnly(rt, run);
       return;

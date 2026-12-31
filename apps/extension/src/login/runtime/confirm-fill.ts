@@ -111,7 +111,7 @@ export async function authorizeConfirmation(
     Date.now() >= operation.expiresAt ||
     operation.step.kind !== "fill" ||
     operation.step.effect !== "prepare" ||
-    operation.step.fields.some((field) => field.keypad || field.slot === "totp")
+    operation.step.fields.some((field) => field.slot === "totp")
   )
     return false;
   const recipe = work.recipe;

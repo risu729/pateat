@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parseLoginRecipe, type LoginOperation } from "@pateat/contracts";
 import type { LoginReport } from "../runtime/report";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -16,6 +17,8 @@ const {
   configure,
   announce,
   settled,
+  recipe,
+  origin,
 } = confirmationFixture(fake);
 
 // The press after the fill of a page that only confirms who the person is (ADR 0035 amendment of
@@ -108,12 +111,93 @@ describe("a page that only confirms who the person is", () => {
     await settled(h);
     expect(states()).toEqual(["refused"]);
     expect(asked.filter((entry) => entry === "press")).toHaveLength(1);
-    // A restarted worker does not send it either.
-    const again = harness({}, { uris, ...live() });
+    // A restarted worker does not send it either, though it fills the page.
+    fake.state.openTabs = [1];
+    const later: LoginReport[] = [];
+    const again = harness({}, { uris, ...live(), report: (entry) => later.push(entry) });
     configure(again);
     await announce(again, { documentId: "confirmation-third" });
+    await vi.waitFor(() => expect(rows(later)).toEqual(["fill-only refused-before"]));
+    await settled(again);
+    expect(confirmations()).toHaveLength(3);
+    expect(asked.filter((entry) => entry === "press")).toHaveLength(1);
+  });
+
+  it("counts the value as refused when the next page asks for it under another path", async () => {
+    const { h, reports } = await start();
+    pageOf(h);
+    await announce(h);
+    await vi.waitFor(() => expect(rows(reports)).toEqual(["submitted"]));
+    await settled(h);
+    const check = parseLoginRecipe({
+      ...recipe,
+      id: "synthetic-check",
+      pageKind: "confirm",
+      steps: recipe.steps.map((step) => ({ ...step, path: "/confirm/check" })),
+    });
+    configure(h, check);
+    fake.state.pageUrl = `${origin}/confirm/check`;
+    fake.state.observedPath = "/confirm/check";
+    await announce(h, { documentId: "check-document" });
+    await vi.waitFor(() => expect(rows(reports)).toEqual(["submitted", "shown-again other-path"]));
+    await settled(h);
+    // Filled for the person there, and barred from both paths for later logins too.
+    expect(confirmations()).toHaveLength(2);
+    expect(states()).toEqual(["refused", "refused"]);
+    const kept = fake.state.session[sessionKey] as { presses: { login: string }[] };
+    for (const press of kept.presses) press.login = "synthetic-earlier-login";
+    fake.state.openTabs = [1];
+    const later: LoginReport[] = [];
+    const again = harness({}, { uris, ...live(), report: (entry) => later.push(entry) });
+    configure(again);
+    await announce(again, { documentId: "confirmation-later" });
+    await vi.waitFor(() => expect(rows(later)).toEqual(["fill-only refused-before"]));
     await settled(again);
     expect(asked.filter((entry) => entry === "press")).toHaveLength(1);
+  });
+
+  it("counts the value as refused when a page without the question leads back to it", async () => {
+    const { h, reports } = await start();
+    pageOf(h);
+    await announce(h);
+    await vi.waitFor(() => expect(rows(reports)).toEqual(["submitted"]));
+    await settled(h);
+    fake.state.pageUrl = `${origin}/confirm/error`;
+    fake.state.observedPath = "/confirm/error";
+    fake.state.present = new Set();
+    await h.hello({ documentId: "error-document" }, false);
+    await vi.waitFor(() => expect(states()).toEqual(["passed"]));
+    configure(h);
+    await announce(h, { documentId: "confirmation-again" });
+    await vi.waitFor(() => expect(rows(reports)).toEqual(["submitted", "fill-only sent-before"]));
+    await settled(h);
+    expect(states()).toEqual(["refused"]);
+  });
+
+  it("presses once after a value typed by the page's own keys, which may have sent it", async () => {
+    const { h, reports } = await start();
+    pageOf(h);
+    fake.state.onExecute = async (message) => {
+      const { attemptId, operationId } = message["operation"] as LoginOperation;
+      const { token } = message;
+      const key = { type: "login.keypad.press", token, attemptId, operationId };
+      expect(await told(h, key, confirming)).toBe(true);
+    };
+    await announce(h);
+    await vi.waitFor(() => expect(rows(reports)).toEqual(["submitted"]));
+    await settled(h);
+    expect(asked).toEqual(["look", "press", "allowed"]);
+  });
+
+  it("does not press a page that sent the value at its last key", async () => {
+    const { h, reports } = await start();
+    pageOf(h);
+    fake.state.executeReply = { ok: false, mutation: "possible", reason: "submitted" };
+    await announce(h);
+    await vi.waitFor(() => expect(rows(reports)).toEqual(["submitted by-itself"]));
+    await settled(h);
+    expect(asked).toEqual(["look"]);
+    expect(states()).toEqual(["sent"]);
   });
 
   it.each([

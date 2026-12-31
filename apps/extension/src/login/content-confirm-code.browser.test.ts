@@ -206,19 +206,24 @@ describe("the fill of a code after the login", () => {
   });
 
   it.each([
-    ["one input", single, 1],
-    ["a split code", split, 6],
-  ])("presses the keys of a page that takes %s only from them", async (_, inputs, count) => {
-    await install(page(inputs));
-    const boxes = [...document.querySelectorAll<HTMLInputElement>("form > input")];
-    expect(boxes).toHaveLength(count);
-    takeKeysOnly(boxes);
-    const { target } = await field();
-    expect(await watch(target)).toEqual({ ok: true });
-    expect(await fill(target)).toEqual({ ok: true, mutation: "possible" });
-    expect(boxes.map((box) => box.value).join("")).toBe("482913");
-    expect(sent.filter((entry) => entry["type"] === "login.keypad.press")).toHaveLength(1);
-  });
+    ["one input", single, 1, false],
+    ["a split code", split, 6, false],
+    ["one read-only input", single, 1, true],
+    ["a split code of read-only inputs", split, 6, true],
+  ])(
+    "presses the keys of a page that takes %s only from them",
+    async (_, inputs, count, readOnly) => {
+      await install(page(inputs));
+      const boxes = [...document.querySelectorAll<HTMLInputElement>("form > input")];
+      expect(boxes).toHaveLength(count);
+      takeKeysOnly(boxes, { readOnly });
+      const { target } = await field();
+      expect(await watch(target)).toEqual({ ok: true });
+      expect(await fill(target)).toEqual({ ok: true, mutation: "possible" });
+      expect(boxes.map((box) => box.value).join("")).toBe("482913");
+      expect(sent.filter((entry) => entry["type"] === "login.keypad.press")).toHaveLength(1);
+    },
+  );
 
   it("counts a page that submits the code by itself as filled", async () => {
     await install(page(single));

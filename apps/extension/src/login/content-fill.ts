@@ -363,7 +363,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
         failed = await typeSplitCode(native, found, shape, split, typing, setter);
       } else if (keypads[index]) {
         // eslint-disable-next-line no-await-in-loop
-        failed = await typeKeypad(native, found, typing);
+        failed = await typeKeypad(native, found, typing, passiveCurrent);
       } else if (step.effect === "prepare" || buttonless) {
         // eslint-disable-next-line no-await-in-loop
         failed = await typeField(native, found, shape, typing, characters, passiveCurrent, setter);

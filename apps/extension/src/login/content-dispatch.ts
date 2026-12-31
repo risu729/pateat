@@ -4,9 +4,8 @@ import { browser } from "wxt/browser";
 import { shownPasswordAccount } from "../page/accounts";
 import { pressElement } from "../page/script-url-click";
 import { flatContains, readingPage } from "../page/shadow";
-import { codeMarked, keyable, targetCheck, targetState, writable } from "../page/target-state";
+import { codeMarked, targetCheck, targetState, writable } from "../page/target-state";
 import { identifierInput } from "../page/identifier-field";
-import { findKeypad, keypadField } from "../page/keypad";
 import { visible } from "../page/code-submission";
 import { pageChange } from "../page/page-change";
 import { openModals } from "../page/text";
@@ -759,10 +758,8 @@ export function createContentListener(context: ContentSession) {
           // A failed sign-in may have changed what the form says.
           const found = stillShown(target);
           if (found.length !== 1) return [];
-          if (writable(found[0])) return [found[0]];
-          if (!keyable(found[0]) || !keypadField(found[0], findKeypad(document, found[0])))
-            return [];
-          keyed.add(found[0]);
+          if (!writable(found[0])) return [];
+          if (found[0].readOnly) keyed.add(found[0]);
           return [found[0]];
         });
         const signs = pageSigns(document, {

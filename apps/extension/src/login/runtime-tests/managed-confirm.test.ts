@@ -15,6 +15,8 @@ vi.mock("wxt/browser", () => ({ browser: fake.browser }));
 vi.stubEnv("MODE", "production");
 const { heldSettings } = await import("../../vault/managed");
 const { createRecludatLogin } = await import("../../vault/recludat-login");
+const { sessionValue } = await import("../../storage");
+const { createPageReach, PAGE_REACH_KEY } = await import("../page-reach");
 const { pickFixture } = await import("./confirmation-pick-fixture");
 const {
   origin,
@@ -588,6 +590,38 @@ describe("a custom slot named as a field of the item, on a device that was told 
         expect(h.settings.settings.bindings).toEqual([savedBinding]);
       },
     );
+
+    it("presses the button of a page that only confirms the person by it (ADR 0035)", async () => {
+      const pageReach = createPageReach(sessionValue(PAGE_REACH_KEY));
+      const at = { documentId: "confirmation-document", path: "/confirm" };
+      const looks: unknown[] = [];
+      const { h, reports, ended } = await asks(question, {
+        begin: (live) => authenticated({ ...live, pageReach }),
+      });
+      fake.state.onIdentity = async (message) => {
+        looks.push(message["value"]);
+        if (message["type"] === "login.identity.look") {
+          await pageReach.loginActed(1, at);
+          await pageReach.announced(1, at);
+          await pageReach.shown(1, at, "navigate");
+          return { ok: true };
+        }
+        const { token, pressId } = message;
+        const authorize = { type: "login.identity.authorize", token, pressId, destinations: [] };
+        const from = sender({ documentId: at.documentId });
+        return { ok: (await h.login.handle({ version: 1, ...authorize }, from)) === true };
+      };
+      await announce(h);
+      expect(await ended()).toEqual([["confirm-filled", "login", undefined]]);
+      fake.state.onIdentity = undefined;
+      expect(looks).toEqual([
+        { name: fieldName, question: { whole: fieldName } },
+        `synthetic ${connectionId} custom.1`,
+      ]);
+      expect(
+        reports.flatMap((entry) => (entry.type === "identity-page" ? [entry.outcome] : [])),
+      ).toEqual(["submitted"]);
+    });
 
     it.each<[string, string | undefined, Parameters<typeof untold>[1]]>([
       ["shows no question", undefined, {}],

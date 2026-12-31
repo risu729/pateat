@@ -1,4 +1,4 @@
-import { namesSecretAnswer } from "@pateat/contracts";
+import { fieldWords, namesSecretAnswer } from "@pateat/contracts";
 import { labelTexts } from "../observation/extract-labels";
 import { amountIn } from "./amount";
 import {
@@ -20,7 +20,10 @@ import {
   confirmsOnly,
   leadsToAct,
   leadsToEnding,
-  namesAct,
+  leavesEnding,
+  bodyNamesOtherPurpose,
+  codeNamesEnding,
+  namesEnding,
   namesOtherPurpose,
   namesOtherSecret,
   namesPassword,
@@ -28,16 +31,18 @@ import {
   saysConfirming,
   saysWrong,
   secretsNamed,
+  sloganNamesOtherPurpose,
 } from "./identity-words";
 import { siteNames, titleParts } from "./money";
 import { sameWords } from "./money-signs";
 import { presenceMiss } from "./presence";
 import { askedQuestion, type AskedQuestion } from "./question";
-import { formOf, queryAll, readingPage } from "./shadow";
+import { containsAcross, formOf, queryAll, readingPage } from "./shadow";
 import { overlaid } from "./sign-in-layer";
 import { unsolvedCaptcha } from "./sign-in-state";
 import { codeMarked } from "./target-state";
 import { autocompleteTokens, visible } from "./targets";
+import { renderedText, shown } from "./text";
 
 // A page after the login that only confirms who the person is, by a password or a secret answer
 // (ADR 0035 amendment of 2026-12-31; owner, 2026-12-31 13:13 UTC: Pateat presses its button
@@ -58,6 +63,55 @@ const siteParts = new RegExp(
 export const identityContent = (anchor: HTMLElement): PageContent | undefined =>
   contentAround(anchor, { names: siteParts });
 
+const lists = "ol, ul, [role='list' i]";
+const trailKinds = `nav, [role='navigation' i], ${lists}, div, p`;
+/** Names of what says where in the site, or in a form of several pages, the page stands. */
+const trailNames =
+  /\b(?:bread ?crumbs?|crumbs?|topic ?path|pankuzu|steps?|stepper|step ?(?:bar|nav|list)|progress(?: ?bar)?|flow)\b|パンくず|ぱんくず|ステップ|手順|進捗/iu;
+const nameOf = (element: Element) =>
+  fieldWords(
+    ["id", "class", "aria-label", "itemtype"]
+      .map((name) => element.getAttribute(name) ?? "")
+      .join(" "),
+  );
+/**
+ * Whether `element` is such a trail: it is named so, an ordered list that marks the page's own
+ * entry, or a list whose entry without a link says that the page confirms. A site's navigation,
+ * which names 退会 on each page, is none of these.
+ */
+const isTrail = (element: Element): boolean =>
+  trailNames.test(nameOf(element)) ||
+  (element.matches("ol") &&
+    element.querySelector("[aria-current='step'], [aria-current='page']") !== null) ||
+  (element.matches(lists) &&
+    [...element.children].some(
+      (entry) =>
+        entry.querySelector("a") === null && saysConfirming(renderedText(entry, trailLimit) ?? ""),
+    ));
+const trailLimit = 2000;
+/** The entries of each trail the page shows, wherever it stands but around `anchor`. */
+const trailTexts = (anchor: HTMLElement): string[] =>
+  queryAll<HTMLElement>(anchor.ownerDocument, trailKinds)
+    .filter(
+      (element) =>
+        !containsAcross(element, anchor) &&
+        queryAll(element, "input, select, textarea").length === 0 &&
+        isTrail(element) &&
+        shown(element),
+    )
+    .flatMap((element) =>
+      (renderedText(element, trailLimit, { separator: "\n" }) ?? "").split(/[\n>›»→]/u),
+    )
+    .map((text) => text.trim())
+    .filter(Boolean);
+
+/** The links of the content that give up an end the page is a step of, as 「退会をやめる」. */
+const leavingLinks = (content: PageContent): string[] =>
+  queryAll<HTMLElement>(content.root, "a")
+    .filter((link) => inContent(content, link) && visible(link))
+    .map((link) => renderedText(link, trailLimit) ?? "")
+    .filter(leavesEnding);
+
 /** What the page says around `anchor`. */
 export interface IdentityWords {
   /** The headings, of the content and above it. */
@@ -66,7 +120,10 @@ export interface IdentityWords {
   titles: string[];
   /** The names of the form and the regions around `anchor`. */
   regions: string[];
-  /** The sentences of the content, and what its pictures say; links and buttons are left out. */
+  /**
+   * The sentences of the content, and what its pictures say; links and buttons are left out. What
+   * leads to the page, as a trail or the steps of a form, is read with its links.
+   */
   body: string[];
 }
 /** Reads {@link IdentityWords}, or undefined for more text than is read. */
@@ -87,7 +144,12 @@ export function identityWords(
       .map((part) => part.trim())
       .filter((part) => part && !site.has(sameWords(part))),
     regions: regionNames(anchor, form),
-    body: [...body, ...picturedIn(content.root, content)],
+    body: [
+      ...body,
+      ...picturedIn(content.root, content, { drawn: true }),
+      ...leavingLinks(content),
+      ...trailTexts(anchor),
+    ],
   };
 }
 
@@ -96,6 +158,13 @@ const destinationsOf = (form: HTMLFormElement | null, button: HTMLElement): URL[
   [form && Element.prototype.getAttribute.call(form, "action"), button.getAttribute("formaction")]
     .flatMap((address) => address?.trim() || [])
     .flatMap((address) => URL.parse(address, button.ownerDocument.baseURI) ?? []);
+/** A form whose own link leaves an end, a payment or an order, as 「退会をやめる」, is a step of it. */
+const formNamesEnding = (form: HTMLFormElement | null) =>
+  form !== null &&
+  queryAll<HTMLElement>(form, "a")
+    .filter(visible)
+    .flatMap((link) => [renderedText(link, trailLimit) ?? "", ...labelsOf(link)])
+    .some((text) => namesEnding(text) && !onlyLeaves(text));
 /** A form that says itself, as Ruby on Rails' do, that it changes or deletes something. */
 const actsByMethod = (form: HTMLFormElement | null) =>
   form !== null &&
@@ -103,31 +172,54 @@ const actsByMethod = (form: HTMLFormElement | null) =>
     /^(?:put|patch|delete)$/iu.test(input.value.trim()),
   );
 
+/** Names of a hidden field, or of a button, that tells the site what to do. */
+const actionNames = /\b(?:action|mode|act|cmd|command|type|operation|op|do|process|proc)\b/iu;
+/**
+ * Whether the form tells the site, by a hidden field that names an act or by what its button
+ * sends, to end, delete or pay something. A path or an address there may name the page that comes
+ * next, and is not read.
+ */
+const actsByValue = (form: HTMLFormElement | null, button: HTMLElement): boolean =>
+  [
+    ...(form ? queryAll<HTMLInputElement>(form, "input[type='hidden' i]") : [])
+      .filter(({ name }) => actionNames.test(fieldWords(name)))
+      .map(({ value }) => value),
+    ...(button instanceof HTMLButtonElement || button instanceof HTMLInputElement
+      ? [button.name, button.value]
+      : []),
+  ].some((value) => !/[/:]/u.test(value) && codeNamesEnding(value));
+
 /**
  * Why `words` do not say that the page only confirms who the person is, or undefined when they
  * do: a heading or a part of the title says so ({@link saysConfirming}), and neither these, the
  * regions, the body, the button nor where the form is sent names another purpose. The query of
  * an address, the page's own too, is never read, as it may name the page that comes next; of the
- * page's own path only an end, a payment or an order counts.
+ * page's own path only an end, a payment or an order counts. `name` is the vault field the page
+ * is about.
  */
 export function wordsMiss(
   { heads, titles, regions, body }: IdentityWords,
   form: HTMLFormElement | null,
   button: HTMLElement,
+  name?: string,
 ): "not-confirming" | "other-purpose" | undefined {
+  const confirms = (text: string) => saysConfirming(text, name);
   // What stands in a title after the page's own name is the site's, as its slogan.
-  const named = titles.findIndex(saysConfirming) + 1 || titles.length;
+  const named = titles.findIndex(confirms) + 1 || titles.length;
   if (
     [...heads, ...titles.slice(0, named), ...regions, ...labelsOf(button)].some(
       namesOtherPurpose,
     ) ||
-    [...titles.slice(named), ...body].some(namesAct) ||
+    titles.slice(named).some(sloganNamesOtherPurpose) ||
+    body.some(bodyNamesOtherPurpose) ||
     destinationsOf(form, button).some(leadsToAct) ||
     leadsToEnding(new URL(button.ownerDocument.location.href)) ||
-    actsByMethod(form)
+    formNamesEnding(form) ||
+    actsByMethod(form) ||
+    actsByValue(form, button)
   )
     return "other-purpose";
-  return [...heads, ...titles].some(saysConfirming) ? undefined : "not-confirming";
+  return [...heads, ...titles].some(confirms) ? undefined : "not-confirming";
 }
 
 /**
@@ -146,6 +238,7 @@ export const identityButton = (
     leaves: onlyLeaves,
     sends,
     other: namesOtherPurpose,
+    keypad: true,
   });
 
 /** What stands beside the words of a page that only confirms: an amount, an error, a CAPTCHA. */
@@ -269,7 +362,9 @@ export function identityPage(
     const found = identityButton(document, content, form, [input]);
     if (!found) return "button";
     const { button, part } = found;
-    const miss = wordsMiss(words, form, button) ?? identityHindrance(content, part, [input]);
+    const miss =
+      wordsMiss(words, form, button, "name" in value ? value.name : undefined) ??
+      identityHindrance(content, part, [input]);
     return miss ?? { input, button, form };
   });
 }

@@ -1,6 +1,7 @@
 import { asksForCode, mayHoldCode } from "@pateat/contracts";
 import { visibleText } from "../observation/extract-text";
 import { describedAutocomplete, visible } from "./code-submission";
+import { takesCharacters } from "./keypad";
 import { queryAll } from "./shadow";
 
 /** Whether `input` is shown, can be typed in and may hold a one-time code (`mayHoldCode`). */
@@ -18,7 +19,7 @@ function shownForCode(input: HTMLInputElement): boolean {
     }) &&
     visible(input) &&
     !input.matches(":disabled") &&
-    !input.readOnly
+    takesCharacters(input)
   );
 }
 

@@ -31,10 +31,12 @@ export function withSplitParts(document: Document, chosen: readonly Chosen[]): C
     const label = drafts.get(group[0]!)!.draft.label === undefined ? groupLabel(group) : undefined;
     for (const [at, input] of group.entries()) {
       const entry = drafts.get(input)!;
+      // A part entered on the page's software keyboard finds it when it is filled (ADR 0067).
+      const { keypad: _keypad, ...draft } = entry.draft;
       marked.set(input, {
         ...entry,
         draft: {
-          ...entry.draft,
+          ...draft,
           ...(at === 0 && label ? { label } : {}),
           split: { group: `s${index + 1}`, part: at + 1, of: group.length },
         },

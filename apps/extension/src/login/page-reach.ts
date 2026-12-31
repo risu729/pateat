@@ -51,17 +51,21 @@ export type PageReach = ReturnType<typeof createPageReach>;
 
 /** The page after something was pressed on it. */
 function pressed(page: Page, press: ReachPress): Page {
+  // Nothing on a page that an end led to, or shows, takes that back but a link that leads away.
+  if (page.reach === "ending" && ["button", "form", "other"].includes(press))
+    return { ...page, next: "ending" };
   switch (press) {
     case "link":
       return { ...page, next: "link" };
     case "ending":
-      return { ...page, next: "ending" };
+      // It may show the question in place, as a button does.
+      return { ...page, reach: "ending", next: "ending" };
     // It leads on with what led here.
     case "onward":
       return { ...page, next: page.next ?? page.reach };
     case "button":
     case "form":
-      return { ...page, reach: page.reach === "ending" ? "ending" : "acted", next: "acted" };
+      return { ...page, reach: "acted", next: "acted" };
     case "other":
       return {
         ...page,

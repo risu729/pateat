@@ -1,7 +1,7 @@
 import { SENT_CODE_HANDLER_SLOT, type LoginStep } from "@pateat/contracts";
 import { formOf } from "../page/shadow";
 import { codeMarked, keyable, writable } from "../page/target-state";
-import { besideKeypad, locateKeypad } from "../page/keypad";
+import { locateKeypad } from "../page/keypad";
 import { splitCodeInputs, unmarkedDigit } from "../page/code-submission";
 import { inputValueMismatch } from "../page/fill-checks";
 import { presence } from "../observation/extract";
@@ -87,8 +87,7 @@ export function fillForm({ command, operation, fail }: NativeStep, step: FillSte
   const keypadOf = (index: number) => {
     const field = step.fields[index]!;
     const input = inputs[index] as HTMLInputElement;
-    const keypad = field.keypad && locateKeypad(document, field.keypad, input);
-    return keypad && besideKeypad(keypad, input) ? keypad : undefined;
+    return field.keypad && locateKeypad(document, field.keypad, input);
   };
   const keypads = step.fields.map((field, index) =>
     field.keypad ? (keypadOf(index) ?? null) : undefined,

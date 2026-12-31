@@ -74,10 +74,12 @@ export function withCharacterMembers(
     const label = sentence !== undefined && !mentionsPosition(sentence) ? sentence : undefined;
     for (const [at, member] of members.entries()) {
       const entry = drafts.get(member)!;
+      // As a split part's (`withSplitParts`), a member's keypad is found when it is filled.
+      const { keypad: _keypad, ...draft } = withoutPositions(entry.draft);
       marked.set(member, {
         ...entry,
         draft: {
-          ...withoutPositions(entry.draft),
+          ...draft,
           ...(at === 0 && label ? { label } : {}),
           characters: { group: `k${index + 1}`, member: at + 1, of: members.length },
         },

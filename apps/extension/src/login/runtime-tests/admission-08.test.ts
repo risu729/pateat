@@ -892,38 +892,40 @@ describe("production login document admission", () => {
           // The form showing again in the same document only asks.
           expect(await h.hello(from)).toEqual({ ok: false, reason: "account-asked" });
         };
-        it("presses no key of a software keyboard while it only fills, and asks", async () => {
-          // A PIN pad may submit at its last digit, so a fill-only login ends before a keypad
-          // fill (ADR 0021 D, 0067).
+        /** Makes the page ask before it presses a key of its keyboard, and collects the answers. */
+        const pressesKeys = (h: ReturnType<typeof harness>) => {
+          const pressing: unknown[] = [];
+          fake.state.onExecute = async (message) => {
+            const { attemptId, operationId } = message["operation"] as LoginOperation;
+            const token = "synthetic-token";
+            const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
+            pressing.push(await h.login.handle(press, sender({ documentId: "signed-out" })));
+          };
+          return pressing;
+        };
+        it("fills on a software keyboard once while it only fills, and asks", async () => {
+          // A PIN pad may submit at its last digit, so its keys are pressed once for the page
+          // (ADR 0021 D, 0067), as those of a page that cancels every key.
           rejected();
           const h = harness(
             {},
             { allowedOrigins: [], uris: async () => ({ ok: true, data: both }), username: true },
           );
+          const keypad = { by: "id", value: "keys" };
+          const field = { slot: "password", target: target("password") };
           h.recipes.recipe.mockResolvedValue(
             parseLoginRecipe({
               ...recipe,
               steps: [
-                {
-                  kind: "fill",
-                  path: "/signin",
-                  fields: [
-                    {
-                      slot: "password",
-                      target: target("password"),
-                      keypad: { by: "id", value: "keys" },
-                    },
-                  ],
-                },
+                { kind: "fill", path: "/signin", fields: [{ ...field, keypad }] },
                 recipe.steps[1],
               ],
             }),
           );
-          const before = steps().length;
-          expect(await h.hello({ documentId: "signed-out" })).toEqual({ ok: true });
-          await vi.waitFor(() => expect(fake.state.badges[1]?.text).toBe("2"));
-          await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
-          expect(steps()).toHaveLength(before);
+          const pressing = pressesKeys(h);
+          await filledOnly(h, { documentId: "signed-out" });
+          expect(pressing).toEqual([true]);
+          expect(steps().map((step) => step.kind)).toEqual(["fill"]);
           expect(attempts()).toEqual([]);
         });
         it("fills once with the saved default, pressing no button, and asks with it first", async () => {
@@ -932,13 +934,7 @@ describe("production login document admission", () => {
           const h = matched(report);
           // A page that keeps every key out may get the value from the keys it draws (ADR 0067
           // amendment of 2026-12-31), which is no press of its button.
-          const pressing: unknown[] = [];
-          fake.state.onExecute = async (message) => {
-            const { attemptId, operationId } = message["operation"] as LoginOperation;
-            const token = "synthetic-token";
-            const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
-            pressing.push(await h.login.handle(press, sender({ documentId: "signed-out" })));
-          };
+          const pressing = pressesKeys(h);
           await filledOnly(h, { documentId: "signed-out" });
           expect(pressing).toEqual([true]);
           expect(steps().map((step) => step.kind)).toEqual(["fill"]);

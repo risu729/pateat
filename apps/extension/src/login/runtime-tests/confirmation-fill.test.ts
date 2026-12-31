@@ -427,25 +427,42 @@ describe("confirmed-session confirmation filling", () => {
     await settled(h);
   });
 
-  it("lets a page that asks again in a new document press the keys it draws no more", async () => {
-    const { h } = await authenticated();
-    configure(h);
-    const answers: unknown[] = [];
-    let documentId = "";
-    fake.state.onExecute = async (message) => {
-      const { attemptId, operationId } = message["operation"] as LoginOperation;
-      const token = "synthetic-token";
-      const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
-      answers.push(await h.login.handle(press, sender({ documentId })));
-    };
-    for (documentId of ["confirm-1", "confirm-2"]) {
-      // eslint-disable-next-line no-await-in-loop
-      await announce(h, { documentId });
-      // eslint-disable-next-line no-await-in-loop
-      await settled(h);
-    }
-    expect(answers).toEqual([true, false]);
-  });
+  it.each([
+    ["it draws", undefined],
+    ["its recipe names", { by: "id", value: "keypad" }],
+  ])(
+    "lets a page that asks again in a new document press the keys %s no more",
+    async (_, keypad) => {
+      const { h } = await authenticated();
+      const base = cached();
+      configure(
+        h,
+        parseLoginRecipe({
+          ...base,
+          steps: base.steps.map((step) =>
+            step.kind === "fill" && keypad
+              ? { ...step, fields: step.fields.map((field) => ({ ...field, keypad })) }
+              : step,
+          ),
+        }),
+      );
+      const answers: unknown[] = [];
+      let documentId = "";
+      fake.state.onExecute = async (message) => {
+        const { attemptId, operationId } = message["operation"] as LoginOperation;
+        const token = "synthetic-token";
+        const press = { version: 1, type: "login.keypad.press", token, attemptId, operationId };
+        answers.push(await h.login.handle(press, sender({ documentId })));
+      };
+      for (documentId of ["confirm-1", "confirm-2"]) {
+        // eslint-disable-next-line no-await-in-loop
+        await announce(h, { documentId });
+        // eslint-disable-next-line no-await-in-loop
+        await settled(h);
+      }
+      expect(answers).toEqual([true, false]);
+    },
+  );
 
   it("authorizes only its current exact operation, document and destination while awaiting acknowledgement", async () => {
     const { h } = await authenticated();
@@ -693,7 +710,7 @@ describe("confirmation path and frame scope", () => {
     },
   );
 
-  it.each(["code", "keypad", "effect", "click"] as const)(
+  it.each(["code", "effect", "click"] as const)(
     "leaves a confirmation %s step untouched",
     async (kind) => {
       const { h, original } = await authenticated();
@@ -708,7 +725,6 @@ describe("confirmation path and frame scope", () => {
                 {
                   slot: kind === "code" ? "totp" : "password",
                   target: target("password"),
-                  ...(kind === "keypad" ? { keypad: { by: "id", value: "keypad" } } : {}),
                 },
               ],
             };

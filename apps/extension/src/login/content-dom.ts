@@ -26,7 +26,6 @@ import {
   writable,
 } from "../page/target-state";
 import { chooseOption, optionFor, type WantedOption } from "../page/select-option";
-import { findKeypad, keypadField, keypadInput } from "../page/keypad";
 import { inputValueMismatch } from "../page/fill-checks";
 import { passwordFormPlace } from "../page/password-form-field";
 import { signInPage, type PressedButton, type SignInPage } from "../page/sign-in-page";
@@ -555,15 +554,11 @@ function passwordAloneMiss(
 /**
  * Whether the page shows a visible password input, or one marked for a username or a
  * one-time code: the only pages without a recipe that may be sent for generation
- * (ADR 0016). A read-only one counts beside a software keyboard (`keypadField`,
- * ADR 0067).
+ * (ADR 0016). A read-only one counts beside a software keyboard (`writable`, ADR 0067).
  */
 export function showsSignIn(): boolean {
   return queryAll<HTMLInputElement>(document, "input").some((input) => {
     const tokens = autocompleteTokens(input);
-    // The keypad is looked for only for a read-only input that may take its characters.
-    if (!writable(input) && keyable(input) && keypadInput(input))
-      return keypadField(input, findKeypad(document, input));
     return (
       (input.type === "password" ||
         tokens.includes("username") ||

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noteFillWrite, recordFillEdits } from "../page/fill-edits";
+import { findKeypad } from "../page/keypad";
+import { typeOnKeypad } from "../page/keypad-typing";
 import { createIdentityPage } from "./content-identity-page";
 
 // A page after the login that only confirms who the person is (ADR 0035 amendment of
@@ -71,14 +73,14 @@ function type(text = value) {
   input.value = text;
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
-const press = () =>
+const press = (typed = value) =>
   identity.press({
     version: 1,
     type: "login.identity.press",
     token: "synthetic-token",
     pressId: "synthetic-press",
     expiresAt: Date.now() + 5000,
-    value,
+    value: typed,
   });
 
 describe("the press of a page that only confirms who the person is", () => {
@@ -123,6 +125,22 @@ describe("the press of a page that only confirms who the person is", () => {
     $<HTMLFormElement>("form").requestSubmit();
     expect(await press()).toEqual({ ok: true, itself: true });
     expect(acts).toEqual(["submit"]);
+  });
+
+  it("presses once after the page's own keys typed the value", async () => {
+    const keys = [..."1234567890"].map((key) => `<button type="button">${key}</button>`);
+    $("#note").innerHTML = `<span class="pad">${keys.join("")}</span>`;
+    const input = $("#v");
+    input.readOnly = true;
+    $(".pad").addEventListener("click", ({ target }) => {
+      if (target instanceof HTMLButtonElement) input.value += target.textContent;
+    });
+    expect(await look()).toEqual({ ok: true });
+    noteFillWrite(window, input);
+    expect(await typeOnKeypad(input, "4321", () => findKeypad(document, input))).toBeUndefined();
+    acts = [];
+    expect(await press("4321")).toEqual({ ok: true });
+    expect(acts).toEqual(["click", "submit"]);
   });
 
   it("tells of an error that the page shows after the press", async () => {

@@ -1,5 +1,6 @@
 import { cardHintInput } from "../observation/card-words";
 import { inContent, type PageContent } from "./birth-date-parts";
+import { findKeypad, keyLabel } from "./keypad";
 import { presenceMiss } from "./presence";
 import { closestAcross, composedParent, containsAcross, formOf, queryAll } from "./shadow";
 import { codeMarked } from "./target-state";
@@ -96,6 +97,20 @@ export interface ButtonWords {
   leaves: (text: string) => boolean;
   sends: (text: string) => boolean;
   other: (text: string) => boolean;
+  /** The page may draw the keys of a software keyboard for the field, which are none of these. */
+  keypad?: boolean;
+}
+
+/** What a software keyboard has beside its keys, to take a character back or show other keys. */
+const keypadControls =
+  /^(?:クリア|(?:全て?|すべて)?(?:消去|削除)|(?:1|一)文字(?:消去|削除)|消す|戻る|閉じる|(?:英字?)?[大小]文字|英字|数字|記号|clear|c|ac|delete|del|backspace|bs|back|close|shift|abc|123|[←⌫×✕])$/iu;
+/** The controls of the software keyboard that the page draws for `field`. */
+function keypadOf(document: Document, field: HTMLElement): (control: HTMLElement) => boolean {
+  const box = findKeypad(document, field);
+  return (control) =>
+    box?.contains(control) === true &&
+    (keyLabel(control) !== undefined ||
+      labelsOf(control).every((text) => keypadControls.test(text.normalize("NFKC").trim())));
 }
 
 /**
@@ -108,8 +123,10 @@ export function oneButton(
   content: PageContent,
   form: HTMLFormElement | null,
   fields: readonly HTMLElement[],
-  { leaves, sends, other }: ButtonWords,
+  { leaves, sends, other, keypad }: ButtonWords,
 ): OneButton | undefined {
+  const [first] = fields;
+  const isKey = keypad && first ? keypadOf(document, first) : () => false;
   const shown = queryAll<HTMLElement>(document, `button, input, a, ${scriptControls}`).filter(
     (element) =>
       (isButton(element) ? element.type !== "reset" : isScriptButton(element)) && visible(element),
@@ -117,6 +134,7 @@ export function oneButton(
   const part = partAround(form, fields, shown);
   if (!part) return undefined;
   const forward = shown.filter((entry) => {
+    if (isKey(entry)) return false;
     const names = labelsOf(entry);
     return !names.length || !names.every(leaves);
   });

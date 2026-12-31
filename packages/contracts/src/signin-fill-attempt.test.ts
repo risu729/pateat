@@ -111,14 +111,9 @@ describe("sign-in autofill attempt contracts", () => {
     },
   );
 
-  it("excludes clicks, code-only fills and every keypad field while retaining ordinary fields beside a code", () => {
+  it("excludes clicks and code-only fills while retaining keypad fields and ordinary fields beside a code", () => {
     const code: LoginStep = { kind: "fill", path: "/signin", fields: [field("totp")] };
-    const keypad: LoginStep = {
-      kind: "fill",
-      path: "/signin",
-      fields: [{ ...field("password"), keypad: { by: "id", value: "keys" } }],
-    };
-    for (const step of [recipe.steps[1]!, code, keypad]) {
+    for (const step of [recipe.steps[1]!, code]) {
       const used = parseLoginRecipe({
         ...recipe,
         slots: step.kind === "fill" ? step.fields.map((entry) => entry.slot) : ["username"],
@@ -134,6 +129,19 @@ describe("sign-in autofill attempt contracts", () => {
         ),
       ).toBeUndefined();
     }
+    // A software keyboard's keys enter a value as typing does (ADR 0067).
+    const keyed = { ...field("password"), keypad: { by: "id", value: "keys" } } as const;
+    const pin = parseLoginRecipe({
+      ...recipe,
+      slots: ["password"],
+      steps: [{ kind: "fill", path: "/signin", fields: [keyed] }],
+      maxSubmissions: 1,
+    });
+    expect(nextLoginOperation(ready(pin), pin, document, "keys")?.step).toMatchObject({
+      kind: "fill",
+      effect: "prepare",
+      fields: [keyed],
+    });
     const mixed = parseLoginRecipe({
       ...recipe,
       slots: ["password", "totp"],

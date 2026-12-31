@@ -1,4 +1,5 @@
 import { CHARACTER_MEMBERS } from "@pateat/contracts";
+import { takesCharacters } from "./keypad";
 import { ordinalPosition } from "./ordinal";
 import { choosableOptions } from "./options";
 import { composedParent, controlsOf, formOf, queryAll, treeOf } from "./shadow";
@@ -43,7 +44,7 @@ function numbered(control: CharacterControl): { stem: string; number: string } |
 const usable = (control: CharacterControl) =>
   visible(control) &&
   !control.matches(":disabled") &&
-  !(control instanceof HTMLInputElement && control.readOnly);
+  (!(control instanceof HTMLInputElement) || takesCharacters(control));
 
 /**
  * Whether `input` may take one character: a password or tel input of `maxlength` 1 that

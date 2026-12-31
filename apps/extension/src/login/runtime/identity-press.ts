@@ -41,7 +41,10 @@ export type IdentityPressed = {
   claim: PressClaim;
   origin: string;
   documentId: string;
-  /** The first page the tab showed after it, which may be the site's sign-in page. */
+  /**
+   * The first page the tab showed after it, which may be the site's sign-in page, or then the
+   * page of the press again.
+   */
   next?: { documentId: string; path: string };
 };
 
@@ -116,6 +119,27 @@ export async function preparePress(
     path: live.path,
     fieldId,
   };
+  // The site may answer a wrong value by the same question under another path.
+  const last = rt.identityPresses.get(tabId);
+  if (
+    last?.next?.documentId === documentId &&
+    last.next.path === live.path &&
+    last.claim.path !== key.path &&
+    last.claim.login === key.login &&
+    last.claim.account === key.account &&
+    last.claim.fieldId === key.fieldId
+  ) {
+    const {
+      claim,
+      claim: { itself },
+    } = last;
+    rt.identityPresses.delete(tabId);
+    await settlePress(rt, claim, "refused");
+    const here = await claimPress(rt, key).catch(() => undefined);
+    if (here) await settlePress(rt, here, "refused", itself);
+    log(rt, live, "shown-again", "other-path");
+    return itself ? ("refused" as const) : undefined;
+  }
   const barring = barringClaim(rt, key);
   if (barring) {
     // The same page asks again right after it: the site refused the value.
@@ -124,7 +148,13 @@ export async function preparePress(
       await settlePress(rt, barring, "refused");
       rt.identityPresses.delete(tabId);
       log(rt, live, "shown-again");
-    } else fillOnly(barring.state === "refused" ? "refused-before" : "sent-before");
+    } else
+      fillOnly(
+        // Where a page in between led back here, that is all that is known of it.
+        barring.state === "refused" && !(last?.claim === barring && last.next)
+          ? "refused-before"
+          : "sent-before",
+      );
     return barring.state === "refused" && barring.itself ? ("refused" as const) : undefined;
   }
   const value = valueOf(plan, fieldId, first);
@@ -219,7 +249,12 @@ export function identityMoved(rt: Runtime, { document, path }: LiveDocument): vo
   if (!pressed) return;
   const { claim, next } = pressed;
   if (next) {
-    if (next.documentId !== documentId || next.path !== path) rt.identityPresses.delete(tabId);
+    if (next.documentId === documentId && next.path === path) return;
+    if (origin === pressed.origin && path === claim.path) {
+      // One page in between, as one that only says the value was wrong, leads back to the question.
+      pressed.next = { documentId, path };
+      void settlePress(rt, claim, "refused");
+    } else rt.identityPresses.delete(tabId);
     return;
   }
   if (origin === pressed.origin && path === claim.path) return;

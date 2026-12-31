@@ -142,16 +142,19 @@ describe("a secret's chosen characters fill", () => {
     expect(typed()).toEqual(["2", "5", "9"]);
   });
 
-  it("presses the keys of a page that takes them only from its own (ADR 0067)", async () => {
-    await install(["2nd", "5th", "9th"]);
-    const inputs = [...document.querySelectorAll("input")];
-    const pressed = takeKeysOnly(inputs);
-    expect(await fill()).toEqual({ ok: true, mutation: "possible" });
-    expect([inputs.map((input) => input.value), pressed]).toEqual([
-      ["2", "5", "9"],
-      ["2", "5", "9"],
-    ]);
-  });
+  it.each([false, true])(
+    "presses the keys of a page that takes them only from its own (ADR 0067), read-only: %s",
+    async (readOnly) => {
+      await install(["2nd", "5th", "9th"]);
+      const inputs = [...document.querySelectorAll("input")];
+      const pressed = takeKeysOnly(inputs, { readOnly });
+      expect(await fill()).toEqual({ ok: true, mutation: "possible" });
+      expect([inputs.map((input) => input.value), pressed]).toEqual([
+        ["2", "5", "9"],
+        ["2", "5", "9"],
+      ]);
+    },
+  );
 
   it("types the 1st, 2nd and 3rd characters when the page asks for them", async () => {
     await install(["1st", "2nd", "3rd"]);

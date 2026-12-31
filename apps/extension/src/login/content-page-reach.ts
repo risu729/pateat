@@ -1,4 +1,5 @@
 import { pressKind } from "../page/pressed";
+import { isButton } from "../page/text";
 import { sendMessage } from "../messaging/protocol";
 import { pagePath } from "./content-dom";
 import type { ReachPress } from "./page-reach";
@@ -35,6 +36,27 @@ export function createPageReachWatch(top = window.top === window) {
   function press(kind: ReachPress | undefined): void {
     if (kind) void send({ press: kind });
   }
+  /** Enter may send what is typed without a form, as a search box does, or press a control. */
+  function keyed(event: KeyboardEvent): void {
+    const [on] = event.composedPath();
+    if (!event.isTrusted || event.isComposing || !(on instanceof HTMLElement)) return;
+    const types =
+      on.isContentEditable ||
+      on instanceof HTMLTextAreaElement ||
+      on instanceof HTMLSelectElement ||
+      (on instanceof HTMLInputElement && !isButton(on));
+    if (event.key === "Enter" && types) {
+      if (on instanceof HTMLInputElement || on.isContentEditable) press("form");
+    } else if (
+      (event.key === "Enter" || event.key === " ") &&
+      !types &&
+      // Space only scrolls on a link.
+      !(event.key === " " && on.closest("a[href], area[href]")) &&
+      on !== document.body &&
+      on !== document.documentElement
+    )
+      press(pressKind(event));
+  }
   function moved(back: boolean): void {
     if (pagePath() === path) return;
     path = pagePath();
@@ -52,21 +74,24 @@ export function createPageReachWatch(top = window.top === window) {
     addEventListener("click", (event) => event.isTrusted && press(pressKind(event)), options);
     // Also one a script sends: it is a form all the same.
     addEventListener("submit", () => press("form"), options);
-    // Enter may send what is typed without a form, as a search box does.
+    addEventListener("keydown", keyed, options);
+    // A list may lead to another page as its choice changes, which no click tells of.
     addEventListener(
-      "keydown",
+      "change",
       (event) => {
         const [field] = event.composedPath();
-        if (
-          event.isTrusted &&
-          event.key === "Enter" &&
-          !event.isComposing &&
-          field instanceof HTMLElement &&
-          (field instanceof HTMLInputElement || field.isContentEditable)
-        )
-          press("form");
+        if (event.isTrusted && field instanceof HTMLSelectElement) press("other");
       },
       options,
+    );
+    // What is pressed in a frame is not heard here: only that the frame took the focus.
+    addEventListener(
+      "blur",
+      ({ target }) => {
+        if (target === window && document.activeElement instanceof HTMLIFrameElement)
+          press("other");
+      },
+      { signal },
     );
     addEventListener("popstate", () => moved(true), { signal });
     (globalThis as unknown as { navigation?: EventTarget }).navigation?.addEventListener(

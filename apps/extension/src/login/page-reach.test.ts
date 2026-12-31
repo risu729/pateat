@@ -76,6 +76,12 @@ describe("createPageReach", () => {
     expect(await next(reach, "login", undefined, "home")).toBe(reached);
   });
 
+  it("counts a link or button of an end that shows the question in place", async () => {
+    const reach = await loggedIn();
+    await reach.pressed(tab, at("home"), "ending");
+    expect(await reach.of(tab, at("home"))).toBe("ending");
+  });
+
   it("does not know a page reached from one that said nothing, or by Back", async () => {
     const reach = await loggedIn();
     await reach.announced(tab, at("silent"));

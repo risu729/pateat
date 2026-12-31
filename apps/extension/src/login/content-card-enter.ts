@@ -272,7 +272,8 @@ export async function enterValues(
       if (miss) return stopped("field-changed", miss);
       filled.push({ kind: "input", element: located.element });
       // The person pressed Fill: a value already in the input is replaced, as Bitwarden's
-      // own fill does.
+      // own fill does, but for one the page's own keys entered, which Pateat never clears
+      // (ADR 0067).
       const between: { miss?: Miss | undefined } = {};
       // eslint-disable-next-line no-await-in-loop
       const typed = await typeOrPress(located.element, value.value, setter, {

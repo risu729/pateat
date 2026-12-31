@@ -1,7 +1,7 @@
 import { readBehindModal, renderedText, shown as rendered } from "./text";
 import { closestAcross, composedParent, formOf, inputsOf, queryAll } from "./shadow";
 import { autocompleteTokens } from "./targets";
-import { findKeypad } from "./keypad";
+import { findKeypad, keypadEntered, takesCharacters } from "./keypad";
 import { presence } from "./presence";
 
 const readLimit = 4000;
@@ -166,7 +166,7 @@ export function accountText(document: Document, form: HTMLFormElement | null): s
  * on a step that fills a masked secret. A number the page does not show, as a site's own
  * user ID in a hidden input, one beside a software keyboard (`findKeypad`, ADR 0067),
  * whose keys may have typed it, and one in an input of `typed` (the fill's own targets)
- * add nothing.
+ * add nothing, and neither does an input Pateat entered on such a keyboard.
  */
 export function formAccounts(
   document: Document,
@@ -192,6 +192,7 @@ function heldAccounts(
     input.type !== "password" &&
     (input.type === "hidden" || input.readOnly || input.matches(":disabled")) &&
     input.value &&
+    !keypadEntered(input) &&
     (input.type === "email" ||
       autocompleteTokens(input).some((token) => token === "username" || token === "email") ||
       identifier.test(`${input.name} ${input.id}`))
@@ -406,7 +407,8 @@ const outside = (element: Element) => !closestAcross(element, notShownAccount);
 const editable = (field: Element) =>
   !(
     (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
-    (field.readOnly || field.matches(":disabled"))
+    (field.matches(":disabled") ||
+      (field instanceof HTMLInputElement ? !takesCharacters(field) : field.readOnly))
   ) && !closestAcross(field, pageChrome);
 
 /** The only email address in the rendered text of `form` and the first headings, unmasked. */
