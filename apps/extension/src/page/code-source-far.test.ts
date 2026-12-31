@@ -322,7 +322,8 @@ describe("a sentence in a label that belongs to no control", () => {
     ["beside a drawn one", `<span role="radio"></span><label>Code sent by SMS</label>`],
     ["around a drawn one", `<label><span role="radio"></span>Code sent by SMS</label>`],
   ])("takes no source from a choice above the field with its label %s", (_, way) => {
-    document.body.innerHTML = ways(`Enter your code.</p><div>${way}</div><p>`, "");
+    // A text between, as the one right before the input is the input's own label.
+    document.body.innerHTML = ways(`Enter your code.</p><div>${way}</div><p>Code:`, "");
     expect(codeFieldSource(field())).toBeUndefined();
     expect(targetCheck(document, { by: "id", value: "code" }, "totp-code")).toBe("ok");
   });
