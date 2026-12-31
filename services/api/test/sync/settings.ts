@@ -469,13 +469,17 @@ export function registerSettingsSyncTests() {
       expect(read.settings).toEqual(large);
     });
 
-    it("keeps the smaller body limit for a device's other requests", async () => {
+    // Lustret passes a managed browser's body on as a stream, without its length.
+    it.each([
+      ["a body of known length", (text: string) => text],
+      ["a streamed body", (text: string) => new Blob([text]).stream()],
+    ])("keeps the smaller body limit for a device's other requests, for %s", async (_, body) => {
       const device = await enrollOwner();
       const send = (path: string, bytes: number) =>
         api(device, path, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: "x".repeat(bytes),
+          body: body("x".repeat(bytes)),
         });
       const statuses = async (path: string, limit: number) => {
         const within = await send(path, limit);

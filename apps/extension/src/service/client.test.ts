@@ -1,3 +1,5 @@
+import { createDefaultSettings, MAX_SETTINGS_DOCUMENT_BYTES } from "@pateat/contracts";
+import { exactSettings } from "../../../../packages/contracts/src/__fixtures__/settings-size";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServiceClient, ProfileEditorError } from "../options/service-client";
 
@@ -59,6 +61,20 @@ describe("profile editor", () => {
     const [url, init] = fetch.mock.calls[0]!;
     expect(String(url)).toBe(`${ORIGIN}/extension/profiles`);
     expect(init).toMatchObject({ method: "GET", credentials: "include", redirect: "manual" });
+  });
+
+  it("refuses a profile's settings over the document limit without sending them", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const { client } = harness();
+    const over = exactSettings(
+      { ...createDefaultSettings(), connections: [] },
+      MAX_SETTINGS_DOCUMENT_BYTES + 1,
+    );
+    await expect(client.profileEditor?.save(ORIGIN, "profile", 1, over)).rejects.toMatchObject({
+      reason: "settings-limit",
+    });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -6886,24 +6886,24 @@ service is offered to other people.
   600 KiB, so both lists fill up before the document does. The other limits
   leave room for it: a D1 value holds 2 MB, and the bindings and a profile's own
   parts are two values; a device keeps the settings once and, while an upload is
-  on its way, four more copies in the sync base, at most 3.75 MiB of the 10 MB
-  `storage.local` beside at most 4 MiB of recipes. A settings replacement checks
-  the proposed shared parts with every live profile, including profiles that no
-  device uses, and may not grow any composition past the limit. A profile
-  already over it, as stored before this check, does not block writes that leave
-  it as large or make it smaller. The same composition and schema defaults are
-  used for readback and byte validation. The owner revision guards the atomic
-  write after that check: concurrent settings writes, profile copies, deletions
-  and device assignments make it conflict instead of committing a composition
-  checked against old data, and a write whose expected revision is not the one
-  read conflicts before writing. A new empty profile cannot be larger than the
-  valid selected profile with those shared parts. A refused composition answers
-  413 `settings_limit` without changing settings, the revision or the writing
-  device's acknowledgement. Device sync and both profile editors retain pending
-  edits and report the size failure; device sync retries after entries are
-  reduced. Writes replace the shared parts too: omitting `detailLinks`,
-  `ssoMappings`, `codeSenders`, `linkSenders` or `refusedDetailValues` clears
-  them rather than retaining earlier entries.
+  on its way, four more copies in the sync base, 3.75 MiB when each is at the
+  limit, of the 10 MB `storage.local` beside at most 4 MiB of recipes. A
+  settings replacement checks the proposed shared parts with every live profile,
+  including profiles that no device uses, and may not grow any composition past
+  the limit. A profile already over it, as stored before this check, does not
+  block writes that leave it as large or make it smaller. The same composition
+  and schema defaults are used for readback and byte validation. The owner
+  revision guards the atomic write after that check: concurrent settings writes,
+  profile copies, deletions and device assignments make it conflict instead of
+  committing a composition checked against old data, and a write whose expected
+  revision is not the one read conflicts before writing. A new empty profile
+  cannot be larger than the valid selected profile with those shared parts. A
+  refused composition answers 413 `settings_limit` without changing settings,
+  the revision or the writing device's acknowledgement. Device sync and both
+  profile editors retain pending edits and report the size failure; device sync
+  retries after entries are reduced. Writes replace the shared parts too:
+  omitting `detailLinks`, `ssoMappings`, `codeSenders`, `linkSenders` or
+  `refusedDetailValues` clears them rather than retaining earlier entries.
 - The inference request log, login result codes and login records are kept one
   year (owner, 2026-10-18). The log's calls are bounded by the $50 daily spend
   limit; requests answered without a call are logged too (owner, 08:04 UTC)
