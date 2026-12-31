@@ -4661,8 +4661,9 @@ handler that filled nothing, `detail-unlinked`, `detail-reprompt`,
 `login.code-wait` that was `unavailable`, `failed`, `ended`,
 `recipient-differs`, `typed`, `not-learned`, `not-offered` or
 `sender-not-saved`, and a `recipe.generate` that was `skipped`, `abstained` or
-`unavailable`), except passkey reports, card judgement lines, `login.windows`
-and `login.timed-out` (`LOCAL_ONLY_EVENTS`), the lines of a fill-only login of a
+`unavailable`), except passkey reports, card judgement lines, `login.windows`,
+`login.detail-offer`, `login.timed-out` and `settings.popup-accounts`
+(`LOCAL_ONLY_EVENTS`), the lines of a fill-only login of a
 tab that asks, which carry `fillOnly` (`login.start`, `login.attempt`,
 `login.exception`), and the `login.attempt` lines of the IdP's own login inside
 an SSO flow, which carry `ssoChild`
