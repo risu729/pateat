@@ -1,5 +1,6 @@
 import {
   createSettingsStore,
+  MAX_SETTINGS_DOCUMENT_BYTES,
   parseLoginRecipe,
   toLoginLayout,
   type LocalSettings,
@@ -9,6 +10,7 @@ import {
   type DetailLink,
 } from "@pateat/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { filling, LONG_NAME } from "../../../../packages/contracts/src/__fixtures__/settings-size";
 import { createDeviceRecipes, type DeviceRecipeStorage } from "./device-recipes";
 import { createTransfer } from "./transfer";
 
@@ -454,8 +456,17 @@ describe("export and import", () => {
   });
 
   it("refuses settings that would be larger than a service holds", async () => {
+    // Each side fits; together they do not, though the list holds their bindings.
     const bindings = (prefix: string) =>
-      Array.from({ length: 400 }, (_, index) => binding(`https://${prefix}-${index}.example`));
+      filling(
+        (index) => ({
+          ...binding(`https://${prefix}-${index}.example`),
+          itemName: LONG_NAME,
+          slots: [{ slot: "password", field: { custom: LONG_NAME } }],
+        }),
+        MAX_SETTINGS_DOCUMENT_BYTES * 0.6,
+      );
+    expect(bindings("both").length).toBeLessThanOrEqual(500);
     const file = await exported(setup({ settings: settingsOf({ bindings: bindings("file") }) }));
     const device = setup({ settings: settingsOf({ bindings: bindings("here") }) });
     expect(await device.transfer.handle(importRequest(file, false))).toMatchObject({

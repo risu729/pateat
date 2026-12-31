@@ -1,5 +1,10 @@
+import { MAX_SETTINGS_DOCUMENT_BYTES } from "@pateat/contracts";
 import { expect, it } from "vitest";
 import { mergeSyncedSettings, syncedSettings } from "../../../src/service/settings-sync";
+import {
+  filling,
+  LONG_NAME,
+} from "../../../../../packages/contracts/src/__fixtures__/settings-size";
 import type { DetailLinksContext } from "./context";
 
 export function registerDetailLinks({
@@ -303,13 +308,14 @@ export function registerDetailLinks({
     expect(after()?.revision).toBe(7);
   });
 
-  it("refuses an upload whose links exceed the service's body limit", async () => {
-    // Long custom field names fill the document past MAX_SETTINGS_DOCUMENT_BYTES.
-    const links = Array.from({ length: 1000 }, (_, index) =>
-      link(`https://site-${index}.example`, "birth-date", {
-        itemId: "identity-1",
-        field: { custom: `${"F".repeat(120)}${index}` },
-      }),
+  it("refuses an upload whose links exceed the settings document's limit", async () => {
+    const links = filling(
+      (index) =>
+        link(`https://site-${index}.example`, "birth-date", {
+          itemId: "identity-1",
+          field: { custom: LONG_NAME },
+        }),
+      MAX_SETTINGS_DOCUMENT_BYTES,
     );
     const { sync, transport } = setup({ local: settingsOf({ detailLinks: links }) });
     expect(await sync.run(CONNECTION, never)).toBe("too-large");

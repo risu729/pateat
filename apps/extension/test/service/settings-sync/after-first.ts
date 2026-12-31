@@ -5,7 +5,17 @@ import {
   mergeSyncedSettings,
   syncedSettings,
 } from "../../../src/service/settings-sync";
-import type { LocalSettings } from "@pateat/contracts";
+import {
+  MAX_SETTINGS_DOCUMENT_BYTES,
+  settingsDocumentBytes,
+  type LocalSettings,
+} from "@pateat/contracts";
+import {
+  filling,
+  LONG_NAME,
+  realBinding,
+  realSiteDefault,
+} from "../../../../../packages/contracts/src/__fixtures__/settings-size";
 import type { AfterFirstContext } from "./context";
 
 export function registerAfterFirst({
@@ -549,25 +559,37 @@ export function registerAfterFirst({
     expect(after()?.revision).toBe(7);
   });
 
-  it("refuses an upload over the service's body limit", async () => {
-    const long = "x".repeat(150);
-    const bindings = Array.from({ length: 400 }, (_, index) => ({
-      ...binding(`https://site-${index}.example`),
-      itemName: long,
-      slots: [{ slot: "password", field: { custom: long } }],
-    }));
+  const longBinding = (index: number) => ({
+    ...binding(`https://site-${index}.example`),
+    itemName: LONG_NAME,
+    slots: [{ slot: "password", field: { custom: LONG_NAME } }],
+  });
+
+  it("uploads a document of real entries larger than the service's other requests", async () => {
+    const large = {
+      bindings: Array.from({ length: 600 }, (_, index) => realBinding(index)),
+      siteDefaults: Array.from({ length: 600 }, (_, index) => realSiteDefault(index)),
+    };
+    const { sync, service, transport } = setup({
+      local: settingsOf(large),
+      service: state(4, agreed),
+      base: baseOf(4, agreed),
+    });
+    expect(settingsDocumentBytes(large)).toBeGreaterThan(256 * 1024);
+    expect(await sync.run(CONNECTION, never)).toBe("synced");
+    expect(transport.saveSettings).toHaveBeenCalledOnce();
+    expect(service()).toEqual(state(5, settingsOf(large)));
+  });
+
+  it("refuses an upload over the settings document's limit", async () => {
+    const bindings = filling(longBinding, MAX_SETTINGS_DOCUMENT_BYTES);
     const { sync, transport } = setup({ local: settingsOf({ bindings }) });
     expect(await sync.run(CONNECTION, never)).toBe("too-large");
     expect(transport.saveSettings).not.toHaveBeenCalled();
   });
 
   it("applies a service document over the upload limit when nothing needs uploading", async () => {
-    const long = "x".repeat(150);
-    const bindings = Array.from({ length: 400 }, (_, index) => ({
-      ...binding(`https://site-${index}.example`),
-      itemName: long,
-      slots: [{ slot: "password", field: { custom: long } }],
-    }));
+    const bindings = filling(longBinding, MAX_SETTINGS_DOCUMENT_BYTES);
     const {
       sync,
       transport,
@@ -578,7 +600,7 @@ export function registerAfterFirst({
     });
     expect(await sync.run(CONNECTION, never)).toBe("synced");
     expect(transport.saveSettings).not.toHaveBeenCalled();
-    expect(after()?.settings.bindings).toHaveLength(400);
+    expect(after()?.settings.bindings).toEqual(bindings);
   });
 
   it("waits to change local settings while a login is running", async () => {

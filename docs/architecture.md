@@ -6877,25 +6877,33 @@ service is offered to other people.
   The cap and `MAX_RECIPE_CACHE_BYTES` are defined together in the contracts; no
   migration is required.
 - Settings. Every live profile's document, composed with the owner's shared
-  account bindings, personal-detail links and SSO mappings, is at most 120 KiB
-  of UTF-8 JSON. At most 200 SSO mappings of about 300 bytes each leave half of
-  it to the rest. A settings replacement checks the proposed shared parts with
-  every live profile, including profiles that no device uses, and may not grow
-  any composition past the limit. A profile already over it, as stored before
-  this check, does not block writes that leave it as large or make it smaller.
-  The same composition and schema defaults are used for readback and byte
-  validation. The owner revision guards the atomic write after that check:
-  concurrent settings writes, profile copies, deletions and device assignments
-  make it conflict instead of committing a composition checked against old data,
-  and a write whose expected revision is not the one read conflicts before
-  writing. A new empty profile cannot be larger than the valid selected profile
-  with those shared parts. A refused composition answers 413 `settings_limit`
-  without changing settings, the revision or the writing device's
-  acknowledgement. Device sync and both profile editors retain pending edits and
-  report the size failure; device sync retries after entries are reduced. Writes
-  replace the shared parts too: omitting `detailLinks`, `ssoMappings`,
-  `codeSenders`, `linkSenders` or `refusedDetailValues` clears them rather than
-  retaining earlier entries.
+  account bindings, personal-detail links and SSO mappings, is at most 768 KiB
+  of UTF-8 JSON, and the body of a settings write at most 776 KiB; every other
+  request body stays within 128 KiB. The limit was 120 KiB until 2026-12-31,
+  when the owner's document reached 122,615 bytes and one more login stopped
+  sync: 200 bindings took 74 KB and 192 site defaults 46 KB, about 370 and 240
+  bytes each. At those sizes the 1,000 entries each list may hold take about
+  600 KiB, so both lists fill up before the document does. The other limits
+  leave room for it: a D1 value holds 2 MB, and the bindings and a profile's own
+  parts are two values; a device keeps the settings once and, while an upload is
+  on its way, four more copies in the sync base, at most 3.75 MiB of the 10 MB
+  `storage.local` beside at most 4 MiB of recipes. A settings replacement checks
+  the proposed shared parts with every live profile, including profiles that no
+  device uses, and may not grow any composition past the limit. A profile
+  already over it, as stored before this check, does not block writes that leave
+  it as large or make it smaller. The same composition and schema defaults are
+  used for readback and byte validation. The owner revision guards the atomic
+  write after that check: concurrent settings writes, profile copies, deletions
+  and device assignments make it conflict instead of committing a composition
+  checked against old data, and a write whose expected revision is not the one
+  read conflicts before writing. A new empty profile cannot be larger than the
+  valid selected profile with those shared parts. A refused composition answers
+  413 `settings_limit` without changing settings, the revision or the writing
+  device's acknowledgement. Device sync and both profile editors retain pending
+  edits and report the size failure; device sync retries after entries are
+  reduced. Writes replace the shared parts too: omitting `detailLinks`,
+  `ssoMappings`, `codeSenders`, `linkSenders` or `refusedDetailValues` clears
+  them rather than retaining earlier entries.
 - The inference request log, login result codes and login records are kept one
   year (owner, 2026-10-18). The log's calls are bounded by the $50 daily spend
   limit; requests answered without a call are logged too (owner, 08:04 UTC)
@@ -7307,7 +7315,7 @@ vault catalog
   nothing and returns the current state. The service copy of settings holds no
   `connections`: the extension uploads none, a web write must have none, and the
   page drops any that another client stored. A web write also may not grow any
-  live profile's composed document past 120 KiB
+  live profile's composed document past 768 KiB
   ([service limits](#service-limits)); a size refusal keeps pending edits. An
   identity with no paired device has no settings to edit and is told to pair
   one. Devices receive the change on their next settings or recipe sync. The

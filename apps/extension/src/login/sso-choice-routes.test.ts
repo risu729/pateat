@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_SSO_MAPPINGS, type SettingsSnapshot, type SsoMapping } from "@pateat/contracts";
+import {
+  MAX_SETTINGS_DOCUMENT_BYTES,
+  MAX_SSO_MAPPINGS,
+  type SettingsSnapshot,
+  type SsoMapping,
+} from "@pateat/contracts";
+import { filling, LONG_NAME } from "../../../../packages/contracts/src/__fixtures__/settings-size";
 import {
   evidence,
   idpOrigin,
@@ -40,6 +46,19 @@ const saved = (number = 1, itemId = targetItem, site = sourceItem): SsoMapping =
 });
 const unknownItem = "a0000000-0000-4000-8000-000000000099";
 type Settings = SettingsSnapshot["settings"];
+/** Item policies of one account that take a whole settings document. */
+const fillingPolicies = (of: { provider: string; server: string; userId: string }) =>
+  filling(
+    (index) => ({
+      ...of,
+      itemId: `${"i".repeat(100)}-${index}`,
+      itemName: LONG_NAME,
+      selected: true,
+      excluded: false,
+      excludedFields: [],
+    }),
+    MAX_SETTINGS_DOCUMENT_BYTES,
+  );
 /** Changes that leave everything an offer on the fixture's site reads as it was. */
 const unrelated = (settings: Settings): Partial<Settings> => ({
   // Another site's account choice and rules, as another tab or device saves them.
@@ -235,16 +254,11 @@ describe("saved SSO mappings", () => {
   it("counts only the document the service holds toward its size", async () => {
     const h = start();
     // The demo provider's item policies stay on this device and never reach the service.
-    h.saved.snapshot.settings.itemPolicies = Array.from({ length: 1000 }, (_, index) => ({
+    h.saved.snapshot.settings.itemPolicies = fillingPolicies({
       provider: "dummy",
       server: "cloud-us",
       userId: "demo-personal-account",
-      itemId: `item-${index}`,
-      itemName: "N".repeat(200),
-      selected: true,
-      excluded: false,
-      excludedFields: [],
-    }));
+    });
     await h.request();
     expect(await h.choose("mapping")).toEqual({ ok: true });
     expect(h.records()).toEqual([saved()]);
@@ -253,16 +267,11 @@ describe("saved SSO mappings", () => {
     const h = start();
     const settings = h.saved.snapshot.settings;
     const policy = settings.accountPolicies[0]!;
-    settings.itemPolicies = Array.from({ length: 1000 }, (_, index) => ({
+    settings.itemPolicies = fillingPolicies({
       provider: policy.provider,
       server: policy.server,
       userId: policy.userId,
-      itemId: `item-${index}`,
-      itemName: "N".repeat(200),
-      selected: true,
-      excluded: false,
-      excludedFields: [],
-    }));
+    });
     await h.request();
     expect(await h.choose("mapping")).toEqual({ ok: false, reason: "mapping-limit" });
     expect(h.records()).toEqual([]);

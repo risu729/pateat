@@ -67,10 +67,12 @@ export const syncSettingsStateSchema = v.pipe(
   ),
 );
 /**
- * The largest settings document a writer stores. The service accepts request bodies up
- * to 128 KiB; the document leaves room for the rest of the write.
+ * The largest settings document a writer stores. It holds 1,000 bindings and 1,000 site
+ * defaults, the most their lists take, at the sizes real ones have (about 370 and 240
+ * bytes). The service keeps the document in two D1 values of at most 2 MB each, and a device
+ * keeps up to five copies during a sync in the 10 MB of `storage.local`.
  */
-export const MAX_SETTINGS_DOCUMENT_BYTES = 120 * 1024;
+export const MAX_SETTINGS_DOCUMENT_BYTES = 768 * 1024;
 /** Active recipes per owner, or on a device without a pairing; revoking one frees its place. */
 export const MAX_ACTIVE_RECIPES = 1_000;
 /** UTF-8 bytes of an owner's active recipe documents; tombstones do not count. */

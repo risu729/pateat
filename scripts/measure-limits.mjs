@@ -28,10 +28,11 @@ function constant(file, name) {
 const limits = {
   recipeCacheBytes: constant("packages/contracts/src/sync.ts", "MAX_RECIPE_CACHE_BYTES"),
   activeRecipeBytes: constant("packages/contracts/src/sync.ts", "MAX_ACTIVE_RECIPE_BYTES"),
-  activeRecipes: constant("services/api/src/limits.ts", "MAX_ACTIVE_RECIPES"),
+  activeRecipes: constant("packages/contracts/src/sync.ts", "MAX_ACTIVE_RECIPES"),
   keptRecipeRevisions: constant("services/api/src/limits.ts", "KEPT_RECIPE_REVISIONS"),
   settingsDocumentBytes: constant("packages/contracts/src/sync.ts", "MAX_SETTINGS_DOCUMENT_BYTES"),
   apiBodyBytes: constant("services/api/src/app.ts", "MAX_BODY_BYTES"),
+  settingsBodyBytes: constant("services/api/src/app.ts", "MAX_SETTINGS_BODY_BYTES"),
   pairingBodyBytes: constant("services/api/src/app.ts", "MAX_PAIR_BYTES"),
 };
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -132,7 +133,7 @@ const samples = ["password", "two-page-english", "two-page-japanese", "wide-japa
 );
 const expectedRevision = Number.MAX_SAFE_INTEGER - 1;
 const settingsEnvelopeBytes = bytes({ version: 1, expectedRevision, settings: null }) - bytes(null);
-assert.ok(limits.settingsDocumentBytes + settingsEnvelopeBytes < limits.apiBodyBytes);
+assert.ok(limits.settingsDocumentBytes + settingsEnvelopeBytes < limits.settingsBodyBytes);
 const report = {
   scope:
     "Offline synthetic JSON UTF-8 serialization; no accounts, network, model or browser storage writes",
@@ -146,7 +147,8 @@ const report = {
     expectedRevision,
     wrapperBytes: settingsEnvelopeBytes,
     maximumDocumentWithWrapperBytes: limits.settingsDocumentBytes + settingsEnvelopeBytes,
-    bodyHeadroomBytes: limits.apiBodyBytes - limits.settingsDocumentBytes - settingsEnvelopeBytes,
+    bodyHeadroomBytes:
+      limits.settingsBodyBytes - limits.settingsDocumentBytes - settingsEnvelopeBytes,
   },
   samples,
 };

@@ -99,7 +99,7 @@ describe("learned code senders (ADR 0092)", () => {
   it(`hold at most ${MAX_CODE_SENDERS} entries, which fit in the settings document`, () => {
     const full = settings(many(MAX_CODE_SENDERS));
     expect(v.is(localSettingsSchema, full)).toBe(true);
-    expect(settingsDocumentBytes(full)).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES / 2);
+    expect(settingsDocumentBytes(full)).toBeLessThan(MAX_SETTINGS_DOCUMENT_BYTES / 10);
     expect(v.is(localSettingsSchema, settings(many(MAX_CODE_SENDERS + 1)))).toBe(false);
   });
 });
