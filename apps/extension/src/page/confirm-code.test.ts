@@ -382,6 +382,7 @@ describe("the words of a page that may move money", () => {
     "Two-step verification",
     "Select the pictures in any order",
     "The order does not matter",
+    "The order doesn\u{2019}t matter",
   ])("are not in: %s", (text) => {
     expect(heading(text).money).toBe(false);
   });

@@ -1,17 +1,19 @@
 import type * as v from "valibot";
 import { sendMessage } from "../messaging/protocol";
-import { chooseHere, pageChoices } from "../page/choice-code";
+import { amongChoices, chooseHere, pageChoices } from "../page/choice-code";
 import { lookOnChange, pagePath } from "./content-dom";
 import type { commandSchema } from "./wire";
 
 type Choose = Extract<v.InferOutput<typeof commandSchema>, { type: "login.choice-code.choose" }>;
+/** How often one document tells of choices: a page that keeps changing them is left alone. */
+const MAX_TOLD = 10;
 
 /**
  * Watches a top document for the pictures or checkboxes a mailed one-time password is chosen
  * from (ADR 0092 amendment of 2026-12-31), once the worker's answer to its announcement asks
  * for it (`answered`): it tells their names, and that they are gone or that something was chosen
- * meanwhile, and chooses the ones the worker names. It presses nothing else. A path whose
- * choices went is not told of again in this document: what is chosen there is the person's.
+ * meanwhile, and chooses the ones the worker names. It presses nothing else. Choices that the
+ * person clicked among, or that were chosen for them, are not told of again in this document.
  */
 export function createChoiceCode(
   context: { token: string; readonly cancelled: boolean },
@@ -20,35 +22,56 @@ export function createChoiceCode(
   let watching: { later: () => void; stop: () => void } | undefined;
   let told: { path: string; message: string } | undefined;
   let working = false;
-  const over = new Set<string>();
+  let touched = false;
+  let count = 0;
+  /** The choices of a path that are the person's now. */
+  const over = new Map<string, string>();
 
-  const tell = (path: string, choices?: NonNullable<ReturnType<typeof pageChoices>>) =>
+  const tell = (path: string, extra: { names?: string[]; chosen?: true }) =>
     void sendMessage("login", {
       version: 1,
       type: "login.document.choice-code",
       token: context.token,
       path,
-      ...(choices ? { names: choices.names } : {}),
+      ...extra,
     }).catch(() => undefined);
+  const leave = (chosen: boolean) => {
+    if (!told) return;
+    if (chosen) over.set(told.path, told.message);
+    tell(told.path, chosen ? { chosen: true } : {});
+    told = undefined;
+  };
 
   function look(): void {
     if (context.cancelled) return stop();
     if (working) return;
     const path = pagePath();
-    const found = over.has(path) ? undefined : pageChoices(document);
+    const found = pageChoices(document);
     // Where money may move, the choice is the person's from the start.
     const choices = found?.money ? undefined : found;
     const message = choices && JSON.stringify(choices.names);
-    if (told && (told.path !== path || !choices)) {
-      over.add(told.path);
-      tell(told.path);
-      told = undefined;
-    }
-    if (!choices || message === undefined || told?.message === message) return;
+    if (told && (told.path !== path || told.message !== message || choices?.started))
+      leave(told.path === path && choices?.started === true);
+    if (!choices || message === undefined || choices.started) return;
+    if (told || over.get(path) === message || count >= MAX_TOLD) return;
+    count += 1;
     told = { path, message };
-    tell(path, choices);
+    tell(path, { names: choices.names });
   }
+  /** A page may mark a chosen picture by its look alone, so the person's own click tells it. */
+  function clicked(event: MouseEvent): void {
+    const [target] = event.composedPath();
+    if (!event.isTrusted || !(target instanceof Element) || !amongChoices(document, target)) return;
+    touched = true;
+    const names = pageChoices(document)?.names;
+    if (names) over.set(pagePath(), JSON.stringify(names));
+    leave(true);
+  }
+  const listen = () => document.addEventListener("click", clicked, { capture: true });
+  // The person may choose before the worker answered.
+  if (top) listen();
   function stop(): void {
+    document.removeEventListener("click", clicked, { capture: true });
     watching?.stop();
     watching = undefined;
   }
@@ -59,19 +82,23 @@ export function createChoiceCode(
       if (!asked) return stop();
       // A worker that started again has the page announce itself and knows no choices.
       told = undefined;
+      listen();
       watching ??= lookOnChange(document, look);
       watching.later();
     },
     /** Chooses what the mail named, while the page still shows what was told of. */
     async choose({ path, names, chosen }: Choose): Promise<{ ok: boolean }> {
-      const stands = () => !context.cancelled && pagePath() === path;
-      if (working || !stands()) return { ok: false };
+      const message = JSON.stringify(names);
+      const stands = () => !context.cancelled && !touched && pagePath() === path;
+      if (working || over.get(path) === message) return { ok: false };
+      touched = false;
+      if (!stands()) return { ok: false };
       working = true;
       try {
         return { ok: await chooseHere(document, names, chosen, stands) };
       } finally {
         working = false;
-        over.add(path);
+        over.set(path, message);
         told = undefined;
       }
     },

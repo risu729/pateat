@@ -64,9 +64,10 @@ describe("the words a mail names", () => {
   });
 
   it.each([
-    ["width and case", "Code\n\nＬＡＭＰ\nkite", ["Lamp", "Kite"]],
+    ["width and case", "Your code\n\nＬＡＭＰ\nkite", ["Lamp", "Kite"]],
     ["a heading that ends with a colon", "Code:\nLamp\nKite", ["Lamp", "Kite"]],
     ["bullets", "Code:\n・Lamp\n- Kite\n1. Boat", ["Lamp", "Kite", "Boat"]],
+    ["the reader's name above", "Taro\n\n■Code\nLamp\nKite", ["Lamp", "Kite"]],
     ["a rule between", "Code:\nLamp\n----\nKite\n----\n\nBye, and see you again", ["Lamp", "Kite"]],
   ])("allows %s", (_name, text, names) => {
     expect(chosenIn(text, choices)).toEqual(at(...names));
@@ -84,6 +85,22 @@ describe("the words a mail names", () => {
     ["words inside a sentence", "Choose Lamp and Kite on the page."],
     ["two quoted lines", `${quoted}\n「One」 「Two」`],
     ["both forms", `${quoted}\n\nKite\nTwo`],
+    ["a quoted line that wraps to one word", "Code\n「Kite」「Lamp」「Boat」\n「Drum」"],
+    ["quoted words on two lines", "Password: 「Kite」「Lamp」\n「Boat」「Drum」"],
+    ["a second quoted line of other words", "Code\n\n「Kite」「Lamp」\n\n「Fish」「Horn」"],
+    ["one quoted word below the lines", "Code:\nKite\nLamp\n\n[Boat]"],
+    ["a short line before the words", "Code\n\nHorn\n\nKite\nLamp"],
+    [
+      "a headed part of other words after them",
+      "＜Pictures＞\nKite\nLamp\n\n＜Numbers＞\nNo.7\nNo.8\n\nThank you for using our service.",
+    ],
+    [
+      "a headed part of other words before them",
+      "＜Pictures＞\nHorn\nFish\n\n＜Numbers＞\nOne\nTwo",
+    ],
+    ["a sign among the words", "Code:\nKite\n☆\nLamp"],
+    ["a word in brackets among them", "Code:\nKite\n[Fish]\nLamp"],
+    ["another bullet among them", "Code:\n・Kite\n●Fish\n・Lamp"],
     ["no word", "Hello,\n\nYour statement is ready."],
     ["an empty mail", ""],
   ])("reads none with %s", (_name, text) => {

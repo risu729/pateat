@@ -3,6 +3,7 @@
 // mail it is, and that the page is told what to choose and nothing else.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoginOperation } from "@pateat/contracts";
+import { createLoginBadge, memoryBadgeStorage } from "../badge";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
 import { RemoteReadError } from "../vault";
@@ -52,14 +53,14 @@ const chosen = () =>
     });
 
 /** What the document of `tabId` that shows the choices says of them. */
-const says = (h: H, documentId: string, shown?: readonly string[], tabId = 1) =>
+const says = (h: H, documentId: string, shown?: readonly string[] | "chosen", tabId = 1) =>
   h.login.handle(
     {
       version: 1,
       type: "login.document.choice-code",
       token: "synthetic-token",
       path: fake.state.observedPath,
-      ...(shown ? { names: shown } : {}),
+      ...(shown === "chosen" ? { chosen: true } : shown ? { names: shown } : {}),
     },
     sender({
       documentId,
@@ -144,11 +145,18 @@ describe("a password to choose on a page after the login", () => {
       expect(waits.removeCodeWait).toHaveBeenCalledOnce();
       waits.removeCodeWait.mockClear();
     };
-    await ends(() => says(h, "profile"), "typed");
+    await ends(() => says(h, "profile", "chosen"), "typed");
     expect(await notice(h)).toMatchObject({ kind: "choice", reason: "typed" });
     await ends(() => stopWait(h), "stopped");
     expect(await notice(h)).toMatchObject({ kind: "choice", reason: "stopped" });
+    await ends(() => says(h, "profile"), "unwatched");
     await ends(() => page(h, "next", "/next").announce(), "unwatched");
+    await ends(() => {
+      fake.state.tabUrls[1] = "https://elsewhere.example/";
+      for (const listener of fake.state.updated)
+        listener(1, { url: "https://elsewhere.example/", status: "loading" });
+    }, "unwatched");
+    delete fake.state.tabUrls[1];
     await ends(() => {
       for (const listener of fake.state.removed) listener(1);
     }, "closed");
@@ -166,6 +174,46 @@ describe("a password to choose on a page after the login", () => {
     await says(h, "profile");
     await quiet();
     expect(chosen().length).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps its wait when the page tells the same names again, also as the mail is worked on", async () => {
+    const setup = await signedIn();
+    const { h, reports, waits, come } = setup;
+    await waiting(setup);
+    await says(h, "profile", names);
+    expect(waits.registerCodeWait).toHaveBeenCalledOnce();
+    let read: (username: string) => void = () => {};
+    h.fields.mockReturnValue(new Promise<string>((resolve) => (read = resolve)));
+    await come(mail());
+    await says(h, "profile", names);
+    read("holder@mail.example");
+    await vi.waitFor(() =>
+      expect(waitReports(reports)).toEqual([
+        "registered choice",
+        "arrived choice",
+        "ended choice-chosen",
+      ]),
+    );
+    expect(chosen()).toHaveLength(1);
+  });
+
+  it("leaves the badge to a typed code's wait beside it, and takes it back", async () => {
+    const codeWait = vi.fn();
+    const badge = {
+      ...createLoginBadge({ setBadge: async () => {}, storage: memoryBadgeStorage() }),
+      codeWait,
+    };
+    const setup = await signedIn({ badge });
+    const { h } = setup;
+    const profile = await waiting(setup);
+    expect(codeWait).toHaveBeenLastCalledWith(1, expect.objectContaining({ channel: "email" }));
+    // Registered hidden, as nothing shows yet that a code is asked for.
+    await profile.press();
+    expect(codeWait).toHaveBeenLastCalledWith(1, expect.objectContaining({ channel: "email" }));
+    await profile.field();
+    await says(h, "profile", "chosen");
+    expect((await status(h)).codeWait).toBeDefined();
+    expect(codeWait).toHaveBeenLastCalledWith(1, expect.objectContaining({ channel: "any" }));
   });
 
   it("waits anew for other names of the page, in place of the ones before", async () => {

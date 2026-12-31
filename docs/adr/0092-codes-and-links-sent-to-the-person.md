@@ -3035,13 +3035,17 @@ The rest is chosen by an agent.
 - One set of 4 to 60 checkboxes, or of pictures that are part of no link, button
   or label, stands together. Each has a name, no two the same after NFKC, case
   and spaces are folded. A checkbox is named by its label's text, or by the one
-  picture in it, also where the box itself is hidden behind the label.
+  picture in it, also where the box itself is hidden behind the label. The few
+  of a last row count with the rows before it when they stand in elements alike.
 - The form around them, or else the smallest part of the page with a button,
-  has a word for choosing, and the page names a one-time code near them.
+  has a word for choosing, and the page names a one-time code near them. No
+  button there keeps settings, as "Save" or 「変更」 does.
 - Nothing there takes text, and nothing is chosen yet, neither as a ticked box
-  nor as a copy of a picture elsewhere in the form.
-- The page shows no amount and names no transfer, payment or order. There the
-  person chooses, and no name leaves the page.
+  nor as a copy of a picture elsewhere in the form. A page may mark a chosen
+  picture by its look alone, so a click of the person among them also makes the
+  choice theirs for good.
+- The page shows no amount, and neither it nor a choice names a transfer, a
+  payment or an order. There the person chooses, and no name leaves the page.
 
 It is looked for in the tab's top document only, on a page where Pateat may type
 a code after the login
@@ -3062,14 +3066,15 @@ lets it through, and the model is not asked about it. fumi offers such mail
 since 2026-12-30, when the subject names a one-time code. The words are read in
 one of two forms, and there must be two or more:
 
-- one line that holds nothing but words in quotation marks or brackets;
-- one word on each line, in one block or several, with nothing between them but
-  empty lines and headings, which open with a mark such as `■` or `＜` or end
-  with a colon.
+- one line that holds nothing but words in quotation marks or brackets, with no
+  more of them on the lines around it;
+- one word on each line, in one block or several, each with headings above it,
+  which open with a mark such as `■` or `＜` or end with a colon.
 
 Each word must be the whole name of another choice. A word the page does not
 show, a word given twice or a sentence among the words makes the mail match
-nothing: a part of a password is never chosen. fumi then tells the person of the
+nothing, and so does a part before or after them whose lines are all as short as
+a word: a part of a password is never chosen. fumi then tells the person of the
 mail, as before.
 
 **What Pateat does.** The service answers fumi `handled`, so no notice comes,
@@ -3077,7 +3082,8 @@ and gives the device the places of the named choices, sealed as a code is. The
 device reads the page's account anew and compares the mail's recipient with it,
 as for a typed code. Then the page clicks the choices one by one. Before each
 click it reads the choices again, and it stops when their names changed or a
-checkbox did not take its click.
+checkbox did not take its click. At the end exactly the named checkboxes must be
+ticked.
 
 **The button is the person's.** Pateat does not press it, during a login too. On
 a page after the login that is the rule for every code. During a login the
@@ -3092,6 +3098,12 @@ the tab was closed, or the mail was for another address.
 
 - Choices drawn as buttons, as radio buttons or as a list are not read, and
   neither are pictures without an `alt` or `aria-label`.
+- Checkboxes labelled with nothing but a digit are not recognized, and a page
+  with more than 300 checkboxes is not read.
+- The same choices are served once in a document. After a refused try or a
+  resend the page is served again only with other names or in a new document.
+- A link for sign-in in the same mail goes to a login's own wait for a link if
+  the page did not tell its choices yet, as fumi offers a mail once.
 - A picture is no checkbox, so whether the page took its click is not known.
 - A login that shows the choices in the document of its first step, without
   opening another page, is not looked at, as only a new document or a worker

@@ -122,9 +122,10 @@ function waitOf(rt: Runtime, tabId: number): SentCodeWait | undefined {
  */
 export function showSentCode(rt: Runtime, wait: SentCodeWait, shown = true): void {
   if (!shown) dropLinkOffer(wait);
+  const tabId = tabOf(rt, wait);
   rt.badge.codeWait?.(
-    tabOf(rt, wait),
-    shown && (waiting(wait) || holds(wait)) ? shownOf(wait) : undefined,
+    tabId,
+    shown && (waiting(wait) || holds(wait)) ? shownOf(wait) : choiceCodeShown(rt, tabId),
   );
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { observedPath } from "../observation/path";
 import { installLoginContent } from "./content";
 
@@ -66,7 +67,7 @@ const path = () => observedPath(location.pathname);
 const said = () =>
   sent
     .filter(({ type }) => type === "login.document.choice-code")
-    .map(({ names: shown }) => shown ?? "gone");
+    .map(({ names: shown, chosen }) => shown ?? (chosen ? "chosen" : "gone"));
 async function install() {
   uninstall = installLoginContent({ top: true });
   await vi.waitFor(() =>
@@ -111,15 +112,44 @@ describe("choices of a mailed password in a document", () => {
     expect(said()).toEqual([names]);
   });
 
-  it("are said to be gone once the person chooses, and not chosen then", async () => {
+  it("are the person's once one is ticked, and not chosen then", async () => {
     document.body.innerHTML = html;
     await install();
     await vi.waitFor(() => expect(said()).toEqual([names]));
     boxes()[2]!.checked = true;
     document.body.append("changed");
-    await vi.waitFor(() => expect(said()).toEqual([names, "gone"]));
+    await vi.waitFor(() => expect(said()).toEqual([names, "chosen"]));
     expect(await choose([1])).toEqual({ ok: false });
     expect(clicks).toEqual([]);
+  });
+
+  it("are the person's once they clicked a picture that the page marks by its look alone", async () => {
+    const drawn = names.map((name) => `<img alt="${name}" width="40" height="40">`).join("");
+    document.body.innerHTML = `<form><h2>One-time password</h2><p>Choose what our email names.</p>
+      <div>${drawn}</div><button type="button">Verify</button></form>`;
+    await install();
+    await vi.waitFor(() => expect(said()).toEqual([names]));
+    await userEvent.click(document.querySelector("h2")!);
+    expect(said()).toEqual([names]);
+    await userEvent.click(document.querySelector("img")!);
+    expect(said()).toEqual([names, "chosen"]);
+    clicks = [];
+    expect(await choose([0, 1])).toEqual({ ok: false });
+    document.body.append("changed");
+    await looked();
+    expect(said()).toEqual([names, "chosen"]);
+    expect(clicks).toEqual([]);
+  });
+
+  it("are told of again after they were gone for a while", async () => {
+    document.body.innerHTML = html;
+    await install();
+    await vi.waitFor(() => expect(said()).toEqual([names]));
+    const form = document.querySelector("form")!;
+    form.hidden = true;
+    await vi.waitFor(() => expect(said()).toEqual([names, "gone"]));
+    form.hidden = false;
+    await vi.waitFor(() => expect(said()).toEqual([names, "gone", names]));
   });
 
   it("are not looked for unless the worker asks, nor named where money may move", async () => {

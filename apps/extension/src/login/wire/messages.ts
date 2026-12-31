@@ -238,7 +238,7 @@ export type CodeFieldMessage = v.InferOutput<typeof codeFieldSchema>;
 /**
  * The tab's top document shows the pictures or checkboxes that a mailed one-time password is
  * chosen from, by their names (`pageChoices`, ADR 0092 amendment of 2026-12-31), or, without
- * `names`, shows them no more or has something chosen by now.
+ * `names`, shows them no more or, by `chosen`, has something chosen by the person by now.
  */
 export const choiceCodeSchema = v.strictObject({
   version: v.literal(1),
@@ -246,6 +246,7 @@ export const choiceCodeSchema = v.strictObject({
   token: id,
   path,
   names: v.optional(codeChoicesSchema),
+  chosen: v.optional(v.literal(true)),
 });
 /**
  * The person pressed the button that has this top document's page send a sign-in's code

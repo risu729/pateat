@@ -26,7 +26,7 @@ import {
   type ConfirmCodeAccount,
   type ConfirmCodePage,
 } from "./confirm-code-account";
-import { choiceCodeMoved, endChoiceCode, recheckChoiceCodes } from "./choice-code";
+import { choiceCodeLeft, choiceCodeMoved, endChoiceCode, recheckChoiceCodes } from "./choice-code";
 import { codeStartOn, learnCodeStart, startsLogin } from "./code-learn";
 import { checkConfirmCode, fillConfirmCode } from "./confirm-code-fill";
 import {
@@ -820,6 +820,7 @@ export function confirmCodeMoved(rt: Runtime, live: LiveDocument): void {
 export function confirmCodeLeft(rt: Runtime, tabId: number, url: string): void {
   const origin = URL.parse(url)?.origin;
   const site = origin === undefined ? undefined : registrableSite(origin);
+  choiceCodeLeft(rt, tabId, site);
   const wait = confirmCodeIn(rt, tabId);
   const ask = rt.confirmCodes.asking.get(tabId);
   if ((wait && wait.site !== site) || (ask && ask.site !== site))
@@ -849,9 +850,9 @@ export async function recheckConfirmCodes(rt: Runtime, reason: string): Promise<
     ...[...asking].map(([tabId, { confirm }]) => ({ tabId, confirm })),
     ...confirmCodes(rt),
   ];
-  await recheckChoiceCodes(rt);
-  await Promise.all(
-    all.map(async ({ tabId, confirm }) => {
+  await Promise.all([
+    recheckChoiceCodes(rt),
+    ...all.map(async ({ tabId, confirm }) => {
       const live = rt.documents.get(frameKey({ tabId, frameId: 0 }));
       const current =
         live && (await confirmCodeCurrent(rt, live, confirm.account).catch(() => undefined));
@@ -860,5 +861,5 @@ export async function recheckConfirmCodes(rt: Runtime, reason: string): Promise<
       const wait = rt.sentCodes.get(confirm.id);
       if (wait && isConfirmCode(wait)) endConfirmCode(rt, wait, reason);
     }),
-  );
+  ]);
 }

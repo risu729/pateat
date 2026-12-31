@@ -33,6 +33,7 @@ import { identify } from "./messages";
 import { documentSettings, heldSettings } from "./plan-2";
 import type { Runtime } from "./state";
 import { forgetResult } from "./sent-code";
+import { sentCodeShown } from "./sent-code-shown";
 import { frameKey } from "./steps";
 import type { LiveDocument, Sender } from "./types";
 
@@ -116,6 +117,10 @@ export function choiceCodeShown(rt: Runtime, tabId: number): CodeWaitShown | und
     : undefined;
 }
 
+/** The badge shows what the popup does: a login's own wait goes before this one. */
+const showBadge = (rt: Runtime, tabId: number) =>
+  rt.badge.codeWait?.(tabId, sentCodeShown(rt, tabId));
+
 /**
  * Ends the tab's wait. Its registration goes from the service, and mail that the service gave
  * it as it ended is told of.
@@ -127,7 +132,7 @@ export function endChoiceCode(rt: Runtime, tabId: number, reason: Reason): boole
   wait.ended = reason;
   wait.controller.abort();
   if (!wait.handle) return true;
-  rt.badge.codeWait?.(tabId, undefined);
+  showBadge(rt, tabId);
   reportConfirmCode(rt, wait.document, "ended", {
     channel: "email",
     reason: `choice-${reason}`,
@@ -222,7 +227,7 @@ export function choiceCodeMessage(
 ): Promise<void> | undefined {
   const parsed = v.safeParse(choiceCodeSchema, message);
   if (!parsed.success) return undefined;
-  const { token, path, names } = parsed.output;
+  const { token, path, names, chosen } = parsed.output;
   return (async () => {
     if (!rt.codeWaits || sender.frameId !== 0) return;
     const document = await identify(rt, sender);
@@ -234,7 +239,7 @@ export function choiceCodeMessage(
     }
     const wait = rt.choiceCodes.get(tabId);
     if (wait?.token === token && wait.path === path && sameLoginDocument(wait.document, document))
-      endChoiceCode(rt, tabId, "typed");
+      endChoiceCode(rt, tabId, chosen ? "typed" : "unwatched");
   })().catch(() => undefined);
 }
 
@@ -248,6 +253,15 @@ async function begin(
   const site = registrableSite(origin);
   const live = liveOf(rt, shown);
   if (!live || site === undefined || !rt.codeWaits) return;
+  const before = rt.choiceCodes.get(tabId);
+  // The document tells its choices again whenever it announces itself.
+  if (
+    before?.token === shown.token &&
+    before.path === path &&
+    sameLoginDocument(before.document, document) &&
+    JSON.stringify(before.names) === JSON.stringify(names)
+  )
+    return;
   const startedAt = Date.now();
   const wait: ChoiceCodeWait = {
     ...shown,
@@ -292,7 +306,7 @@ async function begin(
       return;
     }
     wait.handle = handle;
-    rt.badge.codeWait?.(tabId, choiceCodeShown(rt, tabId));
+    showBadge(rt, tabId);
     reportConfirmCode(rt, document, "registered", { channel: "email", reason: "choice" });
   } catch (error) {
     drop();
@@ -338,7 +352,7 @@ async function came(
     return;
   }
   wait.arrived = true;
-  rt.badge.codeWait?.(tabId, undefined);
+  showBadge(rt, tabId);
   reportConfirmCode(rt, wait.document, "arrived", {
     channel: result.channel,
     via: result.via,
@@ -398,6 +412,12 @@ export function choiceCodeMoved(rt: Runtime, { document }: LiveDocument): void {
   const wait = rt.choiceCodes.get(document.tabId);
   if (wait && wait.document.documentId !== document.documentId)
     endChoiceCode(rt, document.tabId, "unwatched");
+}
+
+/** The tab shows a page of another site: the wait of the one before it ends. */
+export function choiceCodeLeft(rt: Runtime, tabId: number, site: string | undefined): void {
+  const wait = rt.choiceCodes.get(tabId);
+  if (wait && wait.site !== site) endChoiceCode(rt, tabId, "unwatched");
 }
 
 /** The settings, a pause or the vault changed: a wait whose page they no longer allow ends. */
