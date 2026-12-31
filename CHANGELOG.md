@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.1](https://github.com/risu729/pateat/compare/v0.12.0...v0.12.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.27.7 ([#2625](https://github.com/risu729/pateat/issues/2625)) ([9ed6482](https://github.com/risu729/pateat/commit/9ed648267cee9cc80643a85010559c4dad4b7362))
+* **extension:** list the popup's accounts before the settings page's ([#2628](https://github.com/risu729/pateat/issues/2628)) ([3ca06f9](https://github.com/risu729/pateat/commit/3ca06f94d1202467aa26344152fafda1d1a79016))
+
 ## [0.12.0](https://github.com/risu729/pateat/compare/v0.11.5...v0.12.0) (2026-12-31)
 
 
