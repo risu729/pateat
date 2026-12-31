@@ -16,8 +16,8 @@ type Sender = Browser.runtime.MessageSender;
 export interface BackgroundAreas {
   /** `settings.get` and `settings.save`. */
   settings(request: unknown): Promise<unknown>;
-  /** `settings.site-accounts`. */
-  siteAccounts(request: unknown): Promise<unknown>;
+  /** `settings.site-accounts`; the popup's is answered before the settings page's. */
+  siteAccounts(request: unknown, from: "popup" | "page"): Promise<unknown>;
   /** `settings.export` and `settings.import`, from the settings page only (ADR 0040). */
   transfer(request: unknown): Promise<unknown>;
   service(request: unknown): Promise<unknown>;
@@ -89,7 +89,8 @@ export function listenForBackgroundMessages(areas: BackgroundAreas): void {
     if (!fromPage(sender, "/options.html", "/popup.html")) return undefined;
     const type = requestType(request);
     if (type === "settings.get" || type === "settings.save") return areas.settings(request);
-    if (type === "settings.site-accounts") return areas.siteAccounts(request);
+    if (type === "settings.site-accounts")
+      return areas.siteAccounts(request, fromPage(sender, "/popup.html") ? "popup" : "page");
     if (
       (type === "settings.export" || type === "settings.import") &&
       fromPage(sender, "/options.html")

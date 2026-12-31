@@ -175,6 +175,14 @@ export async function findSiteAccounts(input: {
   };
 }
 
+/** How one of the popup's searches went, for the local log: no origin, account or count. */
+export type PopupSearchReport = {
+  outcome: "listed" | "incomplete" | "failed";
+  /** From the request to the search's start, behind other searches. */
+  waitMs: number;
+  searchMs: number;
+};
+
 /** Answers `settings.site-accounts` from the settings page or the toolbar popup; callers check the sender. */
 export function createSiteAccountsHandler(options: {
   settings: {
@@ -184,6 +192,8 @@ export function createSiteAccountsHandler(options: {
   matchUris: LiveUriMatcher;
   findPasskeys: PasskeyFinder;
   readUsernames?: LoginUsernameSource;
+  /** Called after each search the popup asked for. */
+  report?: (search: PopupSearchReport) => void;
 }) {
   const answer = async (message: unknown): Promise<SiteAccountsResponse> => {
     const request = v.safeParse(siteAccountsRequestSchema, message);
@@ -223,11 +233,37 @@ export function createSiteAccountsHandler(options: {
     };
   };
   // A vault's crypto Worker takes one job at a time, so concurrent lookups (one per saved
-  // default, plus the picker) would refuse each other; answer them one after another.
-  let queue: Promise<unknown> = Promise.resolve();
-  return (message: unknown): Promise<SiteAccountsResponse> => {
-    const run = queue.then(() => answer(message));
-    queue = run.catch(() => undefined);
-    return run;
+  // default, plus the picker) would only wait for each other; answer them one after another.
+  // An open settings page asks for every saved default at once, which can be hundreds, and
+  // the popup shows no account choice before its answer: the popup's lookups go first, the
+  // newest before older ones, whose popup has likely closed or asks about newer settings.
+  const popup: (() => Promise<void>)[] = [];
+  const page: (() => Promise<void>)[] = [];
+  let working = false;
+  const work = async () => {
+    if (working) return;
+    working = true;
+    for (let next = popup.pop() ?? page.shift(); next; next = popup.pop() ?? page.shift())
+      // oxlint-disable-next-line no-await-in-loop -- lookups are answered one after another
+      await next();
+    working = false;
+  };
+  return (message: unknown, from: "popup" | "page" = "page"): Promise<SiteAccountsResponse> => {
+    const { promise, resolve } = Promise.withResolvers<SiteAccountsResponse>();
+    const asked = performance.now();
+    (from === "popup" ? popup : page).push(async () => {
+      const started = performance.now();
+      const run = answer(message);
+      resolve(run);
+      const found = await run.catch(() => undefined);
+      if (from === "popup")
+        options.report?.({
+          outcome: found?.ok ? (found.complete ? "listed" : "incomplete") : "failed",
+          waitMs: Math.round(started - asked),
+          searchMs: Math.round(performance.now() - started),
+        });
+    });
+    void work();
+    return promise;
   };
 }

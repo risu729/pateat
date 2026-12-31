@@ -128,3 +128,42 @@ revision check as decision 4. The answer keeps the matches in `accounts` and
 adds the usernames of the named items that did not match in `named`; when
 decision 4 drops the usernames, it drops `named` too. The toolbar popup sends no
 `named` items.
+
+## Amendment 2026-12-31: the popup's search goes first
+
+Chosen by an agent, not confirmed by the owner. On 2026-12-31 at 05:44 UTC the
+owner's popup on `https://account.apple.com/sign-in` offered no account while
+the sign-in frame of `https://idmsa.apple.com` waited for a choice between two.
+It read "Listing the accounts that match this page…": the choice shows once the
+page's matches are listed
+([ADR 0021](0021-account-choice-outside-settings.md), B), and the list had not
+come. Without it the popup shows the choice after 45 seconds, and Log in now is
+hidden until then too.
+
+`settings.site-accounts` answered one search at a time, in the order asked. The
+settings page asks once for each saved default when it loads, whichever section
+it opens at, and again for each when an edit or a newly read catalog changes
+what is searched. Nothing withdraws a search, not even closing the page, and a
+popup opened again joined the end of the line while its first search kept its
+place. In a packaged build in headless Chromium, a popup's search behind 150
+such searches of a synthetic vault with 1,000 logins was answered after 13.5 to
+16.1 seconds, and alone after about 0.15 seconds. The owner's profile holds more
+defaults than that. Whether this held the popup that day is not proven.
+
+A search the toolbar popup asks for now runs before every waiting search of the
+settings page, and the newest of the popup's before its older ones, since an
+older one belongs to a popup that closed or was asked before the settings
+changed. The same measurement then gave 0.23 to 0.30 seconds. A search that
+already runs is finished first. What a search answers, and what the popup shows,
+stay the same.
+
+Each of the popup's searches now writes a `settings.popup-accounts` line to the
+local log: its result, how long it waited and how long it ran, with no origin or
+account. The line never goes to the service (`LOCAL_ONLY_EVENTS`,
+[ADR 0066](0066-problem-lines-sent-to-the-service.md)). It tells a wait behind
+other searches from a vault that is slow itself, which this change does not
+help.
+
+The alternative, showing the choice with item names until the usernames come,
+would undo ADR 0021's choice that an account is named by its username from the
+first time it shows. It was not taken.

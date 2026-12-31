@@ -68,7 +68,11 @@ const otherExtension = {
 function createAreas() {
   return {
     settings: vi.fn(async (request: unknown) => ({ area: "settings", request })),
-    siteAccounts: vi.fn(async (request: unknown) => ({ area: "site-accounts", request })),
+    siteAccounts: vi.fn(async (request: unknown, from: "popup" | "page") => ({
+      area: "site-accounts",
+      request,
+      from,
+    })),
     transfer: vi.fn(async (request: unknown) => ({ area: "transfer", request })),
     service: vi.fn(async (request: unknown) => ({ area: "service", request })),
     diagnostics: vi.fn(async (request: unknown) => ({ area: "diagnostics", request })),
@@ -139,10 +143,18 @@ describe("background messages", () => {
 
   it("routes settings requests by their own type", async () => {
     const accounts = { version: 1, type: "settings.site-accounts", origin: "https://a.test" };
-    expect(await worker.send(popup, "settings", accounts)).toEqual({
-      area: "site-accounts",
-      request: accounts,
-    });
+    // The popup's search is told apart, as it runs before the settings page's (ADR 0080).
+    for (const [sender, from] of [
+      [popup, "popup"],
+      [options, "page"],
+      [page("/options.html#sync"), "page"],
+    ] as const)
+      // oxlint-disable-next-line no-await-in-loop
+      expect(await worker.send(sender, "settings", accounts)).toEqual({
+        area: "site-accounts",
+        request: accounts,
+        from,
+      });
     const save = { version: 1, type: "settings.save" };
     await worker.send(options, "settings", save);
     expect(worker.areas.settings).toHaveBeenCalledWith(save);

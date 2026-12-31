@@ -2,6 +2,7 @@
 import type { LocalSettings } from "@pateat/contracts";
 import * as v from "valibot";
 import type { VaultSyncReport } from "../connections/auto-sync";
+import type { PopupSearchReport } from "../vault/site-accounts";
 import type { VaultTimeoutReport } from "../vault/timeout";
 import type { SignInStep } from "../connections/runtime";
 import type { RefreshReport } from "../connections/sessions";
@@ -453,6 +454,10 @@ export function createDiagnosticsLog(options: {
           () => undefined,
         )
         .then((revision) => logger.log("settings.changed", { source, revision }));
+    },
+    /** The popup's search for the page's accounts; its account choice waits for it (ADR 0080). */
+    popupAccounts(search: PopupSearchReport) {
+      void logger.log("settings.popup-accounts", search);
     },
     login: createLoginReporter(logger),
     passkey(report: PasskeyRequestReport) {
