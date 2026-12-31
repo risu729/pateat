@@ -469,10 +469,14 @@ export function registerSettingsSyncTests() {
       expect(read.settings).toEqual(large);
     });
 
-    // Lustret passes a managed browser's body on as a stream, without its length.
+    // Lustret passes a managed browser's body on as a stream, without its length. A blob's own
+    // stream still tells its length; one that passed a transform does not.
     it.each([
       ["a body of known length", (text: string) => text],
-      ["a streamed body", (text: string) => new Blob([text]).stream()],
+      [
+        "a streamed body",
+        (text: string) => new Blob([text]).stream().pipeThrough(new TransformStream()),
+      ],
     ])("keeps the smaller body limit for a device's other requests, for %s", async (_, body) => {
       const device = await enrollOwner();
       const send = (path: string, bytes: number) =>
