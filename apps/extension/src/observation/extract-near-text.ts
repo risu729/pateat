@@ -51,6 +51,22 @@ const notNearElements = [
 
 export const notNear = `${liveRegions}, ${notNearElements}`;
 
+/** A radio button or checkbox, also one that the page draws itself. */
+const choice =
+  ":is(input[type='radio' i], input[type='checkbox' i], [role~='radio' i], [role~='checkbox' i])";
+
+/**
+ * Elements a sentence that states that a code was sent is never read from: {@link notNear}
+ * without a `<label>` that has no `for`, holds no control and stands beside no {@link choice}.
+ * United's code page writes "Enter the verification code sent to … via text." in one over its
+ * inputs (ADR 0027 amendment of 2026-12-31). Such a label often is a choice's text all the
+ * same, so its text counts for nothing else.
+ */
+const notSentence = `${liveRegions}, ${notNearElements.replace(
+  "label,",
+  `label:is([for], :has(button, input, meter, output, progress, select, textarea, ${choice}), :has(+ ${choice}), ${choice} + *),`,
+)}`;
+
 /** A live region announcing a page's step politely, without a role of its own. */
 const politeStep = `[aria-live='polite' i]:not(${["alert", "status", "log", "marquee", "timer"]
   .map((role) => `[role~='${role}' i]`)
@@ -403,8 +419,9 @@ function ownStatement(element: Element): string | undefined {
  * order, one parent further out at a time, until three are kept; `excluded` elements and
  * those inside them are left out, with `within`, no parent outside it is read, and
  * `read` live regions leave out none of their text. `most` keeps fewer than three; with
- * `before`, only elements before the anchor count, up to `sentDepth` parents and none that
- * holds more elements than one walk reads. With `statement`, the first
+ * `before`, only elements before the anchor count, also a label that belongs to no control
+ * ({@link notSentence}), up to `sentDepth` parents and none that holds more elements than one
+ * walk reads. With `statement`, the first
  * {@link ownStatement} met on the way counts too when no text kept says where a code comes
  * from.
  */
@@ -426,11 +443,12 @@ function nearTexts(
     statement?: boolean;
   } = {},
 ): string[] {
+  const leftOut = before ? notSentence : notNear;
   const notNearAbove = (element: Element) => {
-    let at = closestAcross(element, notNear);
+    let at = closestAcross(element, leftOut);
     while (at && read.has(at)) {
       const parent = composedParent(at);
-      at = parent && closestAcross(parent, notNear);
+      at = parent && closestAcross(parent, leftOut);
     }
     return at !== null;
   };
@@ -581,6 +599,16 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
 }
 
 /**
+ * A phone or card number whose digits but the last two to four are x's, as `XXXXXX1234`,
+ * `+1XXXXXX1234`, `XXX-XXX-1234` and `XXXX-1234`: where a code went, and no key (ADR 0027
+ * amendment of 2026-12-31). Three or more x's stand first, but for a country code, and no more
+ * letters or digits follow. Each further group needs its separator, so that a long run of x's
+ * is read once.
+ */
+const maskedNumber =
+  /(?<![\p{L}\p{N}-])(?:\+?\d{1,3}[- ]?)?(?:x{3,}|X{3,})(?:[- .](?:x{2,}|X{2,})){0,4}[- .]?\d{2,4}(?![\p{L}\p{N}]|-[\p{L}\p{N}])/gu;
+
+/**
  * Whether a text shows what may be a key or recovery code, as one printed whole or in
  * groups is: a word of ten or more letters and digits that holds both, such as an
  * unspaced setup key; two or more groups of four or five letters and digits joined by
@@ -589,8 +617,9 @@ function otherEntryField(area: Element, field: HTMLElement): boolean {
  * more words in a row of four letters and digits of which two or more mix both; or three
  * or more words in a row of four or five capitals and digits of which two or more hold a
  * letter. Invisible format characters, such as a zero-width
- * space inside a key, are read as nothing; an email address is not read at all; and
- * digits alone, such as a phone number after a word, never make one.
+ * space inside a key, are read as nothing; an email address is not read at all, nor is a
+ * number masked with x's up to its last digits ({@link maskedNumber}); and digits alone,
+ * such as a phone number after a word, never make one.
  */
 function keyLike(text: string): boolean {
   // An email address names where a code went, and is no key; digits alone, such as a
@@ -598,7 +627,8 @@ function keyLike(text: string): boolean {
   const normalized = text
     .replace(/\p{Cf}/gu, "")
     .normalize("NFKC")
-    .replace(/\S+@\S+/gu, " ");
+    .replace(/\S+@\S+/gu, " ")
+    .replace(maskedNumber, " ");
   const groups = normalized.match(
     /(?<![A-Za-z0-9-])[A-Za-z0-9]{4,5}(?:-[A-Za-z0-9]{4,5})+(?![A-Za-z0-9-])/gu,
   );
