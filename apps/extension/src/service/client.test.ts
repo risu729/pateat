@@ -63,18 +63,25 @@ describe("profile editor", () => {
     expect(init).toMatchObject({ method: "GET", credentials: "include", redirect: "manual" });
   });
 
-  it("refuses a profile's settings over the document limit without sending them", async () => {
-    const fetch = vi.fn();
+  it("sends a profile's settings at the document limit and refuses one byte more unsent", async () => {
+    const fetch = vi.fn(async (_url: URL, _init?: RequestInit) =>
+      Response.json({ error: "settings_conflict" }, { status: 409 }),
+    );
     vi.stubGlobal("fetch", fetch);
     const { client } = harness();
-    const over = exactSettings(
-      { ...createDefaultSettings(), connections: [] },
-      MAX_SETTINGS_DOCUMENT_BYTES + 1,
-    );
-    await expect(client.profileEditor?.save(ORIGIN, "profile", 1, over)).rejects.toMatchObject({
+    const save = (bytes: number) =>
+      client.profileEditor?.save(
+        ORIGIN,
+        "profile",
+        1,
+        exactSettings({ ...createDefaultSettings(), connections: [] }, bytes),
+      );
+    await expect(save(MAX_SETTINGS_DOCUMENT_BYTES + 1)).rejects.toMatchObject({
       reason: "settings-limit",
     });
     expect(fetch).not.toHaveBeenCalled();
+    await expect(save(MAX_SETTINGS_DOCUMENT_BYTES)).rejects.toMatchObject({ reason: "conflict" });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it.each([
