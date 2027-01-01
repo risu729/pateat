@@ -537,6 +537,8 @@ export const en = {
   "Filled from {{field}} (not saved yet)": "Filled from {{field}} (not saved yet)",
   "Remove the link for {{detail}}": "Remove the link for {{detail}}",
   "Filling…": "Filling…",
+  "Filled and sent. Pateat saves this choice once you are signed in.":
+    "Filled and sent. Pateat saves this choice once you are signed in.",
   "Filled. Check it and submit the form; Pateat saves this choice once you are signed in.":
     "Filled. Check it and submit the form; Pateat saves this choice once you are signed in.",
   "Nothing was filled. Reopen this popup and try again.":

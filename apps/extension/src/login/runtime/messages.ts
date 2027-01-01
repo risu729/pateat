@@ -487,6 +487,10 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
       )
         return false;
     }
+    if (request.stage === "press") {
+      if (!grant.presses || !(await detailFillCurrent(rt, request.fillId, grant))) return false;
+      await grant.keep();
+    }
     return detailFillCurrent(rt, request.fillId, grant);
   }
   const destinationCheck = v.safeParse(destinationCheckSchema, message);

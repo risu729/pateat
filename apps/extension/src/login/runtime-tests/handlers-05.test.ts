@@ -241,6 +241,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         expect(documentFills()[0]).toMatchObject({
           fields: [{ target: target("phone2"), value: "5678", secret: "detail" }],
         });
+        expect(documentFills()[0]).not.toHaveProperty("press");
         expect(cardReads(h).map(([request]) => request.fieldId)).toEqual(["identity.phone"]);
         expect(clicks("confirm")).toBe(0);
       }, 10_000);
@@ -662,7 +663,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
             },
           });
           h.fields.mockClear();
-          expect(await fill(h, asked.detail, otherItemId, fieldId)).toEqual({ ok: true });
+          expect(await fill(h, asked.detail, otherItemId, fieldId)).toEqual({
+            ok: true,
+            pressed: true,
+          });
           expect(popupFills()).toEqual([
             expect.objectContaining({
               path: "/confirm",
@@ -716,7 +720,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         it("fills it without asking on a site that does not ask", async () => {
           const askMasterPassword = vi.fn(async (_input: unknown) => "verified" as const);
           const h = await proposed({}, askMasterPassword);
-          expect(await fill(h, "card-number", otherItemId, "card.number")).toEqual({ ok: true });
+          expect(await fill(h, "card-number", otherItemId, "card.number")).toEqual({
+            ok: true,
+            pressed: true,
+          });
           expect(askMasterPassword).not.toHaveBeenCalled();
           expect(cardReads(h)).toEqual(["card.number"]);
           expect(popupFills()).toHaveLength(1);
@@ -724,7 +731,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         it("asks for the master password on a site that asks, then fills it", async () => {
           const askMasterPassword = vi.fn(async (_input: unknown) => "verified" as const);
           const h = await proposed(listed, askMasterPassword);
-          expect(await fill(h, "card-number", otherItemId, "card.number")).toEqual({ ok: true });
+          expect(await fill(h, "card-number", otherItemId, "card.number")).toEqual({
+            ok: true,
+            pressed: true,
+          });
           expect(askMasterPassword).toHaveBeenCalledOnce();
           expect(askMasterPassword.mock.calls[0]![0]).toMatchObject({
             item: { id: otherItemId, reprompt: true },
@@ -738,7 +748,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
             }),
           ]);
           // The login now holds the password: a second Fill asks nothing.
-          expect(await fill(h, "card-number", otherItemId, "card.number")).toEqual({ ok: true });
+          expect(await fill(h, "card-number", otherItemId, "card.number")).toEqual({
+            ok: true,
+            pressed: true,
+          });
           expect(askMasterPassword).toHaveBeenCalledOnce();
         }, 10_000);
         it.each([["closed" as const], ["unavailable" as const]])(
@@ -775,8 +788,8 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           await vi.waitFor(() => expect(askMasterPassword).toHaveBeenCalledOnce());
           expect(cardReads(h)).toEqual([]);
           answer("verified");
-          expect(await first).toEqual({ ok: true });
-          expect(await second).toEqual({ ok: true });
+          expect(await first).toEqual({ ok: true, pressed: true });
+          expect(await second).toEqual({ ok: true, pressed: true });
           expect(askMasterPassword).toHaveBeenCalledOnce();
           expect(popupFills()).toHaveLength(2);
         }, 10_000);
@@ -833,7 +846,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
             ],
           },
         });
-        expect(await fill(h, "card-expiry", otherItemId, "card.expMonth")).toEqual({ ok: true });
+        expect(await fill(h, "card-expiry", otherItemId, "card.expMonth")).toEqual({
+          ok: true,
+          pressed: true,
+        });
         // Each select gets only its own part, checked as settable before the fill.
         expect(popupFills()).toEqual([
           expect.objectContaining({

@@ -647,7 +647,7 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
             },
             popup,
           ),
-        ).toEqual({ ok: true });
+        ).toEqual({ ok: true, pressed: true });
         expect(popupFills()).toHaveLength(1);
       },
     );

@@ -93,6 +93,17 @@ export function registerPopupDetailCases({
     expect(client.saveSettings).not.toHaveBeenCalled();
   });
 
+  test("a Fill that the page's button was pressed after says so", async () => {
+    const { client } = store();
+    const details = withDetails({ offer: birthOffer });
+    details.fill.mockResolvedValue({ ok: true, pressed: true });
+    await mount(client, "https://bank.example/login", noChoice(), false, undefined, details);
+    await userEvent.click(page.getByRole("button", { name: "Fill" }));
+    await expect
+      .element(page.getByText("Filled and sent. Pateat saves this choice once you are signed in."))
+      .toBeVisible();
+  });
+
   test("a Fill that filled nothing says why", async () => {
     const { client } = store();
     const details = withDetails({ offer: birthOffer });

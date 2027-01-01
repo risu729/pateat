@@ -416,7 +416,7 @@ describe("a secret question's answer from the login item's field named as the qu
         },
         popup,
       ),
-    ).toEqual({ ok: true });
+    ).toEqual({ ok: true, pressed: true });
     fake.state.present = new Set(["logout"]);
     fake.state.observedPath = "/home";
     fake.state.pageUrl = `${origin}/home`;

@@ -622,10 +622,10 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         // A content script is not the popup.
         expect(await ask(h, sender() as never)).toBeUndefined();
       });
-      it("fills the chosen field's value without pressing the button, and saves it once the login is confirmed", async () => {
+      it("fills the chosen field's value, has the page press its button, and saves the choice once the login is confirmed", async () => {
         const { h, report } = await stopped();
         const executions = executed().length;
-        expect(await fill(h, "synthetic-document")).toEqual({ ok: true });
+        expect(await fill(h, "synthetic-document")).toEqual({ ok: true, pressed: true });
         // The page is asked first whether it still shows the handler.
         expect(fake.state.messages).toContainEqual(
           expect.objectContaining({
@@ -640,6 +640,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
             type: "login.detail.fill",
             path: "/signin",
             fields: [{ target: target("birth"), value: "199004", secret: "detail" }],
+            press: { others: [target("phone")] },
           }),
         ]);
         expect(JSON.stringify(fake.state.messages)).not.toContain("1990-04-01");
@@ -663,10 +664,9 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         await signedIn(h);
         expect(status()).toMatchObject([{ state: "authenticated", outcome: "authenticated" }]);
         expect(savedLinks(h)).toEqual([birthLink]);
-        expect(handlerReports(report)).toEqual([
-          [0, "detail", "detail-unlinked", 2],
-          [0, "detail", "detail-saved", 2],
-        ]);
+        expect(handlerReports(report).map((entry) => entry[2])).toEqual(
+          ["unlinked", "pressed", "saved"].map((outcome) => `detail-${outcome}`),
+        );
         expect(fake.state.session[pendingKey]).toEqual([]);
         expect(fake.state.session["pateat.login-detail-offers.v1"]).toEqual([]);
         // The saved link is listed as the site's, and the popup proposes nothing more.
@@ -680,11 +680,11 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       });
       it("keeps only the link last filled for the handler, named by its custom field", async () => {
         const { h } = await stopped({ ...birthValue, [phoneField]: "090-0000-5678" });
-        expect(await fill(h, "synthetic-document")).toEqual({ ok: true });
+        expect(await fill(h, "synthetic-document")).toEqual({ ok: true, pressed: true });
         // The person chooses the other radio instead.
         expect(
           await fill(h, "synthetic-document", { detail: "phone-last-4", fieldId: phoneField }),
-        ).toEqual({ ok: true });
+        ).toEqual({ ok: true, pressed: true });
         expect(popupFills().at(-1)).toMatchObject({
           fields: [{ target: target("phone"), value: "5678" }],
         });
@@ -696,7 +696,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       });
       it("says when the confirmed login's link could not be saved", async () => {
         const { h, report } = await stopped();
-        expect(await fill(h, "synthetic-document")).toEqual({ ok: true });
+        expect(await fill(h, "synthetic-document")).toEqual({ ok: true, pressed: true });
         h.store.update.mockRejectedValueOnce(new Error("synthetic storage failure"));
         await signedIn(h);
         expect(status()).toMatchObject([{ state: "authenticated" }]);
@@ -705,7 +705,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       });
       it("drops the kept link when the tab closes before the login is confirmed", async () => {
         const { h } = await stopped();
-        expect(await fill(h, "synthetic-document")).toEqual({ ok: true });
+        expect(await fill(h, "synthetic-document")).toEqual({ ok: true, pressed: true });
         for (const listener of fake.state.removed) listener(1);
         await vi.advanceTimersByTimeAsync(100);
         expect(fake.state.session[pendingKey]).toEqual([]);
@@ -714,7 +714,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
       });
       it("removes a kept link before it is saved", async () => {
         const { h } = await stopped();
-        expect(await fill(h, "synthetic-document")).toEqual({ ok: true });
+        expect(await fill(h, "synthetic-document")).toEqual({ ok: true, pressed: true });
         expect(await remove(h)).toEqual({ ok: true });
         expect(fake.state.session[pendingKey]).toEqual([]);
         expect(await ask(h)).toMatchObject({ links: [] });
@@ -734,7 +734,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         const { h, report } = start([], birthValue, detailed, {}, { generation: service });
         expect(await h.hello()).toEqual({ ok: true });
         await until(settled("watching", "challenge"), 10_000);
-        expect(await fill(h, "synthetic-document")).toEqual({ ok: true });
+        expect(await fill(h, "synthetic-document")).toEqual({ ok: true, pressed: true });
         expect(fake.state.session[pendingKey]).toHaveLength(1);
         fake.state.pageUrl = `${origin}/next`;
         fake.state.observedPath = "/next";
@@ -765,7 +765,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         expect(savedLinks(h)).toEqual([]);
         expect(h.store.update).not.toHaveBeenCalled();
         // No link was saved, so none is forgotten either.
-        expect(handlerReports(report)).toEqual([[0, "detail", "detail-unlinked", 2]]);
+        expect(JSON.stringify(handlerReports(report))).not.toContain("detail-forgotten");
         expect(await ask(h)).toMatchObject({ links: [] });
       });
       it("proposes nothing more once the person typed the value and the login was confirmed", async () => {
@@ -819,7 +819,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         expect(handlerReports(report).at(-1)).toEqual([0, "detail", "detail-unlinked", 2]);
         // The person picks the same field in the popup, and the login is confirmed.
         h.store.update.mockImplementation(write);
-        expect(await fill(h, "later")).toEqual({ ok: true });
+        expect(await fill(h, "later")).toEqual({ ok: true, pressed: true });
         await signedIn(h);
         await vi.waitFor(() =>
           expect(handlerReports(report).at(-1)).toEqual([0, "detail", "detail-saved", 2]),

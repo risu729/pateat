@@ -177,6 +177,7 @@ describe("problem report contract (ADR 0066)", () => {
       "detail-unreadable",
       "detail-unavailable",
       "detail-unfit",
+      "detail-not-pressed",
     ])
       expect(accepts(problemReportSchema, info("login.handler", { kind: "detail", outcome }))).toBe(
         true,

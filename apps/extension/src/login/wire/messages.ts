@@ -508,12 +508,17 @@ export const charactersRequestSchema = v.strictObject({
   positions: characterPositionsSchema,
 });
 
-/** Authorizes only the destinations of a pending popup detail fill, never a login step. */
+/**
+ * Authorizes a pending popup detail fill and its destinations, never a login step: right before
+ * it types (`type`), and right before it presses the page's button (`press`), when the background
+ * keeps the chosen link too.
+ */
 export const detailAuthorizeSchema = v.strictObject({
   version: v.literal(1),
   type: v.literal("login.detail.authorize"),
   token: id,
   fillId: id,
+  stage: v.picklist(["type", "press"]),
   destinations: v.pipe(v.array(v.pipe(v.string(), v.maxLength(8192))), v.maxLength(32)),
 });
 /**

@@ -510,6 +510,7 @@ export const PROBLEM_INFO_LINES = {
   // A page handler Pateat did not run, so a code or button left to the person is told
   // apart from one Pateat filled (#1381), and a `detail` handler that filled nothing, so
   // a personal-detail page left to the person is told apart from one never entered.
+  // So is the button the popup's fill left to the person.
   "login.handler": [
     "not-shown",
     "shown-again",
@@ -522,6 +523,7 @@ export const PROBLEM_INFO_LINES = {
     "detail-unreadable",
     "detail-unavailable",
     "detail-unfit",
+    "detail-not-pressed",
     "no-code-wait",
   ],
   // A wait for a code sent to the person that could not be registered, brought no code
