@@ -497,7 +497,8 @@ login took the `password` route instead.
   `password` or a TOTP code, and end with an `advance`
   (`identifierLayoutAfter`). Generation derives a click's `advance` from a page
   whose filled fields are all identifiers and that shows no password or code
-  input beside them. Once the login is watched it may still type the item's TOTP
+  input beside them. Once the login is watched without having answered a
+  passkey at its stop, it may still type the item's TOTP
   into a page that asks for an authenticator app's code, as any watched login
   may
   ([ADR 0027 amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)).
@@ -801,12 +802,12 @@ handlers. The rest of the rule stays.
 
 After "CONTINUE", the login enters these handlers as any login without a
 password does (ADR 0036): a code page that shows then gets the item's code, or a
-linked detail is filled. What it must not do stays out of reach, since a login
-with a stop types no password: a `password` handler is never pressed, and a
-button that has a code sent needs a password filled before it. At the stop
-itself only a `passkey` handler is entered, before the page's request was
-answered. A login could already hold such handlers, when the judge added one
-while it ran.
+linked detail is filled, a PIN linked from a custom field included. What it must
+not do stays out of reach, since a login with a stop types no password: a
+`password` handler is never pressed, and a button that has a code sent needs a
+password filled before it. At the stop itself only a `passkey` handler is
+entered, before the page's request was answered. A login could already hold such
+handlers, when the judge added one while it ran.
 
 **Limit.** A handler that shows after the answer at the stop is left to the
 person, as before. So a login that leads straight to the page with "VERIFY" ends
