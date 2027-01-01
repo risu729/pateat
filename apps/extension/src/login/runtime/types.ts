@@ -34,7 +34,12 @@ import { type EntryMiss, type OtherMiss } from "../../page/account-list";
 import { type SignInDecision } from "../sign-in-state";
 import type { ConditionalDecision } from "../../passkeys/runtime";
 import { type MoveMiss, type AccountSource } from "./report";
-import { type PairedQuestion, type PendingChoice, type PickedAccount } from "./session-schemas";
+import {
+  type DetailOffer,
+  type PairedQuestion,
+  type PendingChoice,
+  type PickedAccount,
+} from "./session-schemas";
 
 export /**
  * The sign-in state of ADR 0029 for a page no check explained, and whether a later reading
@@ -338,6 +343,12 @@ export type Execution = {
    * into read from, by handler (ADR 0061), also in its later documents (`keepAnswers`).
    */
   answers?: Map<number, DetailSourceField>;
+  /**
+   * The `detail` handler the watched login enters next, as the vault took the master password
+   * it stopped for (ADR 0061 amendment of 2027-01-01), and the fill alone for a login that may
+   * not enter it. Kept only until then.
+   */
+  unlocked?: { handler: number; offer: DetailOffer; fill: () => Promise<void> };
   /**
    * The fields that give a birth date or phone number without a link, by the candidates and
    * the vault they were read from (ADR 0061). Never a value.

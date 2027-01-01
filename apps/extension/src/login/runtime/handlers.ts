@@ -26,7 +26,7 @@ import { readSignInState, reconcileBounded } from "./sign-in";
 import { current, report, change, reportHandlerMiss } from "./attempt";
 import { type LoginReport, unfilledDetails } from "./report";
 import { detailInput, asksAnotherQuestion, forgetDetail, offerDetails } from "./detail-fill";
-import { popupDetailFill } from "./detail-popup";
+import { goOnOnceUnlocked } from "./detail-reprompt";
 import { allowed } from "./plan-2";
 import {
   choseDestination,
@@ -99,7 +99,8 @@ const otherMethods: ReadonlySet<LoginHandler["kind"]> = new Set([
  * again here, before the login settled: the page is held as while its button still shows
  * (ADR 0027), since the button may show again for a moment before the site moves on.
  * While watched, only a `totp` handler not entered yet is, its code field empty on a page
- * that names an authenticator app (`watched-totp-code`, ADR 0027 amendment of 2026-11-17). In
+ * that names an authenticator app (`watched-totp-code`, ADR 0027 amendment of 2026-11-17), a
+ * `sent-code` one the person's choice led to, or the `unlocked` `detail` one (ADR 0061). In
  * place of a sent code's page whose button still shows, the page must refuse no code (`next-code`).
  * A `sent-code` handler is entered only on a page whose words around its empty code field
  * say the code was sent (`sent-code`), and with the login's wait for the code (ADR 0092). A
@@ -121,6 +122,8 @@ export async function enterHandler(
   run: Execution,
   path: string,
   stop?: HandlerStop,
+  /** The one `detail` handler a watched login enters (`enterUnlocked`). */
+  unlocked?: number,
 ): Promise<boolean | "held"> {
   // A hand-off types its identifier alone, so it enters no handler (#1847).
   if (run.metadata.ssoHandoff) return false;
@@ -245,7 +248,8 @@ export async function enterHandler(
   // app's code its page asks for after the person's own step (ADR 0027 amendment of
   // 2026-11-17); the page is otherwise the person's, so nothing else is entered or refused.
   // It enters a `sent-code` handler too once it left the choice of the code's address to the
-  // person (ADR 0092 amendment of 2026-12-24).
+  // person (ADR 0092 amendment of 2026-12-24), and alone the `detail` handler whose master
+  // password the vault just took (`enterUnlocked`, ADR 0061 amendment of 2027-01-01).
   const watching = run.metadata.state === "watching";
   const watchedKinds = watchedCodeKinds(rt, run);
   // A sent code's page that now asks for an authenticator app's code in the same input is the
@@ -293,7 +297,7 @@ export async function enterHandler(
         handler.kind !== "sent-code" &&
         !run.metadata.handlers.some((entered) => entered.index === index)) ||
       (watching &&
-        (!watchedKinds.has(handler.kind) ||
+        ((unlocked === undefined ? !watchedKinds.has(handler.kind) : index !== unlocked) ||
           run.metadata.handlers.some((entered) => entered.index === index))) ||
       (run.metadata.signInFill === true &&
         (handler.kind !== "detail" ||
@@ -800,6 +804,8 @@ export async function enterHandler(
   if (!fresh) {
     const refused = refusal(shown[0]!)!;
     reportHandler(shown[0]!, refused);
+    // The page is the person's already, and the popup offers its details.
+    if (unlocked !== undefined) return true;
     // The popup proposes the vault fields that could give the details (ADR 0061), and a
     // link whose value the page asked for again is not used again.
     const handler = shown[0]!.handler;
@@ -813,24 +819,10 @@ export async function enterHandler(
       await offerDetails(rt, run, handler, shown[0]!.index);
     await challenge();
     // The linked value's item waits for the master password (owner, 2026-10-23 21:50
-    // UTC): the window asks, and once the vault accepts it the value is filled as the
-    // popup's Fill fills it, leaving the button to the person.
+    // UTC): the window asks, and once the vault accepts it the login goes on here.
     const wait = detailWaits.get(shown[0]!.index);
     if (refused === "detail-reprompt" && wait && !stop)
-      void popupDetailFill(
-        rt,
-        {
-          version: 1,
-          type: "login.detail.fill",
-          tabId: run.live.document.tabId,
-          documentId: run.live.document.documentId,
-          detail: wait.detail,
-          connectionId: run.metadata.account.connectionId,
-          itemId: wait.itemId,
-          fieldId: wait.fieldId,
-        },
-        { targets: wait.targets, ...(wait.proposed ? { proposed: true } : {}) },
-      ).catch(() => undefined);
+      void goOnOnceUnlocked(rt, run, wait, shown[0]!.index).catch(() => undefined);
     return true;
   }
   // A sent code needs the login's wait (ADR 0092).
@@ -898,7 +890,7 @@ export async function enterHandler(
   const entered = transitionLoginAttempt(run.metadata, event);
   if (entered.state !== "ready" || entered.handlers.length === run.metadata.handlers.length) {
     reportHandler(fresh, "no-room");
-    if (run.metadata.signInFill) return false;
+    if (run.metadata.signInFill || unlocked !== undefined) return false;
     await challenge();
     return true;
   }

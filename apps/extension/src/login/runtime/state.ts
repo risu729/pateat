@@ -538,6 +538,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
   /** By tab: the `detail` handler its login stopped at for want of a link (ADR 0061). */
   const detailOffers = new Map<number, DetailOffer>();
 
+  /** The offers the person pressed the popup's **Fill** for, whose login enters nothing then. */
+  const personFills = new WeakSet<DetailOffer>();
+
   /**
    * The popup's last card guess for an offer's input (ADR 0061), by attempt, document and
    * input: its key (the settings revision, vault snapshot, candidates and a digest of the
@@ -771,6 +774,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     unsavedBlocks,
     detailOffers,
     detailFills,
+    personFills,
     cardGuesses,
     pendingDetails,
     refusedDetails,

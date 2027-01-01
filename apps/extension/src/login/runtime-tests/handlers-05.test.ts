@@ -233,17 +233,20 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           ]),
         );
         expect(await h.hello()).toEqual({ ok: true });
-        await vi.waitFor(() => expect(documentFills()).toHaveLength(1));
-        expect(handlerReports(report)).toEqual([[0, "detail", "detail-reprompt", 2]]);
+        await vi.waitFor(() => expect(clicks("confirm")).toBe(1), { timeout: 6_000 });
+        expect(handlerReports(report)).toEqual([
+          [0, "detail", "detail-reprompt", 2],
+          [0, "detail", "entered", 2],
+        ]);
         expect(askMasterPassword.mock.calls[0]![0]).toMatchObject({
           item: { id: otherItemId, reprompt: true },
         });
-        expect(documentFills()[0]).toMatchObject({
-          fields: [{ target: target("phone2"), value: "5678", secret: "detail" }],
-        });
-        expect(documentFills()[0]).not.toHaveProperty("press");
+        expect(status()).toMatchObject([{ handlers: [{ index: 0, field: 1 }] }]);
+        expect(detailFills().map((entry) => entry.values)).toEqual([
+          [{ slot: "detail", value: "5678", secret: "detail" }],
+        ]);
+        expect(documentFills()).toEqual([]);
         expect(cardReads(h).map(([request]) => request.fieldId)).toEqual(["identity.phone"]);
-        expect(clicks("confirm")).toBe(0);
       }, 10_000);
       it("reads nothing when the site starts to ask between the input's choice and its fill", async () => {
         onClick({ login: { path: "/confirm", present: ["card", "confirm"] }, confirm: toHome });

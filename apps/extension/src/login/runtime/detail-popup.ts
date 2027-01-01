@@ -621,6 +621,9 @@ export async function popupDetailFill(
     tabAttempt(rt, request.tabId)?.id !== offer.attemptId
   )
     return { ok: false, reason: "document-gone" };
+  // From here on the page is the person's: its login, which may wait for the master password
+  // for its own value, fills and presses nothing there (ADR 0061 amendment of 2027-01-01).
+  if (within.targets === undefined) rt.personFills.add(offer);
   const field = offer.fields.find(
     (entry) =>
       entry.detail === request.detail &&
