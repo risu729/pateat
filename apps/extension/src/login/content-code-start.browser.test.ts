@@ -134,17 +134,19 @@ const execute = (step: Record<string, unknown>, rest: Record<string, unknown>) =
     },
     ...rest,
   });
-const fillCode = (kind: "sent-code" | "totp", field = "code") =>
-  execute(
-    { kind: "fill", effect: "prepare", fields: [{ slot: kind, target: id(field) }] },
+const fillCode = (kind: "sent-code" | "totp" | "step-totp", field = "code") => {
+  const slot = kind === "step-totp" ? "totp" : kind;
+  return execute(
+    { kind: "fill", effect: "prepare", fields: [{ slot, target: id(field) }] },
     {
-      values: [{ slot: kind, value: "482913", secret: "otp" }],
+      values: [{ slot, value: "482913", secret: "otp" }],
       code: { submit: id("go") },
       account: { username: "person@example.com" },
       codeStart: kind,
     },
   );
-const pressCode = (kind: "sent-code" | "totp") =>
+};
+const pressCode = (kind: "sent-code" | "totp" | "step-totp") =>
   execute({ kind: "click", target: id("go"), purpose: "submit" }, { values: [], codeStart: kind });
 const announced = () => sent.flatMap((message) => (message["start"] ? [message["start"]] : []));
 
@@ -581,5 +583,50 @@ describe("a code page and a sign-in form swapped in place (ADR 0049 of 2026-12-2
     await swap(codePage());
     await vi.advanceTimersByTimeAsync(5_000);
     expect(announced()).toEqual(before);
+  });
+});
+
+describe("the code of a login whose first step types it alone (ADR 0049 of 2027-01-01)", () => {
+  const field = () => document.querySelector<HTMLInputElement>("#code")!;
+
+  it.each<[string, Parameters<typeof codePage>[0]]>([
+    ["names an authenticator app", { words: app }],
+    ["says nothing of where the code comes from", { words: "Enter the code." }],
+    ["shows a search box", { words: app, extra: '<input type="search" aria-label="Search">' }],
+    [
+      "shows a price in its footer",
+      { words: app, extra: "</main><footer><p>Plans from $5</p></footer><main>" },
+    ],
+    ["has its button in another form", { words: app, press: `</form><form>${button}` }],
+  ])("goes in, and its button is pressed, where the page %s", async (_, parts) => {
+    await show(codePage(parts), []);
+    const pressed = vi.fn();
+    document.querySelector("#go")!.addEventListener("click", pressed);
+    expect(await fillCode("step-totp")).toMatchObject({ ok: true });
+    expect(field().value).toBe("482913");
+    expect(await pressCode("step-totp")).toMatchObject({ ok: true });
+    expect(pressed).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, Parameters<typeof codePage>[0], string]>([
+    ["says it mailed the code", { words: mailed }, "code-sent"],
+    ["approves a transfer", { words: `${app} Approve the transfer to Taro.` }, "code-page"],
+    ["shows an amount beside it", { words: `${app} Total: ¥5,000` }, "code-page"],
+    ["names another person", { words: app, extra: "<h2>other@example.com</h2>" }, ""],
+  ])("stays out where the page %s", async (_, parts, detail) => {
+    await show(codePage(parts), []);
+    expect(await fillCode("step-totp")).toMatchObject({
+      ok: false,
+      mutation: "none",
+      ...(detail ? { detail } : { reason: "wrong-account" }),
+    });
+    expect(field().value).toBe("");
+  });
+
+  it("gets no press once the page shows an amount", async () => {
+    await show(codePage({ words: app }), []);
+    expect(await fillCode("step-totp")).toMatchObject({ ok: true });
+    document.querySelector("form")!.insertAdjacentHTML("beforeend", "<p>¥5,000</p>");
+    expect(await pressCode("step-totp")).toMatchObject({ ok: false, detail: "code-page" });
   });
 });

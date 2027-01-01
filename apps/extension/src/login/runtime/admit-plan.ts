@@ -19,7 +19,7 @@ import { manualAuthorizationCurrent } from "./manual-scope";
 import { dropSitePick } from "./admit-unfit";
 import { planFor } from "./plan";
 import { sentRouteMiss } from "./sent-miss";
-import { passwordStart } from "./steps";
+import { secretStart } from "./steps";
 import type { PickedAccount } from "./session-schemas";
 import type { AdmitStartContext } from "./admit-context";
 import type { Runtime } from "./state";
@@ -146,8 +146,11 @@ export async function planStart(
     const fresh = !ctx.previous && ctx.handler === undefined;
     const onList = ctx.chooser !== undefined && !ctx.shownBranch;
     // A login that only fills presses nothing on a list, so it needs no account there.
+    const startsAt = (slot: "password" | "totp") =>
+      fresh && !onList ? secretStart(route, ctx.live.path, from, slot) : [];
     const place = {
-      beside: fresh && !onList ? passwordStart(route, ctx.live.path, from) : [],
+      beside: startsAt("password"),
+      codes: startsAt("totp"),
       list: fresh && onList && !fill && ctx.document.frameId === 0,
       moved: !ctx.previous,
     };

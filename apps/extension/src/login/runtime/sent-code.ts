@@ -526,8 +526,8 @@ export async function sentCodeValue(
  * no watch of their typing ran there, the page no longer says a code was sent, as after
  * the person switched it to an authenticator app's code, the code holds a letter and
  * its input takes digits only (`code-letters`), or the page of a login that started there
- * now asks for more than a sign-in's code (`code-page`) or names no authenticator app any
- * more (`code-unnamed`). The page is left to them as `challenge`, and the code teaches
+ * now asks for more than a sign-in's code (`code-page`), names no authenticator app any
+ * more (`code-unnamed`) or says that it sent the code to the person (`code-sent`). The page is left to them as `challenge`, and the code teaches
  * nothing. False for another failure.
  */
 export async function sentCodeRefused(
@@ -540,6 +540,7 @@ export async function sentCodeRefused(
   if (
     detail !== "code-typed" &&
     detail !== "code-not-sent" &&
+    detail !== "code-sent" &&
     detail !== "code-unwatched" &&
     detail !== "code-letters" &&
     detail !== "code-page" &&

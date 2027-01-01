@@ -60,7 +60,13 @@ const page = (shown: string, extra = "") => `<form method="post">
 
 const accounts = ["a@example.com", "b@example.com"];
 /** Asks the page as the background does; `usernames` are the matching items' own. */
-async function ask(usernames = accounts, waitMs = 6_000, list = false): Promise<unknown> {
+async function ask(
+  usernames = accounts,
+  waitMs = 6_000,
+  list = false,
+  beside: "beside" | "codes" = "beside",
+  more: Record<string, unknown> = {},
+): Promise<unknown> {
   if (!uninstall) {
     uninstall = installLoginContent();
     await vi.advanceTimersByTimeAsync(200);
@@ -75,7 +81,9 @@ async function ask(usernames = accounts, waitMs = 6_000, list = false): Promise<
         type: "login.site.account",
         token: sent.find((entry) => typeof entry["token"] === "string")?.["token"],
         path: pagePath(),
-        ...(list ? { targets: [], list } : { targets, beside: [{ by: "id", value: "i0118" }] }),
+        ...(list
+          ? { targets: [], list }
+          : { targets, [beside]: [{ by: "id", value: "i0118" }], ...more }),
         usernames,
       },
       { id: "synthetic-extension" },
@@ -183,6 +191,59 @@ describe("the address a page shows beside its password (ADR 0028 amendment of 20
     Reflect.deleteProperty(window, Symbol.for("pateat.siteValues"));
     expect(await ask()).toEqual({ ok: false, spent: true });
   });
+});
+
+/** Microsoft's page that asks for the authenticator app's code again (#2665). */
+const codePage = (shown: string, extra = "") => `<form method="post">
+  <div id="displayName">${shown}</div><div role="heading" aria-level="1">Enter code</div>
+  <p>Enter the code displayed in the authenticator app on your mobile device</p>
+  <input type="tel" id="i0118" name="otc" maxlength="6" inputmode="numeric"
+    autocomplete="one-time-code" aria-label="Enter code">${extra}
+  <a href="#another">Sign in another way</a><button id="verify">Verify</button></form>`;
+
+describe("the address a page shows beside its code (ADR 0028 amendment of 2027-01-01)", () => {
+  const askCode = () => ask(accounts, 6_000, false, "codes");
+
+  it("picks the one item whose username it equals", async () => {
+    document.body.innerHTML = codePage("b@example.com");
+    expect(await askCode()).toEqual({ ok: true, index: 1 });
+  });
+
+  it("does not take the inputs of a code split into digits for a field to type in", async () => {
+    document.body.innerHTML = codePage(
+      "b@example.com",
+      `<input maxlength="1" inputmode="numeric" aria-label="Digit">`.repeat(5),
+    ).replace('type="tel" id="i0118" name="otc" maxlength="6"', 'id="i0118" maxlength="1"');
+    expect(await askCode()).toEqual({ ok: true, index: 1 });
+  });
+
+  it("picks none where the code was mailed to it, or the page does not say where it comes from", async () => {
+    const said = "Enter the code displayed in the authenticator app on your mobile device";
+    document.body.innerHTML = codePage("b@example.com").replace(
+      said,
+      "We sent a code to your email.",
+    );
+    expect(await askCode()).toEqual({ ok: false, spent: true });
+    leave();
+    document.body.innerHTML = codePage("b@example.com").replace(said, "");
+    expect(await askCode()).toEqual({ ok: false, spent: true });
+  });
+
+  it.each([
+    ["another field to type in", "a@example.com", `<input type="text" name="nickname">`],
+    ["two addresses", "a@example.com or b@example.com", ""],
+    ["no address", "", ""],
+  ])("picks none where it shows %s", async (_name, shown, extra) => {
+    document.body.innerHTML = codePage(shown, extra);
+    expect(await askCode()).toEqual({ ok: false, spent: true });
+  });
+});
+
+it("reads the address beside a password whose form keeps a hidden code input", async () => {
+  document.body.innerHTML = page("b@example.com", '<input id="code" style="display:none">');
+  expect(
+    await ask(accounts, 6_000, false, "beside", { codes: [{ by: "id", value: "code" }] }),
+  ).toEqual({ ok: true, index: 1 });
 });
 
 /** Microsoft's list: a row for each remembered account, then the one for another account. */

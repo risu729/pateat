@@ -448,13 +448,13 @@ export async function choose(
     : ownLogins(snapshot, found.candidates);
   if (candidates.length > 1) {
     // The account the page itself put into the recipe's account input picks one of them,
-    // shows beside the password a login starts at, or lists alone, for this document and the
+    // shows beside the password or code a login starts at, or lists alone, for this document and the
     // login it starts only, and is never saved (ADR 0028 amendments of 2026-10-23 and
     // 2026-12-25). It is kept as a pick, which the login's later pages use.
     const picked = rt.picked.get(live.document.tabId);
     const shown =
       signInPermission(snapshot.snapshot.settings, live).permission === "auto" &&
-      (place.list || place.targets.length + (place.beside?.length ?? 0) > 0) &&
+      (place.list || [place.targets, place.beside, place.codes].some((inputs) => inputs?.length)) &&
       !live.siteAsked
         ? await siteAccount(rt, snapshot, live, candidates, place)
         : undefined;
@@ -621,7 +621,7 @@ export async function siteAccount(
   snapshot: Extract<SettingsResponse, { ok: true }>,
   live: LiveDocument,
   candidates: readonly LiveSiteCandidate[],
-  { targets, beside, list }: AccountPlace,
+  { targets, beside, codes, list }: AccountPlace,
 ): Promise<LiveSiteCandidate | undefined> {
   if (candidates.length > 32) return undefined;
   const settingsValue = snapshot.snapshot.settings;
@@ -651,6 +651,7 @@ export async function siteAccount(
         targets: list ? [] : targets.slice(0, 8),
         ...(list ? { list: true as const } : {}),
         ...(beside?.length ? { beside: beside.slice(0, 8) } : {}),
+        ...(codes?.length ? { codes: codes.slice(0, 8) } : {}),
         usernames,
       }).catch(() => undefined),
     );

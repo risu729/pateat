@@ -414,25 +414,26 @@ export const codeStartKind = (
   (["sent-code", "totp"] as const).find(
     (kind) => codeStartMiss({ targets: [target] }, kind) === undefined,
   );
+/** How a login came to type the code it starts with (`codeStart` of `login.execute`). */
+type CodeStartKind = Exclude<StartHandlerKind, "passkey"> | "moved-totp" | "step-totp";
 /** Why the code of a login that started at `field` must not go in now, as a fixed code. */
 export function codeFillMiss(
   field: HTMLInputElement,
-  kind: Exclude<StartHandlerKind, "passkey"> | "moved-totp",
+  kind: CodeStartKind,
   button?: LoginTarget,
 ): "code-typed" | "code-not-sent" | "code-sent" | "code-unnamed" | "code-page" | undefined {
   const inputs = splitCodeOf(field, writable) ?? [field];
   if (inputs.some((input) => input.value !== "")) return "code-typed";
-  if (kind === "moved-totp") {
-    // The password led here, so a page that names no source asks for the app's code, as after
-    // any step; one that says it sent the code never does (ADR 0022 amendment of 2026-12-25).
+  if (kind === "moved-totp" || kind === "step-totp") {
+    // The password led here, or the page was learned as asking for the app's code, so one that
+    // names no source asks for it, as after any step; one that says it sent the code never does
+    // (ADR 0022 amendment of 2026-12-25).
     if (codeFieldSource(field) === "sent") return "code-sent";
   } else if (
     codeFieldSource(field, { statement: false }) !== (kind === "totp" ? "authenticator" : "sent")
   )
     return kind === "totp" ? "code-unnamed" : "code-not-sent";
-  return codePageMiss(field, button && matches(button)[0], kind === "moved-totp")
-    ? "code-page"
-    : undefined;
+  return codePageMiss(field, button && matches(button)[0], kind) ? "code-page" : undefined;
 }
 export type CodePageMiss = "text-input" | "approval" | "amount";
 /**
@@ -441,18 +442,27 @@ export type CodePageMiss = "text-input" | "approval" | "amount";
  * for something else too; `approval`, its words say the code approves something else, as a
  * transfer or a changed address; `amount`, it shows an amount, as a payment to confirm.
  * Read again just before the code goes in and before its button is pressed, since the code
- * may come minutes after the start. With `moved`, the login's own password just led to the
+ * may come minutes after the start. For `moved-totp`, the login's own password just led to the
  * page, so an amount counts only in the code's own form, the headings and the words at the
  * field, not elsewhere, as an advert's (`codeShowsAmount`, ADR 0022 amendment of 2026-12-26).
+ * For `step-totp` too, whose form was also learned with the page's other inputs, so those do
+ * not count.
  */
 export function codePageMiss(
   field: HTMLInputElement,
   button?: Element,
-  moved = false,
+  kind?: CodeStartKind,
 ): CodePageMiss | undefined {
-  if (typesText(splitCodeOf(field, writable) ?? [field])) return "text-input";
+  if (kind !== "step-totp" && typesText(splitCodeOf(field, writable) ?? [field]))
+    return "text-input";
   if (codeApprovesOther(field, button)) return "approval";
-  return (moved ? codeShowsAmount(field) : pageShowsAmount(document)) ? "amount" : undefined;
+  return (
+    kind === "moved-totp" || kind === "step-totp"
+      ? codeShowsAmount(field)
+      : pageShowsAmount(document)
+  )
+    ? "amount"
+    : undefined;
 }
 /**
  * What a login could start at on the page now: `step`, a first or later step or a list, or

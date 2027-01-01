@@ -530,7 +530,7 @@ async function noteCodeTyped(rt: Runtime, page: MovedCodePage): Promise<boolean>
   if (!stored) return false;
   const incognito = page.live.incognito === true;
   page.startsBefore = codeStartOf(rt, marked.account.origin, incognito);
-  await holdCodeStarts(rt, marked, incognito);
+  await holdCodeStarts(rt, marked, incognito, true);
   return true;
 }
 

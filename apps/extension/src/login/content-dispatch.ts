@@ -1,7 +1,7 @@
 import * as v from "valibot";
 import { ssoBridged } from "./content-sso-bridge";
 import { browser } from "wxt/browser";
-import { shownPasswordAccount } from "../page/accounts";
+import { shownSecretAccount } from "../page/accounts";
 import { pressElement } from "../page/script-url-click";
 import { flatContains, readingPage } from "../page/shadow";
 import { codeMarked, targetCheck, targetState, writable } from "../page/target-state";
@@ -29,6 +29,7 @@ import { entryHosts, entryHref, entryInPage, entryRefusal, showsSignUp } from ".
 import { termsHosts } from "../page/terms";
 import { pageAsksForCode } from "../page/code-step";
 import { codePageDigest } from "../page/code-page";
+import { codeFieldSource } from "../page/code-source";
 import { loginFormInputs } from "../page/picture-check";
 import { pageSigns, showsOnlyOwnCode } from "../page/sign-in-state";
 import { sendMessage } from "../messaging/protocol";
@@ -105,11 +106,11 @@ export function createContentListener(context: ContentSession) {
   >;
   /**
    * The value the page set in its account inputs (`targets`), else the address it shows beside
-   * its password (ADR 0028 amendments of 2026-10-23 and 2026-12-25). Either may come after the
-   * password, as Duolingo's address does, so a page that names none yet is looked at once more
-   * when it is quiet, within `siteAccountWaitMs` (ADR 0082).
+   * its password or code (ADR 0028 amendments of 2026-10-23, 2026-12-25 and 2027-01-01). Either
+   * may come after the password, as Duolingo's address does, so a page that names none yet is
+   * looked at once more when it is quiet, within `siteAccountWaitMs` (ADR 0082).
    */
-  async function siteNames({ path, targets, beside, list }: SiteAccountCommand) {
+  async function siteNames({ path, targets, beside = [], codes = [], list }: SiteAccountCommand) {
     if (list) {
       const until = Date.now() + siteAccountWaitMs;
       const pressed = new AbortController();
@@ -131,9 +132,13 @@ export function createContentListener(context: ContentSession) {
       // A value the page set decides alone, also where the inputs do not agree on one.
       if (inputs.some((input) => siteValue(window, input) !== undefined))
         return inputs.length === targets.length ? { named: sharedSiteValue(window, inputs) } : {};
-      const [password] = onlyInputs(beside ?? []);
-      if (!password || !siteUntouched(window)) return {};
-      const named = shownPasswordAccount(document, password);
+      const [password] = onlyInputs(beside);
+      const codeInputs = onlyInputs(codes);
+      const secret = password ?? codeInputs[0];
+      if (!secret || !siteUntouched(window)) return {};
+      // Where the code was mailed, the address is the one it went to (amendment of 2027-01-01).
+      if (!password && codeFieldSource(secret as HTMLElement) !== "authenticator") return undefined;
+      const named = shownSecretAccount(document, secret, codeInputs);
       return named === undefined ? undefined : { named };
     };
     const first = look();
@@ -149,13 +154,14 @@ export function createContentListener(context: ContentSession) {
   async function siteAccount(
     command: SiteAccountCommand,
   ): Promise<{ ok: boolean; index?: number; spent?: true }> {
-    const { path, targets, beside = [], usernames } = command;
+    const { path, targets, beside = [], codes = [], usernames } = command;
     try {
       if (!naming) {
         if (context.siteAccountAsked) return { ok: false, spent: true };
         if (context.cancelled || pagePath() !== path) return { ok: false };
         const complete = targets.length > 0 && onlyInputs(targets).length === targets.length;
-        if (!complete && !onlyInputs(beside).length && !command.list) return { ok: false };
+        if (!complete && !onlyInputs([...beside, ...codes]).length && !command.list)
+          return { ok: false };
         context.siteAccountAsked = true;
         naming = siteNames(command).finally(() => {
           naming = undefined;

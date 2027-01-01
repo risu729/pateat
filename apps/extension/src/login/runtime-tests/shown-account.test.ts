@@ -5,7 +5,7 @@ import {
   type LoginRecipe,
   type LoginStep,
 } from "@pateat/contracts";
-import { passwordStart } from "../runtime/steps";
+import { secretStart } from "../runtime/steps";
 import type { LoginPauses } from "../pause";
 import type { LoginReport } from "../runtime/report";
 import { laterReadiness } from "../wire";
@@ -43,28 +43,65 @@ const emailFirst = (first: string, second: string) =>
     ],
     maxSubmissions: 2,
   });
+/** Microsoft's page that asks a signed-in session for the code again. */
+const codeAlone = parseLoginRecipe({
+  ...recipe,
+  slots: ["totp"],
+  steps: [
+    { kind: "fill", path: "/signin", fields: [{ slot: "totp", target: target("code") }] },
+    click("/signin", "verify", "submit"),
+  ],
+});
 const starting = (index: number, partial = false) => ({
   variants: new Map([[0, [index]]]),
   partial: new Set(partial ? [`0:${index}`] : []),
   button: false,
 });
 
-describe("where a login starts with the password alone (ADR 0028 amendment of 2026-12-25)", () => {
+describe("where a login starts with the password or the code alone (ADR 0028 amendment of 2026-12-25)", () => {
   const beside = [target("password")];
 
   it("is a password page, or a later step on the email page's own path", () => {
-    expect(passwordStart(recipe, "/signin", undefined)).toEqual(beside);
-    expect(passwordStart(emailFirst("/signin", "/signin"), "/signin", starting(2))).toEqual(beside);
-    expect(passwordStart(emailFirst("/id", "/signin"), "/signin", starting(2))).toEqual(beside);
+    expect(secretStart(recipe, "/signin", undefined, "password")).toEqual(beside);
+    expect(
+      secretStart(emailFirst("/signin", "/signin"), "/signin", starting(2), "password"),
+    ).toEqual(beside);
+    expect(secretStart(emailFirst("/id", "/signin"), "/signin", starting(2), "password")).toEqual(
+      beside,
+    );
   });
 
   it("is no page that asks for the identifier, another path or a verification page", () => {
     const used = emailFirst("/signin", "/signin");
-    expect(passwordStart(used, "/signin", undefined)).toEqual([]);
-    expect(passwordStart(used, "/other", starting(2))).toEqual([]);
-    expect(passwordStart(used, "/signin", starting(3))).toEqual([]);
+    expect(secretStart(used, "/signin", undefined, "password")).toEqual([]);
+    expect(secretStart(used, "/other", starting(2), "password")).toEqual([]);
+    expect(secretStart(used, "/signin", starting(3), "password")).toEqual([]);
     const confirm: LoginRecipe = { ...recipe, pageKind: "confirm" };
-    expect(passwordStart(confirm, "/signin", undefined)).toEqual([]);
+    expect(secretStart(confirm, "/signin", undefined, "password")).toEqual([]);
+  });
+
+  it("is a page that asks for an authenticator app's code alone (#2665)", () => {
+    expect(secretStart(codeAlone, "/signin", undefined, "totp")).toEqual([target("code")]);
+    expect(secretStart(codeAlone, "/signin", undefined, "password")).toEqual([]);
+    const both = parseLoginRecipe({
+      ...codeAlone,
+      slots: ["password", "totp"],
+      steps: [
+        {
+          kind: "fill",
+          path: "/signin",
+          fields: [
+            { slot: "password", target: target("password") },
+            { slot: "totp", target: target("code") },
+          ],
+        },
+        codeAlone.steps[1]!,
+      ],
+    });
+    expect(secretStart(both, "/signin", undefined, "password")).toEqual(beside);
+    expect(secretStart(both, "/signin", undefined, "totp")).toEqual([target("code")]);
+    const confirm: LoginRecipe = { ...codeAlone, pageKind: "confirm" };
+    expect(secretStart(confirm, "/signin", undefined, "totp")).toEqual([]);
   });
 
   it("takes a step with both inputs only where the identifier's does not show", () => {
@@ -73,9 +110,9 @@ describe("where a login starts with the password alone (ADR 0028 amendment of 20
       slots: ["username", "password"],
       steps: [fill("/signin", "username", "password"), recipe.steps[1]!],
     });
-    expect(passwordStart(both, "/signin", undefined)).toEqual([]);
-    expect(passwordStart(both, "/signin", starting(0))).toEqual([]);
-    expect(passwordStart(both, "/signin", starting(0, true))).toEqual(beside);
+    expect(secretStart(both, "/signin", undefined, "password")).toEqual([]);
+    expect(secretStart(both, "/signin", starting(0), "password")).toEqual([]);
+    expect(secretStart(both, "/signin", starting(0, true), "password")).toEqual(beside);
   });
 });
 
@@ -154,6 +191,25 @@ describe("the account a password page shows (ADR 0028 amendment of 2026-12-25)",
     );
     expect(h.store.update).not.toHaveBeenCalled();
     expect(h.settings.settings.siteDefaults).toEqual([]);
+  });
+
+  it("logs in with the item whose address a page shows that asks for the code alone (#2665)", async () => {
+    const h = password({}, codeAlone);
+    const handle = h.store.handle.getMockImplementation()!;
+    h.store.handle.mockImplementation(async () => {
+      const response = await handle();
+      const field = { id: "login.totp-code", label: "TOTP", name: null, kind: "otp" };
+      if (response.ok)
+        for (const item of response.catalog.connections[0]!.items) item.fields.push(field as never);
+      return response;
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    expect(asked()).toEqual([expect.objectContaining({ targets: [], codes: [target("code")] })]);
+    await vi.waitFor(() =>
+      expect(attempts()).toMatchObject([
+        { state: "authenticated", account: { itemId: otherItemId } },
+      ]),
+    );
   });
 
   it("goes on by itself on the site's later pages, within the relogin guard", async () => {

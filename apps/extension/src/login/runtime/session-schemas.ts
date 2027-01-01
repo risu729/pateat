@@ -276,6 +276,8 @@ export const codeStartSchema = v.strictObject({
   left: v.optional(v.picklist(["watched", "ended"])),
   /** The person started it while an earlier login still held the site. */
   again: v.optional(v.literal(true)),
+  /** The login typed its code on another origin of the site (ADR 0022 amendment of 2026-12-25). */
+  moved: v.optional(v.literal(true)),
 });
 
 export type CodeStart = v.InferOutput<typeof codeStartSchema>;

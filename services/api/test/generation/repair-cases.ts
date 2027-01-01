@@ -655,6 +655,44 @@ export function registerRepairCases({
       });
     });
 
+    it("adds a code form beside a list whose other button has its branch (#2665)", async () => {
+      const device = await owner();
+      const change = await storedChooser(device);
+      // The page after "Use another account", on the list's own path.
+      state.replies.push({ text: plan([["email", "email"]], "next", "advance") });
+      const branch = await post(device, "/v1/recipes/generate", {
+        version: 1,
+        observation: emailPage,
+        slots,
+        base: { recipeId: change.recipeId, revision: 1 },
+        branch: "other",
+      });
+      expect(await branch.json()).toMatchObject({ status: "recipe", change: { revision: 2 } });
+      const stored = (await storedHead(device.ownerId, change.recipeId)) as LoginChooserDocument;
+      expect(stored.chooser.layouts[0]).toHaveProperty("afterOther");
+      const codeSlots = [
+        { id: "totp", kind: "one-time-code" as const, description: "one-time authentication code" },
+      ];
+      const codeForm = observation("/login", [
+        { ...element("otc", "text", "Enter code"), autocomplete: "one-time-code" as const },
+        element("verify", "button", "Verify"),
+      ]);
+      state.replies.push({ text: plan([["totp", "otc"]], "verify", "submit") });
+      const response = await post(device, "/v1/recipes/generate", {
+        version: 1,
+        observation: codeForm,
+        slots: codeSlots,
+        repair: { recipeId: change.recipeId, revision: 2 },
+        signedIn: false,
+      });
+      expect(await response.json()).toMatchObject({ status: "recipe", change: { revision: 3 } });
+      expect(await storedHead(device.ownerId, change.recipeId)).toMatchObject({
+        revision: 3,
+        chooser: { layouts: [{ other: { value: "other" }, afterOther: { slots: ["email"] } }] },
+        layouts: [{ slots: ["totp"], steps: [{ fields: [{ target: { value: "otc" } }] }, {}] }],
+      });
+    });
+
     it("repairs an entry recipe's link once a day, and keeps it when the model names it again", async () => {
       const device = await owner();
       const recipeId = await generatedEntryRecipeId(ORIGIN, "/en/");

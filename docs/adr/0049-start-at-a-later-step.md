@@ -83,7 +83,11 @@ not confirmed by the owner;
 Amended on 2026-12-26 (an agent's choice, not confirmed by the owner;
 [#1670](https://github.com/risu729/pateat/issues/1670); local tests only):
 [a code page is learned on an origin with several recipes too](#amendment-2026-12-26-a-code-page-on-an-origin-with-several-recipes),
-for the one that types the account alone.
+for the one that types the account alone. Amended on 2027-01-01 (an agent's
+choice within the owner's decision of 2026-12-24, not confirmed by the owner;
+[#2665](https://github.com/risu729/pateat/issues/2665); local tests only):
+[a login whose first step types the code alone](#amendment-2027-01-01-a-first-step-that-types-the-code-alone)
+keeps the rules of a start at a code handler.
 
 Date: 2026-10-18
 
@@ -1210,3 +1214,44 @@ passkey". A login that starts at a code page types the code and does not look
 for that button, which was so before.
 
 Tested with synthetic pages only; not yet checked on OpenAI.
+
+## Amendment 2027-01-01: a first step that types the code alone
+
+A code page that opens with no step of the login before it may be stored as a
+layout of its own, whose first step types the authenticator app's code. It is
+the same page to the person as one a `totp` handler stands for, but a login that
+started there kept none of the rules of the
+[amendment of 2026-12-24](#amendment-2026-12-24-a-start-at-a-code-handler): it
+could not start while another login held the site's code pages, yet held nothing
+itself. So a refused code was sent again in each new tab. And it typed the code
+on a page that had come to approve a transfer. Since
+[#2665](https://github.com/risu729/pateat/issues/2665) such layouts are also
+learned beside a list of accounts
+([ADR 0041](0041-repair-stale-recipes.md#6-chooser-and-sign-in-entry-recipes)).
+
+A login that starts at such a step, in the recipe's form or a list's branch
+shown alone, now:
+
+- **Holds the site** for 10 minutes from its start and again from its end, as
+  rule 6 says. A login the person asks for in the popup is still not held, and
+  one whose page took nothing of the code holds nothing, since no code was
+  refused: the page is read only as the code goes in, after the start.
+- **Reads the page again** just before the code goes in and before its button is
+  pressed (`codeStart` `step-totp`): nothing is typed or pressed where the page
+  says that the code approves something other than a sign-in, shows an amount in
+  the code's form, the headings or the words at the field (rule 2), or says that
+  it sent the code to the person (`code-sent`). The page is then left to the
+  person. Nor is a code typed into an input that holds something, or where the
+  page's header or navigation shows another account, which ends the login with
+  no switch pressed (rule 5).
+
+Three parts of rules 1 and 2 do not hold here, since the layout was learned from
+the page and logins already start at such steps: a page that names no source for
+the code still gets it, another text input, such as a search box, does not stop
+it, and neither does an amount elsewhere on the page, such as an advert's.
+
+Known limits: a page that asks for something else without the words of rule 2 or
+an amount at the code gets the code, as before. A signed-in marker still ends
+such a login `authenticated`, unlike rule 4.
+
+Tested with synthetic pages only.
