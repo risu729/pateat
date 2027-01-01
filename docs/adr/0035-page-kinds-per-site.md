@@ -176,8 +176,8 @@ Amended on 2026-12-31 by the owner (13:16 UTC,
 [below](#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey)):
 a page after the login that only confirms the person by their passkey gets its
 one button pressed, and the passkey it then asks for is answered. Implemented;
-not yet tried on a real site. In Lustret the page of the issue opened before the
-login had ended, so the login itself pressed the button
+the press is not yet seen on a real site. In Lustret the page of the issue
+opened before the login had ended, so the login itself pressed the button
 ([ADR 0036](0036-passkey-after-the-identifier.md#amendment-handlers-after-the-answer-at-the-stop-2027-01-01)).
 In the owner's Chrome the page opened after the login and was not pressed, on
 2027-01-01 at 09:53 UTC with version 0.15.1 and at 11:48 UTC with 0.16.0: the
