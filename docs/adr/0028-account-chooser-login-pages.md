@@ -92,6 +92,11 @@ tests only):
 is filled although a button elsewhere has the words of the list's `continue`
 button.
 
+Amended on 2027-01-01 (an agent's choice, not confirmed by the owner, local
+tests only): with several matching items and no default,
+[the address a code page shows](#amendment-2027-01-01-the-address-a-code-page-shows)
+picks the item whose username equals it.
+
 Amended on 2027-01-01 (an agent's choice, not confirmed by the owner, not yet
 seen in the owner's Chrome): the service asks for the list's passkey button
 [only when the list shows one](#amendment-2027-01-01-a-list-without-a-passkey-button).
@@ -1373,6 +1378,36 @@ Known limits:
   the mailed code, though the branch knows it.
 
 Tested with synthetic pages only; not yet checked on ChatGPT.
+
+## Amendment 2027-01-01: the address a code page shows
+
+[#2665](https://github.com/risu729/pateat/issues/2665): Microsoft asks a
+signed-in session for the authenticator app's code again, on a page that shows
+the account's address above the code's input. Three items matched and none was
+the site default, so a login that starts there would ask in the popup.
+
+The rule of
+[the address a password page shows](#amendment-2026-12-25-the-address-a-password-page-shows)
+now also holds where a new login starts at a step that fills the authenticator
+app's code and no username. That the address decides is the owner's choice of
+2026-12-25; its use on a code page is the agent's. Everything else of that
+amendment stays, with two additions:
+
+- The inputs of the code itself, one or split into digits, are text inputs, and
+  do not count as a field to type text in. Any other such field the page shows
+  still picks nothing.
+- The page's words must say that the code comes from an authenticator app
+  (`codeFieldSource`). Where a code was mailed, the address shown is the one it
+  went to, which need not be the account's.
+
+What such a login then types and presses is held to
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2027-01-01-a-first-step-that-types-the-code-alone).
+
+The page is on the path of Microsoft's list of accounts, where no login started
+until its form is stored beside the list
+([ADR 0041 section 6](0041-repair-stale-recipes.md#6-chooser-and-sign-in-entry-recipes)).
+
+Tested with synthetic pages only; not yet checked on Microsoft.
 
 ## Amendment 2027-01-01: a list without a passkey button
 

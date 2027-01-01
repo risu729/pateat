@@ -163,13 +163,15 @@ export function startAttempt(
   // Another tab may have started one since this page was read; nothing waits from here to
   // `holdCodeStarts` below (ADR 0049 amendment of 2026-12-24). A first step that types an
   // authenticator app's code alone is the same page to the person, and is held too.
-  const codeStart = startKind === "totp" || startKind === "sent-code";
+  const codeStart =
+    startKind === "totp" ||
+    startKind === "sent-code" ||
+    (!ctx.later &&
+      ctx.handler === undefined &&
+      (click === undefined || ctx.shownBranch !== undefined) &&
+      startsWithCode(routeSteps(ctx.recipe, plan.route)));
   if (
-    (codeStart ||
-      (!ctx.later &&
-        ctx.handler === undefined &&
-        (click === undefined || ctx.shownBranch !== undefined) &&
-        startsWithCode(routeSteps(ctx.recipe, plan.route)))) &&
+    codeStart &&
     !askedByPerson(rt, ctx.document.tabId, ctx.manual !== undefined) &&
     codeStartsHeld(rt, ctx.document.origin, ctx.incognito === true)
   )

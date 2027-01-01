@@ -837,8 +837,10 @@ export function accountTargetsOn(recipe: LoginRecipe, path: string): LoginFieldT
 export interface AccountPlace {
   /** The recipe's inputs for the `username` slot on the document's path. */
   readonly targets: readonly LoginFieldTarget[];
-  /** The password inputs beside which the page shows it as text (`passwordStart`). */
+  /** The password inputs beside which the page shows it as text (`secretStart`). */
   readonly beside?: readonly LoginFieldTarget[];
+  /** The same for the inputs of an authenticator app's code. */
+  readonly codes?: readonly LoginFieldTarget[];
   /** The page is a chooser's list: the only account it lists counts instead. */
   readonly list?: boolean;
   /** A new login starts there, with the account of the one that moved the tab (`movedAccount`). */
@@ -846,15 +848,17 @@ export interface AccountPlace {
 }
 
 /**
- * The password inputs a new login starts at on `path`, where it types no identifier, so the
- * site knows the account and may show it beside them (ADR 0028 amendment of 2026-12-25):
+ * The inputs for `slot`, a password or an authenticator app's code, a new login starts at on
+ * `path`, where it types no identifier, so the site knows the account and may show it beside
+ * them (ADR 0028 amendments of 2026-12-25 and 2027-01-01):
  * none where any variant starts otherwise, and for a verification page, which has its
  * own rule (ADR 0035).
  */
-export function passwordStart(
+export function secretStart(
   recipe: LoginRecipe,
   path: string,
   later: LayoutChoice["later"],
+  slot: "password" | typeof TOTP_HANDLER_SLOT,
 ): LoginFieldTarget[] {
   if (recipe.pageKind === "confirm") return [];
   const targets: LoginFieldTarget[] = [];
@@ -865,10 +869,10 @@ export function passwordStart(
     if (step?.kind !== "fill" || step.path !== path) return [];
     // A later step may start with its password alone, its identifier input not shown.
     const alone = later?.partial.has(`${variant}:${index}`) === true;
-    if (!alone && step.fields.some(({ slot }) => slot === "username")) return [];
-    for (const { slot, target } of step.fields)
-      if (slot === "password" && !targets.some((known) => sameLoginTarget(known, target)))
-        targets.push(target);
+    if (!alone && step.fields.some((field) => field.slot === "username")) return [];
+    for (const field of step.fields)
+      if (field.slot === slot && !targets.some((known) => sameLoginTarget(known, field.target)))
+        targets.push(field.target);
   }
   return targets;
 }

@@ -1,7 +1,14 @@
-import { TOTP_HANDLER_SLOT, type LoginAttemptMetadata, type LoginStep } from "@pateat/contracts";
+import {
+  TOTP_HANDLER_SLOT,
+  attemptPlan,
+  type LoginAttemptMetadata,
+  type LoginRecipe,
+  type LoginStep,
+} from "@pateat/contracts";
 import { saveSession } from "./attempt";
 import { personPick } from "./page-permission";
 import { terminal } from "./attempt-state";
+import { clicksList } from "./markers";
 import { CODE_START_HOLD_MS } from "./constants";
 import { quietly } from "./session-store";
 import { reloginKey, siteOf } from "./steps";
@@ -19,6 +26,27 @@ const keyOf = (origin: string, incognito: boolean) =>
 /** Whether a login that runs `steps` from the first types an authenticator app's code alone there. */
 export const startsWithCode = ([first]: readonly LoginStep[]): boolean =>
   first?.kind === "fill" && first.fields.every((field) => field.slot === TOTP_HANDLER_SLOT);
+
+/**
+ * The kind of code the login's page asked for when it started there: that of its handler, or
+ * `step-totp` where its first step types an authenticator app's code alone. Such a page is the
+ * same to the person, and has no step before it either. Undefined for any other login, and for
+ * one that came there by its click on a list of accounts.
+ */
+export function startedAtCode(
+  recipe: LoginRecipe,
+  metadata: LoginAttemptMetadata,
+): "sent-code" | "totp" | "step-totp" | undefined {
+  if (metadata.startHandler !== undefined) {
+    const kind = recipe.handlers?.[metadata.startHandler]?.kind;
+    return kind === "sent-code" || kind === "totp" ? kind : undefined;
+  }
+  if (metadata.startStep !== undefined || clicksList(metadata)) return undefined;
+  const first = attemptPlan(recipe, metadata)?.[0];
+  return first?.handler === undefined && startsWithCode(first ? [first.step] : [])
+    ? "step-totp"
+    : undefined;
+}
 
 /**
  * Whether another login started at a code page of the origin's site, or typed its code on
@@ -48,8 +76,11 @@ export function holdCodeStarts(
   rt: Runtime,
   { id, account }: Pick<LoginAttemptMetadata, "id" | "account">,
   incognito: boolean,
+  /** The login typed its code on another origin of the site: only its start counts. */
+  moved = false,
 ): Promise<void> {
   const key = keyOf(account.origin, incognito);
+  const before = rt.codeStarts.get(key);
   const again = codeStartsHeld(rt, account.origin, incognito);
   rt.codeStarts.delete(key);
   rt.codeStarts.set(key, {
@@ -58,6 +89,8 @@ export function holdCodeStarts(
     attemptId: id,
     at: Date.now(),
     ...(again ? { again: true as const } : {}),
+    // One that started at a code page before keeps what its end does.
+    ...(moved && before?.attemptId !== id ? { moved: true as const } : {}),
   });
   for (const oldest of rt.codeStarts.keys()) {
     if (rt.codeStarts.size <= 256) break;
@@ -93,9 +126,8 @@ export function undoCodeStart(
  * Called with every report of a login, so with each way it ends.
  */
 export function codeStartEnded(rt: Runtime, login: LoginAttemptMetadata): void {
-  if (login.startHandler === undefined) return;
   const [key, held] = holdOf(rt, login.id) ?? [];
-  if (key === undefined || !held) return;
+  if (key === undefined || !held || held.moved) return;
   const left = terminal(login) ? "ended" : login.watch ? "watched" : undefined;
   if (!left || held.left === "ended" || held.left === left) return;
   rt.codeStarts.set(key, { ...held, left, at: Date.now() });
@@ -116,6 +148,19 @@ export function dropCodeStart(
   if (submissions > 0) return;
   const [key, held] = holdOf(rt, id) ?? [];
   if (key !== undefined && !held?.again) rt.codeStarts.delete(key);
+}
+
+/**
+ * Drops the hold of a login whose first step would type the code alone and whose page took
+ * nothing of it, as one that shows an amount: that is read only there, after the start, and no
+ * code was refused. A hold from before the login stays.
+ */
+export function codeNotTyped(rt: Runtime, recipe: LoginRecipe, login: LoginAttemptMetadata): void {
+  if (startedAtCode(recipe, login) !== "step-totp" || login.stepIndex > 0) return;
+  const [key, held] = holdOf(rt, login.id) ?? [];
+  if (key === undefined || held?.again) return;
+  rt.codeStarts.delete(key);
+  void quietly(rt, () => saveSession(rt));
 }
 
 const holdOf = (rt: Runtime, attemptId: string) =>

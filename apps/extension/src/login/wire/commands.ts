@@ -167,9 +167,11 @@ export const commandSchema = v.variant("type", [
      * pressed. `moved-totp` is the code of a login held by a page of another origin of its
      * site (ADR 0022 amendment of 2026-12-25), whose words may name no source, only never
      * say that the code was sent, and which may show an amount outside the code's own form
-     * (amendment of 2026-12-26).
+     * (amendment of 2026-12-26). `step-totp` is the code of a login whose first step types it
+     * alone (amendment of 2027-01-01): its words may name no source, only never say that the
+     * code was sent, and neither another text input nor an amount outside the code's form counts.
      */
-    codeStart: v.optional(v.picklist(["sent-code", "totp", "moved-totp"])),
+    codeStart: v.optional(v.picklist(["sent-code", "totp", "moved-totp", "step-totp"])),
     /**
      * Without the recipe's switch: the page's own control for another account may be
      * clicked when the page shows another account (ADR 0078).
@@ -479,6 +481,8 @@ export const commandSchema = v.variant("type", [
     beside: v.exactOptional(
       v.pipe(v.array(loginFieldTargetSchema), v.minLength(1), v.maxLength(8)),
     ),
+    /** The same for inputs of an authenticator app's code. */
+    codes: v.exactOptional(v.pipe(v.array(loginFieldTargetSchema), v.minLength(1), v.maxLength(8))),
     /** Compares the only account the page lists instead, once it is quiet. */
     list: v.exactOptional(v.literal(true)),
     usernames: v.pipe(

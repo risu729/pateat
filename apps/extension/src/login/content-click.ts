@@ -203,11 +203,17 @@ export async function clickStep(native: NativeStep, step: Extract<LoginStep, { k
   // while its button waited to be enabled (ADR 0049 amendment of 2026-12-24).
   // So may the page the person's own steps led to (ADR 0092 amendment of 2026-12-24).
   if (command.codeStart || command.codeChosen === "person") {
-    const code = formInputs.find((input) => fills.has(input));
-    const moved = command.codeStart === "moved-totp";
-    if (!code || codePageMiss(code, element, moved))
-      return fail("structural-mismatch", "code-page");
-    if (moved && codeFieldSource(code) === "sent") return fail("structural-mismatch", "code-sent");
+    const kind = command.codeStart;
+    const typed = (input: HTMLInputElement) => fills.has(input);
+    // A learned form's button may stand in another form than its code.
+    const code =
+      formInputs.find(typed) ??
+      (kind === "step-totp"
+        ? queryAll<HTMLInputElement>(document, "input").find(typed)
+        : undefined);
+    if (!code || codePageMiss(code, element, kind)) return fail("structural-mismatch", "code-page");
+    if ((kind === "moved-totp" || kind === "step-totp") && codeFieldSource(code) === "sent")
+      return fail("structural-mismatch", "code-sent");
   }
   // The page after the account's username, whose password input is marked `new-password`,
   // is read once more: one that no longer reads as it was learned gets no press, nor does one

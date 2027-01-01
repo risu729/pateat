@@ -465,10 +465,11 @@ async function showsOwnHandler(
 
 /**
  * Sends a generated chooser's start page for repair as a form (ADR 0041 section 6,
- * amended for #1248) when it shows a sign-in form instead of its list and no layout of the
- * chooser has a button for another account, so the form cannot be its `other` branch's
- * page: as after a page that only showed the signed-in account above a button was taken
- * for a list. The service adds the form's layout beside the list, once per document and
+ * amended for #1248 and #2665) when it shows a sign-in form instead of its list and the form
+ * cannot be an `other` branch's page still to learn, as no layout of the chooser has a button
+ * for another account without that branch: as after a page that only showed the signed-in
+ * account above a button was taken for a list, or where the list's path asks a signed-in
+ * session for a code again. The service adds the form's layout beside the list, once per document and
  * chooser revision, under a start page's limits.
  */
 export async function repairChooserForm(
@@ -489,13 +490,16 @@ export async function repairChooserForm(
   }
   if (rt.documents.get(key) !== live) return;
   const all = layouts?.length ? layouts.map((entry) => entry.recipe) : [chooser];
-  // A chooser with that button takes the form as its `other` branch (ADR 0028).
-  if (all.some((layout) => layout.chooser.other)) return;
+  // A chooser with that button takes the form as its `other` branch until it has one (ADR 0028).
+  if (all.some(({ chooser: { other, afterOther } }) => other && !afterOther)) return;
   const log = repairLog(rt, live, chooser);
-  // The page after the list's own click for the shown account may be a form on the same
-  // path, as after the person pressed "Continue" themselves: that branch's page shows.
-  const branchSteps = all
-    .map((layout) => layout.chooser.afterAccount?.steps[0])
+  // The page after one of the list's own clicks may be a form on the same path, as after the
+  // person pressed "Continue" themselves: that branch's page shows.
+  const branches = all.flatMap(({ chooser: { afterAccount, afterOther } }) =>
+    [afterAccount, afterOther].filter((branch) => branch !== undefined),
+  );
+  const branchSteps = branches
+    .map((branch) => branch.steps[0])
     // A first step that names no element, as a wait for something to go, shows anywhere.
     .filter((step) => step?.path === live.path && loginReadiness(step).targets.length > 0);
   for (const step of branchSteps)
@@ -516,6 +520,13 @@ export async function repairChooserForm(
     log("skipped", "after-sign-in");
     return;
   }
+  // As for a login recipe's page (`repairStale`), one that shows a marker is signed in.
+  for (const branch of branches)
+    // oxlint-disable-next-line no-await-in-loop -- at most two branches a layout, often one
+    if (await showsAnyMarker(rt, live, branch)) {
+      if (rt.documents.get(key) === live) log("skipped", "signed-in");
+      return;
+    }
   // A list that shows by now is the chooser's own page: its login clicks there.
   if (await showsNow(rt, live, listReadiness(rt, chooser))) {
     if (rt.documents.get(key) === live) log("skipped", "list-shown");

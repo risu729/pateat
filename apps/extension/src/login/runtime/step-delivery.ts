@@ -14,6 +14,7 @@ import { passwordSubmitted } from "./failure";
 import { type Execution } from "./types";
 import { noteCredentialSent } from "./credential-sent";
 import { send } from "./attempt";
+import { startedAtCode } from "./code-start";
 import { pressedSentRoute } from "./destination-option";
 import { destinationChosen } from "./sent-code";
 import { asksForPasskey, codeStep, selfSubmitStep } from "./steps";
@@ -161,13 +162,16 @@ export function deliverStep(
       operationId: delivered.operationId,
       values: chosen,
     });
-  // The code's fill and press of a login that started at its handler (ADR 0049 amendment of
-  // 2026-12-24), not those of a handler it entered later.
-  const startKind =
-    ownHandler !== undefined && ownHandler === run.metadata.startHandler
-      ? run.recipe.handlers?.[ownHandler]?.kind
-      : undefined;
-  const codeStart = startKind === "sent-code" || startKind === "totp" ? startKind : undefined;
+  // The code's fill and press of a login that started at its page (ADR 0049 amendments of
+  // 2026-12-24 and 2027-01-01), not those of a handler it entered later or of a later step.
+  const startKind = startedAtCode(run.recipe, run.metadata);
+  const plan = attemptPlan(run.recipe, run.metadata) ?? [];
+  const firstSubmit = plan.findIndex(({ step }) => loginStepEffect(step) !== "prepare");
+  const atStart =
+    startKind === "step-totp"
+      ? operation.stepIndex <= Math.max(firstSubmit, 0)
+      : ownHandler !== undefined && ownHandler === run.metadata.startHandler;
+  const codeStart = atStart ? startKind : undefined;
   const responses =
     mayGoUnasked(rt, run, operation.stepIndex) ||
     mayTypeAfterPress(run, operation.stepIndex) ||
@@ -188,9 +192,10 @@ export function deliverStep(
       ...(list ? { list } : {}),
       // One switch per tab: an attempt that follows a switch never clicks another.
       // A fill-only login never clicks, not even a switch (ADR 0021 D), nor does one
-      // that started at a handler: another account ends it (ADR 0049).
+      // that started at a handler or a code's page: another account ends it (ADR 0049).
       ...(expected &&
       run.metadata.startHandler === undefined &&
+      startKind === undefined &&
       !run.metadata.accountSwitched &&
       !run.metadata.fillOnly &&
       !run.metadata.signInFill

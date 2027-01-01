@@ -13,6 +13,7 @@ import { sentCodeLeft, sentCodeRefused, sentCodeSubmitted } from "./sent-code";
 import { wrongAccount } from "./wrong-account";
 import { leftToPerson, replyOutcome, type RepliedStep, type StepReply } from "./step-reply-policy";
 import { windowsAnswered } from "./login-windows";
+import { codeNotTyped } from "./code-start";
 import type { MeasuredNext } from "./step-delivery";
 import type { Runtime } from "./state";
 
@@ -99,6 +100,8 @@ export async function applyReply(
   reply: StepReply | undefined,
 ): Promise<boolean> {
   const { operationId } = operation;
+  if (operation.step.kind === "fill" && reply?.ok === false && reply.mutation === "none")
+    codeNotTyped(rt, run.recipe, run.metadata);
   let outcome = replyOutcome(reply, repliedStep(run, operation, reply));
   if (outcome.kind === "sent-code-refused") {
     if (await sentCodeRefused(rt, run, operation, outcome.reply)) return false;

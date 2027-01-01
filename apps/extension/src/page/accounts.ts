@@ -3,6 +3,7 @@ import { closestAcross, composedParent, formOf, inputsOf, queryAll } from "./sha
 import { autocompleteTokens } from "./targets";
 import { findKeypad, keypadEntered, takesCharacters } from "./keypad";
 import { presence } from "./presence";
+import { splitCodeOf } from "./code-submission";
 
 const readLimit = 4000;
 const headingLimit = 8;
@@ -386,20 +387,32 @@ export function shownPasskeyAccount(document: Document): string | undefined {
 }
 
 /**
- * The one unmasked email address a page shows as its account beside `password`, an input the
- * login is about to fill where it types no identifier (ADR 0028 amendment of 2026-12-25), or
- * `undefined`: read as {@link shownPasskeyAccount} reads, from the input's own form and the
- * first headings. An input for text that nobody sees, as the transparent email input of no size
- * that Microsoft keeps beside its password, is not one the person types in.
+ * The one unmasked email address a page shows as its account beside `secret`, the input for a
+ * password or an authenticator app's code the login is about to fill where it types no
+ * identifier (ADR 0028 amendments of 2026-12-25 and 2027-01-01), or `undefined`: read as
+ * {@link shownPasskeyAccount} reads, from the input's own form and the first headings. The
+ * inputs of the code itself, `codes`, are not ones the person types an identifier in, nor is
+ * one for text that nobody sees, as the transparent email input of no size that Microsoft
+ * keeps beside its password.
  */
-export function shownPasswordAccount(document: Document, password: Element): string | undefined {
+export function shownSecretAccount(
+  document: Document,
+  secret: Element,
+  codes: readonly Element[] = [],
+): string | undefined {
+  const shown = (field: Element) => presence(field as HTMLElement) === "visible";
+  const own = new Set(
+    codes.flatMap((code) =>
+      code instanceof HTMLInputElement ? (splitCodeOf(code, shown) ?? [code]) : [],
+    ),
+  );
   if (
-    queryAll(document, typedField).some(
-      (field) => presence(field as HTMLElement) === "visible" && editable(field),
+    queryAll<HTMLInputElement>(document, typedField).some(
+      (field) => !own.has(field) && shown(field) && editable(field),
     )
   )
     return undefined;
-  const form = password instanceof HTMLInputElement ? formOf(password) : null;
+  const form = secret instanceof HTMLInputElement ? formOf(secret) : null;
   return oneShownAddress(document, form && outside(form) ? form : undefined);
 }
 

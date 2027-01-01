@@ -61,6 +61,12 @@ Amended on 2026-12-25 by
 a password or code and no identifier counts as missing on a form that also asks
 for one, so the page is stale instead of `unusable`.
 
+Amended on 2027-01-01 (an agent's change, not confirmed by the owner, local
+tests only; [#2665](https://github.com/risu729/pateat/issues/2665)): a form on a
+chooser's path is sent also where the chooser has a button for another account,
+once it has that button's branch
+([section 6](#6-chooser-and-sign-in-entry-recipes)).
+
 Related on 2026-11-21:
 [ADR 0089](0089-identifiers-split-over-several-inputs.md)'s fill field for an
 identifier split over several inputs names the first part, which repair reads as
@@ -269,10 +275,11 @@ written as the kind the page is now, as the next revision of the same ID.
   that became a list is reported as in section 1. On every chooser path, the
   page's `shown` report carries what the list's buttons missed as its `miss`. A
   chooser whose path shows a form instead of its list is its `other` branch's
-  page (ADR 0028) and is not repaired, when a layout of the chooser has a button
-  for another account. Without such a button, the form is sent as a form, which
-  adds a login layout to the recipe, unless its list shows by then
-  (`list-shown`), the first step of the branch for the shown account shows there
+  page (ADR 0028) and is not repaired, while a layout of the chooser has a
+  button for another account and no branch stored for it (since 2027-01-01;
+  until then, whenever a layout had that button). Otherwise the form is sent as
+  a form, which adds a login layout to the recipe, unless its list shows by then
+  (`list-shown`), the first step of one of the list's branches shows there
   (`branch`, as after the person pressed "Continue" themselves), the page said
   nothing of its miss (`no-detail`), the load answered outside 2xx (`status`) or
   it is the tab's next page after a submitted password form (`after-sign-in`);
@@ -283,7 +290,18 @@ written as the kind the page is now, as the next revision of the same ID.
   replacing the login recipe that had signed in, and the sign-in form on the
   same path then never started a login). Before 2026-11-04 a kind change
   replaced the recipe, which lost every layout of the other kind each time the
-  page changed kind.
+  page changed kind. Since 2027-01-01 a page that shows a signed-in marker of a
+  branch is not sent either (`signed-in`), as for a login recipe. A later page
+  of a branch, as a password or code form after the person typed their address
+  themselves, is sent as well: no login starts at a branch's later step or
+  handler (ADR 0049), so the page needs a layout of its own to be answered. The
+  changes of 2027-01-01 are an agent's, for
+  [#2665](https://github.com/risu729/pateat/issues/2665): Microsoft asks a
+  signed-in session for the authenticator app's code again on the path of its
+  list of accounts. That list had its button for another account and the branch
+  after it, an email form, so the code page was neither that branch's page nor
+  sent for repair. Every visit ended `first-step-missing`, and nothing was
+  filled.
 
 The same limits apply: one repair per recipe, device and UTC day, and the
 device's hold.
