@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseLoginRecipe } from "@pateat/contracts";
+import { parseLoginRecipe, type LoginChooserRecipe } from "@pateat/contracts";
 import type { LiveUriMatcher } from "../../vault/site-candidates";
 import type { LoginGeneration } from "../runtime/deps";
 import type { LoginReport } from "../runtime/report";
@@ -131,6 +131,7 @@ describe("a frame's sign-in page sent for generation (ADR 0086)", () => {
     fake.state.observed = ["unique", "missing"];
     fake.state.observedPath = "/signin";
     fake.state.present = undefined;
+    fake.state.chosen = { ok: true, click: "entry" };
     fake.state.awaited = { ok: true };
     fake.state.gone = new Set();
     fake.state.goneFrames = new Set();
@@ -174,6 +175,34 @@ describe("a frame's sign-in page sent for generation (ADR 0086)", () => {
     await vi.waitFor(() =>
       expect(fake.state.messages.filter((entry) => entry.type === "login.execute")).toHaveLength(2),
     );
+  });
+
+  // Agoda's frame shows the one account it remembers beside "Continue" (#2664).
+  it("presses the continue button of a frame's list whose one account fits", async () => {
+    const { h, service } = setup();
+    const proceed = { by: "text" as const, value: "Continue" };
+    const listed: LoginChooserRecipe = {
+      version: 1,
+      id: "gen-synthetic-chooser",
+      revision: 1,
+      origin,
+      layout: "1000",
+      chooser: { path: "/signin", continue: proceed },
+    };
+    h.recipes.chooser.mockResolvedValue(listed);
+    h.recipes.starts.mockImplementation(async (at: string) =>
+      at === origin ? [{ path: "/signin", steps: [], list: [proceed] }] : [],
+    );
+    fake.state.present = new Set();
+    fake.state.chosen = { ok: true, click: "continue" };
+    expect(await h.hello(frame())).toEqual({ ok: true });
+    const clicks = () => fake.state.messages.filter((entry) => entry.type === "login.execute");
+    await vi.waitFor(() => expect(clicks()).toHaveLength(1));
+    expect(clicks()[0]).toMatchObject({
+      list: { click: "continue", continue: proceed },
+      operation: { step: { target: proceed } },
+    });
+    expect(service.generate).not.toHaveBeenCalled();
   });
 
   // Agoda's sign-in frame loads at `/en-au/ul/login` and shows its form at

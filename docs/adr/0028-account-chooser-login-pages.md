@@ -92,6 +92,10 @@ tests only):
 is filled although a button elsewhere has the words of the list's `continue`
 button.
 
+Amended on 2027-01-01 (an agent's choice, not confirmed by the owner, not yet
+seen in the owner's Chrome): the service asks for the list's passkey button
+[only when the list shows one](#amendment-2027-01-01-a-list-without-a-passkey-button).
+
 Date: 2026-10-12
 
 Note added on 2026-10-12 with [ADR 0031](0031-sign-in-entry-pages.md): the retry
@@ -1369,3 +1373,43 @@ Known limits:
   the mailed code, though the branch knows it.
 
 Tested with synthetic pages only; not yet checked on ChatGPT.
+
+## Amendment 2027-01-01: a list without a passkey button
+
+An agent's choice, not confirmed by the owner, for
+[#2664](https://github.com/risu729/pateat/issues/2664). Agoda's sign-in frame
+shows the one account it remembers with the buttons "Continue", "Sign out",
+"Other ways to sign in", "Terms of Use" and "Privacy Policy". Both requests for
+that page, on 2026-12-31 and 2027-01-01, ended `truncated` at exactly 1,024
+output tokens, so no list was stored and the login never started. No other
+request in about 2,000 logged calls was cut off; the longest complete answer had
+477 tokens.
+
+Reproduced with a made-up page of the same buttons: Claude Opus 5.5 answered
+with a complete `account-list` that named "Other ways to sign in" as
+`passkeyButton`, took that back and wrote its answer again, until the limit or
+the 10-second timeout. The local check drops such a button anyway
+([ADR 0079](0079-passkey-button-beside-an-account-list.md)).
+
+Now the prompt line and the answer format mention `passkeyButton` only when the
+list shows a button that this check would keep: one whose label or locator names
+a passkey or security key, not its registration. Any other list gets a format
+without that field and its own prompt version. The list line also says that a
+list is one "also when buttons beside them sign in another way"; without the
+field, and without those words, the model abstained on a recorded list beside
+such buttons more often (on 3 of 8 and 4 of 12 tries without them, on 1 of 12
+with them, on 1 of 8 before this change).
+
+Checked with the production model and prompt on 2027-01-01: the made-up page was
+answered as a list with "Continue" in 4 of 4 tries in English (25 output tokens
+each) and 5 of 5 in Japanese. Of the 25 recorded lists and three made-up ones,
+asked once each, none was cut off and two differed from the expected answer,
+each by naming no `other` button.
+
+Known limits:
+
+- A list that does show a passkey button still gets the field, so the same loop
+  is possible there; none was seen.
+- A button that signs in with a passkey without saying so in its label or
+  locator was dropped before and is not asked for now.
+- A `truncated` answer is still not asked of another model (ADR 0014).

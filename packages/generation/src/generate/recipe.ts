@@ -27,8 +27,7 @@ import {
   type RecipeLanguage,
 } from "@pateat/contracts";
 import {
-  accountListGenerationInstructions,
-  accountListGenerationPromptVersion,
+  accountListRequest,
   asksSignInPage,
   carriedSlotNames,
   createFieldMappingDecider,
@@ -121,6 +120,7 @@ export async function generateRecipe(
   if (repair && repair.layout === undefined && (await generatedRecipeId(origin, path)) !== recipeId)
     return undefined;
   const list = observation.accounts !== undefined;
+  const listRequest = list ? accountListRequest(observation) : undefined;
   const headAtStart = await backend.readHead(recipeId);
   const attemptBranch = branch ?? "";
   // What the request log keeps of the request, sent or not (ADR 0012).
@@ -131,18 +131,14 @@ export async function generateRecipe(
     promptVersion: await (
       passkeyOnly
         ? passkeyOnlyGenerationPromptVersion
-        : list
-          ? accountListGenerationPromptVersion
-          : generationPromptVersion
+        : (listRequest?.promptVersion ?? generationPromptVersion)
     )(),
     origin,
     path,
     request: {
       instructions: passkeyOnly
         ? passkeyOnlyGenerationInstructions
-        : list
-          ? accountListGenerationInstructions
-          : generationInstructions,
+        : (listRequest?.instructions ?? generationInstructions),
       slots,
       ...(passkeyOnly ? { passkeyOnly } : {}),
       // The device's hint for the page's kind, sent to the model as well (ADR 0035).

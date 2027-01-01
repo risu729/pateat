@@ -11,12 +11,12 @@ import { completionDirectInstructions, directPageSchema } from "./completion-dir
 import { evaluationCorpus } from "./corpus/cases";
 import { buildFieldQuestions } from "./decision";
 import {
-  accountListGenerationInstructions,
   createRecipeGenerator,
   entryGenerationInstructions,
   entryInstruction,
   generatedPlanSchema,
   generationInstructions,
+  passkeyListGenerationInstructions,
 } from "./generation";
 import { textModel, textResult } from "./testing/fake-models";
 
@@ -48,7 +48,7 @@ describe("instructions sent to the model", () => {
     for (const text of [
       generationInstructions,
       entryGenerationInstructions,
-      accountListGenerationInstructions,
+      passkeyListGenerationInstructions,
       completionInstructions,
       completionStopInstructions,
       completionBesideInstructions,
