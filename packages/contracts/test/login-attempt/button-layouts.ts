@@ -77,6 +77,17 @@ export function registerButtonLayouts({
       expect(identifierLayoutAfter(form, { ...step, id: "other-recipe" })).toBe(false);
       expect(identifierLayoutAfter(form, { ...step, layout: undefined })).toBe(false);
     });
+    it("still names it once it learned its later pages and its signed-in marker", () => {
+      const learned = {
+        ...step,
+        handlers: [
+          { kind: "passkey", path: "/confirm", target: id("verify") },
+          { kind: "totp", path: "/login", field: id("code"), target: id("confirm") },
+        ],
+        completion: [{ target: id("profile") }],
+      } as LoginRecipe;
+      expect(identifierLayoutAfter(form, learned)).toBe(true);
+    });
     it.each<[string, Partial<LoginRecipe>]>([
       [
         "fills a password",
@@ -165,20 +176,6 @@ export function registerButtonLayouts({
             },
           ],
         },
-      ],
-      [
-        "has handlers",
-        {
-          handlers: [
-            {
-              kind: "totp",
-              path: "/login",
-              steps: [
-                { kind: "fill", path: "/login", fields: [{ slot: "totp", target: id("code") }] },
-              ],
-            },
-          ],
-        } as unknown as Partial<LoginRecipe>,
       ],
     ])("never names a layout that %s", (_label, change) => {
       expect(identifierLayoutAfter(form, { ...step, ...change } as LoginRecipe)).toBe(false);
