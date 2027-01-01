@@ -1287,9 +1287,10 @@ such a marker too. Without a marker nothing changes.
 This also holds in the document the login completed in, within the 30 seconds in
 which
 [ADR 0029](0029-local-sign-in-state.md#amendment-read-the-result-at-once-and-correct-it-2026-11-03)
-corrects a completion: a login by the passkey may end on such a page, which
-shows that it signed in. Corrected, the tab would have asked for an account,
-with nothing to fill.
+corrects a completion: a login by the passkey may end on such a page. Corrected,
+the tab would have asked for an account, with nothing to fill. The cost is a
+login by another value that such a marker ended too early, on a page that asks
+for the passkey as its second factor in place: it stays `authenticated`.
 
 **Consequence.** A site that leaves such a marker on the page after a real
 logout keeps the tab's login until its first step shows, or another page shows
