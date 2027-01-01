@@ -235,7 +235,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           reason: "not-a-candidate",
         });
         expect(popupFills()).toEqual([]);
-        expect(await fill(h, "pin", itemId, fieldId)).toEqual({ ok: true });
+        expect(await fill(h, "pin", itemId, fieldId)).toEqual({ ok: true, pressed: true });
         expect(popupFills()).toEqual([
           expect.objectContaining({
             path: "/confirm",
@@ -279,6 +279,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
                   type: "login.detail.authorize",
                   token: message["token"],
                   fillId: message["fillId"],
+                  stage: "type",
                   destinations: [`${destinationOrigin}/session`],
                 },
                 sender(),

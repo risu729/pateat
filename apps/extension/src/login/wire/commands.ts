@@ -306,9 +306,9 @@ export const commandSchema = v.variant("type", [
   /**
    * The popup's **Fill** of a personal detail (ADR 0061): types each value into the one
    * writable input its `target` names on `path`, or chooses its option in a select for a
-   * split date's part, after checking the first input's choosing radio button, and presses
-   * nothing. Every input is checked before any is filled. Outside any login: no
-   * operation, no submission.
+   * split date's part, after checking the first input's choosing radio button, and with `press`
+   * presses the page's button once. Every input is checked before any is filled. Outside any
+   * login: no operation, and no submission it counts.
    */
   v.strictObject({
     version: v.literal(1),
@@ -336,6 +336,13 @@ export const commandSchema = v.variant("type", [
     ),
     /** The login item's username: the page must not show another account. */
     account: v.optional(v.strictObject({ username: v.pipe(v.string(), v.maxLength(4096)) })),
+    /**
+     * Press the button once the values are in (ADR 0061 amendment of 2027-01-01), unless one of
+     * `others`, the inputs of the page's other details, still waits for a value.
+     */
+    press: v.optional(
+      v.strictObject({ others: v.pipe(v.array(loginFieldTargetSchema), v.maxLength(18)) }),
+    ),
   }),
   /**
    * A login of the top document's origin signed in here: the document says from now on when it

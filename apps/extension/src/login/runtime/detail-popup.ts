@@ -16,11 +16,17 @@ import {
   type LoginFieldTarget,
   type SignInDetail,
   type LocalSettings,
+  type LoginAttemptMetadata,
   type VaultCatalog,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { newId } from "@pateat/contracts/ids";
-import { LOGIN_STEP_WAIT_MS, observationSchema, type AskedQuestion } from "../wire";
+import {
+  detailFilledSchema,
+  LOGIN_STEP_WAIT_MS,
+  observationSchema,
+  type AskedQuestion,
+} from "../wire";
 import { loginUsernameFieldId } from "../vault";
 import {
   cardGuessFields,
@@ -74,7 +80,22 @@ export type DetailFillGrant = {
   policyRevision: number;
   snapshotId: string | undefined;
   expiresAt: number;
+  /** Whether it may press the page's button once the values are in. */
+  presses: boolean;
+  /** Keeps the chosen link for the tab, once: right before the press, or after the fill. */
+  keep: () => Promise<void>;
 };
+
+/**
+ * Whether a **Fill** goes on to press the page's button (ADR 0061 amendment of 2027-01-01), as
+ * the login would have for a linked value: also once its watch ran out, but never for a login
+ * that only fills.
+ */
+export const pressesAfterFill = (login: LoginAttemptMetadata | undefined): boolean =>
+  login !== undefined &&
+  login.state !== "authenticated" &&
+  login.fillOnly !== true &&
+  login.signInFill !== true;
 
 /** Rechecked after asynchronous work; a new offer, document, policy or vault withdraws it. */
 export async function detailFillCurrent(
@@ -577,8 +598,8 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
 
 /**
  * The popup's **Fill** (ADR 0061): fills the offer's input with the value made from the
- * chosen field, after its choosing radio, without pressing the button, and keeps the link
- * for the tab until its login is confirmed.
+ * chosen field, after its choosing radio, presses the page's button once the page asks for
+ * nothing more, and keeps the link for the tab until its login is confirmed.
  */
 export async function popupDetailFill(
   rt: Runtime,
@@ -738,6 +759,19 @@ export async function popupDetailFill(
       : detailFieldValues(field, read[0], read[1]);
   read.fill("");
   if (values === undefined || values === "unfit") return { ok: false, reason: "unreadable" };
+  const link: DetailLink = {
+    ...found.owner,
+    detail: field.detail,
+    source: { itemId: request.itemId, field: source.output },
+    // The owner confirmed the judge's pairing: later logins look for the stored question.
+    ...(answer?.question ? { question: answer.question } : {}),
+  };
+  // After a login's own ask for the master password the value is a linked one, whose link must
+  // go once the site refuses it, which only a handler the login entered does.
+  const presses = within.targets === undefined && pressesAfterFill(tabAttempt(rt, request.tabId));
+  const others = offer.fields
+    .filter((entry) => entry !== field)
+    .flatMap((entry) => detailFieldInputs(entry).map((input) => input.target));
   const command = {
     type: "login.detail.fill",
     path: offer.path,
@@ -747,13 +781,17 @@ export async function popupDetailFill(
     submit: offer.target,
     fields: values.map((entry, at) => ({ ...entry, target: targets[at]! })),
     ...(own ? { account: own } : {}),
+    ...(presses ? { press: { others } } : {}),
   };
+  let kept: Promise<void> | undefined;
   const grant: DetailFillGrant = {
     offer,
     live,
     policyRevision: snapshot.snapshot.revision,
     snapshotId: found.connection.snapshotId,
     expiresAt: command.expiresAt,
+    presses,
+    keep: () => (kept ??= keepFilled(rt, offer, found, link)),
   };
   rt.detailFills.set(command.fillId, grant);
   const expiry = setTimeout(() => rt.detailFills.delete(command.fillId), LOGIN_STEP_WAIT_MS);
@@ -773,39 +811,68 @@ export async function popupDetailFill(
       .success
   )
     return { ok: false, reason: "other-account" };
-  if (!v.safeParse(v.object({ ok: v.literal(true) }), response).success)
-    return { ok: false, reason: "not-filled" };
-  const link: DetailLink = {
-    ...found.owner,
-    detail: field.detail,
-    source: { itemId: request.itemId, field: source.output },
-    // The owner confirmed the judge's pairing: later logins look for the stored question.
-    ...(answer?.question ? { question: answer.question } : {}),
-  };
-  rt.pendingDetails.set(request.tabId, [
+  const filled = v.safeParse(detailFilledSchema, response);
+  // A page allowed to press that no longer answers went on after the press; one that answers
+  // that it failed then may not have pressed.
+  if (!filled.success && !kept) return { ok: false, reason: "not-filled" };
+  await grant.keep();
+  if (!presses) return { ok: true };
+  const pressed = filled.success ? filled.output.pressed === true : response === undefined;
+  const left = filled.success ? filled.output.left : undefined;
+  reportPress(rt, offer, pressed ? undefined : (left ?? "not-pressed"));
+  return { ok: true, ...(pressed ? { pressed } : {}) };
+}
+
+/** Logs that a **Fill** pressed the page's button, or why it left it to the person. */
+function reportPress(rt: Runtime, { attemptId, document, handler }: DetailOffer, left?: string) {
+  const login = tabAttempt(rt, document.tabId);
+  if (login?.id !== attemptId) return;
+  report(rt, document, {
+    type: "handler",
+    tabId: document.tabId,
+    origin: document.origin,
+    recipeId: login.recipeId,
+    recipeRevision: login.recipeRevision,
+    handler,
+    kind: "detail",
+    outcome: left === undefined ? "detail-pressed" : "detail-not-pressed",
+    // A `detail` handler fills and presses.
+    steps: 2,
+    ...(left === undefined ? {} : { why: left }),
+  });
+}
+
+/** Keeps the link a **Fill** chose for the tab until its login is confirmed. */
+async function keepFilled(
+  rt: Runtime,
+  offer: DetailOffer,
+  { owner, connection }: NonNullable<ReturnType<typeof detailOwner>>,
+  link: DetailLink,
+): Promise<void> {
+  const { tabId } = offer.document;
+  rt.pendingDetails.set(tabId, [
     // One link per handler: a second Fill, as after choosing another radio, replaces
     // the first, so only the value last filled is saved; a secret question's answers,
     // one per question.
-    ...(rt.pendingDetails.get(request.tabId) ?? []).filter(
+    ...(rt.pendingDetails.get(tabId) ?? []).filter(
       (entry) =>
-        !sameLink(rt, entry.link, found.owner, field.detail, link.source.field) &&
+        !sameLink(rt, entry.link, owner, link.detail, link.source.field) &&
         !sameQuestion(rt, entry.link, link) &&
         !(
           entry.attemptId === offer.attemptId &&
           entry.handler === offer.handler &&
-          field.detail !== "secret-answer"
+          link.detail !== "secret-answer"
         ),
     ),
     {
-      tabId: request.tabId,
+      tabId,
       attemptId: offer.attemptId,
       handler: offer.handler,
-      connectionId: found.connection.id,
+      connectionId: connection.id,
       link,
     },
   ]);
   await quietly(rt, () => saveSession(rt));
-  return { ok: true };
 }
 
 /** The popup's **Remove** (ADR 0061): drops the site's link for a detail, kept or saved. */

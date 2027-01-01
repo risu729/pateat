@@ -99,6 +99,7 @@ export {
   entryInspectResultSchema,
   entryPressResultSchema,
   birthDateFillResultSchema,
+  detailFilledSchema,
   identityLookResultSchema,
   choiceCodeResultSchema,
   identityPressResultSchema,

@@ -895,6 +895,8 @@ export type LoginReport = (
        * few digits, or a value without a link does not give the detail for sure, `detail-unavailable` when the vault could not give it, `detail-unfit`
        * when a value split over several inputs fits none of them, as when no option of a
        * select matches its part or a card's digits do not fit its boxes, and, about the
+       * popup's **Fill**, `detail-pressed` when it pressed the page's button too and
+       * `detail-not-pressed` when it left it to the person, with `why`, and, about the
        * site's links, `detail-saved` when the popup's fill was saved after the login was
        * confirmed, `detail-forgotten` when a refused value's link was removed, and
        * `detail-kept` when it could not be removed now, or may not, as in a private window.
@@ -916,6 +918,8 @@ export type LoginReport = (
         | "detail-unreadable"
         | "detail-unavailable"
         | "detail-unfit"
+        | "detail-pressed"
+        | "detail-not-pressed"
         | "detail-saved"
         | "detail-forgotten"
         | "detail-kept"
@@ -927,7 +931,8 @@ export type LoginReport = (
        * (a `totp` handler's code field, then its button), joined with dots, as
        * `ok.missing` or `code-sent.ok` (a code field whose page said its code was
        * sent, ADR 0027 amendment of 2026-11-17), then `sign-in-shown` when a route field
-       * still showed beside it. Codes only, never page text.
+       * still showed beside it. With `detail-not-pressed`, why (`detailFilledSchema`).
+       * Codes only, never page text.
        */
       why?: string;
       /**

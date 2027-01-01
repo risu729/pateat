@@ -539,6 +539,8 @@ export const ja = {
   "Filled from {{field}} (not saved yet)": "{{field}} から入力（未保存）",
   "Remove the link for {{detail}}": "{{detail}}の割り当てを解除",
   "Filling…": "入力中…",
+  "Filled and sent. Pateat saves this choice once you are signed in.":
+    "入力して送信しました。ログインに成功すると、この選択が保存されます。",
   "Filled. Check it and submit the form; Pateat saves this choice once you are signed in.":
     "入力しました。内容を確認してフォームを送信してください。ログインに成功すると、この選択が保存されます。",
   "Nothing was filled. Reopen this popup and try again.":

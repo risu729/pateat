@@ -301,6 +301,11 @@ goes to the service. `entered` and the outcomes after a fill (`detail-saved`,
 carries the same fields as the other `login.handler` lines, codes and counts
 only; the upload allowlist is unchanged.
 
+Since 2027-01-01 `detail-not-pressed` goes to the service too: the popup's
+**Fill** typed the value and left the page's button to the person, with the
+reason in `why`
+([ADR 0061 amendment of 2027-01-01](0061-personal-details-during-a-login.md#amendment-2027-01-01-fill-goes-on-with-the-login)).
+
 ## Amendment: a login that passed over a passkey (2026-11-18)
 
 The owner asked that a login of an item holding both a password and a passkey

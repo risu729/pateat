@@ -305,7 +305,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         offer: { details: [{ detail: "secret-answer", candidates: [{ fieldId: answerField }] }] },
       });
       expect(JSON.stringify(answer)).not.toContain('"question"');
-      expect(await fill(h)).toEqual({ ok: true });
+      expect(await fill(h)).toEqual({ ok: true, pressed: true });
       expect(answerFills()).toEqual([
         expect.objectContaining({
           type: "login.detail.fill",

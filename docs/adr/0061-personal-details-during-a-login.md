@@ -683,8 +683,10 @@ When a `detail` handler shows and no link has a value for any of its inputs:
    the login's, the tab's login is still the one that stopped there, the site
    and the login item are still allowed, and the page still shows the input
    writable and the button, and the page shows no other account than the login
-   item's, as for a login's fill; it does not press the button. The person
-   checks the value and submits. One link is kept per handler: a second
+   item's, as for a login's fill. Since 2027-01-01 it then
+   [presses the button](#amendment-2027-01-01-fill-goes-on-with-the-login);
+   before, the person checked the value and submitted. One link is kept per
+   handler: a second
    **Fill**, as after choosing the other radio, replaces the first. The link is
    kept for that tab in session storage and saved to the owner's settings only
    when the watched login ends `authenticated`, as an account chosen in the
@@ -788,8 +790,8 @@ the login holds the master password for that vault account (decided 12):
   the link as for `detail-unlinked`, and the same chooser window asks for the
   master password with that item's name, under the same rules for when it opens.
   Once the vault accepts it, the login holds the password, and the value is read
-  and filled as the popup's **Fill** fills it: the button is left to the person,
-  who checks the value and submits.
+  and filled, and the button is left to the person, who checks the value and
+  submits.
 - The popup's **Fill** of such an item asks the same way first, and fills once
   the vault accepts the password. A closed window, or one that cannot open,
   reads and fills nothing, and the popup says the master password was not
@@ -1387,3 +1389,64 @@ An agent applied the same rule to the last four digits of a phone number
 number was already taken from the login item first. A phone field in a login
 item is that site's number for the same reason. The owner has not confirmed this
 part.
+
+## Amendment 2027-01-01: Fill goes on with the login
+
+Implemented; synthetic tests only.
+
+EPOS Net asks for a card's security code after the password. No card was chosen
+for it yet, so the login left the page to the person. The owner chose the card
+in the popup and pressed **Fill**; the code went in, and nothing else happened.
+The owner said (2027-01-01, 09:51 UTC): "I think it should press Next, but it
+stopped." That was this ADR's own rule, not a decision of the owner's: **Fill**
+left the button to the person so that they could check the value.
+
+But the person has just chosen the field, mostly with its value or the item's
+name in view, and the next login fills and presses by itself. So **Fill** now
+presses the page's button too, the one the login would have pressed:
+
+- **Once per Fill.** A page that shows again after the press, as after a refused
+  value, is not pressed again in that login: the next press needs another
+  **Fill** or the person. The choice is saved only once the login signed in. The
+  press is no step of the login, which reads the next page as after a person's
+  own press, except that the press does not count as the person's own step
+  ([ADR 0034](0034-answer-page-passkey-requests.md)).
+- **Also after the login stopped waiting.** A login waits ten minutes for the
+  person. At EPOS Net the **Fill** came after that. The popup still offers the
+  field while the page shows, so the press does not depend on the wait, and the
+  next page is read, and the choice saved, as before
+  ([ADR 0027](0027-per-account-login-routes.md)).
+- **Only when the page needs nothing more.** The button stays the person's, with
+  the value filled, when another detail of the page still waits for a value (an
+  empty input that no unchecked radio button would choose), when the page
+  changed or emptied what was filled, marks it as wrong, shows a new password
+  input, another account or a CAPTCHA that is not solved, or when the button
+  stays disabled. A page that sends its form itself is not pressed as well, and
+  a button that could be pressed and was then disabled is left alone, as the
+  page may have sent the value by a request of its own.
+- **The choice is kept right before the press**, since the page may be gone
+  before it can answer. Settings, vault, page and the form's destinations are
+  checked again then, as before the typing.
+- The popup says "Filled and sent", or as before "Filled. Check it and submit
+  the form". The log has `detail-pressed` or `detail-not-pressed` with the
+  reason, and the second is sent to the service
+  ([ADR 0066](0066-problem-lines-sent-to-the-service.md)).
+
+**Unchanged.** Pages after a login
+([ADR 0035](0035-page-kinds-per-site.md)) and logins that only fill get no press
+from this.
+
+**Limits.**
+
+- After a login asked for the master password by itself (`detail-reprompt`) the
+  value is filled and the button is left to the person, as before. That value
+  comes from a saved link, which must go when the site refuses it, and only a
+  handler that the login itself entered removes it. A **Fill** of such a linked
+  field from the popup is pressed, as the person chose it, and keeps its link
+  when refused.
+- When the site refuses the chosen value and the person then signs in with
+  another one they typed, the first choice is saved, as before this amendment.
+  The next login sends it once, and its refusal removes it.
+- A page that sends the value by itself at the last character is pressed too
+  when nothing tells of it: a request of its own while the button stays enabled,
+  or a script's `form.submit()` into another frame or tab.

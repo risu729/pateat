@@ -585,7 +585,10 @@ export function createBrowserFake() {
         if (String(message["type"]).startsWith("login.identity."))
           return state.onIdentity?.(message);
         if (message["type"] === "login.switch") return state.switchReply;
-        if (message["type"] === "login.detail.fill") return state.detailFillReply ?? { ok: true };
+        if (message["type"] === "login.detail.fill")
+          return (
+            state.detailFillReply ?? { ok: true, ...(message["press"] ? { pressed: true } : {}) }
+          );
         if (message["type"] === "login.choose") return state.chosen;
         if (message["type"] === "login.site.account") {
           await state.onSiteAccount?.();

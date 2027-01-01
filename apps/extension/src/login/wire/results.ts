@@ -405,6 +405,30 @@ export const entryPressResultSchema = v.strictObject({
   reason: v.optional(v.picklist(["page-changed", "target-changed", "cancelled"])),
 });
 /**
+ * The answer to `login.detail.fill` once the values are in (ADR 0061 amendment of 2027-01-01):
+ * the button was pressed, or the page sent its form itself, or why the button is the person's;
+ * neither when no press was asked for.
+ */
+export const detailFilledSchema = v.strictObject({
+  ok: v.literal(true),
+  pressed: v.optional(v.literal(true)),
+  left: v.optional(
+    v.picklist([
+      "page-changed",
+      /** The page emptied or changed a value, or shows a password input it did not before. */
+      "form-changed",
+      "value-refused",
+      /** The page waits for another of its details. */
+      "asks-more",
+      "other-account",
+      "captcha",
+      "button-disabled",
+      "not-allowed",
+      "not-pressed",
+    ]),
+  ),
+});
+/**
  * The answer to `login.birth-date.fill` (ADR 0035 amendment of 2026-12-31): the button was
  * pressed, or the page sent its form `itself` once the date was in, or why neither. Of the date
  * it says nothing.

@@ -315,9 +315,11 @@ export function createSiteActions({
       say(
         (translate) =>
           response.ok
-            ? translate(
-                "Filled. Check it and submit the form; Pateat saves this choice once you are signed in.",
-              )
+            ? response.pressed
+              ? translate("Filled and sent. Pateat saves this choice once you are signed in.")
+              : translate(
+                  "Filled. Check it and submit the form; Pateat saves this choice once you are signed in.",
+                )
             : detailFillFailure(response.reason, translate),
         response.ok ? "success" : "error",
       );

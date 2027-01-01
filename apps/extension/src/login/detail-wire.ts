@@ -127,8 +127,8 @@ export const detailResponseSchema = v.variant("ok", [
 ]);
 /**
  * The popup's **Fill**: fill the offered input with the value made from this field, in the
- * offer's document, without pressing its button, and keep the link for the tab until its
- * login is confirmed.
+ * offer's document, press its button once the page needs nothing more, and keep the link for
+ * the tab until its login is confirmed.
  */
 export const detailFillRequestSchema = v.strictObject({
   version: v.literal(1),
@@ -141,7 +141,8 @@ export const detailFillRequestSchema = v.strictObject({
   fieldId: id,
 });
 export const detailFillResponseSchema = v.variant("ok", [
-  v.strictObject({ ok: v.literal(true) }),
+  /** `pressed` when the page's button was pressed too; else it is the person's. */
+  v.strictObject({ ok: v.literal(true), pressed: v.optional(v.literal(true)) }),
   v.strictObject({
     ok: v.literal(false),
     reason: v.picklist([

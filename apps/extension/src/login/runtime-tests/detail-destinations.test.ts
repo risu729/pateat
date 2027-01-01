@@ -216,6 +216,7 @@ describe("personal-detail popup fills (ADR 0061)", () => {
               type: "login.detail.authorize",
               token: message["token"],
               fillId: message["fillId"],
+              stage: "type",
               destinations: [],
             };
             check = (overrides = {}, caller = {}) =>
@@ -250,6 +251,7 @@ describe("personal-detail popup fills (ADR 0061)", () => {
               type: "login.detail.authorize",
               token: "synthetic-token",
               fillId: "90000000-0000-4000-8000-000000000001",
+              stage: "type",
               destinations: [],
             },
             sender({ documentId: "question-document" }),
@@ -447,7 +449,7 @@ describe("personal-detail popup fills (ADR 0061)", () => {
     });
     it("replaces a confirmed question only on its own server and preserves the other server's answer", async () => {
       const { h } = await stoppedAtQuestion([pairing]);
-      expect(await fill(h)).toEqual({ ok: true });
+      expect(await fill(h)).toEqual({ ok: true, pressed: true });
       const previous: DetailLink = {
         origin,
         provider: "bitwarden",
@@ -484,7 +486,7 @@ describe("personal-detail popup fills (ADR 0061)", () => {
 
     it("stores the confirmed question with the link once signed in, and later logins match it literally", async () => {
       const { h, service } = await stoppedAtQuestion([pairing]);
-      expect(await fill(h)).toEqual({ ok: true });
+      expect(await fill(h)).toEqual({ ok: true, pressed: true });
       // The fill goes under the confirmed question, which must show as one whole question.
       expect(answerFills()).toEqual([
         expect.objectContaining({
