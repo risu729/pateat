@@ -161,7 +161,7 @@ function namesHolderNumber(texts: readonly string[]): boolean {
 }
 
 /** A label that only heads a sign-in form, as the heading `ログイン` right above its input does. */
-const signInHeading = /^(?:会員)?(?:ログイン|サインイン|log[\s-]?in|sign[\s-]?in)$/iu;
+export const signInHeading = /^(?:会員)?(?:ログイン|サインイン|log[\s-]?in|sign[\s-]?in)$/iu;
 
 /**
  * Whether the page's only text input, a `number` or `tel` one, asks for the number a

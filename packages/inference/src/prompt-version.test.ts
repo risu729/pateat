@@ -28,6 +28,9 @@ import {
   generatedPlanSchema,
   generationInstructions,
   generationPromptVersion,
+  listPlanSchema,
+  passkeyListGenerationInstructions,
+  passkeyListGenerationPromptVersion,
 } from "./generation";
 import { promptVersion, promptVersionOf } from "./outcome";
 
@@ -77,11 +80,20 @@ describe("prompt versions", () => {
       await promptVersion(entryGenerationInstructions, schema),
     );
     expect(await entryGenerationPromptVersion()).not.toBe(version);
-    // So does a request for a list of accounts (ADR 0028).
+    // A request for a list of accounts (ADR 0028) has both of its own.
     expect(await accountListGenerationPromptVersion()).toBe(
-      await promptVersion(accountListGenerationInstructions, schema),
+      await promptVersion(
+        accountListGenerationInstructions,
+        JSON.stringify(toJsonSchema(listPlanSchema)),
+      ),
     );
-    expect(await accountListGenerationPromptVersion()).not.toBe(version);
+    // One that shows a passkey button is asked about it too, in the shared format.
+    expect(await passkeyListGenerationPromptVersion()).toBe(
+      await promptVersion(passkeyListGenerationInstructions, schema),
+    );
+    expect([version, await accountListGenerationPromptVersion()]).not.toContain(
+      await passkeyListGenerationPromptVersion(),
+    );
     // A payment page's card judgement (ADR 0035 amendment of 2026-12-11) has its own.
     expect(await cardFormPromptVersion()).toBe(
       await promptVersion(cardFormInstructions, JSON.stringify(toJsonSchema(cardFormAnswerSchema))),

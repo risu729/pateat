@@ -1763,8 +1763,9 @@ a discoverable, usable passkey for the page's RP ID; its recipe has only the
 button is used only when every matching item holds such a passkey, since the
 page's recipe is shared; otherwise the entry is handled as without it (owner,
 2026-10-19 22:44 UTC). Beside a list of accounts the page is sent as a list,
-whose observation carries the button, and the answer's `passkeyButton` becomes
-the chooser layout's `passkey` route: on the list, an account whose item holds a
+whose observation carries the button, and the answer's `passkeyButton`, asked
+for only when the list shows such a button, becomes the chooser layout's
+`passkey` route: on the list, an account whose item holds a
 discoverable passkey presses it, and any other takes the list
 ([ADR 0079](adr/0079-passkey-button-beside-an-account-list.md)). A list by names
 that names no matching item and shows no control for another account is sent for
@@ -5365,25 +5366,32 @@ has another located button, and, for a button of another type outside every
 form, only when no field outside every form is within two ancestors of it and it
 is within two ancestors of none of them (reaching the body counts as near),
 where it may be their script-run submit: an icon-only button may be the form's
-script-run submit. A `type="button"` button with text, such as
-`<input type="button" value="Login">` submitting by script, still marks the page
-incomplete when it has no unique locator, unless it is in a login form and a
-located native submit button of that form (a `<button>` of type `submit`, or an
-`<input>` of type `submit` or `image`) comes after the form's last password
-field (or, without one, its last account field: an email input, or one whose
-`autocomplete` names `username`, `email` or `webauthn`), with no other fillable
-field between them, and before it: such a button never submits the form on its
-own, and the submit right after the sign-in fields is the likelier way to submit
-them. A submit before those fields, or after another field such as a search box
-in a form that wraps the whole page, does not count, and outside a login form
-such a button still leaves its form out. Kuroneko Members' sign-in form has its
-located ログイン submit and, below it, a
-`<button type="button">新規登録（無料）</button>` whose text a second sign-up
-button outside the form repeats, so nothing named it alone and the page was
-incomplete (`unlocated-button`) and never generated in the owner's Chrome
-(2026-11-12, [#1491](https://github.com/risu729/pateat/issues/1491)); since
-2026-11-17 it is left out (agent change, local tests and a live extraction of
-the page in cloud Chromium). Such a button that a locator names is still
+script-run submit. Since 2027-01-01 (agent change,
+[#2364](https://github.com/risu729/pateat/issues/2364)) a button outside every
+form is also left out when it is the eye in the password input's own box: a
+`<button>` without a `type`, text, name or title, alone with that input in the
+nearest area, within two ancestors, that holds a field. An arrow that submits
+can look the same, so this needs another button after it, beside those fields
+and not in the page's header or footer, that says just "Log in", 「ログイン」 or
+the like (`signInHeading`), as on Saison Asset Management's sign-in page. A
+`type="button"` button with text, such as `<input type="button" value="Login">`
+submitting by script, still marks the page incomplete when it has no unique
+locator, unless it is in a login form and a located native submit button of that
+form (a `<button>` of type `submit`, or an `<input>` of type `submit` or
+`image`) comes after the form's last password field (or, without one, its last
+account field: an email input, or one whose `autocomplete` names `username`,
+`email` or `webauthn`), with no other fillable field between them, and before
+it: such a button never submits the form on its own, and the submit right after
+the sign-in fields is the likelier way to submit them. A submit before those
+fields, or after another field such as a search box in a form that wraps the
+whole page, does not count, and outside a login form such a button still leaves
+its form out. Kuroneko Members' sign-in form has its located ログイン submit
+and, below it, a `<button type="button">新規登録（無料）</button>` whose text a
+second sign-up button outside the form repeats, so nothing named it alone and
+the page was incomplete (`unlocated-button`) and never generated in the owner's
+Chrome (2026-11-12, [#1491](https://github.com/risu729/pateat/issues/1491));
+since 2026-11-17 it is left out (agent change, local tests and a live extraction
+of the page in cloud Chromium). Such a button that a locator names is still
 described; it never gets the `password-form-text` locator (below), which would
 offer it as the form's action. While an open modal dialog (a shown
 `aria-modal="true"` dialog or a `<dialog>` opened with `showModal()`) is the
@@ -5497,7 +5505,11 @@ control. On the signed-in page only a field that may be a sign-in field gets it;
 markers never do. 外資就活ドットコム's Mantine fields carry only per-load IDs
 and the placeholders 「メールアドレス」 and 「パスワード」, so its recipe failed
 on every visit and was generated again each time (2026-10-13). A site that
-rewords the field gets its recipe generated again.
+rewords the field gets its recipe generated again. Last of all, an input without
+an `id`, `name` or test attribute takes the text of the `<label>` without `for`
+right before it, as `{ "by": "label", "value": "部店", "untied": true }` on
+Saison Asset Management's sign-in page (agent change, 2027-01-01,
+[ADR 0037's amendment](adr/0037-fields-by-visible-name.md#amendment-2027-01-01-a-label-tied-to-no-field)).
 
 A field that none of those names alone is located by its `name` within the
 sign-in form before an `id` another load may change (owner, 2026-10-23,

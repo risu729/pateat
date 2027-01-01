@@ -14,9 +14,11 @@ import {
   containsAcross,
   formOf,
   hostOf,
+  queryAll,
   readingPage,
 } from "../page/shadow";
 import { inPageChrome } from "../page/account-list";
+import { signInHeading } from "../page/identifier-field";
 import { codeMarked } from "../page/target-state";
 import { clickLayers } from "../page/overlaid-control";
 import { passwordFormFieldTarget } from "../page/password-form-field";
@@ -26,7 +28,6 @@ import { redactsPath } from "./path";
 import {
   buttonText,
   controlName,
-  fieldName,
   isButton,
   isScriptButton,
   isScriptLink,
@@ -41,7 +42,14 @@ import { withSplitParts } from "./extract-split";
 import { settledChoice } from "./extract-choice";
 import { characterSelects, withCharacterMembers } from "./extract-characters";
 import { fieldLabel } from "./extract-labels";
-import { maxCandidates, landmarks, fillTypes, presence, enabled } from "./extract-controls";
+import {
+  maxCandidates,
+  landmarks,
+  controls,
+  fillTypes,
+  presence,
+  enabled,
+} from "./extract-controls";
 import { locators, locatorIndex, locate, type LocatorIndex } from "./extract-locators";
 import {
   autocomplete,
@@ -102,6 +110,35 @@ const iconButton = (element: Element, nearFields: (element: Element) => boolean)
   isButton(element) &&
   (element.type === "button" || (formOf(element) === null && !nearFields(element))) &&
   buttonText(element) === undefined;
+
+/**
+ * Whether a button is the eye in a password input's own box: a `<button>` without a `type`, a
+ * text, an image's or a drawing's title or a name of its own, and within `besideDepth` ancestors
+ * the nearest area that holds a field holds that password input and this button alone. Saison
+ * Asset Management's sign-in page has one outside every form (2027-01-01,
+ * [#2364](https://github.com/risu729/pateat/issues/2364)). An arrow that submits can look the
+ * same, so it counts only before a button that just says "Log in" (`signInHeading`).
+ */
+function passwordToggle(element: Element): boolean {
+  const names = "[aria-label], [aria-labelledby], [title], [alt]:not([alt=''])";
+  if (
+    !(element instanceof HTMLButtonElement) ||
+    element.hasAttribute("type") ||
+    element.matches(names) ||
+    queryAll(element, `${names}, input`).length > 0 ||
+    (element.textContent ?? "").trim() !== ""
+  )
+    return false;
+  let area = composedParent(element);
+  for (let depth = 1; area && depth <= besideDepth; depth++) {
+    const held = queryAll(area, controls);
+    const field = held.find((control) => control !== element);
+    if (field)
+      return held.length === 2 && field instanceof HTMLInputElement && field.type === "password";
+    area = composedParent(area);
+  }
+  return false;
+}
 
 /** A native button that submits its form: a submit `<button>`, or a submit or image input. */
 const submits = (element: Element) =>
@@ -243,9 +280,11 @@ function readLogin(
         const found = findTargets(document, target, { hidden: true });
         return found.length === 1 && found[0] === field;
       }
-      if (target.by === "label")
-        return fieldName(field) === target.value && index.get("label")!.get(target.value) === 1;
-      if (target.by === "password-form-name" || target.by === "password-form-field") {
+      if (
+        target.by === "label" ||
+        target.by === "password-form-name" ||
+        target.by === "password-form-field"
+      ) {
         const found = findTargets(document, target);
         return found.length === 1 && found[0] === field;
       }
@@ -462,6 +501,20 @@ function readLogin(
     passkeyButton(entry) &&
     !closestAcross(entry.draft.element, landmarks) &&
     neighbourModals.has(modalOf(entry.draft.element, open));
+  // Whether a button after `eye`, in a sign-in without a form, just says "Log in", so that
+  // the eye is not what submits (`passwordToggle`): not one in the page's header or a tab
+  // above the fields.
+  const signInAfter = (eye: Element) =>
+    found.some(
+      (entry) =>
+        entry.kind === "candidate" &&
+        entry.form === null &&
+        isButton(entry.draft.element) &&
+        composedOrder(eye, entry.draft.element) < 0 &&
+        (formlessArea === undefined || containsAcross(formlessArea, entry.draft.element)) &&
+        !inPageChrome(entry.draft.element) &&
+        signInHeading.test(buttonText(entry.draft.element) ?? ""),
+    );
   for (const entry of found) {
     const around =
       entry.kind === "candidate" &&
@@ -500,7 +553,13 @@ function readLogin(
     } else if (entry.draft.role === "checkbox" && !mustCheck(entry.draft.element))
       checks.push(entry);
     else if (isScriptButton(entry.draft.element)) scripted.push(entry);
-    else if (iconButton(entry.draft.element, nearFields)) icons.push(entry);
+    else if (
+      iconButton(entry.draft.element, nearFields) ||
+      (entry.form === null &&
+        passwordToggle(entry.draft.element) &&
+        signInAfter(entry.draft.element))
+    )
+      icons.push(entry);
     else if (loginForms.has(entry.form) && plainFormButton(entry.draft.element, entry.form))
       plainButtons.push(entry);
     else required.push(entry);

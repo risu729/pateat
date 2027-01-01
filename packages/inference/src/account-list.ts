@@ -127,6 +127,23 @@ export function validateAccountList(
 }
 
 /**
+ * Whether a list of accounts may name `button` as its passkey button (ADR 0079): a button of
+ * the page whose label or locator names a passkey or security key and not its registration,
+ * and that holds no account text, as a button per account does.
+ */
+export const isListPasskeyButton = (
+  button: LoginObservation["candidates"][number],
+): button is LoginObservation["candidates"][number] & { target: LoginTarget } =>
+  button.role === "button" &&
+  !button.overlaid &&
+  isStepTarget(button.target) &&
+  namesPasskey(button) &&
+  !registersPasskey(button) &&
+  ![button.label, ...targetValues(button.target)].some(
+    (text) => text !== undefined && accountText.test(text),
+  );
+
+/**
  * The passkey button an account-list answer named (ADR 0079), kept only when it is a
  * button of the page whose label or locator names a passkey or security key and not its
  * registration, holds no account text and is neither list control; anything else is dropped without failing the
@@ -141,15 +158,7 @@ function listPasskeyButton(
   const button = observation.candidates.find((candidate) => candidate.id === candidateId);
   if (
     !button ||
-    button.role !== "button" ||
-    button.overlaid ||
-    !isStepTarget(button.target) ||
-    !namesPasskey(button) ||
-    registersPasskey(button) ||
-    // A button per account, as one naming an address, is no button beside the list.
-    [button.label, ...targetValues(button.target)].some(
-      (text) => text !== undefined && accountText.test(text),
-    ) ||
+    !isListPasskeyButton(button) ||
     named.some(
       (control) =>
         control.candidate === button.id || sameLoginTarget(control.target, button.target),
