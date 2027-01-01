@@ -1762,8 +1762,9 @@ a discoverable, usable passkey for the page's RP ID; its recipe has only the
 button is used only when every matching item holds such a passkey, since the
 page's recipe is shared; otherwise the entry is handled as without it (owner,
 2026-10-19 22:44 UTC). Beside a list of accounts the page is sent as a list,
-whose observation carries the button, and the answer's `passkeyButton` becomes
-the chooser layout's `passkey` route: on the list, an account whose item holds a
+whose observation carries the button, and the answer's `passkeyButton`, asked
+for only when the list shows such a button, becomes the chooser layout's
+`passkey` route: on the list, an account whose item holds a
 discoverable passkey presses it, and any other takes the list
 ([ADR 0079](adr/0079-passkey-button-beside-an-account-list.md)). A list by names
 that names no matching item and shows no control for another account is sent for

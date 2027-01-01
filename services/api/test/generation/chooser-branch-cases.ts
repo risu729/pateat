@@ -8,6 +8,8 @@ import {
   accountListGenerationInstructions,
   accountListGenerationPromptVersion,
   generationPromptVersion,
+  passkeyListGenerationInstructions,
+  passkeyListGenerationPromptVersion,
 } from "@pateat/inference";
 import { expect, it } from "vitest";
 import { generatedRecipeId } from "@pateat/generation";
@@ -228,13 +230,18 @@ export function registerChooserBranchCases({
       chooser: { passkey: { passkeyOnly: true, layout: key } },
     });
     const [logged] = await rows(
-      "SELECT result FROM inference_log WHERE owner_id = ?",
+      "SELECT result, prompt_version, request FROM inference_log WHERE owner_id = ?",
       device.ownerId,
     );
     expect(JSON.parse(String(logged!.result))).toEqual({
       accountList: true,
       other: "other",
       passkeyButton: "key",
+    });
+    // Only a list that shows such a button is asked about it, and the log says so (#2664).
+    expect(logged!["prompt_version"]).toBe(await passkeyListGenerationPromptVersion());
+    expect(JSON.parse(String(logged!["request"]))).toMatchObject({
+      instructions: passkeyListGenerationInstructions,
     });
     // A button that registers a passkey, one for a single account, or the list's own
     // control, is no passkey route, and the list is stored without one.

@@ -102,6 +102,8 @@ An agent's choices beyond the owner's answer, not confirmed by the owner:
   plan's passkey button is (ADR 0027). The list's prompt line asks for it, so
   the list's prompt version changes, and the shared answer format makes every
   generation prompt version change.
+  Since 2027-01-01 only a list that shows such a button is asked for it
+  ([ADR 0028 amendment](0028-account-chooser-login-pages.md#amendment-2027-01-01-a-list-without-a-passkey-button)).
 - A list repair whose answer names no button leaves a layout's `passkey` as it
   is.
 - Provenance ([ADR 0060](0060-recipe-layouts.md#generation-provenance)): the

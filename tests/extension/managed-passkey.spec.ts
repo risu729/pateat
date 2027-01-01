@@ -69,6 +69,24 @@ async function managed(
   }
 }
 
+/** What the worker keeps in session storage under `key`. */
+const keptInSession = (context: BrowserContext, key: string) =>
+  context.serviceWorkers()[0]!.evaluate(async (name) => {
+    const { chrome } = globalThis as unknown as {
+      chrome: { storage: { session: { get(key: string): Promise<Record<string, any>> } } };
+    };
+    return (await chrome.storage.session.get(name))[name];
+  }, key);
+
+/** Waits until the worker knows what the page the tab shows says of money. */
+const moneyKnown = (context: BrowserContext, path: string) =>
+  expect
+    .poll(async () => {
+      const last = (await keptInSession(context, "pateat.page-money.v1"))?.[0]?.pages.at(-1);
+      return last?.signs === undefined ? undefined : last.path;
+    })
+    .toBe(path);
+
 function checkSigned(answer: string | null, origin: string) {
   const { id, response } = JSON.parse(answer ?? "");
   expect(id).toBe(credentialId);
@@ -453,27 +471,12 @@ test("a managed browser answers a passkey asked again after the login, but not a
     const tab = await context.newPage();
     await tab.goto(`${site}/login`);
     await expect(tab.locator("#authenticated")).toBeVisible();
-    const worker = context.serviceWorkers()[0]!;
-    /** What the worker keeps in session storage under `key`. */
-    const kept = (key: string) =>
-      worker.evaluate(async (name) => {
-        const { chrome } = globalThis as unknown as {
-          chrome: { storage: { session: { get(key: string): Promise<Record<string, any>> } } };
-        };
-        return (await chrome.storage.session.get(name))[name];
-      }, key);
+    const kept = (key: string) => keptInSession(context, key);
     // Until its result is confirmed, the login itself answers the tab's requests.
     await expect
       .poll(async () => (await kept("pateat.confirm-fills.v1"))?.proofs.length, { timeout: 15_000 })
       .toBe(1);
-    /** Waits until the worker knows what the page the tab shows says of money. */
-    const known = (path: string) =>
-      expect
-        .poll(async () => {
-          const last = (await kept("pateat.page-money.v1"))?.[0]?.pages.at(-1);
-          return last?.signs === undefined ? undefined : last.path;
-        })
-        .toBe(path);
+    const known = (path: string) => moneyKnown(context, path);
     const open = async (path: string) => {
       await tab.goto(`${site}${path}`);
       await known(path.split("?")[0]!);
@@ -567,6 +570,15 @@ test("a managed browser confirms the person by their passkey on a page that a li
     await tab.goto(`${site}/login`);
     await expect(tab.locator("#authenticated")).toBeVisible();
     const answer = tab.locator("#answer");
+    // Followed before the worker knows the page that holds it, as no person is that fast, a link
+    // leads to a page that counts as reached in an unknown way and is not pressed.
+    await moneyKnown(context, "/home");
+    await expect
+      .poll(async () => {
+        const last = (await keptInSession(context, "pateat.page-reach.v1"))?.[0]?.page;
+        return last?.read === true ? last.path : undefined;
+      })
+      .toBe("/home");
     await tab.locator("#open").click();
     await expect(answer).toContainText(credentialId, { timeout: 20_000 });
     checkSigned(await answer.textContent(), site);
