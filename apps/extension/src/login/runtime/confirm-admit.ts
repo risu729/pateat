@@ -334,7 +334,8 @@ function rememberLook(rt: Runtime, key: string, look: ShownLook | undefined): vo
  * A verification page in a tab without Pateat's login (ADR 0035, amended 2026-11-22):
  * when the page shows the username of exactly one of its matching accounts, or, amended
  * 2026-12-10, when only one account matches it at all, that account fills the page's
- * recipe once, as a login's confirmation fill does, pressing nothing and never asking for
+ * recipe once, as a login's confirmation fill does, pressing only the button of a page that only
+ * confirms the person (amendment of 2027-01-01, `identity-press.ts`) and never asking for
  * the master password. The account is read once per document, path and recipe, in the
  * background after the page first announces there, so its answer is not delayed; once
  * found, the document is asked to announce again, and that announcement starts the fill.
@@ -417,6 +418,7 @@ export async function admitConfirmShown(
         account: look.account,
         shown: look.source === "only" ? "only" : "username",
         ...(look.scopeKey === undefined ? {} : { onlyScope: look.scopeKey }),
+        ...(look.other ? { otherShown: true } : {}),
       },
       recipe,
       confirmationGenerationKey(look.source, ctx.live),

@@ -379,10 +379,14 @@ export const readySchema = v.strictObject({
   choices: v.optional(v.literal(true)),
   /**
    * A login ran in this tab, so the document says what each page it shows says of money
-   * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30) and how it was reached
-   * (`pageReachSchema`, amendment of 2026-12-31).
+   * (`pageMoneySchema`, ADR 0035 amendment of 2026-12-30).
    */
   pageMoney: v.optional(v.literal(true)),
+  /**
+   * It also says how the page was reached (`pageReachSchema`, amendment of 2026-12-31): after
+   * such a login, or, since 2027-01-01, where an item of the vault matches the page.
+   */
+  pageReach: v.optional(v.literal(true)),
 });
 /**
  * What the page a top document shows on `path` says of money: whether it shows or asks for an
@@ -405,7 +409,12 @@ export const pageMoneySchema = v.strictObject({
  */
 const reachMessage = { version: v.literal(1), type: v.literal("login.document.page-reach"), path };
 export const pageReachSchema = v.union([
-  v.strictObject({ ...reachMessage, shown: v.picklist(["navigate", "reload", "back"]) }),
+  v.strictObject({
+    ...reachMessage,
+    shown: v.picklist(["navigate", "reload", "back"]),
+    /** The worker asked this document for it before, as on a page that an item matches. */
+    followed: v.optional(v.literal(true)),
+  }),
   v.strictObject({ ...reachMessage, moved: v.picklist(["on", "back"]) }),
   v.strictObject({ ...reachMessage, press: v.picklist([...pressKinds, "form"]) }),
 ]);

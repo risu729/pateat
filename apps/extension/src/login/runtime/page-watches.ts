@@ -6,7 +6,7 @@ import { codeAskedMessage } from "./code-asked";
 import { confirmCodeAnnounced, confirmCodeMessage, confirmCodesHere } from "./confirm-code";
 import { identityMessage } from "./identity-authorize";
 import { pageAnnounced, pageMoneyHere, pageMoneyMessage } from "./page-money";
-import { pageReachMessage, reachAnnounced } from "./page-reach";
+import { pageReachHere, pageReachMessage, reachAnnounced } from "./page-reach";
 import { passkeyPageMessage } from "./passkey-page";
 import type { Runtime } from "./state";
 import type { Sender } from "./types";
@@ -31,6 +31,10 @@ export async function watchesHere(rt: Runtime, sender: Sender, token: string) {
     ...codes,
     ...(await choicesHere(rt, sender, token, codes?.codes !== undefined).catch(() => undefined)),
     ...pageMoneyHere(rt, sender),
+    // A page that may get such a code is one that may be filled.
+    ...(await pageReachHere(rt, sender, token, codes !== undefined && "codes" in codes).catch(
+      () => undefined,
+    )),
   };
 }
 

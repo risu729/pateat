@@ -70,7 +70,12 @@ a page that may move money. Verification autofill fills empty, untouched fields
 and presses nothing, except on a page after that login that only confirms who
 you are, by a password, a secret answer, your birth date or the pictures that an
 email names, which it also submits, once per login, and one that does so by your
-passkey, whose one button it presses; **Fill** may also replace a value Pateat
+passkey, whose one button it presses. Where you are signed in without a login of
+Pateat's, it uses the account the page shows or the only one that matches, and
+also submits a page that only confirms who you are by a password or a secret
+answer. To know that a link led to such a page, it notes in the browser's memory
+what kind of thing you press on pages that one of your items matches, never a
+text or an address; **Fill** may also replace a value Pateat
 itself put in earlier, unless you edited it since. A value a page script changes
 without telling the browser of an edit may be replaced too. It does not
 authorize a transfer, order, account change or other action; you review such a

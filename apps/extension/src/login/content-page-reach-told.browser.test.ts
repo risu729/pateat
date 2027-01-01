@@ -50,7 +50,26 @@ describe("a document that was asked", () => {
     watch.answered(true);
     watch.answered(true);
     await watch.told();
-    expect(said()).toEqual([{ shown: "navigate" }]);
+    expect(said()).toEqual([{ shown: "navigate", followed: true }]);
+  });
+  it("says it again once the worker asks, which kept nothing of it before", async () => {
+    watch = createPageReachWatch(true);
+    await watch.told();
+    watch.answered(undefined);
+    watch.answered(true);
+    watch.answered(true);
+    expect(said()).toEqual([{ shown: "navigate" }, { shown: "navigate", followed: true }]);
+    // The browser shows it again after a page that had the record forgotten.
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    watch.answered(true);
+    expect(said().slice(2)).toEqual([
+      { shown: "back", followed: true },
+      { shown: "navigate", followed: true },
+    ]);
+    // One that it no longer asks for says so, as it has to forget that page.
+    watch.answered(undefined);
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(said().slice(4)).toEqual([{ shown: "back" }]);
   });
   it("says that the browser showed it again", async () => {
     watch = createPageReachWatch(true);

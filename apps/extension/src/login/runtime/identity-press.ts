@@ -13,18 +13,23 @@ import {
 import { report, send } from "./attempt";
 import { confirmCurrent, type confirmPlan } from "./confirm-scope";
 import type { ConfirmWork } from "./confirm-state";
+import { accountUnsure } from "./identity-account";
 import {
   barringClaim,
   claimPress,
+  recentClaim,
   settlePress,
   type PressClaim,
   type PressKey,
 } from "./identity-claims";
 import type { Runtime } from "./state";
+import { signInsLooked } from "./signed-in-by-hand";
+import { siteOf } from "./steps";
 import type { LiveDocument } from "./types";
 
 // The press after the fill of a page that only confirms who the person is, by a password or a
-// secret answer (ADR 0035 amendment of 2026-12-31; owner, 2026-12-31 13:13 UTC). The fill itself
+// secret answer (ADR 0035 amendment of 2026-12-31; owner, 2026-12-31 13:13 UTC), also in a tab
+// where Pateat did not log in (amendment of 2027-01-01). The fill itself
 // is every verification page's (`confirm-fill.ts`); this decides before it whether the page is
 // one to press, keeps that, and has the document press once. Whatever is in doubt leaves the page
 // filled and the button to the person, with the reason in the log.
@@ -102,6 +107,7 @@ export async function identityAgain(
       entry.state === "sent" &&
       entry.itself &&
       entry.login === parent?.id &&
+      (parent || entry.tabId === tabId) &&
       entry.account === account &&
       entry.path === live.path,
   );
@@ -113,11 +119,12 @@ export async function identityAgain(
 
 /**
  * Whether the page `work` is about to fill gets its button pressed too, asked before anything is
- * typed: a page of the tab's own confirmed login, in its top document, that only confirms the
- * person by the fill's one value, was reached by links or addresses alone, and did not get this
- * value before. That it gets it now is kept first. Undefined when it is only filled, and
- * `refused` when typing alone would send a value again that the site refused: the page sent
- * itself with it before, or may by the recipe (`goesOn`). `alone` says that the page's recipe
+ * typed: a page of the tab's own confirmed login, or of the account that a tab without one shows
+ * (`identity-account.ts`), in its top document, that only confirms the person by the fill's one
+ * value, was reached by links or addresses alone, and did not get this value before. That it gets
+ * it now is kept first. Undefined when it is only filled, which is logged with the reason, and
+ * `refused` when typing alone would send again a value that was sent before: the page sent
+ * itself with it then, or may by the recipe (`goesOn`). `alone` says that the page's recipe
  * fills nothing else there, as a code beside the value.
  */
 export async function preparePress(
@@ -134,12 +141,15 @@ export async function preparePress(
 ) {
   const { pageReach } = rt.options;
   const { live, parent } = work;
-  if (!pageReach || !parent || work.pick || work.shown) return undefined;
+  // A registration page confirms nobody.
+  if (work.shown === "registration") return undefined;
   const fillOnly = (reason: string) => {
     log(rt, live, "fill-only", reason);
     return undefined;
   };
   const { tabId, frameId, documentId, origin } = live.document;
+  if (work.pick) return fillOnly("popup-fill");
+  if (!pageReach) return fillOnly("reached-unknown");
   if (frameId !== 0) return fillOnly("frame");
   const [field, ...more] = step.fields;
   const [first] = values;
@@ -147,7 +157,7 @@ export async function preparePress(
   if (!field || !first || !fieldId || more.length || field.split || field.characters)
     return fillOnly("fields");
   const key: PressKey = {
-    login: parent.id,
+    ...(parent ? { login: parent.id } : {}),
     tabId,
     account: accountOf(work),
     path: live.path,
@@ -177,7 +187,10 @@ export async function preparePress(
   const barring = barringClaim(rt, key);
   if (barring) {
     // The same page asks again right after it: the site refused the value.
-    const again = barring.state === "sent" && barring.login === parent.id;
+    const again =
+      barring.state === "sent" &&
+      barring.login === parent?.id &&
+      (parent !== undefined || (barring.tabId === tabId && recentClaim(barring)));
     if (again) {
       await settlePress(rt, barring, "refused");
       rt.identityPresses.delete(tabId);
@@ -189,13 +202,17 @@ export async function preparePress(
           ? "refused-before"
           : "sent-before",
       );
-    return barring.state === "refused" && (barring.itself || goesOn)
+    // Where the page sends itself, typing the value again would send it again.
+    return barring.state !== "unsent" && (barring.itself || goesOn)
       ? ("refused" as const)
       : undefined;
   }
   if (!alone) return fillOnly("fields");
   const value = valueOf(plan, fieldId, first);
   if (!value) return fillOnly("unnamed");
+  if (work.shown === "only") await signInsLooked(rt, work);
+  const unsure = accountUnsure(rt, work);
+  if (unsure) return fillOnly(unsure);
   const id = newId();
   const looked = v.safeParse(
     identityLookResultSchema,
@@ -282,14 +299,27 @@ export async function preparePress(
 }
 
 /**
- * The tab's top document announced itself. The first one at another path took the value, unless
- * it turns out to be the site's sign-in page (`identitySignedOut`).
+ * The tab's top document announced itself, `signIn` when it is a sign-in page. The first one at
+ * another path took the value, unless it turns out to be the site's sign-in page, which the end
+ * of the tab's login tells (`identitySignedOut`), or without a login this announcement.
  */
-export function identityMoved(rt: Runtime, { document, path }: LiveDocument): void {
+export function identityMoved(rt: Runtime, live: LiveDocument, signIn: boolean): void {
+  const { document, path } = live;
   const { tabId, documentId, origin } = document;
   const pressed = rt.identityPresses.get(tabId);
   if (!pressed) return;
   const { claim, next } = pressed;
+  if (
+    signIn &&
+    claim.login === undefined &&
+    (!next || (next.documentId === documentId && next.path === path)) &&
+    siteOf(origin) === siteOf(pressed.origin)
+  ) {
+    rt.identityPresses.delete(tabId);
+    void settlePress(rt, claim, "refused");
+    log(rt, live, "shown-again", "signed-out");
+    return;
+  }
   if (next) {
     if (next.documentId === documentId && next.path === path) return;
     if (origin === pressed.origin && path === claim.path) {

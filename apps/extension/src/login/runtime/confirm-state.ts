@@ -13,6 +13,7 @@ import type { ConfirmVisit, LiveDocument } from "./types";
 import type { Runtime } from "./state";
 import type { ConfirmPick } from "./confirm-pick-scope";
 import type { IdentityWork } from "./identity-press";
+import { signedInByPateat } from "./signed-in-by-hand";
 import { frameKey } from "./steps";
 import { MAX_PRESS_CLAIMS, pressClaimSchema, type PressClaim } from "./identity-claims";
 
@@ -78,6 +79,29 @@ const choiceWaitedSchema = v.strictObject({
   next: v.optional(v.string()),
 });
 export type ChoiceWaited = v.InferOutput<typeof choiceWaitedSchema>;
+/** Of normal windows and of private ones each. */
+export const MAX_BY_HAND = 200;
+/**
+ * A sign-in page where the person may have signed in themselves (`signed-in-by-hand.ts`). With
+ * neither site nor items it counts for every account on every site, with a site alone there.
+ */
+const byHandSchema = v.strictObject({
+  /** The page's site, only where an item of the vault matches the page. */
+  site: v.optional(v.string()),
+  /** The items that match it, or may; a connection alone stands for each of its items. */
+  items: v.optional(
+    v.array(v.strictObject({ connectionId: v.string(), itemId: v.optional(v.string()) })),
+  ),
+  /** The document it showed in, until the vault could be asked about all of its items. */
+  document: v.optional(v.string()),
+  /** The page's origin, in a normal window, while a part of the vault could not be asked. */
+  origin: v.optional(v.string()),
+  /** The sites that a login of Pateat signed in to since. */
+  except: v.optional(v.pipe(v.array(v.string()), v.maxLength(MAX_BY_HAND))),
+  /** In private windows, which have a session of their own. */
+  private: v.optional(v.literal(true)),
+});
+export type ByHand = v.InferOutput<typeof byHandSchema>;
 const schema = v.strictObject({
   proofs: v.pipe(v.array(proofSchema), v.maxLength(100)),
   claims: v.pipe(v.array(claimSchema), v.maxLength(512)),
@@ -85,6 +109,7 @@ const schema = v.strictObject({
   presses: v.optional(v.pipe(v.array(pressClaimSchema), v.maxLength(MAX_PRESS_CLAIMS))),
   choices: v.optional(v.pipe(v.array(choiceClaimSchema), v.maxLength(MAX_CHOICE_CLAIMS))),
   waited: v.optional(v.pipe(v.array(choiceWaitedSchema), v.maxLength(MAX_CHOICE_CLAIMS))),
+  byHand: v.optional(v.pipe(v.array(byHandSchema), v.maxLength(2 * MAX_BY_HAND))),
 });
 type Proof = v.InferOutput<typeof proofSchema>;
 type Claim = v.InferOutput<typeof claimSchema>;
@@ -165,6 +190,8 @@ export type ConfirmWork = {
   shown?: "username" | "only" | "registration";
   /** For the last two: the `confirmScopeKey` the account was found with. */
   onlyScope?: string;
+  /** For `only`: the page shows an account that is not this one's username. */
+  otherShown?: true;
   topDocumentId: string | undefined;
   policyRevision?: number;
   snapshotId?: string;
@@ -228,6 +255,8 @@ export function createConfirmState() {
     choices: [] as ChoiceClaim[],
     /** Which pages of which login waited for a mail that names their choices. */
     waited: [] as ChoiceWaited[],
+    /** Where the account of a tab without a login is not known by the vault alone. */
+    byHand: [] as ByHand[],
     typed: [] as Typed[],
     work: new Map<number, ConfirmWork>(),
     /** Each tab's latest **Fill** press from the popup, in memory only. */
@@ -272,6 +301,7 @@ export function createConfirmState() {
       state.presses = parsed.output.presses ?? [];
       state.choices = parsed.output.choices ?? [];
       state.waited = parsed.output.waited ?? [];
+      state.byHand = parsed.output.byHand ?? [];
       state.typed = parsed.output.typed;
       return undefined;
     })
@@ -285,7 +315,7 @@ export async function writeConfirmState(rt: Runtime): Promise<void> {
   const state = rt.confirmFill;
   state.queue = state.queue.then(async () => {
     if (!state.healthy) throw new Error("confirmation-storage-failed");
-    const { proofs, claims, typed, presses, choices, waited } = state;
+    const { proofs, claims, typed, presses, choices, waited, byHand } = state;
     await storage.setItem(KEY, {
       proofs,
       claims,
@@ -293,6 +323,7 @@ export async function writeConfirmState(rt: Runtime): Promise<void> {
       ...(presses.length ? { presses } : {}),
       ...(choices.length ? { choices } : {}),
       ...(waited.length ? { waited } : {}),
+      ...(byHand.length ? { byHand } : {}),
     });
     return undefined;
   });
@@ -326,6 +357,7 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
   rt.confirmFill.typed = rt.confirmFill.typed.filter(
     (entry) => entry.tabId !== metadata.document.tabId || entry.origin !== metadata.account.origin,
   );
+  signedInByPateat(rt, metadata.document.tabId, metadata.account.origin);
   if (rt.confirmFill.proofs.length >= 100) return;
   rt.confirmFill.proofs.push({
     id: metadata.id,

@@ -507,9 +507,11 @@ Decided by the owner on 2026-11-22 and 2026-12-10
   the tab's own Pateat login, the one matching account whose username the page
   shows, or the page's only matching account when nothing on the page names
   another one. It never fills an item that asks for the master password on the
-  site there, and it presses nothing. Otherwise the person picks the account
-  with the popup's **Fill**. Filling a verification page is on by default
-  (`confirm: fill`); the person still presses the page's button.
+  site there. It presses nothing but the button of a page that only confirms the
+  person
+  ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2027-01-01-a-page-that-confirms-the-person-without-a-login-of-pateats)).
+  Otherwise the person picks the account with the popup's **Fill**. Filling a
+  verification page is on by default (`confirm: fill`).
 
 ## Registration pages
 

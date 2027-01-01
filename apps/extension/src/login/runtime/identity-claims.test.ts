@@ -1,8 +1,11 @@
+import * as v from "valibot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   barringClaim,
   claimPress,
   MAX_PRESS_CLAIMS,
+  PASSED_BARS_MS,
+  pressClaimSchema,
   settlePress,
   type PressClaim,
   type PressKey,
@@ -81,13 +84,58 @@ describe("a claim bars", () => {
   });
 });
 
+describe("without a login, a claim", () => {
+  const { login: _login, ...apart } = key;
+  const ago = (ms: number) => Date.now() - ms;
+  it.each<[string, Partial<PressClaim>, boolean]>([
+    ["that was refused, however long ago", { state: "refused", at: ago(1e9) }, true],
+    ["that a login had refused", { state: "refused", login: "gone" }, true],
+    ["whose outcome is not known, however long ago", { state: "sent", at: ago(1e9) }, true],
+    ["of another tab whose outcome is not known", { state: "sent", tabId: 2 }, true],
+    ["of a login whose outcome is not known", { state: "sent", login: "gone" }, true],
+    ["that went through just now", { state: "passed", at: ago(PASSED_BARS_MS - 5000) }, true],
+    ["that a login had go through just now", { state: "passed", at: ago(0), login: "gone" }, true],
+    ["that went through as the clock was ahead", { state: "passed", at: ago(-1e9) }, true],
+    ["that went through before", { state: "passed", at: ago(PASSED_BARS_MS + 5000) }, false],
+    ["of an earlier version that went through", { state: "passed", login: "gone" }, false],
+    ["that was not pressed", { state: "unsent", at: ago(0) }, false],
+  ])("%s, bars: %#", async (_name, change, bars) => {
+    const claim: PressClaim = { ...apart, state: "sent", ...change };
+    const rt = runtime([], [claim]);
+    expect(barringClaim(rt, apart)).toBe(bars ? claim : undefined);
+    expect((await claimPress(rt, apart)) === undefined).toBe(bars);
+    // What no longer bars anything is not kept.
+    expect(rt.confirmFill.presses).toHaveLength(1);
+  });
+  it.each([
+    ["refused", true],
+    ["sent", true],
+    ["passed", false],
+    ["unsent", false],
+  ] as const)("that is %s bars a later login: %s", (state, bars) => {
+    const claim: PressClaim = { ...apart, state, at: Date.now() };
+    expect(barringClaim(runtime(["login-1"], [claim]), key)).toBe(bars ? claim : undefined);
+  });
+  it("of the tab itself is named before another tab's", () => {
+    const own: PressClaim = { ...apart, state: "sent" };
+    const rt = runtime([], [{ ...own, tabId: 2 }, own]);
+    expect(barringClaim(rt, apart)).toBe(own);
+  });
+  it("of the earlier shape is still read", () => {
+    expect(v.safeParse(pressClaimSchema, { ...key, state: "passed", itself: true }).success).toBe(
+      true,
+    );
+  });
+});
+
 describe("what is kept", () => {
   it("is written before the claim is given, without a value", async () => {
     const rt = runtime();
     const claim = await claimPress(rt, key);
-    expect(claim).toEqual({ ...key, state: "sent" });
+    const at = expect.any(Number) as number;
+    expect(claim).toEqual({ ...key, state: "sent", at });
     expect(written.values).toEqual([
-      expect.objectContaining({ presses: [{ ...key, state: "sent" }] }),
+      expect.objectContaining({ presses: [{ ...key, state: "sent", at }] }),
     ]);
     await settlePress(rt, claim!, "refused", true);
     expect(written.values.at(-1)).toMatchObject({
