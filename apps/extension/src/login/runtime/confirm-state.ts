@@ -46,11 +46,45 @@ const typedSchema = v.strictObject({
   /** Of an authenticator app's code: the page the tab showed, as {@link pressedOn} names it. */
   page: v.optional(v.string()),
 });
+export const MAX_CHOICE_CLAIMS = 100;
+/** A press of the button beside a mailed password's choices (`choice-claims.ts`). */
+const choiceClaimSchema = v.strictObject({
+  /** The login that stopped at the page, or that the page came after. */
+  login: v.string(),
+  /** The page stopped that login. */
+  during: v.boolean(),
+  /** The page's origin, vault connection and item. */
+  account: v.string(),
+  path: v.string(),
+  /**
+   * `sent` before the page is asked to press, and until it is known what became of it; `unsent`
+   * when it was not pressed; `passed` once the tab showed another path or the login was confirmed;
+   * `refused` once choices or an error showed again, or the site signed the tab out.
+   */
+  state: v.picklist(["sent", "unsent", "passed", "refused"]),
+});
+export type ChoiceClaim = v.InferOutput<typeof choiceClaimSchema>;
+/** A page whose choices wait for their mail. */
+const choiceWaitedSchema = v.strictObject({
+  login: v.string(),
+  tabId: v.number(),
+  documentId: v.string(),
+  /** When its mail can no longer arrive. */
+  until: v.number(),
+  /** It ended without its mail. */
+  over: v.optional(v.literal(true)),
+  /** The person chose by hand, so the wait counts only for the tab's `next` page. */
+  byHand: v.optional(v.literal(true)),
+  next: v.optional(v.string()),
+});
+export type ChoiceWaited = v.InferOutput<typeof choiceWaitedSchema>;
 const schema = v.strictObject({
   proofs: v.pipe(v.array(proofSchema), v.maxLength(100)),
   claims: v.pipe(v.array(claimSchema), v.maxLength(512)),
   typed: v.pipe(v.array(typedSchema), v.maxLength(512)),
   presses: v.optional(v.pipe(v.array(pressClaimSchema), v.maxLength(MAX_PRESS_CLAIMS))),
+  choices: v.optional(v.pipe(v.array(choiceClaimSchema), v.maxLength(MAX_CHOICE_CLAIMS))),
+  waited: v.optional(v.pipe(v.array(choiceWaitedSchema), v.maxLength(MAX_CHOICE_CLAIMS))),
 });
 type Proof = v.InferOutput<typeof proofSchema>;
 type Claim = v.InferOutput<typeof claimSchema>;
@@ -190,6 +224,10 @@ export function createConfirmState() {
     claims: [] as Claim[],
     /** Which values went to a page that only confirms the person (`identity-claims.ts`). */
     presses: [] as PressClaim[],
+    /** Where the button beside a mailed password's choices was pressed (`choice-claims.ts`). */
+    choices: [] as ChoiceClaim[],
+    /** Which pages of which login waited for a mail that names their choices. */
+    waited: [] as ChoiceWaited[],
     typed: [] as Typed[],
     work: new Map<number, ConfirmWork>(),
     /** Each tab's latest **Fill** press from the popup, in memory only. */
@@ -232,6 +270,8 @@ export function createConfirmState() {
       state.proofs = parsed.output.proofs;
       state.claims = parsed.output.claims;
       state.presses = parsed.output.presses ?? [];
+      state.choices = parsed.output.choices ?? [];
+      state.waited = parsed.output.waited ?? [];
       state.typed = parsed.output.typed;
       return undefined;
     })
@@ -245,8 +285,15 @@ export async function writeConfirmState(rt: Runtime): Promise<void> {
   const state = rt.confirmFill;
   state.queue = state.queue.then(async () => {
     if (!state.healthy) throw new Error("confirmation-storage-failed");
-    const { proofs, claims, typed, presses } = state;
-    await storage.setItem(KEY, { proofs, claims, typed, ...(presses.length ? { presses } : {}) });
+    const { proofs, claims, typed, presses, choices, waited } = state;
+    await storage.setItem(KEY, {
+      proofs,
+      claims,
+      typed,
+      ...(presses.length ? { presses } : {}),
+      ...(choices.length ? { choices } : {}),
+      ...(waited.length ? { waited } : {}),
+    });
     return undefined;
   });
   try {
@@ -287,6 +334,9 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
     connectionId: metadata.account.connectionId,
     itemId: metadata.account.itemId,
   });
+  // The choices it sent were the right ones.
+  for (const claim of rt.confirmFill.choices)
+    if (claim.login === metadata.id && claim.state === "sent") claim.state = "passed";
   await writeConfirmState(rt);
   rt.options.cardPage?.ready(metadata.document.tabId);
 }
@@ -612,6 +662,7 @@ export function forgetConfirmTab(rt: Runtime, tabId: number): void {
   rt.birthDates.waiting.delete(tabId);
   rt.identityPresses.delete(tabId);
   rt.passkeyPresses.delete(tabId);
+  rt.choicePresses.delete(tabId);
   update(rt, (state) => {
     const proofs = state.proofs.filter((entry) => entry.tabId !== tabId);
     const claims = state.claims.filter((entry) => entry.tabId !== tabId);

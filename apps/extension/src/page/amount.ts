@@ -51,10 +51,11 @@ export const amountIn = (text: string): boolean => {
 
 /**
  * Whether an amount of any currency {@link amountPatterns} reads shows inside `element`, or it
- * holds more text than is read: as {@link pageShowsAmount}, of a part of the page.
+ * holds more text than is read: as {@link pageShowsAmount}, of a part of the page. What stands in
+ * the elements of `leave` is not read.
  */
-export function showsAnyAmount(element: Element): boolean {
-  const text = renderedText(element, pageReadLimit) ?? "";
+export function showsAnyAmount(element: Element, leave?: ReadonlySet<Element>): boolean {
+  const text = renderedText(element, pageReadLimit, { leave }) ?? "";
   return text.length > pageReadLimit || amountIn(text);
 }
 
@@ -63,10 +64,15 @@ export function showsAnyAmount(element: Element): boolean {
  * (ADR 0049 amendment of 2026-12-24): such a page may confirm a payment, whose amount need
  * not be inside the code's form. Unlike {@link showsAmount} it reads more currencies and the
  * value of each shown input, select and textarea, as a read-only amount. A page with more
- * text than is read counts as showing one. Only this flag leaves the function.
+ * text than is read counts as showing one. What stands in the elements of `leave` is not read.
+ * Only this flag leaves the function.
  */
-export const pageShowsAmount = (document: Document): boolean =>
-  areaShowsAmount(document.body, () => true);
+export const pageShowsAmount = (document: Document, leave?: ReadonlySet<Element>): boolean =>
+  areaShowsAmount(
+    document.body,
+    (control) => ![...(leave ?? [])].some((part) => containsAcross(part, control)),
+    leave,
+  );
 
 /**
  * Where the page shows an amount: nowhere, somewhere as a balance does (`shown`), or in an
@@ -110,8 +116,12 @@ export function codeShowsAmount(field: HTMLInputElement): boolean {
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 /** Whether the text of `area`, or the value of a shown control that is its own, has an amount. */
-function areaShowsAmount(area: Element, own: (control: Control) => boolean): boolean {
-  if (showsAnyAmount(area)) return true;
+function areaShowsAmount(
+  area: Element,
+  own: (control: Control) => boolean,
+  leave?: ReadonlySet<Element>,
+): boolean {
+  if (showsAnyAmount(area, leave)) return true;
   return queryAll<Control>(
     area.ownerDocument,
     "input:not([type='hidden' i], [type='password' i]), select, textarea",

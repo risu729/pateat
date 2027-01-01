@@ -318,6 +318,13 @@ export const LOG_EVENTS = {
     level: "info",
     fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
   },
+  // Pictures or checkboxes that a mail named were chosen (ADR 0092, third amendment of
+  // 2026-12-31): whether their button was pressed or why not, never a text of the page. Kept on
+  // the device.
+  "login.choice-press": {
+    level: "info",
+    fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
+  },
   "login.code-wait": {
     level: "info",
     fields: {

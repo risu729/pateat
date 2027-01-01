@@ -858,6 +858,18 @@ export type LoginReport = (
       reason?: string;
     }
   | {
+      /**
+       * Pictures or checkboxes that a mail named were chosen (ADR 0092, third amendment of
+       * 2026-12-31): `submitted`, by the page itself with `by-itself`, `left` with why their button was
+       * not pressed, or `shown-again` once the site refused the ones that Pateat sent. Never a name of them or a text of the page.
+       */
+      type: "choice-press";
+      tabId: number;
+      origin: string;
+      outcome: "submitted" | "left" | "shown-again";
+      reason?: string;
+    }
+  | {
       type: "handler";
       tabId: number;
       origin: string;

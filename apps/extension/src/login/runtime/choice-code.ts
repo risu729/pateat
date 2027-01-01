@@ -1,9 +1,5 @@
 import * as v from "valibot";
-import {
-  sameLoginDocument,
-  type LoginAttemptMetadata,
-  type LoginDocument,
-} from "@pateat/contracts";
+import { sameLoginDocument, type LoginDocument } from "@pateat/contracts";
 import { newId } from "@pateat/contracts/ids";
 import { registrableSite } from "@pateat/contracts/site";
 import {
@@ -16,19 +12,22 @@ import {
 import type { CodeNoticeReason, CodeWaitShown } from "../code-wait-wire";
 import { CONFIRM_CODE_ATTEMPT_PREFIX } from "../sign-in-fill-page";
 import { loginUsernameFieldId } from "../vault";
-import { choiceCodeSchema } from "../wire";
+import { choiceCodeResultSchema, choiceCodeSchema } from "../wire";
 import { send } from "./attempt";
-import { terminal } from "./attempt-state";
+import { accountHere, choiceDocument, loginHere } from "./choice-account";
+import { choiceWaitExpires, choiceWaitMoved, endChoiceWait, noteChoiceWait } from "./choice-claims";
 import {
-  confirmCodeAccount,
-  confirmCodePage,
-  confirmPageNow,
-  eligibleItem,
-  type ConfirmCodePage,
-} from "./confirm-code-account";
+  choiceKey,
+  choicePressEnded,
+  keepPressed,
+  prepareChoicePress,
+  type ChoicePressWork,
+} from "./choice-press";
+import { choicesAgain } from "./choice-refused";
+import { confirmPageNow, eligibleItem } from "./confirm-code-account";
 import { reportConfirmCode } from "./confirm-code-wait";
+import type { ChoiceWaited } from "./confirm-state";
 import { readAfterLogin } from "./field-read";
-import { tabAttempt } from "./hold";
 import { identify } from "./messages";
 import { documentSettings, heldSettings } from "./plan-2";
 import type { Runtime } from "./state";
@@ -40,9 +39,9 @@ import type { LiveDocument, Sender } from "./types";
 // A mailed one-time password that is chosen, not typed (ADR 0092 amendment of 2026-12-31;
 // owner, 2026-12-31 04:35 UTC): the tab's page shows pictures or checkboxes, the service
 // compares their names with the words of the site's mail, and the page's document chooses the
-// ones it names. It runs on a page a login stopped at as well as on one after a login, and
-// Pateat never presses the button beside them. Such a wait stands beside a login's own
-// (`Runtime.sentCodes`), as each takes another mail.
+// ones it names. It runs on a page a login stopped at as well as on one after a login, and the
+// button beside them is pressed once where `choice-press.ts` allows it. Such a wait stands beside
+// a login's own (`Runtime.sentCodes`), as each takes another mail.
 
 type Account = { connectionId: string; itemId: string };
 
@@ -60,6 +59,14 @@ export type ChoiceCodeWait = {
   controller: AbortController;
   /** Its mail came: nothing is waited for any more. */
   arrived?: true;
+  /** What the session's record keeps of it, and how it is told that the wait is over. */
+  waited?: ChoiceWaited;
+  /** An earlier page of the same login ended without its mail, which may still come. */
+  late?: boolean;
+  /** The page only drew more choices, so the wait that replaces it is for the same mail. */
+  grew?: true;
+  /** The document may press the button once the named ones are chosen. */
+  press?: ChoicePressWork;
   /** Why it ended. */
   ended?: Reason;
   noticed?: true;
@@ -129,13 +136,21 @@ export function endChoiceCode(rt: Runtime, tabId: number, reason: Reason): boole
   const wait = rt.choiceCodes.get(tabId);
   if (!wait) return false;
   rt.choiceCodes.delete(tabId);
-  wait.ended = reason;
+  // The page that has the choices leaves, by the press or by itself after the last one.
+  const { press } = wait;
+  const sent =
+    press !== undefined &&
+    (press.stage === "pressed" || press.last === true) &&
+    reason === "unwatched";
+  wait.ended = sent ? "chosen" : reason;
   wait.controller.abort();
+  if (wait.waited && !wait.arrived && !wait.grew)
+    void endChoiceWait(rt, wait.waited, reason === "typed" ? "by-hand" : "without");
   if (!wait.handle) return true;
   showBadge(rt, tabId);
   reportConfirmCode(rt, wait.document, "ended", {
     channel: "email",
-    reason: `choice-${reason}`,
+    reason: `choice-${wait.ended}`,
     waitedMs: Math.max(0, Date.now() - wait.startedAt),
   });
   if (wait.arrived) {
@@ -147,43 +162,6 @@ export function endChoiceCode(rt: Runtime, tabId: number, reason: Reason): boole
     .then((given) => (given ? notice(rt, wait) : undefined))
     .catch(() => undefined);
   return true;
-}
-
-/** The login that runs or is watched in the tab, or undefined once it ended. */
-function loginHere(rt: Runtime, tabId: number): LoginAttemptMetadata | undefined {
-  const login = tabAttempt(rt, tabId);
-  return login && !terminal(login) ? login : undefined;
-}
-
-/**
- * The page and account whose password `live` has chosen, read anew each time: the account of
- * the login that stopped there, or, without one, that of a page after a login by the rules of
- * a typed code (`confirmCodeAccount`). Both need the settings to let Pateat fill such pages.
- */
-async function accountHere(
-  rt: Runtime,
-  live: LiveDocument,
-): Promise<{ page: ConfirmCodePage; account: Account } | undefined> {
-  const login = loginHere(rt, live.document.tabId);
-  if (!login) {
-    const page = await confirmCodePage(rt, live);
-    const found = page && (await confirmCodeAccount(rt, page));
-    return found && { page, account: found.account };
-  }
-  const { origin, tabId } = live.document;
-  const flow = rt.sso.flows.get(tabId);
-  if (
-    registrableSite(login.account.origin) !== registrableSite(origin) ||
-    login.ssoChild ||
-    (flow !== undefined && flow.ended !== true)
-  )
-    return undefined;
-  const page = await confirmPageNow(rt, live);
-  const { connectionId, itemId } = login.account;
-  if (!page || !(await eligibleItem(rt, page, { origin, connectionId, itemId }))) return undefined;
-  return loginHere(rt, tabId)?.id === login.id
-    ? { page, account: { connectionId, itemId } }
-    : undefined;
 }
 
 /**
@@ -211,14 +189,6 @@ export async function choicesHere(
   return { choices: true };
 }
 
-/** The document the wait stands for, while the tab shows it. */
-function liveOf(rt: Runtime, wait: Pick<ChoiceCodeWait, "document" | "token">) {
-  const live = rt.documents.get(frameKey(wait.document));
-  return live?.token === wait.token && sameLoginDocument(live.document, wait.document)
-    ? live
-    : undefined;
-}
-
 /** Works on what a document says of its choices, or answers undefined for another message. */
 export function choiceCodeMessage(
   rt: Runtime,
@@ -227,7 +197,7 @@ export function choiceCodeMessage(
 ): Promise<void> | undefined {
   const parsed = v.safeParse(choiceCodeSchema, message);
   if (!parsed.success) return undefined;
-  const { token, path, names, chosen } = parsed.output;
+  const { token, path, names, chosen, last } = parsed.output;
   return (async () => {
     if (!rt.codeWaits || sender.frameId !== 0) return;
     const document = await identify(rt, sender);
@@ -238,9 +208,21 @@ export function choiceCodeMessage(
       return;
     }
     const wait = rt.choiceCodes.get(tabId);
-    if (wait?.token === token && wait.path === path && sameLoginDocument(wait.document, document))
-      endChoiceCode(rt, tabId, chosen ? "typed" : "unwatched");
+    if (wait?.token !== token || wait.path !== path || !sameLoginDocument(wait.document, document))
+      return;
+    if (!last) endChoiceCode(rt, tabId, chosen ? "typed" : "unwatched");
+    else if (wait.press) {
+      wait.press.last = true;
+      keepPressed(rt, wait, wait.press);
+    }
   })().catch(() => undefined);
+}
+
+/** Whether `names` are `before` with more between or after them, as of a page still being drawn. */
+function drewMore(before: readonly string[], names: readonly string[]): boolean {
+  let at = 0;
+  for (const name of names) if (name === before[at]) at += 1;
+  return at === before.length && names.length > before.length;
 }
 
 /** Registers the wait of the choices a page shows, and has them chosen once its mail came. */
@@ -251,7 +233,7 @@ async function begin(
   const { document, path, names } = shown;
   const { tabId, origin } = document;
   const site = registrableSite(origin);
-  const live = liveOf(rt, shown);
+  const live = choiceDocument(rt, shown);
   if (!live || site === undefined || !rt.codeWaits) return;
   const before = rt.choiceCodes.get(tabId);
   // The document tells its choices again whenever it announces itself.
@@ -270,6 +252,13 @@ async function begin(
     startedAt,
     controller: new AbortController(),
   };
+  if (
+    before?.token === shown.token &&
+    before.path === path &&
+    sameLoginDocument(before.document, document) &&
+    drewMore(before.names, names)
+  )
+    before.grew = true;
   endChoiceCode(rt, tabId, "replaced");
   rt.choiceCodes.set(tabId, wait);
   const drop = () => {
@@ -279,6 +268,19 @@ async function begin(
     const here = await accountHere(rt, live);
     if (!here || here.page.live.path !== path || wait.ended) return drop();
     wait.account = here.account;
+    await rt.confirmFill.loaded;
+    const key = choiceKey(here);
+    if (key) {
+      await choicesAgain(rt, live, key);
+      const { entry, late } = await noteChoiceWait(rt, key.login, document);
+      Object.assign(wait, { waited: entry, late });
+      // It ended before that was known.
+      if (wait.ended) {
+        if (!wait.grew)
+          await endChoiceWait(rt, entry, wait.ended === "typed" ? "by-hand" : "without");
+        return;
+      }
+    }
     const settings = await heldSettings(rt).catch(() => undefined);
     const registration = await rt.codeWaits.registerCodeWait({
       origin,
@@ -306,6 +308,7 @@ async function begin(
       return;
     }
     wait.handle = handle;
+    if (wait.waited) void choiceWaitExpires(rt, wait.waited, handle.expires);
     showBadge(rt, tabId);
     reportConfirmCode(rt, document, "registered", { channel: "email", reason: "choice" });
   } catch (error) {
@@ -352,6 +355,7 @@ async function came(
     return;
   }
   wait.arrived = true;
+  if (wait.waited) void endChoiceWait(rt, wait.waited, "arrived");
   showBadge(rt, tabId);
   reportConfirmCode(rt, wait.document, "arrived", {
     channel: result.channel,
@@ -368,14 +372,17 @@ async function came(
   if (refused) notice(rt, wait);
 }
 
-/** Has the page choose, once its account and the mail's recipient are checked anew. */
+/**
+ * Has the page choose, once its account and the mail's recipient are checked anew, and press its
+ * button after that where it may.
+ */
 async function choose(
   rt: Runtime,
   wait: ChoiceCodeWait,
   chosen: number[],
   recipient: string | null,
 ): Promise<Reason | undefined> {
-  const live = liveOf(rt, wait);
+  const live = choiceDocument(rt, wait);
   const here = live && (await accountHere(rt, live));
   if (!here || here.page.live.path !== wait.path) return "unwatched";
   const { connectionId, itemId } = wait.account;
@@ -384,7 +391,7 @@ async function choose(
   const account = { origin: wait.document.origin, connectionId, itemId };
   const item = await eligibleItem(rt, here.page, account);
   if (!item) return "account";
-  const shown = () => (wait.ended ? undefined : liveOf(rt, wait));
+  const shown = () => (wait.ended ? undefined : choiceDocument(rt, wait));
   const fieldId = loginUsernameFieldId(item.connection, itemId);
   if (fieldId !== undefined) {
     const username = await readAfterLogin(
@@ -398,13 +405,24 @@ async function choose(
   }
   const now = shown();
   if (!now) return wait.ended ?? "unwatched";
-  const answer = (await send(rt, now, {
-    type: "login.choice-code.choose",
-    path: wait.path,
-    names: wait.names,
-    chosen,
-  }).catch(() => undefined)) as { ok?: unknown } | undefined;
-  return answer?.ok === true ? undefined : (wait.ended ?? "unwatched");
+  const press = await prepareChoicePress(rt, wait, now, here);
+  if (shown() !== now) {
+    choicePressEnded(rt, wait, { ok: false });
+    return wait.ended ?? "unwatched";
+  }
+  const answer = v.safeParse(
+    choiceCodeResultSchema,
+    await send(rt, now, {
+      type: "login.choice-code.choose",
+      path: wait.path,
+      names: wait.names,
+      chosen,
+      ...(press ? { press } : {}),
+    }).catch(() => undefined),
+  );
+  const sent = choicePressEnded(rt, wait, answer.success ? answer.output : undefined);
+  if (sent || (answer.success && answer.output.ok)) return undefined;
+  return wait.ended ?? "unwatched";
 }
 
 /** The tab's top document announced itself: the wait of the one before it ends. */
@@ -412,6 +430,7 @@ export function choiceCodeMoved(rt: Runtime, { document }: LiveDocument): void {
   const wait = rt.choiceCodes.get(document.tabId);
   if (wait && wait.document.documentId !== document.documentId)
     endChoiceCode(rt, document.tabId, "unwatched");
+  if (document.frameId === 0) choiceWaitMoved(rt, document);
 }
 
 /** The tab shows a page of another site: the wait of the one before it ends. */
@@ -426,7 +445,7 @@ export async function recheckChoiceCodes(rt: Runtime): Promise<void> {
     [...rt.choiceCodes].map(async ([tabId, wait]) => {
       // One being chosen or registered checks its page itself.
       if (!wait.handle || wait.arrived) return;
-      const live = liveOf(rt, wait);
+      const live = choiceDocument(rt, wait);
       const here = live && (await accountHere(rt, live).catch(() => undefined));
       const same =
         here?.account.connectionId === wait.account.connectionId &&

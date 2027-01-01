@@ -43,6 +43,7 @@ import { linkOfferMoved } from "./link-offer";
 import { reviewWindows } from "./login-windows";
 import { birthDateMoved } from "./birth-date-watch";
 import { identityMoved } from "./identity-press";
+import { choicePressMoved } from "./choice-refused";
 import { confirmCodeMoved } from "./confirm-code";
 import { noteNextDocument } from "./lapsed-watch";
 import { settleFrames } from "./admit-frames";
@@ -292,6 +293,8 @@ export async function admit(
   if (document.frameId === 0) confirmCodeMoved(rt, live);
   if (document.frameId === 0) birthDateMoved(rt, live);
   if (document.frameId === 0) identityMoved(rt, live);
+  if (document.frameId === 0)
+    choicePressMoved(rt, live, signIn !== undefined || (start !== undefined && !start.handler));
   agentPageShown(rt, live);
   // The tab that opened this one, and its login that had submitted by now (ADR 0022).
   if (document.frameId === 0) noteOpenedTab(rt, live, openerTabId);

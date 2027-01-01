@@ -552,6 +552,17 @@ export function createLoginReporter(logger: Pick<ReturnType<typeof createLogger>
           },
           { source },
         );
+      else if (report.type === "choice-press")
+        void logger.log(
+          "login.choice-press",
+          {
+            origin: report.origin,
+            url: report.url,
+            outcome: report.outcome,
+            reason: report.reason,
+          },
+          { source },
+        );
       else if (report.type === "repair")
         void logger.log(
           "recipe.repair",

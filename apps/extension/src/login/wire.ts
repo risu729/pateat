@@ -71,6 +71,8 @@ export {
   birthDateShownSchema,
   passkeyPageSchema,
   birthDateAuthorizeSchema,
+  choiceAuthorizeSchema,
+  choiceRefusedSchema,
   identityAuthorizeSchema,
   identityRefusedSchema,
 } from "./wire/messages";
@@ -98,6 +100,7 @@ export {
   entryPressResultSchema,
   birthDateFillResultSchema,
   identityLookResultSchema,
+  choiceCodeResultSchema,
   identityPressResultSchema,
   timedOutLookResultSchema,
   timedOutPressResultSchema,

@@ -60,9 +60,10 @@ export type ProblemFieldKind = keyof typeof PROBLEM_FIELD_KINDS;
  * describe the person's vault, and the pop-ups allowed during a login (ADR 0009 amendment of
  * 2026-12-26), which only say what the person's Chrome did, the way back from a page that
  * says its session timed out (ADR 0031 amendment of 2026-12-28), how long the popup waited
- * for a page's accounts (ADR 0080 amendment of 2026-12-31), and a page after the login that
- * asks for the birth date (ADR 0035 amendment of 2026-12-31). {@link PROBLEM_EVENT_FIELDS} lists
- * none of them, so the service refuses them too.
+ * for a page's accounts (ADR 0080 amendment of 2026-12-31), a page after the login that asks
+ * for the birth date or only confirms the person (ADR 0035 amendments of 2026-12-31), and the
+ * button beside the pictures that a mail named (ADR 0092, third amendment of 2026-12-31).
+ * {@link PROBLEM_EVENT_FIELDS} lists none of them, so the service refuses them too.
  */
 export const LOCAL_ONLY_EVENTS = [
   "passkey.request",
@@ -75,6 +76,7 @@ export const LOCAL_ONLY_EVENTS = [
   "settings.popup-accounts",
   "login.birth-date",
   "login.identity-page",
+  "login.choice-press",
 ] as const;
 /**
  * The flags that keep a line on the device (ADR 0066): each line of a fill-only login of a

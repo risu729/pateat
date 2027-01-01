@@ -14,6 +14,7 @@ import { createConfirmState } from "./confirm-state";
 import { sessionValue, trustedRecord } from "../../storage";
 import { CODE_PAGES_KEY, createCodePages } from "./code-pages";
 import type { ChoiceCodeWait } from "./choice-code";
+import type { ChoicePressed } from "./choice-refused";
 import { createConfirmCodeState } from "./confirm-code-wait";
 import type { TabProgress } from "../agent-progress";
 import { createLoginBadge, memoryBadgeStorage, setActionBadge } from "../badge";
@@ -778,6 +779,8 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     confirmCodes: createConfirmCodeState(),
     /** By tab, the wait of a page to choose a mailed password on (`choice-code.ts`). */
     choiceCodes: new Map<number, ChoiceCodeWait>(),
+    /** By tab, the last press of the button beside such choices (`choice-refused.ts`). */
+    choicePresses: new Map<number, ChoicePressed>(),
     birthDates: {
       /** By tab, the fill of a page that asks only for the birth date (ADR 0035). */
       work: new Map<number, BirthDateWork>(),

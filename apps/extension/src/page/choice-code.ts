@@ -14,8 +14,9 @@ import { visible } from "./targets";
 import { buttonText, collapseText, isButton, renderedText } from "./text";
 
 // The pictures or checkboxes a page shows to choose a mailed one-time password from (ADR 0092
-// amendment of 2026-12-31): the mail names some of them in words, and Pateat chooses those and
-// presses nothing else. Nothing here is a site's: a page counts by its own words and controls.
+// amendment of 2026-12-31): the mail names some of them in words, and this file chooses those and
+// clicks nothing else. The button beside them is `choice-press.ts`'s. Nothing here is a site's: a
+// page counts by its own words and controls.
 
 /** A page's choices, in its order. */
 export interface PageChoices {
@@ -45,11 +46,15 @@ const pictureName = (picture: Element) =>
   collapseText(picture.getAttribute("alt") ?? picture.getAttribute("aria-label") ?? "");
 const pictures = "img[alt], [role='img' i][aria-label]";
 
-/** A checkbox by its label's text or, without any, the one picture in it. */
-function checkboxChoice(input: HTMLInputElement): Choice | undefined {
+/**
+ * A checkbox by its label's text or, without any, the one picture in it. One that takes no click
+ * is a choice only with `disabled`.
+ */
+function checkboxChoice(input: HTMLInputElement, disabled: boolean): Choice | undefined {
   const labels = [...(input.labels ?? [])];
   // Its box is often hidden behind a drawn label.
-  if (input.matches(":disabled") || ![input, ...labels].some(visible)) return undefined;
+  if ((!disabled && input.matches(":disabled")) || ![input, ...labels].some(visible))
+    return undefined;
   const text = labels.map((label) => renderedText(label, readLimit) ?? "").join(" ");
   const drawn = labels.flatMap((label) => queryAll(label, pictures));
   const name =
@@ -122,14 +127,21 @@ function areaOf(part: Element, buttons: readonly HTMLElement[]): Element | undef
   return area ?? undefined;
 }
 
-/** The page's one set of choices with what it has beside them, whatever is chosen by now. */
-function read(document: Document) {
+/**
+ * The page's one set of choices with what it has beside them, whatever is chosen by now. With
+ * `disabled` also checkboxes that take no click: a page may disable the rest once enough are
+ * ticked.
+ */
+export function readChoices(document: Document, { disabled = false } = {}) {
   const inputs = queryAll<HTMLInputElement>(document, "input[type='checkbox' i]");
   const boxes = inputs.length > MAX_CHECKBOXES ? [] : inputs;
   const drawn = queryAll<HTMLElement>(document, pictures);
   // Most pages have too few, and are read no further.
   if (Math.max(boxes.length, drawn.length) < MIN_CODE_CHOICES) return undefined;
-  const kinds = [boxes.map(checkboxChoice), drawn.map(pictureChoice)].map((found) =>
+  const kinds = [
+    boxes.map((input) => checkboxChoice(input, disabled)),
+    drawn.map(pictureChoice),
+  ].map((found) =>
     found.filter((choice) => choice !== undefined).filter(({ name }) => name !== ""),
   );
   const typed = queryAll<HTMLElement>(document, "input, textarea").filter((field) =>
@@ -157,13 +169,15 @@ function read(document: Document) {
           return [];
         const known = new Set(names.map(choiceName));
         // A page may show what was chosen as a copy of the picture elsewhere.
-        const copied = all.some(
-          (other) =>
-            !choices.includes(other) &&
-            containsAcross(area, other.element) &&
-            known.has(choiceName(other.name)),
+        const copies = all.flatMap((other) =>
+          !choices.includes(other) &&
+          containsAcross(area, other.element) &&
+          known.has(choiceName(other.name))
+            ? [other.name]
+            : [],
         );
-        return [{ area, choices, names, started: copied || choices.some(({ chosen }) => chosen) }];
+        const started = copies.length > 0 || choices.some(({ chosen }) => chosen);
+        return [{ area, choices, names, copies, started }];
       },
     ),
   );
@@ -175,10 +189,26 @@ function read(document: Document) {
  * it names a transfer, a payment or an order, or shows an amount, an email address or a number
  * as long as an account's. The names leave the page.
  */
-const tellsMore = (name: string): boolean =>
+export const tellsMore = (name: string): boolean =>
   namesMoneyMove(name) ||
   amountIn(name) ||
   /@|\d(?:[\s\p{Pd}]*\d){4}/u.test(name.normalize("NFKC"));
+
+/**
+ * Whether the page around the first of its choices names a transfer, a payment or an order, or a
+ * button beside them does.
+ */
+export const choicesMoveMoney = ({
+  choices,
+  buttons,
+  area,
+}: Pick<NonNullable<ReturnType<typeof readChoices>>, "choices" | "buttons" | "area">): boolean => {
+  const { element } = choices[0]!;
+  return (
+    codeMovesMoney(element) ||
+    buttons.some((button) => containsAcross(area, button) && codeMovesMoney(element, button))
+  );
+};
 
 /**
  * The choices the page shows, and whether one is chosen: one set of 4 to 60 checkboxes, or
@@ -190,27 +220,33 @@ const tellsMore = (name: string): boolean =>
  */
 export const pageChoices = (document: Document): PageChoices | undefined =>
   readingPage(() => {
-    const found = read(document);
+    const found = readChoices(document);
     if (!found || found.names.some(tellsMore)) return undefined;
-    const { names, choices, buttons, area, started } = found;
-    const { element } = choices[0]!;
-    const money = () =>
-      pageShowsAmount(document) ||
-      codeMovesMoney(element) ||
-      buttons.some((button) => containsAcross(area, button) && codeMovesMoney(element, button));
+    const { names, choices, started } = found;
+    const money = () => pageShowsAmount(document) || choicesMoveMoney(found);
     return choices.every(({ drawn }) => drawn) || !money() ? { names, started } : undefined;
   });
 
 /** Whether `target` stands among the page's choices, so that a click there may choose one. */
 export const amongChoices = (document: Document, target: Element): boolean =>
   readingPage(() => {
-    const choices = read(document)?.choices;
+    const choices = readChoices(document)?.choices;
     if (!choices) return false;
     const holds = (part: Element) => choices.every(({ element }) => containsAcross(part, element));
     let part: Element | null = choices[0]!.element;
     while (part && !holds(part)) part = composedParent(part);
     return part !== null && containsAcross(part, target);
   });
+
+/** What is told of the clicks one by one, for the press that may follow (`choice-taken.ts`). */
+export interface ChoiceClicks {
+  /** Before the click on the choice at `place`, once nothing but the page itself changes it. */
+  idle: (place: number) => Promise<void>;
+  /** Right before the last click, after which a page may go on by itself. */
+  last: () => void;
+  /** After the click on the choice at `place`, until the page's own work for it is done. */
+  clicked: (place: number, checkbox: boolean) => Promise<void>;
+}
 
 /**
  * Clicks the choices at the places `chosen` of `names`, one after another, and nothing else.
@@ -223,23 +259,27 @@ export async function chooseHere(
   names: readonly string[],
   chosen: readonly number[],
   stands: () => boolean,
+  clicks?: ChoiceClicks,
 ): Promise<boolean> {
   const before = pageChoices(document);
   if (!before || before.started || !stands()) return false;
-  for (const place of chosen) {
+  for (const [at, place] of chosen.entries()) {
+    // eslint-disable-next-line no-await-in-loop -- one choice at a time
+    await clicks?.idle(place);
     // A page may draw its choices anew after each.
-    const now = readingPage(() => read(document));
+    const now = readingPage(() => readChoices(document));
     const element = now?.choices[place]?.element;
     if (!element || !stands() || JSON.stringify(now.names) !== JSON.stringify(names)) return false;
+    if (at === chosen.length - 1) clicks?.last();
     element.click();
     if (element instanceof HTMLInputElement && element.isConnected && !element.checked)
       return false;
     // eslint-disable-next-line no-await-in-loop -- the page's own work of one choice at a time
-    await nextTask();
+    await (clicks?.clicked(place, element instanceof HTMLInputElement) ?? nextTask());
   }
   // A page may disable the rest once enough are ticked, so they are compared by their names.
   const wanted = new Set(chosen.map((place) => choiceName(names[place]!)));
-  const ticked = (readingPage(() => read(document))?.choices ?? []).every(
+  const ticked = (readingPage(() => readChoices(document))?.choices ?? []).every(
     ({ element, name, chosen: on }) =>
       !(element instanceof HTMLInputElement) || on === wanted.has(choiceName(name)),
   );
