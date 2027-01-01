@@ -135,6 +135,13 @@ export const loginTextTargetSchema = v.strictObject({
 export const loginLabelTargetSchema = v.strictObject({
   by: v.literal("label"),
   value: loginTextTargetSchema.entries.value,
+  /**
+   * The name is instead the text of the `<label>` right before the input that the page ties
+   * to no control, for an input that the page names by nothing else, as 「部店」 on Saison
+   * Asset Management's sign-in page (ADR 0037 amendment of 2027-01-01). Only such an input
+   * matches then, and never without this.
+   */
+  untied: v.optional(v.literal(true)),
   within,
 });
 /**
@@ -570,8 +577,8 @@ export const isStepTarget = (
 export const isLonePassword = (target: LoginMarkerTarget): boolean =>
   target.by === "password-form-field" && target.value === "password";
 /**
- * Whether two locators name the same element: the same kind and value, in the same hosts and
- * with the same words of the sign-in form.
+ * Whether two locators name the same element: the same kind and value, in the same hosts, with
+ * the same words of the sign-in form and the same kind of label.
  */
 export const sameLoginTarget = (left: LoginMarkerTarget, right: LoginMarkerTarget) =>
   left.by === right.by &&
@@ -581,6 +588,7 @@ export const sameLoginTarget = (left: LoginMarkerTarget, right: LoginMarkerTarge
       left.button === right.button &&
       left.text === right.text &&
       left.alone === right.alone)) &&
+  (left.by !== "label" || (right.by === "label" && left.untied === right.untied)) &&
   sameHosts(
     "within" in left ? left.within : undefined,
     "within" in right ? right.within : undefined,

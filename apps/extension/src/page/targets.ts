@@ -14,9 +14,11 @@ import {
   scriptControls,
 } from "./text";
 import { elementProperty } from "./form-native";
+import { untiedFields } from "./untied-label";
 import { passwordFormFields } from "./password-form-field";
 import { signInDialogs } from "./sign-in-layer";
-import { closestAcross, formOf, inputsOf, queryAll, shadowRootOf } from "./shadow";
+import { isShadowRoot } from "./node-kind";
+import { closestAcross, formOf, inputsOf, queryAll, shadowRootOf, treeOf } from "./shadow";
 
 const attributes = {
   id: "id",
@@ -99,7 +101,8 @@ const shownAmong = (found: Element[], hidden: boolean) =>
  * account switch or a completion marker is often a link), so a widget elsewhere on the
  * page never stands in for a link; only an account switch that names no link is looked up
  * without `links` too (`switchFinder`). A `label` locator matches the shown fillable inputs
- * whose {@link fieldName} equals the value (ADR 0037); a hidden input never does. An
+ * whose {@link fieldName} equals the value (ADR 0037), or an `untied` one those that
+ * {@link untiedFields} names by it; a hidden input never does. An
  * `accessible-name` locator matches the shown controls, buttons, script buttons and links
  * to a fragment of their own document, whose {@link controlName} equals the value (ADR
  * 0048 amendment of 2026-10-19), never a field and never a hidden control. A
@@ -221,6 +224,11 @@ export function hostScopes(document: Document, within: LoginHostChain): ShadowRo
 
 /** The elements an attribute, `autocomplete` or `label` locator names under `scope`. */
 function findIn(scope: Document | ShadowRoot, target: ScopedTarget, hidden: boolean): Element[] {
+  if (target.by === "label" && target.untied) {
+    if (!isShadowRoot(scope)) return untiedFields(scope, target.value);
+    const named = untiedFields(scope.ownerDocument, target.value);
+    return named.filter((field) => treeOf(field) === scope);
+  }
   if (target.by === "label")
     return queryAll(scope, "input").filter((input) => fieldName(input) === target.value);
   if (target.by === "autocomplete")
