@@ -5,7 +5,12 @@ import {
   type LoginOperation,
   type LoginRecipe,
 } from "@pateat/contracts";
-import { noteCredentialSent, notePersonSubmitted, noteSigningIn } from "./credential-sent";
+import {
+  noteChoicesSent,
+  noteCredentialSent,
+  notePersonSubmitted,
+  noteSigningIn,
+} from "./credential-sent";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
 
@@ -251,6 +256,28 @@ describe("a login that may be signing in (ADR 0095)", () => {
     expect(submitted({})).toEqual([]);
     expect(submitted({ fillOnly: true }, { documentId: "document-2" })).toEqual([]);
     expect(submitted({ fillOnly: true }, { tabId: 8 })).toEqual([]);
+  });
+
+  it("tells of the pictures that a mail named, once they are sent", () => {
+    const signingIn = vi.fn<SigningIn>();
+    const credentialSent = vi.fn<(tabId: number, origin: string) => void>();
+    const pageMoney = { loginActed: vi.fn(async () => {}) };
+    const pageReach = { loginActed: vi.fn(async () => {}) };
+    const rt = {
+      options: { signingIn, credentialSent, pageMoney, pageReach },
+    } as unknown as Runtime;
+    const login = { id: "attempt", account: { origin }, pageOrigin: "https://portal.example" };
+    noteChoicesSent(rt, login as never, page, "/choose");
+    expect(signingIn.mock.calls).toEqual([["attempt", [origin, "https://portal.example"]]]);
+    expect(credentialSent.mock.calls).toEqual([
+      [7, origin],
+      [7, "https://portal.example"],
+    ]);
+    expect(pageMoney.loginActed).toHaveBeenCalledExactlyOnceWith(7, "attempt", true);
+    expect(pageReach.loginActed).toHaveBeenCalledExactlyOnceWith(7, {
+      documentId: "document-1",
+      path: "/choose",
+    });
   });
 
   it("does nothing without a listener", () => {

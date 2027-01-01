@@ -220,7 +220,9 @@ A page that asks for something Pateat could fill has one of three kinds:
 
 ¹ Since 2026-12-31 a page that only confirms the person is also pressed, once
 per login
-([amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)).
+([amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)), and
+so is one that has the pictures of a mailed password chosen
+([amendment](#amendment-2026-12-31-a-mailed-password-that-is-chosen)).
 
 - Pateat never presses a button on a `confirm` page (owner, 21:21 UTC). The
   [amendment of 2026-12-31](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
@@ -4390,9 +4392,14 @@ Known limits:
 A page after the login may show pictures or checkboxes and have the person
 choose the ones that a mail names. Pateat chooses them under the rules of
 [a code sent to the person after the login](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login):
-the same pages, account and recipient check, and no press. A page where money
-may move is no exception since a
+the same pages, account and recipient check. A page where money may move is no
+exception since a
 [second amendment of that day](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-codes-and-choices-where-money-may-move).
+By a
+[third one](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-the-button-after-the-pictures-that-a-mail-names)
+the page's button is pressed too, once per login, where the press only confirms
+the person: links alone led to the page, and it names no other purpose and no
+money. A code that is typed is still not sent.
 Decided by the owner on 2026-12-31; the details are in
 [ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-pictures-chosen-by-the-words-of-a-mail).
 
@@ -4617,8 +4624,10 @@ The owner approved the proposal on 2026-12-31 (13:13 UTC): **on pages after the
 login that only confirm the person, whether by a secret answer, a password or a
 second password, Pateat fills the value and presses the button once.** With the
 birth date this is one rule: a page that only confirms the person is pressed
-once, and every other `confirm` page is filled only. Each kind of page keeps its
-own words, since a birth date is also asked for where nobody is confirmed.
+once, and every other `confirm` page is filled only, but for the pictures that
+[a mail names](#amendment-2026-12-31-a-mailed-password-that-is-chosen). Each
+kind of page keeps its own words, since a birth date is also asked for where
+nobody is confirmed.
 
 **What it replaces.** This ADR said that pressing is "proposed again only after
 the evaluation below shows that the kinds can be told apart". The evaluation was
@@ -4890,8 +4899,10 @@ transfer or an order waits for the popup's **Fill**. The setting
 **Verification while signed in** still decides whether anything is filled, and
 this amendment has Pateat press no button: only a page that confirms the person
 is pressed,
-[by a value](#amendment-2026-12-31-a-page-that-only-confirms-the-person) or
-[by their passkey](#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey).
+[by a value](#amendment-2026-12-31-a-page-that-only-confirms-the-person),
+[by their passkey](#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey)
+or by
+[pictures that a mail names](#amendment-2026-12-31-a-mailed-password-that-is-chosen).
 Cards keep their own rules. The rest is chosen by an agent.
 
 **A mailed or texted code** is typed on every page of the

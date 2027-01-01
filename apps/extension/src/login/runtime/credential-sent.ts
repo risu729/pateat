@@ -2,6 +2,7 @@ import {
   attemptPlan,
   loginStepEffect,
   sameLoginDocument,
+  type LoginAttemptMetadata,
   type LoginDocument,
   type LoginOperation,
 } from "@pateat/contracts";
@@ -66,10 +67,30 @@ export function noteCredentialSent(
   if (!sends) return;
   const { account, pageOrigin } = run.metadata;
   const origins = new Set([account.origin, pageOrigin ?? account.origin]);
-  noteSigningIn(rt, run.metadata.id, origins);
+  noteOrigins(rt, run.live.document.tabId, run.metadata.id, origins);
+}
+
+/**
+ * The same once the watched login `metadata` sends the pictures or checkboxes that a mail named,
+ * on `path` of the tab's top document (ADR 0092, third amendment of 2026-12-31): no step of its
+ * recipe does.
+ */
+export function noteChoicesSent(
+  rt: Runtime,
+  { id, account, pageOrigin }: LoginAttemptMetadata,
+  { tabId, documentId }: LoginDocument,
+  path: string,
+): void {
+  void rt.options.pageMoney?.loginActed(tabId, id, true);
+  void rt.options.pageReach?.loginActed(tabId, { documentId, path });
+  noteOrigins(rt, tabId, id, new Set([account.origin, pageOrigin ?? account.origin]));
+}
+
+function noteOrigins(rt: Runtime, tabId: number, login: string, origins: Set<string>): void {
+  noteSigningIn(rt, login, origins);
   for (const origin of origins)
     try {
-      credentialSent?.(run.live.document.tabId, origin);
+      rt.options.credentialSent?.(tabId, origin);
     } catch {
       // Never changes the login.
     }

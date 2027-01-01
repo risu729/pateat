@@ -1,10 +1,12 @@
 import type * as v from "valibot";
 import { sendMessage } from "../messaging/protocol";
 import { amongChoices, chooseHere, pageChoices } from "../page/choice-code";
+import { choiceRefusals } from "../page/choice-press";
+import { createChoicePress, watchRefused, type Choose } from "./content-choice-press";
 import { lookOnChange, pagePath } from "./content-dom";
-import type { commandSchema } from "./wire";
+import type { choiceCodeResultSchema } from "./wire";
 
-type Choose = Extract<v.InferOutput<typeof commandSchema>, { type: "login.choice-code.choose" }>;
+type Chosen = v.InferOutput<typeof choiceCodeResultSchema>;
 /** How often one document tells of choices: a page that keeps changing them is left alone. */
 const MAX_TOLD = 10;
 
@@ -12,8 +14,9 @@ const MAX_TOLD = 10;
  * Watches a top document for the pictures or checkboxes a mailed one-time password is chosen
  * from (ADR 0092 amendment of 2026-12-31), once the worker's answer to its announcement asks
  * for it (`answered`): it tells their names, and that they are gone or that something was chosen
- * meanwhile, and chooses the ones the worker names. It presses nothing else. Choices that the
- * person clicked among, or that were chosen for them, are not told of again in this document.
+ * meanwhile, and chooses the ones the worker names. It presses the page's one button after them
+ * where the worker says so (`createChoicePress`), and nothing else. Choices that the person
+ * clicked among, or that were chosen for them, are not told of again in this document.
  */
 export function createChoiceCode(
   context: { token: string; readonly cancelled: boolean },
@@ -26,10 +29,12 @@ export function createChoiceCode(
   let working = false;
   let touched = false;
   let count = 0;
+  /** Ends the look for an error after the press. */
+  let sent: AbortController | undefined;
   /** The choices of a path that are the person's now. */
   const over = new Map<string, string>();
 
-  const tell = (path: string, extra: { names?: string[]; chosen?: true }) =>
+  const tell = (path: string, extra: { names?: string[]; chosen?: true; last?: true }) =>
     void sendMessage("login", {
       version: 1,
       type: "login.document.choice-code",
@@ -78,6 +83,7 @@ export function createChoiceCode(
     document.removeEventListener("click", clicked, { capture: true });
     watching?.stop();
     watching = undefined;
+    sent?.abort();
   }
   return {
     /** Takes the worker's answer to the document's announcement. */
@@ -90,16 +96,27 @@ export function createChoiceCode(
       watching.later();
     },
     /** Chooses what the mail named, while the page still shows what was told of. */
-    async choose({ path, names, chosen }: Choose): Promise<{ ok: boolean }> {
+    async choose(command: Choose): Promise<Chosen> {
+      const { path, names, chosen } = command;
       const message = JSON.stringify(names);
       const stands = () => !context.cancelled && !touched && pagePath() === path;
       if (working || over.get(path) === message) return { ok: false };
       touched = false;
       if (!stands()) return { ok: false };
       working = true;
+      const before = command.press ? choiceRefusals(document) : new Map<string, string>();
+      const press = createChoicePress(context, command, () => tell(path, { last: true }));
       try {
-        return { ok: await chooseHere(document, names, chosen, stands) };
+        const ok = await chooseHere(document, names, chosen, stands, press?.clicks);
+        const result = press ? await press.after(ok) : { ok };
+        if (result.press?.ok) {
+          sent?.abort();
+          sent = new AbortController();
+          watchRefused(context, command, before, sent.signal);
+        }
+        return result;
       } finally {
+        press?.stop();
         working = false;
         over.set(path, message);
         told = undefined;

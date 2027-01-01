@@ -214,7 +214,8 @@ same tab and browser session, never another account. A login under the sign-in
 pages' **Fill only**, where you pressed the buttons yourself, never enables it.
 **Off** leaves the page alone. Pateat fills only empty, untouched fields, from
 the page's own on-screen keys where it takes no typing. Review the form and
-press its button yourself, except on the kinds of page below.
+press its button yourself, except on the kinds of page below that only confirm
+who you are.
 
 Pateat also types the code of your authenticator app there when the login item
 holds its key, and fields that send the page on as they are typed. Some pages
@@ -239,7 +240,7 @@ value, and Pateat does not send it again. Pateat may miss a purpose that a page
 names in other words or only in a picture; set **Verification while signed in**
 to **Off** for a site where nothing should be submitted.
 
-The other kind asks for your birth date: when a site asks for nothing but your
+Another kind asks for your birth date: when a site asks for nothing but your
 birth date after that login, to confirm it, Pateat under **Fill only** fills it
 in and also presses the page's button. It takes the birth date you linked to the
 login item, or else a field of that item named as a birth date, or else the one
@@ -282,6 +283,18 @@ page that sends itself once the code is complete needs no press from you. Pateat
 can miss the code on your
 first visit, when the site sends it before its page says so; type it yourself
 then. Codes in embedded forms, as a card payment's, stay with you.
+
+Some sites have you choose pictures or checkboxes that an email names, in place
+of typing a code. During a login and after it, Pateat chooses them once the
+email arrives. It then also presses the page's button, once, when every choice
+shows as chosen and the button only sends them. It does so only when the page
+follows the login's own form, or you came to it by links or by its address, and
+when the page names no other purpose. It leaves the button to you when the page
+shows an amount or names a transfer, a payment or an order, shows an error, or
+when you click or type on the page meanwhile. It also does when the page asks
+again after a press, for that account until you close the browser: check the
+pictures then, as some sites lock an account after a few wrong tries.
+**Fill only** for **Sign-in pages** leaves this button to you too.
 
 On a verification page Pateat did not log you in to, such as after you signed in
 yourself, the popup shows **Fill** instead of **Log in now** while

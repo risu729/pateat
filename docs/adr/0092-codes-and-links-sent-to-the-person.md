@@ -160,6 +160,11 @@ buttons of their own, the login chooses the mail and takes the code from a mail
 alone; see
 [the amendment below](#amendment-2026-12-30-an-address-beside-a-phone).
 
+Amended on 2026-12-31 (owner, 13:14 UTC, conditions chosen by an agent): once
+the pictures or checkboxes that a mail names are chosen, Pateat may press the
+button that sends them, once; see
+[the amendment below](#amendment-2026-12-31-the-button-after-the-pictures-that-a-mail-names).
+
 Amends [ADR 0027](0027-per-account-login-routes.md) (a `sent-code` handler
 beside `totp`, and a `sent` route after `password`), its
 [amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)
@@ -3095,10 +3100,11 @@ click it reads the choices again, and it stops when their names changed or a
 checkbox did not take its click. At the end exactly the named checkboxes must be
 ticked.
 
-**The button is the person's.** Pateat does not press it, during a login too. On
-a page after the login that is the rule for every code. During a login the
-picked choices can be checked before they are sent, and a wrong password may
-lock the account. A watched login goes on when the person pressed the button.
+**The button** was the person's, during a login too, as a wrong password may
+lock the account. Since the
+[third amendment of 2026-12-31](#amendment-2026-12-31-the-button-after-the-pictures-that-a-mail-names)
+Pateat presses it once under conditions. A watched login goes on in the same way
+when the person pressed it.
 
 **When it could not choose** although the mail came, the popup says so once with
 the reason, as fumi told nobody: something was chosen by hand, the page changed,
@@ -3112,18 +3118,18 @@ the tab was closed, or the mail was for another address.
   with more than 300 checkboxes is not read.
 - A word that the page does not show and that reads as a sentence or stands
   where a heading does cannot be told from one, so a mail with such a word could
-  have the others chosen. The site then refuses them when the person presses the
-  button.
+  have the others chosen. The site then refuses them when they are sent.
 - The same choices are served once in a document. After a refused try or a
   resend the page is served again only with other names or in a new document.
 - A link for sign-in in the same mail goes to a login's own wait for a link if
   the page did not tell its choices yet, as fumi offers a mail once.
-- A picture is no checkbox, so whether the page took its click is not known.
+- A picture is no checkbox, so whether the page took its click is known only by
+  what the page changes, which decides the press alone (third amendment).
 - A login that shows the choices in the document of its first step, without
   opening another page, is not looked at, as only a new document or a worker
   that started again asks the worker what to look for.
 - A page that goes on by itself after the last choice may leave a notice that
-  the page changed.
+  the page changed, where Pateat was not to press its button.
 - A mail that came more than 30 seconds before the page told its choices is not
   taken
   ([amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-before-its-wait)).
@@ -3137,7 +3143,8 @@ MyJCB's page is not checked with a real choice. MyJCB asks for a new
 registration once its password was issued a few times (three were enough)
 without being verified, as its mail warns. So a test login there must not stop
 before the button, and a login that a person or an agent leaves at that page
-counts against the limit too.
+counts against the limit too. Since the third amendment the login goes on by
+itself where the page fits.
 
 ## Amendment 2026-12-31: a model check that answers late
 
@@ -3218,3 +3225,169 @@ picture with that name, but only where the page also names a one-time code and
 says to choose, as before.
 
 Tested with synthetic pages only.
+
+## Amendment 2026-12-31: the button after the pictures that a mail names
+
+**Problem.** Pateat chose the pictures or checkboxes that a mail names and left
+the button to the person. During a login that person had to be there for one
+press, although nothing was left to decide. MyJCB also asks for a new
+registration once a few of its passwords were issued and none was verified, so a
+login that stops before the button costs an attempt as well.
+
+**Decision** (owner, 2026-12-31 13:14 UTC, translated from Japanese): "The
+pictures that a mail names: I think the button may be pressed there too."
+
+The rest is an agent's reading of these words. It keeps the owner's rule of the
+same day that a button is pressed only where the press confirms the person and
+moves nothing
+([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-only-confirms-the-person)).
+
+**When it is pressed.** Once, after exactly the named choices were chosen, and
+only when all of these hold. Otherwise the choices stay chosen, the button is
+the person's, and the log says why.
+
+- **During a login** the page is one that a running or watched login stopped at
+  after it sent its form. **After a login** the tab's login must be known, so a
+  page whose account is known only by the name it shows, or as the only match,
+  keeps its button.
+- **Links or addresses alone** led to the page since the login's last step, and
+  no link to an end or an order. This holds during a login too: one may be
+  watched for ten minutes although it worked at once, and a button the person
+  pressed in that time may be what the page asks for. The page right after the
+  login's own form counts as reached by it alone.
+- **The page names no other purpose**: neither its headings, title, button and
+  form nor the whole text of its content (`<main>`, or the page without what the
+  site shows beside it), by the rules of the page that only confirms the person.
+  That a heading says so is not needed here, as the page names a one-time
+  password and says to choose it. What such a page says of its own mail counts
+  as no purpose, as that the password was issued, runs out or ends with an older
+  one, how to change a mail filter, or where those go who changed their address.
+  During a login the name of its second step, as 「2段階認証」, counts as none
+  either, unless it is turned on or off. Text beside the content, as in an
+  `<aside>`, is read for a transfer, a payment, an order, a withdrawal or a
+  deletion alone, and the site's navigation, menus, footer and links are not.
+  There a sentence that only warns against fraud, as
+  「不正送金にご注意ください。」, names no act; one that says anything more
+  does, and so does such a warning in the content around the choices, as it may
+  be read for money there. What a sentence says of using, setting or deleting
+  the browser's cookies is left out, and its rest is read.
+- **After a login, the title and the headings outside the choices' form** may
+  name a plain change of the member's data, as 「お客様情報の確認・変更」. The
+  password there guards the view of that page: a link led to it, so nothing was
+  changed yet, and the change comes later, as after a link named
+  「登録情報変更」. The text, the button, the form's address and any heading in
+  the form may not name it, and a withdrawal, a deletion, a transfer or an order
+  stops the press in the title and the headings too. A change of one thing, as
+  of an address or a password, is no such plain change, and neither is one with
+  anything beside it, as 「会員情報変更（メールアドレス）」.
+- **Money** never moves by this press, during a login neither: an amount
+  anywhere on the page, or a transfer, a payment or an order in its headings,
+  near the choices or on a button beside them, leaves the button to the person.
+  Only an amount in the site's own header (`<header>` or `role="banner"`), as a
+  balance, does not, and only where no payment, transfer or total stands with
+  it.
+- **The button** is the only visible one with the choices whose whole text and
+  names only send: 「認証」, 「認証する」, 「確認」, 「送信する」, 「次へ進む」,
+  "OK", "Verify", "Submit" and the like, and during a login also 「ログイン」
+  and "Sign in". It may become enabled within the time of the press. Buttons
+  that go back, clear, send the password again or help do not matter, but one
+  that names another purpose stops the press. So does a field beside the
+  choices, except an unticked box that offers to remember the browser.
+- **Nothing is wrong on the page**: no error, no CAPTCHA, no frame beside the
+  choices, and nothing laid over the button.
+- **The settings** let Pateat press: **Fill only** for sign-in pages leaves the
+  button to the person, also after the login.
+- **Nobody used the page** since the first click: no click and no key.
+- **The form goes** only where the login's item allows
+  ([ADR 0051](0051-form-destinations-by-item-uri-match.md)).
+
+**Whether the page took every choice** (`page/choice-taken.ts`). A checkbox says
+it by being ticked, and exactly the named ones must be. A picture does not, and
+a wrong password may cost an attempt. So the part of the page around the choices
+is compared before and after each click: its elements, attributes, the values of
+its form, and the look and text of the picture's own part. A click counts as
+taken when
+
+- the picture's own part changed;
+- a copy of the picture came to stand elsewhere; or
+- an attribute, an element or a value elsewhere changed within one frame.
+
+What also moves without a click does not count, nor does a text elsewhere, as it
+may be a clock. A change must still hold right before the press, so a page that
+keeps only the last picture is not pressed. A value or an attribute that lists
+what was chosen must still hold each whole part of the list: "14" does not hold
+"1". The bound for a late mark is one
+second, and only a change that the page tells of ends the wait before it.
+
+**Once.** A press is claimed in the session's record before the page is told to
+choose, by login, account and path: one during the login, one after it, and
+never a second one on the same path. A restarted worker finds the claim. A press
+that was allowed but not made is kept as not sent: it bars its own login only.
+The page asks the worker right before the press, everything is read anew, and
+the answer is yes once.
+
+**A refusal** bars the account at that path for the rest of the browser session,
+so that each new login does not cost another attempt. The site refused the
+choices when, right after the press,
+
+- the next page, or the one after a page in between, shows choices again, which
+  bars both paths;
+- the page says in place, also in a dialog, that the choices or the password
+  were wrong, or takes back what was chosen, within 15 seconds. While the
+  choices still show, an alert counts too, unless it tells of progress or
+  success. After such an alert alone, a later page at another path says that the
+  site took them after all. Nothing takes back what the page said itself;
+- the site asks to sign in again, or the login sees a failure.
+
+A press whose outcome is not known bars later logins there as well. It is known
+to have worked once the tab shows another path or the login is confirmed.
+
+**A late mail.** When a page of the login ended without its mail, as after a
+resend, the next mail may still be the first one's and name other pictures. They
+are chosen, but the button is the person's. This ends once that mail can no
+longer arrive: when the wait's own time is over, with a minute of slack. When
+the person chose by hand, only the page right after counts. A page that only
+draws more pictures is the same page.
+
+**Without session storage** nothing can be claimed, so nothing is pressed. After
+a login nothing is chosen either, as no code is typed then.
+
+**A page that goes on by itself** after the last choice, by its form or to
+another path, sent the choices. It is not pressed, counts as sent and leaves no
+notice.
+
+**The login** goes on as after a press by the person: its watch reads the next
+page. The press also counts as a credential sent and as the login's own step, so
+the page after it was reached by the login alone. A press after a login counts
+as a button of the page, so what follows is not reached by links.
+
+**Log.** `login.choice-press` says `submitted`, `left` with the reason, or
+`shown-again` once the site refused the choices. It stays on the device and
+holds no name of a choice and no text of the page.
+
+**Known limits.**
+
+- A page that marks a chosen picture only on a canvas, or only by a text or a
+  number elsewhere, counts as not taken.
+- A page that answers a click with some change but does not choose, as by a mark
+  for a wrong picture, counts as taken.
+- A page that sends the choices by a script without a form event, and stays on
+  its path, may be pressed too.
+- A purpose in other words or only in a picture is missed.
+- A button that says more, as 「確定」, or one that stands outside the choices'
+  form is the person's.
+- After a press that was claimed but not made, as when a picture was not taken,
+  the same login gets no second one.
+- A page behind a link that names only a plain change of the member's data, but
+  makes one with the password, is pressed. Such a page during a login is not.
+- A trail that leads through such a change keeps the button, unless the title or
+  a heading has the same text as its entry.
+- A login whose form leads through a page that sends a form by itself counts as
+  reached by that form, so its button is the person's.
+- An error on another page without choices, after a login, is not known as a
+  refusal. That a refusal showed under another path is known only while the
+  worker that pressed runs.
+
+Tested with synthetic pages that have the build of the two real ones, in
+Chromium and in the runtime. Neither ANA's nor MyJCB's real page was pressed
+yet.

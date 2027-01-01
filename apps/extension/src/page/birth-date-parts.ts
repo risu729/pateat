@@ -346,7 +346,7 @@ const errorNames = "[class*='error' i], [class*='invalid' i], [class*='danger' i
 const errorPlaces = `${errorNames}, [class*='validation' i], [data-valmsg-for], [data-valmsg-summary]`;
 /** Marks of a wrong value on an input or a box around it. */
 const wrongMarks = ".has-error, .is-invalid, .input-validation-error, [aria-invalid='true' i]";
-const alerts = "[role~='alert' i], [aria-live='assertive' i]";
+export const alerts = "[role~='alert' i], [aria-live='assertive' i]";
 
 /** Which sentences a page says to ask for its value, and which that one was wrong. */
 export interface ErrorWords {

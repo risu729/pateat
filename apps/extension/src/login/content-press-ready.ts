@@ -8,7 +8,8 @@ import { lookOnChange } from "./content-dom";
 
 // What a page that only confirms who the person is needs before its one button is pressed: a
 // birth date's (`content-birth-date.ts`) and a password's or a secret answer's
-// (`content-identity-page.ts`, ADR 0035 amendments of 2026-12-31).
+// (`content-identity-page.ts`, ADR 0035 amendments of 2026-12-31), and the pictures or checkboxes
+// that a mail names (`content-choice-press.ts`, ADR 0092).
 
 /** Resolves true once `button` can be pressed, or false at `until`: a page may wait for the value. */
 export function pressable(button: HTMLElement, until: number): Promise<boolean> {

@@ -1,4 +1,6 @@
 import { choiceCodeMessage, choicesHere } from "./choice-code";
+import { choicePressMessage } from "./choice-press";
+import { choiceRefusedMessage } from "./choice-refused";
 import { birthDateMessage } from "./confirm-birth-date";
 import { codeAskedMessage } from "./code-asked";
 import { confirmCodeAnnounced, confirmCodeMessage, confirmCodesHere } from "./confirm-code";
@@ -10,10 +12,10 @@ import type { Runtime } from "./state";
 import type { Sender } from "./types";
 
 // What the tab's top document watches of a page after a login: a code sent to the person
-// (`confirm-code.ts`, `code-asked.ts`), also one to choose (`choice-code.ts`), whether the page
-// may move money (`page-money.ts`), how it was reached (`page-reach.ts`), one that asks only for
-// the birth date (`confirm-birth-date.ts`) and one that only confirms who the person is by
-// another value (`identity-press.ts`) or by their passkey (`passkey-page.ts`).
+// (`confirm-code.ts`, `code-asked.ts`), also one to choose (`choice-code.ts`, `choice-press.ts`),
+// whether the page may move money (`page-money.ts`), how it was reached (`page-reach.ts`), one
+// that asks only for the birth date (`confirm-birth-date.ts`) and one that only confirms who the
+// person is by another value (`identity-press.ts`) or by their passkey (`passkey-page.ts`).
 
 /** A document announces itself, before anything of its admission is waited for. */
 export function watchAnnounced(rt: Runtime, sender: Sender, token: string): void {
@@ -41,6 +43,8 @@ export const watchMessage = (
   confirmCodeMessage(rt, message, sender) ??
   codeAskedMessage(rt, message, sender) ??
   choiceCodeMessage(rt, message, sender) ??
+  choicePressMessage(rt, message, sender) ??
+  choiceRefusedMessage(rt, message, sender) ??
   pageMoneyMessage(rt, message, sender) ??
   pageReachMessage(rt, message, sender) ??
   identityMessage(rt, message, sender) ??

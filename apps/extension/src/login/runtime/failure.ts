@@ -3,6 +3,7 @@ import { saveSession } from "./attempt";
 import { forgetDetail, settleDetails } from "./detail-fill";
 import { addAskFill } from "./relogin";
 import { passwordBesideSso, passwordUsed } from "./methods";
+import { choiceLoginRefused } from "./choice-refused";
 import { ssoChild } from "./sso-state";
 import { quietly } from "./session-store";
 import { forgetRefusedPassword, noteRefusedPassword } from "./refused-passwords";
@@ -75,6 +76,7 @@ function noteRefused(rt: Runtime, { metadata, live }: Execution): void {
 export async function markFailure(rt: Runtime, run: Execution): Promise<void> {
   const { document } = run.live;
   run.failures = (run.failures ?? 0) + 1;
+  choiceLoginRefused(rt, run.metadata.id, document, "failure-shown");
   rt.rejectedAsks.add(recordKey(document.tabId, document.origin));
   addAskFill(rt, documentKey(document));
   // Stored before the login's own record, so a restarted worker that knows of the failure

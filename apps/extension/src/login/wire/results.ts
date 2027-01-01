@@ -6,6 +6,7 @@ import {
   logoutTargetSchema,
 } from "@pateat/contracts";
 import { entryMisses, type ListMiss } from "../../page/account-list";
+import { choicePressMisses } from "../../page/choice-signs";
 import { identityMisses } from "../../page/identity-signs";
 import { alertMisses } from "../../page/sign-in-state";
 import { hostList, href, id, targetCheckSchema, targetStateSchema } from "./primitives";
@@ -460,6 +461,32 @@ export const identityPressResultSchema = v.variant("ok", [
     ]),
   }),
 ]);
+/**
+ * The answer to `login.choice-code.choose`: whether every named choice was chosen, and, where the
+ * button was to be pressed after them, whether it was, or the page sent them `itself`, or why
+ * neither (`ChoicePressMiss`): `not-taken` when a picture's click changed nothing that shows, and
+ * `touched` when the person used the page meanwhile.
+ */
+export const choiceCodeResultSchema = v.strictObject({
+  ok: v.boolean(),
+  press: v.optional(
+    v.variant("ok", [
+      v.strictObject({ ok: v.literal(true), itself: v.optional(v.literal(true)) }),
+      v.strictObject({
+        ok: v.literal(false),
+        reason: v.picklist([
+          ...choicePressMisses,
+          "not-taken",
+          "touched",
+          "page-changed",
+          "button-disabled",
+          "not-allowed",
+          "not-pressed",
+        ]),
+      }),
+    ]),
+  ),
+});
 /**
  * The answer to `login.timed-out.look` (ADR 0031 amendment of 2026-12-28): whether the page is
  * such a notice, with its URL and its control's `href`, which a button has none of; not `ok`

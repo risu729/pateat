@@ -618,7 +618,10 @@ export const commandSchema = v.variant("type", [
   }),
   /**
    * Chooses the pictures or checkboxes at the places `chosen` of `names`, while the page on
-   * `path` shows just those and nothing is chosen (ADR 0092 amendment of 2026-12-31). It
+   * `path` shows just those and nothing is chosen (ADR 0092 amendment of 2026-12-31). With
+   * `press` it then presses the page's one button that sends them, once, when the page took every
+   * choice (`choicePress`, third amendment of that day), and asks right before
+   * (`choiceAuthorizeSchema`); `login` says that a login of the tab stopped at the page. It
    * presses no other control.
    */
   v.strictObject({
@@ -631,6 +634,13 @@ export const commandSchema = v.variant("type", [
       v.array(v.pipe(v.number(), v.integer(), v.minValue(0))),
       v.minLength(1),
       v.maxLength(MAX_CODE_CHOICES),
+    ),
+    press: v.optional(
+      v.strictObject({
+        id,
+        expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+        login: v.optional(v.literal(true)),
+      }),
     ),
   }),
   /**

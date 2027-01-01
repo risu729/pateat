@@ -238,7 +238,9 @@ export type CodeFieldMessage = v.InferOutput<typeof codeFieldSchema>;
 /**
  * The tab's top document shows the pictures or checkboxes that a mailed one-time password is
  * chosen from, by their names (`pageChoices`, ADR 0092 amendment of 2026-12-31), or, without
- * `names`, shows them no more or, by `chosen`, has something chosen by the person by now.
+ * `names`, shows them no more or, by `chosen`, has something chosen by the person by now. `last`
+ * comes right before Pateat clicks the last of the named ones, where it is to press the button
+ * after it: a page that goes from then on sent them itself.
  */
 export const choiceCodeSchema = v.strictObject({
   version: v.literal(1),
@@ -247,6 +249,30 @@ export const choiceCodeSchema = v.strictObject({
   path,
   names: v.optional(codeChoicesSchema),
   chosen: v.optional(v.literal(true)),
+  last: v.optional(v.literal(true)),
+});
+/**
+ * Asks, right before the button beside the chosen pictures or checkboxes is pressed, whether
+ * `login.choice-code.choose` may still do so and may send its form to `destinations`, the ones off
+ * the document's origin (ADR 0092, third amendment of 2026-12-31).
+ */
+export const choiceAuthorizeSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.choice-code.authorize"),
+  token: id,
+  pressId: id,
+  destinations: v.pipe(v.array(v.pipe(v.string(), v.maxLength(8192))), v.maxLength(32)),
+});
+/**
+ * The page refused the choices in place after its button was pressed: it says so or takes them
+ * back, or only shows an `alert` that tells of neither progress nor success.
+ */
+export const choiceRefusedSchema = v.strictObject({
+  version: v.literal(1),
+  type: v.literal("login.choice-code.refused"),
+  token: id,
+  pressId: id,
+  alert: v.optional(v.literal(true)),
 });
 /**
  * The person pressed the button that has this top document's page send a sign-in's code

@@ -231,7 +231,7 @@ const titleGrants = (text: string): boolean =>
  * (`notYou`), nor does advice on mail filters for a code that does not arrive
  * (`mailSettings`).
  */
-const mailSettings =
+export const mailSettings =
   /(?:迷惑メール(?:設定|フィルタ|対策|防止)?|受信(?:設定|拒否|制限)|ドメイン指定(?:受信)?)[ー」』]*[のをご\s]*(?:設定[」』のをご\s]*)?(?:解除|変更)/gu;
 const notYou =
   /(\bif\b[^.]{0,60}\b(?:wasn['\u2019]?t you|was not you|(?:didn['\u2019]?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
@@ -271,12 +271,16 @@ const statementTexts = (field: HTMLElement): string[] =>
  * something, exports data, confirms a booking or sets up an authenticator. Links are not
  * read, so one to another page says nothing. With `beside`, `button` only stands beside the
  * field, as **Create an account** or **Change email** may beside a sign-in's code, and says
- * nothing but that money moves. Only this flag leaves the function.
+ * nothing but that money moves. `plain` takes out of the texts near the field what they say of
+ * the code itself. Only this flag leaves the function.
  */
 export function codeApprovesOther(
   field: HTMLElement,
   button?: Element,
-  { beside = false }: { beside?: boolean } = {},
+  {
+    beside = false,
+    plain = (text) => text,
+  }: { beside?: boolean; plain?: (text: string) => string } = {},
 ): boolean {
   const approves = (text: string) => moneyActions.test(text) || changeActions.test(text);
   return (
@@ -284,7 +288,9 @@ export function codeApprovesOther(
     purposeTexts(field, beside ? undefined : button).some(
       (text) => purposeActions.test(text) || approves(text) || titleGrants(text),
     ) ||
-    statementTexts(field).some((text) => approves(text) || grants(text))
+    statementTexts(field)
+      .map(plain)
+      .some((text) => approves(text) || grants(text))
   );
 }
 
