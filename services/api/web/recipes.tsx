@@ -33,7 +33,13 @@ export const isActive = (entry: ManageRecipe): entry is ActiveRecipe =>
 type Step = LoginRecipe["steps"][number];
 
 const describeTarget = (target: LoginMarkerTarget) =>
-  [...("within" in target ? (target.within ?? []) : []), target]
+  [
+    ...("within" in target ? (target.within ?? []) : []),
+    {
+      by: target.by === "label" && target.untied ? "untied label" : target.by,
+      value: target.value,
+    },
+  ]
     .map(({ by, value }) => `${by} "${value}"`)
     .join(" > ");
 

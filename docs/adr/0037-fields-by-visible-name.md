@@ -24,6 +24,10 @@ attribute that holds a hash gives way to the visible name, and a sign-in form's
 password and account inputs that nothing names are located by their place in it,
 while the form reads as it did when learned
 ([amendment](#amendment-2026-12-25-names-that-hold-a-hash-and-fields-by-their-form)).
+Amended on 2027-01-01 by an agent, not confirmed by the owner
+([#2364](https://github.com/risu729/pateat/issues/2364)): a `<label>` before a
+field that the page ties to nothing may name it
+([amendment](#amendment-2027-01-01-a-label-tied-to-no-field)).
 
 Date: 2026-10-13
 
@@ -418,3 +422,70 @@ layout for it through the model and the refusals of any page.
   rules never saw; the locator then found another form.
 - **Compare the texts after every typed character.** Ordinary pages answer
   typing with hints and new buttons, so ordinary fills stopped halfway.
+
+## Amendment 2027-01-01: a label tied to no field
+
+An agent's change, not confirmed by the owner;
+[#2364](https://github.com/risu729/pateat/issues/2364).
+
+**Problem.** Saison Asset Management's sign-in page
+(`https://id.saison-am.co.jp/signIn`, read signed out in Chrome on 2027-01-01)
+has no `<form>`, and its branch and account number inputs carry no `id`, `name`,
+`autocomplete` or `aria-label`:
+
+```html
+<div>
+  <div><label><span>部店</span></label></div>
+  <div><div><div>
+    <input inputmode="numeric" placeholder="数字3桁でご入力ください" type="text">
+  </div></div></div>
+</div>
+```
+
+The `<label>` has no `for` and does not hold the input, so the browser ties it
+to nothing, and the placeholder holds a number, which item 2 refuses. The page
+was incomplete (`unlocated-field`) and no login started.
+
+**Decision.** A `label` locator marked `untied`, as
+`{ "by": "label", "value": "部店", "untied": true }`, names such a field by the
+text of the `<label>` right before it, when that label has no `for` and holds no
+control (`apps/extension/src/page/untied-label.ts`):
+
+1. **Last of all.** Only for an input with no `id`, `name`, `data-testid` or
+   `data-test`, whose name of item 1, if any, holds a number, an example address
+   or a masked value, and only after every other locator. Not for an input of a
+   code split into one input per digit. Items 2 to 4 apply to the name as to any
+   other: one shown field has it, it holds no number, and redaction leaves it
+   unchanged.
+2. **Right before it.** The label must be the nearest text before the field, or
+   before one of its first three wrappers, and nothing else may stand in that
+   text. The search ends at another control, at a wrapper that holds another
+   field, and at the form. Nothing before the label in its parent may hold a
+   control, as the label may belong to the field before it.
+3. **Told apart.** A locator without `untied` never finds a field by such a
+   label, and one with it finds no other. So a saved locator finds what it found
+   before, also while its own field is not shown yet and another form has a
+   label with the same words.
+
+**Consequences.** The page above is described completely, its fields as 「部店」
+and 「口座番号」, in a browser test of that markup. Its show-password button,
+which has neither a name nor a `type`, was a second reason the page stayed
+incomplete; the [architecture](../architecture.md#declarative-recipes-and-ai)
+says when such a button is left out. Of labels and fields that alternate in one
+parent, only the first field gets a name, so such a page stays incomplete. The
+service must know `untied` before an extension that sends it, so it is released
+first, and an older extension fails to read a recipe that holds it, as with the
+amendment above.
+
+**Alternatives.**
+
+- **Allow numbers in a placeholder**, which does not change as the person types.
+  The owner did not choose numbers in a length hint on 2026-10-22 (option B,
+  above), and two fields that both take "3 digits" would share the name.
+- **Make the label one more source of the name in item 1.** A review found that
+  it renames boxes of a split code, which then lost their `code-boxes` locator,
+  and that a second form's label makes a saved name ambiguous.
+- **Any text before the field.** Refused in the amendment above: it belongs to
+  the field only by where it stands, while a `<label>` says that it names one.
+- **A label whose `for` names nothing.** A page may add that element later, and
+  no page needed it.

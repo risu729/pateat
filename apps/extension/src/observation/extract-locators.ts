@@ -34,6 +34,7 @@ import {
   linkText,
   scriptControls,
 } from "../page/text";
+import { untiedName } from "../page/untied-label";
 import { fillTypes, actionTypes, ignoredTypes, visible } from "./extract-controls";
 import { observedText, foldWord, shownWords } from "./extract-text";
 
@@ -282,7 +283,8 @@ function namesOnly(
  * sign-in form (`passwordFormTextTarget`), still before such an ID. A field that nothing else
  * names is located by its place in the sign-in form, as `formField` reads it
  * (`passwordFormFieldTarget`), before a `hashValue` but after any other such ID, which may as
- * well be stable.
+ * well be stable. With `labels`, an input without any of these is located by the `<label>`
+ * beside it that the page ties to nothing ({@link untiedTarget}).
  */
 export function locate(
   element: Element,
@@ -341,8 +343,24 @@ export function locate(
     chainedTarget(element, { redactAttributes, tokens, labels, hidden }) ??
     (formText ? passwordFormTextTarget(element) : undefined) ??
     (!demoted || hashValue(demoted.value) ? formField?.() : undefined) ??
-    demoted
+    demoted ??
+    (labels ? untiedTarget(element) : undefined)
   );
+}
+
+/**
+ * The `label` locator of a field that only a `<label>` tied to no control names
+ * ({@link untiedName}, ADR 0037 amendment of 2027-01-01), under the rules of a visible name:
+ * it holds no number, redaction leaves it unchanged, and the executor finds that field alone.
+ */
+function untiedTarget(element: Element): LoginTarget | undefined {
+  const value = untiedName(element);
+  if (value === undefined || observedText(value) !== value || /\p{Number}/u.test(value))
+    return undefined;
+  const target = { by: "label" as const, value, untied: true as const };
+  if (!v.is(loginTargetSchema, target)) return undefined;
+  const found = findTargets(element.ownerDocument, target);
+  return found.length === 1 && found[0] === element ? target : undefined;
 }
 
 /**
