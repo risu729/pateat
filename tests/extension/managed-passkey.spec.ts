@@ -78,6 +78,14 @@ const keptInSession = (context: BrowserContext, key: string) =>
     return (await chrome.storage.session.get(name))[name];
   }, key);
 
+/** Waits until the worker has confirmed the result of the tab's login. */
+const loginConfirmed = (context: BrowserContext) =>
+  expect
+    .poll(async () => (await keptInSession(context, "pateat.confirm-fills.v1"))?.proofs.length, {
+      timeout: 15_000,
+    })
+    .toBe(1);
+
 /** Waits until the worker knows what the page the tab shows says of money. */
 const moneyKnown = (context: BrowserContext, path: string) =>
   expect
@@ -471,11 +479,8 @@ test("a managed browser answers a passkey asked again after the login, but not a
     const tab = await context.newPage();
     await tab.goto(`${site}/login`);
     await expect(tab.locator("#authenticated")).toBeVisible();
-    const kept = (key: string) => keptInSession(context, key);
     // Until its result is confirmed, the login itself answers the tab's requests.
-    await expect
-      .poll(async () => (await kept("pateat.confirm-fills.v1"))?.proofs.length, { timeout: 15_000 })
-      .toBe(1);
+    await loginConfirmed(context);
     const known = (path: string) => moneyKnown(context, path);
     const open = async (path: string) => {
       await tab.goto(`${site}${path}`);
@@ -570,8 +575,9 @@ test("a managed browser confirms the person by their passkey on a page that a li
     await tab.goto(`${site}/login`);
     await expect(tab.locator("#authenticated")).toBeVisible();
     const answer = tab.locator("#answer");
-    // Followed before the worker knows the page that holds it, as no person is that fast, a link
-    // leads to a page that counts as reached in an unknown way and is not pressed.
+    // A link followed before the login is confirmed, or before the worker knows what the page that
+    // holds it says and how it was reached, leads to a page that is left to the person.
+    await loginConfirmed(context);
     await moneyKnown(context, "/home");
     await expect
       .poll(async () => {
