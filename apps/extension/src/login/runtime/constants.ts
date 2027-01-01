@@ -124,7 +124,7 @@ export const PASSKEY_SIGNED_IN = "passkey-signed-in";
 /** How long a master password typed for a re-prompt item lets its document's login start. */
 export const REPROMPT_GRANT_MS = 60_000;
 
-/** Readings of that move's new page, a second apart, before it must have loaded quietly. */
+/** Readings of that move's new page once it has loaded, a second apart, before it must be quiet. */
 export const SITE_MOVE_READINGS = 5;
 
 /**

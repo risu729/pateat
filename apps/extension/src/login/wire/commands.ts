@@ -347,6 +347,16 @@ export const commandSchema = v.variant("type", [
     ),
   }),
   /**
+   * The tab had a login of the top document's site: the document says from now on what its pages
+   * show of money and how the next ones are reached, before its admission is decided (ADR 0035
+   * amendment of 2027-01-01).
+   */
+  v.strictObject({
+    version: v.literal(1),
+    type: v.literal("login.pages.watch"),
+    token: id,
+  }),
+  /**
    * A login of the top document's origin signed in here: the document says from now on when it
    * shows a page that asks only for the birth date to confirm it (`birthDateShownSchema`).
    */

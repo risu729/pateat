@@ -1,3 +1,4 @@
+import { browser } from "wxt/browser";
 import { choiceCodeMessage, choicesHere } from "./choice-code";
 import { choicePressMessage } from "./choice-press";
 import { choiceRefusedMessage } from "./choice-refused";
@@ -22,6 +23,30 @@ export function watchAnnounced(rt: Runtime, sender: Sender, token: string): void
   confirmCodeAnnounced(rt, sender, token);
   pageAnnounced(rt, sender);
   reachAnnounced(rt, sender);
+  askPages(rt, sender, token);
+}
+
+/**
+ * Has a page of the login's site say at once what it shows and how the next one is reached. The
+ * answer to its announcement asks for the same (`pageMoneyHere`), but may take as long as the
+ * page's own check, and the person, or the page itself, can go on before that.
+ */
+function askPages(rt: Runtime, sender: Sender, token: string): void {
+  if (!rt.options.pageMoney) return;
+  const { tab, documentId } = sender;
+  const tabId = tab?.id;
+  if (tabId === undefined || documentId === undefined) return;
+  void rt.vars.loaded
+    .then(() =>
+      pageMoneyHere(rt, sender).pageMoney
+        ? browser.tabs.sendMessage(
+            tabId,
+            { version: 1, type: "login.pages.watch", token },
+            { frameId: 0, documentId },
+          )
+        : undefined,
+    )
+    .catch(() => undefined);
 }
 
 /** What the answer to its announcement asks it to watch. */

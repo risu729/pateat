@@ -5,7 +5,8 @@ import { lookOnChange, pagePath } from "./content-dom";
 
 /**
  * Tells the worker what each page this top document shows says of money (`moneySigns`), once
- * the answer to its announcement asks for it (`answered`), as in a tab where a login ran: a
+ * the worker asks for it (`answered`), at once (`login.pages.watch`) or in its answer to the
+ * document's announcement, as in a tab where a login ran: a
  * passkey asked for again after the login is not answered where money may move (ADR 0035
  * amendment of 2026-12-30). Each path is reported when first looked at, again when it shows more, and once
  * more when something is pressed on it; only the path, the signs and that flag are sent. A
@@ -51,7 +52,7 @@ export function createPageMoneyWatch(top = window.top === window) {
       signal: restored.signal,
     });
   return {
-    /** Takes the worker's answer to the document's announcement. */
+    /** Takes whether the worker asks for it. */
     answered(asked: true | undefined): void {
       if (!asked || !top || watching || restored.signal.aborted) return;
       watching = lookOnChange(document, () => look());

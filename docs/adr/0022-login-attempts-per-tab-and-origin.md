@@ -80,6 +80,12 @@ page answered with an HTTP error, or whose path names a sign-in, completes a
 login only with a proof; see
 [the last section](#amendment-2026-12-30-a-page-that-speaks-against-the-sign-in).
 
+Amended on 2027-01-01 (an agent's choice, not confirmed by the owner, for
+[#2635](https://github.com/risu729/pateat/issues/2635); implemented, local tests
+only): a page of the login's own site that the login's tab moved to has until 30
+seconds after the login's last step to load; see
+[the last section](#amendment-2027-01-01-a-page-that-loads-slowly).
+
 Amended on 2026-11-07 by [ADR 0086](0086-logins-in-frames-like-top-pages.md)
 (owner, 13:06 UTC; implemented): the tab's new page after a `password` login in
 a frame, or its page's URL changed in place once the frame went away, is read as
@@ -1290,3 +1296,48 @@ after the credential step. That ends the login `left-origin`, also when the page
 has gone on in place by then, and only from then on can the page start a login
 of its own. The status that Optus sent is not known. Tested on synthetic pages
 only.
+
+## Amendment 2027-01-01: a page that loads slowly
+
+Status: an agent's choice, not confirmed by the owner; implemented, tested with
+synthetic pages only.
+
+**Problem.** A move completes a login on a page that reads quiet twice, a second
+apart, once it has loaded. The page was read at most five times, also while it
+loaded, so it had about four seconds to finish loading. One that showed at once
+but took longer, as for its images or a tracker, ended the login `left-origin`
+(`login.move` `not-quiet`), though the person was signed in. No page after it
+then counted as one after a login of Pateat: none was confirmed by a passkey, a
+birth date or a code ([ADR 0035](0035-page-kinds-per-site.md)).
+
+This fits what was seen at Qantas on 2027-01-01 at 09:52 UTC in the owner's
+Chrome ([#2635](https://github.com/risu729/pateat/issues/2635)): the login
+ended `left-origin` on `www.qantas.com`, which greeted the member, after 10.5
+seconds of the site's own time. Two logins there on 2026-12-25, with 4.1 and 7.9
+seconds, ended `authenticated`. The reason is only in that browser's log, which
+was not read, so it is not proven.
+
+**Decision.** While a page of the login's own site (the same registrable domain)
+loads, its readings no longer count toward the five, until 30 seconds after the
+step that the move follows (`SITE_MOVE_MS`, without the time of a robot check,
+and never more than 30 seconds after the page announced itself). Each such
+reading waits for the page's `load` event for at most a second, so what the page
+shows meanwhile is still seen: a password field, a code input, a CAPTCHA or a
+passkey request ends the wait as before, and a page that goes away leaves the
+login to the next one. For one that has not loaded by then, they count after
+all: with five or more the login ends `left-origin`, and a page that came late
+gets what is left of the five.
+
+A page of another site has the five readings it had. It completes a login after
+a password or a passkey too, but it may also be the next address the person
+opens, and a slow one would have longer to be taken for the login's result.
+
+**Consequences.**
+
+- The login waits up to 30 seconds for a page of its site that never finishes
+  loading, where it waited about four. So do that page's own admission, and that
+  of its frames, which wait for the page's check.
+- A page that slowly loads on another site still ends the login `left-origin`.
+- So does one that replaced a login's frame more than 30 seconds after the
+  login's last step, during its watch: its time to load counts from that step or
+  from the watch's start.

@@ -112,9 +112,11 @@ export function holdLonger(rt: Runtime, tabId: number, until: number, at: number
  * not asked for a passkey since `since`, the page signs of ADR 0029. With `username`, it
  * must also show the account's username in its header or navigation (E2) in both
  * readings; the username goes to the page's content script for that comparison only, as
- * for E2 after an effect step. A page still loading, or not showing the username yet, is
- * read again, a second apart. One that is only a robot check is not the page the move led to
- * (`robot-check`): the tab's next one is. Only reads.
+ * for E2 after an effect step. A page not showing the username yet is read again, a second
+ * apart. So is one still loading: on the login's own site it has until `SITE_MOVE_MS` after
+ * `since` to load, and the readings before that count only if it did not (amendment of
+ * 2027-01-01). One that is only a robot check is not the page the move led to (`robot-check`):
+ * the tab's next one is. Only reads.
  */
 export async function quietMove(
   _rt: Runtime,
@@ -145,16 +147,29 @@ export async function quietMove(
   const { tabId, origin: pageOrigin } = live.document;
   let quiet = 0;
   let calm = 0;
+  const login = tabAttempt(rt, tabId);
+  const sameSite = login && loginMoveFits(login.document.origin, pageOrigin, false);
+  // Also a robot check, whose time does not count, holds no page for longer than that.
+  const loadsUntil = Date.now() + SITE_MOVE_MS;
+  const mayLoad = () => sameSite === true && Date.now() < loadsUntil && soonAfter(rt, tabId, since);
+  /** When the page was asked last, while it still loads: the next reading waits for its `load`. */
+  let loading: number | undefined;
   // Each reading depends on the time passed since the last, so they run one after another.
   /* eslint-disable no-await-in-loop */
-  for (let reading = 0; reading < SITE_MOVE_READINGS && quiet < 2; reading++) {
-    if (reading > 0) await new Promise<void>((resolve) => setTimeout(resolve, SIGN_IN_RECHECK_MS));
+  for (let readings = 0, made = 0; readings < SITE_MOVE_READINGS && quiet < 2;) {
+    if (made > 0) {
+      const pause = (loading ?? Date.now()) + SIGN_IN_RECHECK_MS - Date.now();
+      if (pause > 0) await new Promise<void>((resolve) => setTimeout(resolve, pause));
+    }
     if (rt.documents.get(frameKey(live.document)) !== live) return false;
+    const asked = Date.now();
+    made++;
     let response: unknown;
     try {
       response = await send(rt, live, {
         type: "login.state",
         ...(username ? { account: { username } } : {}),
+        ...(loading === undefined ? {} : { loadWithinMs: SIGN_IN_RECHECK_MS }),
       });
     } catch {
       live.moveMiss = "page-gone";
@@ -185,6 +200,13 @@ export async function quietMove(
     // A page that renders its header late, as a single-page site does, is read again.
     quiet = parsed.output.loaded && (!username || signs.username === true) ? quiet + 1 : 0;
     calm = parsed.output.loaded ? calm + 1 : 0;
+    if (!parsed.output.loaded && mayLoad()) {
+      loading = asked;
+      continue;
+    }
+    // For one that did not load in that time, the readings meanwhile count after all.
+    readings = parsed.output.loaded || loading === undefined ? readings + 1 : made;
+    loading = undefined;
   }
   /* eslint-enable no-await-in-loop */
   if (quiet >= 2) return split ? "signed-in" : true;
