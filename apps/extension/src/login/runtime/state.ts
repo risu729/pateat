@@ -185,6 +185,11 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
        * attempt's sent credential (ADR 0029, ADR 0065, amended 2026-11-08).
        */
       requestAt?: number;
+      /**
+       * The path of the page a passkey was answered on at a stop just past the plan's last
+       * step, which later documents of the tab read too (`answeredHere`, ADR 0036).
+       */
+      stopPath?: string | undefined;
       /** The step's tab opened a tab, or a page in one it had opened, since the step. */
       openedTab?: true;
       next?: string;

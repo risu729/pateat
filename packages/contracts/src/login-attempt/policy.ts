@@ -123,6 +123,29 @@ export const atStop = (context: LoginAttemptMetadata) =>
   context.fillOnly !== true &&
   context.submissions > 0;
 /**
+ * Whether such a login answered a passkey request at its stop (`STOP_ANSWERED`), which is then
+ * its operation in flight, or its last one while watched. The stop is no step that ran.
+ */
+export const answeredAtStop = (
+  context: Pick<LoginAttemptMetadata, "route" | "stopAt" | "stepIndex" | "operationId">,
+) =>
+  context.route === "password" &&
+  context.stopAt !== undefined &&
+  context.stepIndex === context.stopAt &&
+  context.operationId !== undefined;
+/**
+ * The submissions a handler adds to the attempt's budget: those of its steps and, after an
+ * answer at a stop just past the plan's last step, one more, since that answer spent the one
+ * such a stop keeps (`stepBudget`).
+ */
+export const handlerSubmissions = (
+  context: Pick<
+    LoginAttemptMetadata,
+    "route" | "stopAt" | "stepIndex" | "stepCount" | "operationId"
+  >,
+  effects: number,
+) => effects + (answeredAtStop(context) && stopsPastPlan(context) ? 1 : 0);
+/**
  * Whether a login may press a passkey button its page shows instead of its next step (ADR
  * 0036 amendment of 2026-12-25): on the `password` route in the tab's page, for an item that
  * holds a passkey for the page. One of an item without a password may before its stop

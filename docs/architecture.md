@@ -2690,7 +2690,10 @@ nothing from the empty password. The attempt records that step as its stop
 last step, moved along when a handler is entered before it), and the attempt
 contract never prepares it or a later step, so neither a worker restart nor a
 vault sync that adds a password meanwhile types one; a handler shown after the
-stop is not entered, and at the stop only a `passkey` handler is (below). The
+stop is not entered, but for one after a passkey answered at a stop past the
+last step
+([ADR 0036 amendment of 2027-01-01](adr/0036-passkey-after-the-identifier.md#amendment-handlers-after-the-answer-at-the-stop-2027-01-01)),
+and at the stop only a `passkey` handler is (below). The
 binding keeps naming the empty password, so the item signs in with its password
 once it has one. The steps before the stop run as on any `password` login. The
 login reaches the stop once the stop step's elements show. For a stop past the

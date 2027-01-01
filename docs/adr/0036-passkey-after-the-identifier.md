@@ -824,3 +824,40 @@ Known limits:
   (`canJudgeSecondFactor`). A login with one enters the `passkey` handler such a
   page has, but learns none there.
 - Checked with local tests only (`passkey-first.test.ts`), not on ゆうID yet.
+
+## Amendment: handlers after the answer at the stop (2027-01-01)
+
+Status: chosen by an agent, within the owner's decisions of 2026-11-17 (a
+watched login types the item's authenticator code) and of 2026-12-31 (a page
+that only confirms the person by their passkey passes by itself,
+[#2635](https://github.com/risu729/pateat/issues/2635)); implemented. Tests
+only, not seen on a real site.
+
+**Problem.** A login with a stop just past its plan's last step answers the
+passkey there. Its next page was then read, but no handler of the recipe was
+entered on it: the attempt refused it as `no-room`. So a page that asked for the
+authenticator app's code, or Qantas's page with "VERIFY" when a login leads
+straight to it, was left to the person. Once watched, such a login even entered
+a `totp` handler one step too far, typed nothing and ended `retry-limit`.
+
+**Decision.**
+
+- After the answer at such a stop, a handler that shows is entered as after any
+  step. Its steps go in at the stop, which moves past them.
+- The answer spent the submission that the stop keeps, so the handler adds one
+  more than its own steps need. The attempt's cap of twelve stays.
+- On the path the answer was given on, also in a new document, the page may
+  still exchange that answer. While a button of a `passkey` handler shows there,
+  or that of an `authenticator` handler alone, no handler is entered. The page
+  is held for up to 15 seconds in the answer's document. Then, or at once in a
+  new document, the login ends `challenge`, watched: a username in the header
+  beside such a button is no sign-in. A code page that took the place of the
+  button is filled. A worker that restarted since no longer knows the path and
+  treats every page so.
+- In the `watching` state, as before, only the handlers of a watched login are
+  entered: a `totp` one, and a `sent-code` one where the person chose the code's
+  address.
+- The password is never typed, and a `password` handler never pressed.
+
+At a stop that stands for the password's own step nothing changes before the
+watch: the page may still show its form.
