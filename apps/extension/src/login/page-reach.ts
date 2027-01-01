@@ -3,12 +3,13 @@ import type { PressKind } from "../page/identity-signs";
 import type { SessionValue } from "../storage";
 import { path } from "./wire/primitives";
 
-// How the page a tab shows was reached since the login in it: a page that only confirms who the
-// person is gets its button pressed only when a link or an address led there, with no other form
-// sent and no button of a page's content pressed since (ADR 0035 amendment of 2026-12-31). Beside
-// the record of money (`page-money.ts`), kept in the same way: in session storage, for the latest
-// tabs, only a document's ID, its path as observed (ADR 0039) and these states, never a text, a
-// link or an address.
+// How the page a tab shows was reached, since the login in it or, without one, on the site of a
+// matching vault item (amendment of 2027-01-01): a page that only confirms who the person is gets
+// its button pressed only when a link or an address led there, with no other form sent and no
+// button of a page's content pressed since (ADR 0035 amendment of 2026-12-31). Beside the record of
+// money (`page-money.ts`), kept in the same way: in session storage, for the latest tabs, only a
+// document's ID, its path as observed (ADR 0039) and these states, never a text, a link or an
+// address.
 
 export const PAGE_REACH_KEY = "session:pateat.page-reach.v1";
 const MAX_TABS = 64;
@@ -38,6 +39,8 @@ const pageSchema = v.strictObject({
    * site that refused the passkey may ask for the login, and then lead there once more.
    */
   asked: v.optional(path),
+  /** The tab has no login of Pateat on the page's site (amendment of 2027-01-01). */
+  apart: v.optional(v.literal(true)),
 });
 const storedSchema = v.pipe(
   v.array(
@@ -112,8 +115,9 @@ export function createPageReach(session: SessionValue) {
       if (page === undefined || (page === null && !tabs.has(tabId))) return;
       tabs.delete(tabId);
       if (page) tabs.set(tabId, page);
-      for (const oldest of tabs.keys()) {
-        if (tabs.size <= MAX_TABS) break;
+      // A tab without a login never takes the place of one with a login.
+      while (tabs.size > MAX_TABS) {
+        const [oldest] = [...tabs].find(([, entry]) => entry.apart) ?? [...tabs][0]!;
         tabs.delete(oldest);
       }
       await session
@@ -121,31 +125,66 @@ export function createPageReach(session: SessionValue) {
         .catch(() => tabs.delete(tabId));
     });
   return {
-    /** The tab's top document announced itself: a new one is its page from now on. */
-    announced: (tabId: number, { documentId, path: at }: PageId): Promise<void> =>
+    /**
+     * The tab's top document announced itself: a new one is its page from now on. `apart` of a
+     * tab without a login on its site: `near` when the page before it was of the same site, as
+     * far as the worker knows. It begins no record, as its page may not be one to follow
+     * (`began`), and what a link of another site leads to is not known.
+     */
+    announced: (
+      tabId: number,
+      { documentId, path: at }: PageId,
+      apart?: { near: boolean },
+    ): Promise<void> =>
       change(tabId, (last) => {
-        if (last?.documentId === documentId) return undefined;
-        // What was pressed on a page that said nothing is not known.
-        const known = last?.read === true;
+        if (last?.documentId === documentId || (!last && apart)) return undefined;
+        // What was pressed on a page that said nothing is not known. Nor, after a login, is what
+        // was on a page beside it.
+        const known = last?.read === true && (apart ? apart.near : !last.apart);
         return {
           documentId,
           path: at,
           reach: known ? (last.next ?? last.reach) : "unknown",
           before: known ? last.reach : "unknown",
           ...(last && askedOf(last)),
+          ...(apart ? { apart: true as const } : {}),
         };
       }),
-    /** The document says how the browser came to show it, before it says what is pressed. */
+    /** A tab without a login shows a page to follow: it is the first one when none is kept. */
+    began: (tabId: number, { documentId, path: at }: PageId): Promise<void> =>
+      change(tabId, (last) =>
+        last
+          ? undefined
+          : { documentId, path: at, reach: "unknown", before: "unknown", apart: true },
+      ),
+    /** The page that a tab without a login went on to is none to follow. */
+    ended: (tabId: number, documentId: string): Promise<void> =>
+      change(tabId, (last) =>
+        last?.apart && last.documentId === documentId && !last.read ? null : undefined,
+      ),
+    /**
+     * The document says how the browser came to show it, before it says what is pressed. `apart`
+     * as for `announced`.
+     */
     shown: (
       tabId: number,
       { documentId, path: at }: PageId,
       how: "navigate" | "reload" | "back",
+      apart = false,
     ): Promise<void> =>
       change(tabId, (page) => {
+        if (!page && apart) return undefined;
         // The browser shows an earlier document again; how it was reached then is not kept.
         // Nor is anything known of the tab's first page, as before a login of it.
         if (!page || how === "back")
-          return { documentId, path: at, reach: "unknown", read: true, ...(page && askedOf(page)) };
+          return {
+            documentId,
+            path: at,
+            reach: "unknown",
+            read: true,
+            ...(page && askedOf(page)),
+            ...(apart ? { apart: true as const } : {}),
+          };
         if (page.documentId !== documentId || page.read) return undefined;
         return {
           ...page,
@@ -188,7 +227,7 @@ export function createPageReach(session: SessionValue) {
         const page: Page | undefined =
           last ?? (top && { documentId: top.documentId, path: top.path, reach: "link" });
         if (!page) return undefined;
-        const { next: _next, ...rest } = page;
+        const { next: _next, apart: _apart, ...rest } = page;
         return { ...rest, reach: rest.reach === "ending" ? "ending" : "link", login: true };
       }),
     /**
@@ -207,7 +246,7 @@ export function createPageReach(session: SessionValue) {
         if (!page?.read || page.documentId !== documentId || page.path !== at) return "unknown";
         return page.asked === at && page.reach === "link" ? "acted" : page.reach;
       }),
-    /** The tab closed, or no login of it is known any more. */
+    /** The tab closed. */
     removed: (tabId: number): Promise<void> => change(tabId, () => null),
     /** Chrome gave the tab a new ID, whose page then loads anew. */
     replaced: async (added: number, removed: number): Promise<void> => {

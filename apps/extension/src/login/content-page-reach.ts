@@ -10,29 +10,37 @@ function shownHow(): "navigate" | "reload" | "back" {
   return entry?.type === "reload" ? "reload" : entry?.type === "back_forward" ? "back" : "navigate";
 }
 
+type Shown = { shown: ReturnType<typeof shownHow>; followed?: true };
+
 /**
  * Tells the worker how the pages this top document shows are reached (`createPageReach`), once
- * the answer to its announcement asks for it (`answered`), as in a tab where a login ran: that it
- * is shown, what kind of thing the person or their agent presses on it, that it sends a form, and
+ * the answer to its announcement asks for it (`answered`), as in a tab where a login ran or on a
+ * page that an item of the vault matches (amendment of 2027-01-01): that it is shown, what kind of thing the person or their agent presses on it, that it sends a form, and
  * that it shows another path in place (ADR 0035 amendment of 2026-12-31). No text, link or address
- * is sent. Nothing listens in a tab without a login. Like the watch for money it goes on after the
+ * is sent. Nothing listens on any other page. Like the watch for money it goes on after the
  * document's login was cancelled.
  */
 export function createPageReachWatch(top = window.top === window) {
   let listening: AbortController | undefined;
   let told: Promise<unknown> | undefined;
+  /** The worker asked for it, so it keeps what is told. */
+  let asked = false;
+  /** Its latest answer asked for it, also before the browser showed the document again. */
+  let followed = false;
   let path = "";
   const stopped = new AbortController();
 
-  const send = (
-    what: { shown: ReturnType<typeof shownHow> } | { press: ReachPress } | { moved: boolean },
-  ) =>
+  const send = (what: Shown | { press: ReachPress } | { moved: boolean }) =>
     sendMessage("login", {
       version: 1,
       type: "login.document.page-reach",
       path: pagePath(),
       ...("moved" in what ? { moved: what.moved ? "back" : "on" } : what),
     }).catch(() => undefined);
+  const shown = (how: Shown["shown"]): Shown => ({
+    shown: how,
+    ...(followed ? { followed: true as const } : {}),
+  });
   function press(kind: ReachPress | undefined): void {
     if (kind) void send({ press: kind });
   }
@@ -66,7 +74,7 @@ export function createPageReachWatch(top = window.top === window) {
     if (!top || stopped.signal.aborted) return Promise.resolve();
     if (told && how !== "back") return told;
     path = pagePath();
-    told = send({ shown: how });
+    told = send(shown(how));
     if (listening) return told;
     listening = new AbortController();
     const { signal } = listening;
@@ -102,15 +110,27 @@ export function createPageReachWatch(top = window.top === window) {
     );
     return told;
   }
-  // As for money, a document the browser shows again says so whether or not it was asked.
+  // As for money, a document the browser shows again says so whether or not it was asked. The
+  // worker forgets one it did not ask, unless the tab has a login by now.
   if (top)
-    addEventListener("pageshow", (event) => event.persisted && void start("back"), {
-      signal: stopped.signal,
-    });
+    addEventListener(
+      "pageshow",
+      (event) => {
+        if (!event.persisted) return;
+        asked = false;
+        void start("back");
+      },
+      { signal: stopped.signal },
+    );
   return {
     /** Takes the worker's answer to the document's announcement. */
-    answered(asked: true | undefined): void {
-      if (asked) void start();
+    answered(asks: true | undefined): void {
+      followed = asks === true;
+      if (!asks || asked) return;
+      asked = true;
+      // What was told before the worker asked may have been of no page that it kept.
+      if (told && !stopped.signal.aborted) told = send(shown(shownHow()));
+      else void start();
     },
     /** Resolves once the worker knows that the document is shown, and says what is pressed. */
     told: () => start(),

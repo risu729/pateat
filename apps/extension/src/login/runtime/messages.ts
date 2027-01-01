@@ -100,6 +100,7 @@ import { armSiteWait, dropKept, quietly, scopes } from "./session-store";
 import { leaveConfirm } from "./markers";
 import { rejectedElsewhere, recordFor } from "./hold";
 import { forgetClosedSites } from "./relogin";
+import { forgetPrivateSignIns } from "./signed-in-by-hand";
 import { defaultDecides } from "./site-default";
 import type { Runtime } from "./state";
 import { personStepped } from "./passkey-named";
@@ -760,7 +761,8 @@ export async function choiceDefaults(rt: Runtime): Promise<void> {
 /**
  * The last incognito window closed: the browser dropped that session, so what Pateat kept
  * for it ends too (ADR 0062, ADR 0063): its pauses, its sites that ask every time, its
- * switch picks and its relogin counts. A later incognito window starts afresh.
+ * switch picks, its relogin counts and its sign-ins by hand. A later incognito window starts
+ * afresh.
  */
 export async function incognitoClosed(rt: Runtime): Promise<void> {
   const windows = await browser.windows.getAll().catch(() => undefined);
@@ -778,6 +780,7 @@ export async function incognitoClosed(rt: Runtime): Promise<void> {
   await Promise.all([
     rt.pauses.clearIncognito().catch(() => undefined),
     rt.accountPicks.forgetIncognito().catch(() => undefined),
+    forgetPrivateSignIns(rt).catch(() => undefined),
   ]);
 }
 

@@ -232,13 +232,15 @@ field, for your password, a second password or a secret answer, whose heading or
 title says that it confirms you, and whose button says no more than "Confirm",
 "Continue" or the like. Pateat presses that button once per login, and only when
 you came to the page by links or by its address, with no form sent and no other
-button pressed on the way. It leaves the button to you when the page names a
-transfer, an order, a deletion, a cancellation, a change, a registration or a
-setting, shows an amount, an error or a CAPTCHA, or when anything is unclear. A
-wrong value is sent once. If the page then shows again, the site refused the
-value, and Pateat does not send it again. Pateat may miss a purpose that a page
-names in other words or only in a picture; set **Verification while signed in**
-to **Off** for a site where nothing should be submitted.
+button pressed on the way. It does so
+[without a login of its own](#verification-without-a-login) too. It leaves the
+button to you when the page names a transfer, an order, a deletion, a
+cancellation, a change, a registration or a setting, shows an amount, an error
+or a CAPTCHA, or when anything is unclear. A wrong value is sent once. If the
+page then shows again, the site refused the value, and Pateat does not send it
+again. Pateat may miss a purpose that a page names in other words or only in a
+picture; set **Verification while signed in** to **Off** for a site where
+nothing should be submitted.
 
 Another kind asks for your birth date: when a site asks for nothing but your
 birth date after that login, to confirm it, Pateat under **Fill only** fills it
@@ -314,22 +316,34 @@ limit was reached, the popup says why, and pressing **Fill** again sends the
 page again. **Fill** remembers no account and changes no setting; press it again
 to fill again.
 
-In a tab without Pateat's login, Pateat also fills such a page by itself, once
-and pressing nothing, when the page's header or navigation shows the username of
-exactly one of its matching accounts, or when only one account in your vaults
-matches the page at all. That count includes items Pateat may not use, such as
-an excluded item, one outside your selected folders or collections, or one whose
-custom fields you have not reviewed yet. A vault you turned off for Pateat is
-not searched, and its accounts are not counted either. It does not fill when a
-vault is unavailable or an item could not be checked, when the item asks for the
-master password on the site, on a paused site, in an embedded form, while a
-login, **Fill**, **Log in now** or account switch runs in the tab, or while the
-tab still holds a Pateat login of the site, also one restored after a browser
-restart; your own **Fill** or **Log in now** takes over from it. When only one
-account matches and the page shows an email address or masked number of another
-account, Pateat leaves the page to you. Pateat cannot tell a page signed in to
-an account you have not saved, or one that shows only a plain user name, such as
-`u/name`, so check the account before you press the page's button.
+#### Verification without a login
+
+In a tab without Pateat's login, as on a site that keeps you signed in, Pateat
+also fills such a page by itself, once, when the page's header or navigation
+shows the username of exactly one of its matching accounts, or when only one
+account in your vaults matches the page at all. That count includes items Pateat
+may not use, such as an excluded item, one outside your selected folders or
+collections, or one whose custom fields you have not reviewed yet. A vault you
+turned off for Pateat is not searched, and its accounts are not counted either.
+It does not fill when a vault is unavailable or an item could not be checked,
+when the item asks for the master password on the site, on a paused site, in an
+embedded form, while a login, **Fill**, **Log in now** or account switch runs in
+the tab, or while the tab still holds a Pateat login of the site, also one
+restored after a browser restart; your own **Fill** or **Log in now** takes over
+from it. When only one account matches and the page shows an email address or
+masked number of another account, Pateat leaves the page to you. Pateat cannot
+tell a page signed in to an account you have not saved, or one that shows only a
+plain user name, such as `u/name`, so check the account before you press the
+page's button.
+
+Pateat also presses the button of such a page when it only confirms who you are
+by a password or a secret answer, by the same rules as after its own login. You
+must have come to it by a link on another page of the site in the same tab. It
+presses the button again on a later visit, but not within ten minutes, and not
+until you close the browser when the site refused the value. When you signed in
+to the site yourself since you opened the browser, it presses the button only on
+a page that shows the account's username. Pages that ask for your birth date,
+your passkey or the pictures an email names need Pateat's own login in the tab.
 
 A new verification page may be described to make a recipe, even when filling is
 off. A restarted extension worker does not replay an uncertain fill; a reloaded

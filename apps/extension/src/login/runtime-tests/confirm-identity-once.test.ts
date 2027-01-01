@@ -130,7 +130,7 @@ async function logsInAgain(h: H, documentId = "signed-out") {
     path === "/signin" ? recipe : undefined,
   );
   h.recipes.routes.mockResolvedValue([]);
-  expect(await h.hello({ documentId })).toEqual({ ok: true });
+  expect(await h.hello({ documentId })).toEqual({ ok: true, pageReach: true });
   await vi.waitFor(() => expect(kept().proofs[0]?.id).not.toBe(before?.id));
   await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
   fake.state.onExecute = undefined;
@@ -340,7 +340,7 @@ describe("two tabs", () => {
     );
     h.recipes.routes.mockResolvedValue([]);
     const from = { ...second, documentId: "second-login" };
-    expect(await h.hello(from)).toEqual({ ok: true });
+    expect(await h.hello(from)).toEqual({ ok: true, pageReach: true });
     await vi.waitFor(() => expect(kept().proofs).toHaveLength(2));
     await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
     fake.state.onExecute = undefined;
@@ -625,7 +625,7 @@ describe("a page that is only filled", () => {
     await vi.waitFor(() => expect(confirmations()).toHaveLength(1));
     await settled(h);
     expect(asked).toEqual([]);
-    expect(rowsOf(reports)).toEqual([]);
+    expect(rowsOf(reports)).toEqual(["fill-only reached-unknown"]);
   });
 });
 
@@ -659,8 +659,12 @@ describe("the record of how a page was reached", () => {
     expect(JSON.stringify(fake.state.session[recordKey])).not.toContain("退会");
     expect(await shows(h, reports)).toEqual(["submitted"]);
   });
-  it("is kept only for a tab where Pateat logged in", async () => {
-    const h = harness({}, { uris, pageReach: pageReach() });
+  it("is kept for no page that no item of the vault matches, without a login", async () => {
+    const none = async (connection: string, url: string) => {
+      const found = await uris(connection, url);
+      return { ...found, data: { ...found.data, candidates: [] } };
+    };
+    const h = harness({}, { uris: none, pageReach: pageReach() });
     configure(h);
     await announce(h);
     await reach(h, "/confirm", { shown: "navigate" }, confirming);

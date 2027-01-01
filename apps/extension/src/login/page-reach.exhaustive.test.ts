@@ -263,6 +263,86 @@ describe("the same document and the same page again", () => {
   });
 });
 
+describe("a tab without a login", () => {
+  const near = { near: true };
+  /** Shows a page of a site that an item matches. */
+  async function apart(reach: PageReach, name: string, how = near, of = tab) {
+    await reach.announced(of, at(name), how);
+    await reach.began(of, at(name));
+    await reach.shown(of, at(name), "navigate", true);
+  }
+  it("begins with a page that is not known, and follows a link from it", async () => {
+    const reach = store();
+    await reach.announced(tab, at("home"), near);
+    await reach.shown(tab, at("home"), "navigate", true);
+    await reach.pressed(tab, at("home"), "link");
+    // No record began, as the page may be none to follow.
+    await apart(reach, "first");
+    expect(await reach.of(tab, at("first"))).toBe("unknown");
+    await reach.pressed(tab, at("first"), "link");
+    await apart(reach, "page");
+    expect(await reach.of(tab, at("page"))).toBe("link");
+  });
+  it.each(presses)("reads %s as a tab with a login does", async (press) => {
+    const reach = store();
+    await apart(reach, "home");
+    await reach.pressed(tab, at("home"), "link");
+    await apart(reach, "page");
+    await reach.pressed(tab, at("page"), press);
+    await apart(reach, "next");
+    const other = await reached("link");
+    await other.pressed(tab, at("page"), press);
+    expect(await reach.of(tab, at("next"))).toBe(await after(other));
+  });
+  it("does not know what a page of another site led to", async () => {
+    const reach = store();
+    await apart(reach, "mail");
+    await reach.pressed(tab, at("mail"), "link");
+    await apart(reach, "page", { near: false });
+    expect(await reach.of(tab, at("page"))).toBe("unknown");
+  });
+  it("forgets a page that is none to follow, but none that said something", async () => {
+    const kept: { value?: unknown } = {};
+    const reach = store(kept);
+    await apart(reach, "home");
+    await reach.ended(tab, "document-home");
+    expect(kept.value).toHaveLength(1);
+    await reach.announced(tab, at("news"), { near: false });
+    // Another document's answer comes late.
+    await reach.ended(tab, "document-home");
+    expect(kept.value).toHaveLength(1);
+    await reach.ended(tab, "document-news");
+    expect(kept.value).toEqual([]);
+  });
+  it("gives a page after a login nothing of a page beside it", async () => {
+    const reach = await reached("link");
+    await apart(reach, "beside", { near: false });
+    await reach.pressed(tab, at("beside"), "link");
+    expect(await after(reach)).toBe("unknown");
+  });
+  it("starts anew once Pateat logs in there, but for a link to an end", async () => {
+    for (const [press, how] of [
+      ["button", "link"],
+      ["ending", "ending"],
+    ] as const) {
+      /* eslint-disable no-await-in-loop -- one after another */
+      const reach = store();
+      await apart(reach, "home");
+      await reach.pressed(tab, at("home"), press);
+      await apart(reach, "login");
+      await reach.loginActed(tab, at("login"));
+      expect(await after(reach)).toBe(how);
+      /* eslint-enable no-await-in-loop */
+    }
+  });
+  it("never takes the place of a tab with a login", async () => {
+    const reach = await reached("link");
+    // eslint-disable-next-line no-await-in-loop -- in this order
+    for (let other = 100; other < 200; other += 1) await apart(reach, "page", near, other);
+    expect(await reach.of(tab, at("page"))).toBe("link");
+  });
+});
+
 describe("the record", () => {
   it("is the session's, and holds a document's ID, its path and these states alone", async () => {
     expect(PAGE_REACH_KEY).toBe("session:pateat.page-reach.v1");

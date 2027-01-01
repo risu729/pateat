@@ -379,9 +379,9 @@ export type LoginRuntimeOptions = {
    */
   pageMoney?: PageMoney;
   /**
-   * How the page of a tab with a login was reached, which pressing the button of a page that only
-   * confirms the person needs to know (ADR 0035 amendment of 2026-12-31); without it such a page
-   * is only filled.
+   * How the page of a tab was reached, which pressing the button of a page that only confirms the
+   * person needs to know (ADR 0035 amendments of 2026-12-31 and 2027-01-01); without it such a
+   * page is only filled.
    */
   pageReach?: PageReach;
   /**

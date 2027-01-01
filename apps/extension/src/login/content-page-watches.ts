@@ -50,7 +50,7 @@ export function createPageWatches(
       code.answered(answer.codes, path);
       choice.answered(answer.choices);
       money.answered(answer.pageMoney);
-      reach.answered(answer.pageMoney);
+      reach.answered(answer.pageReach);
     },
     stop(): void {
       code.stop();

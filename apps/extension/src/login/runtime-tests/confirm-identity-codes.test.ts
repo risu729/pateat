@@ -246,7 +246,9 @@ describe("a page that only confirms the person and sends itself with the value",
     expect(typed()).toHaveLength(1);
     expect(rows(again.reports)).toEqual(["shown-again"]);
     expect(kept().typed).toEqual(before.typed);
-    expect(kept().presses).toEqual([{ ...before.presses![0], state: "refused" }]);
+    expect(kept().presses).toMatchObject([
+      { ...before.presses![0], at: expect.any(Number), state: "refused" },
+    ]);
   });
 });
 

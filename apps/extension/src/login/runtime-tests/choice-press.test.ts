@@ -183,7 +183,7 @@ async function stopped(live: Live = {}) {
       },
     },
   };
-  expect(await h.hello()).toEqual({ ok: true });
+  expect(await h.hello()).toEqual({ ok: true, pageReach: true });
   await vi.waitFor(() => expect(stored()[0]?.submissions).toBe(1));
   // What came of it is not known, so the login is watched as the page that asks opens.
   for (let turn = 0; turn < 120 && !stored()[0]?.watch; turn++)

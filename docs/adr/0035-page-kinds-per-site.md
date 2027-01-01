@@ -187,6 +187,12 @@ also where money may move: a mailed or texted code, the code of an authenticator
 app and a field whose typing may send the page. Implemented; synthetic tests
 only.
 
+Amended on 2027-01-01 (an agent's reading of the owner's decision of 2026-12-31
+13:13 UTC,
+[below](#amendment-2027-01-01-a-page-that-confirms-the-person-without-a-login-of-pateats)):
+a page that only confirms the person by a password or a secret answer is pressed
+also in a tab where Pateat did not log in. Implemented; synthetic tests only.
+
 Date: 2026-10-12
 
 ## Context
@@ -222,8 +228,10 @@ A page that asks for something Pateat could fill has one of three kinds:
 
 ¹ Since 2026-12-31 a page that only confirms the person is also pressed, once
 per login
-([amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)), and
-so is one that has the pictures of a mailed password chosen
+([amendment](#amendment-2026-12-31-a-page-that-only-confirms-the-person)), since
+2027-01-01 also without a login of Pateat's
+([amendment](#amendment-2027-01-01-a-page-that-confirms-the-person-without-a-login-of-pateats)),
+and so is one that has the pictures of a mailed password chosen
 ([amendment](#amendment-2026-12-31-a-mailed-password-that-is-chosen)).
 
 - Pateat never presses a button on a `confirm` page (owner, 21:21 UTC). The
@@ -4611,7 +4619,9 @@ Known limits:
 ## Amendment 2026-12-31: a page that only confirms the person
 
 Implemented. Tested in Chromium and in the runtime on synthetic pages only; not
-yet tried on a real site.
+yet tried on a real site. Since
+[2027-01-01](#amendment-2027-01-01-a-page-that-confirms-the-person-without-a-login-of-pateats)
+the tab needs no login of Pateat's; what that changes is marked below.
 
 Some sites ask for a secret answer, the password or a second password once more
 after the login, before they show the account's data
@@ -4647,8 +4657,9 @@ press too few costs the person one click.
 
 - It is the tab's top document, not a frame or a dialog, on the origin of a
   login of Pateat's that is confirmed in this tab, and **Verification while
-  signed in** is `fill`. A fill the person asked for with **Fill**, or one of a
-  tab where Pateat did not log in, is not pressed.
+  signed in** is `fill`. A fill the person asked for with **Fill** is not
+  pressed. Nor was one of a tab where Pateat did not log in, until
+  [2027-01-01](#amendment-2027-01-01-a-page-that-confirms-the-person-without-a-login-of-pateats).
 - Its form shows one field and nothing else to fill or tick, and Pateat typed
   its value just now. A value that was there already, or that the person edited,
   is not sent.
@@ -4716,10 +4727,13 @@ passes on what came before it. A press in a frame, which the page does not hear,
 and a list that was changed leave it unknown how the next page is reached. The
 tab's top document reports only the kind of what was pressed
 (`login.document.page-reach`, `page/pressed.ts`), and only in a tab where Pateat
-logged in, to `session:pateat.page-reach.v1` (`login/page-reach.ts`). It holds
-no text, link or address. What is not known, as after the browser's Back or a
-page that said nothing, is not pressed. No permission was added for it. The
-space bar on a link only scrolls the page, so it counts as no press.
+logged in (since
+[2027-01-01](#amendment-2027-01-01-a-page-that-confirms-the-person-without-a-login-of-pateats)
+also where a vault item matches the page), to `session:pateat.page-reach.v1`
+(`login/page-reach.ts`). It holds no text, link or address. What is not known,
+as after the browser's Back or a page that said nothing, is not pressed. No
+permission was added for it. The space bar on a link only scrolls the page, so
+it counts as no press.
 
 **The press.** The fill stays the one of
 [delivery 3](#implementation-of-delivery-3), with its checks. Before it types,
@@ -4768,8 +4782,6 @@ Known limits:
   hold, or in a picture or another language, is pressed.
 - Pages whose heading names a change or a deletion, as AIRDO's for card details,
   and pages opened by a button stay filled only.
-- So does a site whose session outlives the tab's login: Pateat did not log in
-  there, and does not know how the page was reached.
 - A form with a second field stays filled only, even when that is a box such as
   "Trust this device", and so does a button that says 「認証する」 or
   「次へ進む」.
@@ -4779,7 +4791,8 @@ Known limits:
 - So does a page that names a change it leads to, as "to change your registered
   data, enter your secret answer" or a trail through 登録情報変更.
 - A link pressed before the tab's first login is not known: the page after that
-  login counts as reached by the login, also when the link named an end.
+  login counts as reached by the login, also when the link named an end (since
+  2027-01-01 only where no vault item matched the page of the link).
 - A trail that is no list and is not named so is not read.
 - When a page that only shows the error is left for anywhere but the page of the
   press, it stays unknown that the value was refused.
@@ -5012,3 +5025,123 @@ no typing is entered on the page's own keys, a code's too
 - A page in a frame gets no mailed or texted code, as before.
 
 Tested with synthetic pages, unit and browser tests only. No real site was used.
+
+## Amendment 2027-01-01: a page that confirms the person without a login of Pateat's
+
+Implemented. Tested in the runtime and in Chromium on synthetic pages only.
+
+In the owner's Chrome a point site was signed in from an earlier session. Its
+link 「登録情報変更」 led to a page that asked for the secret answer, on another
+host of the site. Pateat filled the answer, did not press 「本人確認」, and
+logged nothing. The
+[amendment of 2026-12-31](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
+named this as a limit, but a site that keeps its session is the everyday case.
+The owner decided (2026-12-31 13:13 UTC) that a page after the login that only
+confirms the person is pressed once, and did not ask for that login to be
+Pateat's. So a page that confirms by a password or a secret answer is now
+pressed in such a tab too. The conditions below are an agent's choice. All the
+others, on the page, its words, its one field and button, the form's destination
+and the person's edits, stay.
+
+**How it was reached.** The record of 2026-12-31 is now also kept in a tab
+without a login, with the same states and without text or addresses. A document
+reports only where a confirmation fill may run: the vault can be read, an item
+matches the page, **Verification while signed in** is `fill`, and nothing pauses
+the site or the private window (`login/runtime/page-reach.ts`). The worker's
+answer asks for it by `pageReach`. `pageMoney`, which the rule for a passkey
+needs, stays with a login of Pateat's.
+
+- The tab's first page is not known, and the page that a link on it leads to is
+  reached by a link.
+- A link from a page of another site, as from a mail, leaves it unknown how the
+  page was reached. The worker keeps the site of a tab's last page in memory
+  only. A press reaches it before the next page does, so it knows the site again
+  after a restart.
+  Only the tab's current document sets that site: one that the tab left may
+  still speak late.
+- A page that none of this holds for is forgotten, unless the tab has a login.
+  So is one that the browser shows again from its back/forward cache, whose
+  document says whether the worker ever asked it to report (`followed`).
+- A page after a login takes nothing from a page beside it (`apart`). A tab
+  without a login never pushes one with a login out of the 64.
+- A link to an end that was followed before the tab's first login still counts
+  after that login.
+
+**Whose page it is.** The account is the one the confirmation fill already takes
+in such a tab: the only matching one that the page shows, or the only matching
+one while the page shows no other. `login.identity.authorize` finds it anew
+right before the press, and it must be the same one, found in the same way
+(`identity-account.ts`).
+
+An account that only the vault tells is not enough once a sign-in page showed in
+this browser session, on the page's site or on any page that the same item
+matches, and no login of Pateat was confirmed on the page's site since: the
+person may have signed in with an account that they never saved. The page is
+then filled only (`signed-in-by-hand`), unless it shows the username.
+`session:pateat.confirm-fills.v1` keeps these sign-in pages (`byHand`), at most
+200 for normal windows and 200 for private ones, whose entries go when the last
+private window closes:
+
+- The vault is asked which items match the sign-in page. A page that none
+  matches is forgotten. Otherwise its site is kept, with the IDs of the items.
+- While the vault cannot be asked, as when it is locked, the page counts for
+  every account it may have matched. The vault is asked again before the next
+  press that depends on it. For that, the entry of a normal window keeps the
+  page's origin, without path or query, in session storage and only until the
+  vault was asked. The full address is in memory only. A private window's entry
+  names nothing, so after a restart of the worker it stays until the last
+  private window closes.
+- Once an entry is dropped at the limit, every site counts as signed in to by
+  hand until the browser closes.
+- A confirmed login of Pateat's excepts its own site from all of this, until the
+  next such sign-in page.
+
+**Once.** Without a login, the claim is keyed by the account, the page's path
+and the vault field, for the browser session and for all tabs:
+
+| What became of the value     | Without a login           | After a later login       |
+| ---------------------------- | ------------------------- | ------------------------- |
+| refused                      | never sent again          | never sent again          |
+| not known                    | never sent again          | never sent again          |
+| went through                 | sent again in ten minutes | sent again                |
+| its button was not pressed   | sent again                | sent again                |
+
+Where the page sends itself once the value is in, a value that is not sent again
+is not typed either.
+
+A claim of a login counts in the same way for a tab without one. A refusal is
+noticed as before: the same page again, another path that asks the same, an
+error in place, or one page in between that leads back. Without a login record
+to release, the site's sign-in page tells it by itself: a recipe's first step,
+or a page that asks for an identifier alone, on any host of the site.
+
+**The log.** `login.identity-page` now has a row for each fill of a password or
+another value on a verification page that was not pressed, with the reason. New
+are `popup-fill` and `signed-in-by-hand`. Only a registration page and a code
+have none, as neither is such a page.
+
+Known limits:
+
+- Pages that confirm by the birth date, a passkey or a mail's pictures still
+  need a login of Pateat's in the tab.
+- A link that opens a new tab or window makes the question the tab's first page,
+  which is filled only. So does a vault that was locked while the page before it
+  was shown.
+- So does a page that no press led to, as by a bookmark, when the worker stopped
+  since the page before it.
+- A sign-in by hand is not noticed on a page that has no recipe and asks for the
+  password at once, nor when it was made before the browser started. Where the
+  page does not name the account, the only matching one's value is then sent
+  once.
+- A sign-in page that the item does not match is not noticed, as on another host
+  where the item's URI matches one host alone.
+- After a restart of the worker, a sign-in page that showed while the vault was
+  locked is looked up by its origin. An item that matches it by its path alone
+  is then not found, unless the page is on the site of the question.
+- A sign-in page that was only looked at counts as one by hand, and so does a
+  passkey sign-in that no login of Pateat made.
+- A site that answers a wrong value by another page, and is left from there for
+  anywhere but the question, seems to have taken it. A later visit sends it once
+  more, where a login of Pateat's would send it once in all.
+- When the worker stops between the press and the next page, the outcome stays
+  unknown, and the page is filled only until the browser closes.

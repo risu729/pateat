@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { identityAuthorizeSchema, identityRefusedSchema } from "../wire";
 import { authorizeConfirmation } from "./confirm-fill";
 import { confirmCurrent } from "./confirm-scope";
+import { accountStill, accountUnsure } from "./identity-account";
 import { identityRefused } from "./identity-press";
 import type { Runtime } from "./state";
 import { frameKey } from "./steps";
@@ -32,7 +33,7 @@ export function identityMessage(
 
 /**
  * Whether the page may press its button now: its fill is still the tab's, with everything it was
- * allowed under read anew, its form goes only where the login's item allows (ADR 0051), and
+ * allowed under read anew, without a login also whose page it is, its form goes only where the login's item allows (ADR 0051), and
  * nothing was pressed or sent on the page meanwhile. Answered true once.
  */
 async function authorizePress(
@@ -47,6 +48,7 @@ async function authorizePress(
   if (!work || !operation || press?.id !== pressId || press.stage !== "typed") return false;
   const { attemptId, operationId, document } = operation;
   const request = { token, attemptId, operationId };
+  if (!(await accountStill(rt, work))) return false;
   for (const destination of destinations.length ? destinations : [undefined]) {
     const url = destination === undefined ? undefined : URL.parse(destination);
     if (url === null) return false;
@@ -63,6 +65,7 @@ async function authorizePress(
     work.operation !== operation ||
     work.press !== press ||
     press.stage !== "typed" ||
+    accountUnsure(rt, work) !== undefined ||
     !confirmCurrent(rt, work)
   )
     return false;
