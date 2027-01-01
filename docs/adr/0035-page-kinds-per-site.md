@@ -45,7 +45,9 @@ inputs and software keyboards to the person (software keyboards until
 2026-12-31,
 [ADR 0067](0067-software-keyboard-entry.md#read-only-inputs));
 [another amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)
-has Pateat type a mailed or texted code after the login. Delivery 3's session
+has Pateat type a mailed or texted code after the login, and
+[one of 2026-12-31](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)
+an authenticator app's code too. Delivery 3's session
 scope and conservative input limits are recorded below. Amends
 [ADR 0012](0012-inference-request-log.md) (retention of evaluation rows) and
 [ADR 0024](0024-settings-profiles.md) (two more profile parts). Amended on
@@ -143,7 +145,9 @@ Amended on 2026-12-25 by the owner (12:08 UTC,
 [below](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)): a
 code sent by email or SMS that a page asks for after the login is typed in
 automatically and nothing is pressed; on a page that reads as a transfer or an
-order it waits for the popup's **Fill the code**. Implemented; local tests only.
+order it waited for the popup's **Fill the code** until the
+[amendment of 2026-12-31](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press).
+Implemented; local tests only.
 Amended the same day (an agent's choice, not confirmed by the owner,
 [below](#amendment-2026-12-25-a-code-page-no-login-came-before)): a code page
 that this rule does not take, as no login came before it, may be learned so that
@@ -173,6 +177,13 @@ Amended on 2026-12-31 by the owner (13:16 UTC,
 a page after the login that only confirms the person by their passkey gets its
 one button pressed, and the passkey it then asks for is answered. Implemented;
 not yet tried on a real site.
+
+Amended again on 2026-12-31 by the owner (13:13 UTC,
+[below](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)):
+on a page after the login every value but a card's is filled without asking,
+also where money may move: a mailed or texted code, the code of an authenticator
+app and a field whose typing may send the page. Implemented; synthetic tests
+only.
 
 Date: 2026-10-12
 
@@ -681,7 +692,9 @@ decisions:
   which no recipe takes part in, and that since 2026-12-31 the one button of a
   page that
   [only confirms the person](#amendment-2026-12-31-a-page-that-only-confirms-the-person)
-  is pressed once. Confirmation filling neither judges, learns handlers, detects
+  is pressed once, and
+  [an authenticator app's code and effectful inputs](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)
+  are filled too. Confirmation filling neither judges, learns handlers, detects
   a logout, starts a login nor saves an account or binding. Passkey
   re-verification was still delegated in both modes; since the
   [amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-asked-again-after-the-login)
@@ -3129,7 +3142,9 @@ connection.
 
 **Which field.** The page's one empty code input or split code, of at least four
 characters where the page declares a length, that Pateat can name with a target
-of its own. An authenticator app's field never counts.
+of its own. An authenticator app's field never counts here; the page's recipe
+fills it since the
+[amendment of 2026-12-31](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press).
 
 **When the wait starts.** The service gives a code only to a wait that stood
 before it came, so the wait starts as early as something says so:
@@ -3180,8 +3195,11 @@ nothing else: no click, no Enter, and no choice whether the site remembers this
 browser. A page that submits by itself once the code is in counts as filled. No
 sender is learned, as no login's result confirms the code.
 
-**Pages that may move money.** The page shows an amount (`pageShowsAmount`), or
-its title, first-level headings, the headings and texts near the field, or a
+**Pages that may move money.** The press described here is gone since the
+[amendment of 2026-12-31](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press):
+the code is typed there as on any other page. What counts as such a page still
+keeps a login from starting there. The page shows an amount (`pageShowsAmount`),
+or its title, first-level headings, the headings and texts near the field, or a
 button beside it, name a transfer, payment, application, order, purchase,
 withdrawal, incoming payment, refund, direct debit or sale (`codeMovesMoney`).
 Words that the sign-in page of a shop, a broker or a charity says of the site
@@ -3209,7 +3227,8 @@ refuses.
 - The first visit can lose the race when no button names sending a code, as
   「確認し手続きへ進む」 does not, and the page is no verification page: the
   code may come before its page shows.
-- An amount shown for another reason counts as money, and words of money in an
+- An amount shown for another reason counts as money (since 2026-12-31 this only
+  keeps a login from starting there), and words of money in an
   image, a frame or another language are missed.
 - A code that the site sends for something else while the wait stands can be
   taken for it.
@@ -3343,7 +3362,7 @@ Limits of these rules:
   asks for a code, ends the wait. That code is then the person's, unless its
   page starts a wait in time; the next visit starts one at the page in between.
 - A worker that stops after a code came and before it was typed, as while the
-  code waits for **Fill the code**, leaves no notice of it.
+  code waits for its field to show again, leaves no notice of it.
 - A CAPTCHA that no words or name tell, only its picture, is not noticed.
 - The content script runs once the document is idle. A press before that is not
   heard, and the wait starts only when the field shows.
@@ -4371,8 +4390,9 @@ Known limits:
 A page after the login may show pictures or checkboxes and have the person
 choose the ones that a mail names. Pateat chooses them under the rules of
 [a code sent to the person after the login](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login):
-the same pages, account and recipient check, and no press. One difference is
-that a page where money may move gets no **Fill**, so the person chooses there.
+the same pages, account and recipient check, and no press. A page where money
+may move is no exception since a
+[second amendment of that day](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-codes-and-choices-where-money-may-move).
 Decided by the owner on 2026-12-31; the details are in
 [ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-pictures-chosen-by-the-words-of-a-mail).
 
@@ -4706,6 +4726,13 @@ is pressed like any other, unless the page took it at the last key; the keys
 themselves are none of the form's buttons. So is an answer found by the question
 the page asks.
 
+A page that asks for a code is filled by the
+[amendment below](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)
+and not pressed, whether the code comes from an authenticator app or was sent to
+the person, and also when the recipe fills a password beside it. A value whose
+recipe marks it as sending the page is typed, and counts as sent by the page:
+nothing is pressed after it.
+
 **Once.** One login, page path and vault field is sent once. The claim is kept
 in `session:pateat.confirm-fills.v1` before the value is typed, so a restarted
 worker does not send it again; when it cannot be kept, nothing is typed or
@@ -4839,3 +4866,126 @@ Known limits:
   passkey.
 - When the page changes between the worker's answer and the press, it is not
   pressed, and not tried again.
+
+## Amendment 2026-12-31: every value but a card's goes in without a press
+
+**Problem.** After the login Pateat filled ordinary fields by itself, but three
+kinds of value still waited for the person:
+
+- a mailed or texted code on a page that reads as a transfer, a payment or an
+  order, until **Fill the code** was pressed in the popup;
+- the code of an authenticator app, which only a login typed;
+- a field that the recipe marks as advancing or submitting the page as it is
+  typed.
+
+The person then had to open the popup, or type the value by hand, on a page
+whose button they press themselves anyway.
+
+**Decision** (owner, 2026-12-31 13:13 UTC, translated from Japanese): "Apart
+from cards, I think everything up to the input can always be automatic. A TOTP
+may time out, but that can't be helped, and mail/SMS too."
+
+This replaces the owner's words of 2026-12-25 that a page that reads as a
+transfer or an order waits for the popup's **Fill**. The setting
+**Verification while signed in** still decides whether anything is filled, and
+this amendment has Pateat press no button: only a page that confirms the person
+is pressed,
+[by a value](#amendment-2026-12-31-a-page-that-only-confirms-the-person) or
+[by their passkey](#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey).
+Cards keep their own rules. The rest is chosen by an agent.
+
+**A mailed or texted code** is typed on every page of the
+[amendment of 2026-12-25](#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login).
+**Fill the code**, its badge and its notice are removed. The checks of the
+account, the recipient, the field, the expiry, what the person typed and the
+document stay. A code is held only while its field is away. For pictures that a
+mail names, see
+[ADR 0092](0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-codes-and-choices-where-money-may-move).
+
+**An authenticator app's code** (`confirm-fill.ts`) goes into the `totp` field
+of the page's `confirm` or `unclear` recipe, for the same accounts as the page's
+other fields:
+
+- It is an operation of its own, after the ordinary fields of the same step, so
+  a code that cannot go in never keeps the password out, as where the item holds
+  no key.
+- It is read last, as a login's is ([ADR 0093](0093-recludat-managed-vault.md)):
+  after the wait for the page and the read of the username, right before the
+  last check. When that check took 15 seconds or longer (`LOGIN_OPERATION_MS`),
+  the code is not typed and is read once more. Nothing waits for the next code
+  of the app, as no fill does ([ADR 0082](0082-waits-on-signals.md)), and the
+  vault does not say how long a code still holds. So a code may go in with a few
+  seconds left.
+- A code split into one input per digit is typed as a login's
+  ([ADR 0027](0027-per-account-login-routes.md)).
+- It goes in once per document, path, recipe and step, so a code that timed out
+  is not typed again there. When the page loads again, the rule below holds.
+- It never goes into a field whose page says that its code was sent, nor, while
+  a code sent to the person is awaited for that field, into one that names no
+  authenticator app (`code-sent`). A code counts as awaited from the person's
+  press that may have sent one, before the page tells of its field. The sent
+  code's own rule fills that field.
+
+**A field that may send the page while it is typed** is typed as a person types
+it: its characters and their ordinary events, without the recipe's own event.
+Fills that follow each other directly on the page all go in, no longer the first
+alone. A page that leaves or takes its form away once such a value or a code is
+in counts as filled, but only once the last of the step's fields is in. Neither
+such a value nor a code goes in where the page's header, navigation or first
+headings show another account, as the page may leave no time to see whose it is.
+
+**A page that sends itself and shows again** would get such a value anew at each
+load, until the site locks the account, and need not say that it refused
+anything. So the worker keeps, by tab, the account, the page's origin and path
+and the slots of each code and each field that may send the page (`typed` in the
+session store of the claims, so a stopped worker still knows). It is written
+before the value goes to the page and taken back when nothing was typed. Then:
+
+- A field that may send the page gets its value once.
+- A code goes in again only after the person, or their agent, clicked or pressed
+  a key on another page of the tab, as on the way to a second transfer. The
+  documents already report such presses for the passkey rule (`pageMoney`), and
+  each lets a code in once more.
+- The person's **Fill** in the popup types the value whatever is kept here, but
+  no app's code on a page that says it sent the person one.
+- The next login of the account's site in the tab, and the tab's end, forget it.
+  A tab that Chrome replaces keeps it.
+- On a page that only confirms the person by a value, the claim of its amendment
+  is kept beside it. When such a page shows again, that claim counts as refused,
+  so a later login of the browser session does not type the value there either
+  (`identityAgain`).
+
+**Unchanged.** **Fill only** for sign-in pages still leaves codes and such
+fields to the person (`fillOnlyStep`). The chosen characters of a secret
+([ADR 0091](0091-chosen-characters-of-a-secret.md)) stay with the person after
+the login. A passkey asked again after the login still goes to the browser where
+money may move, and the rule for the birth date is as before. A field that takes
+no typing is entered on the page's own keys, a code's too
+([ADR 0067](0067-software-keyboard-entry.md#read-only-inputs)).
+
+**Known limits.**
+
+- A page that submits by itself once its last digit or value is in now approves
+  what it asks for without a further press, also a transfer, a payment or an
+  order. The owner accepts this for codes; no rule tells such a page beforehand.
+- An authenticator app's code may time out before the person presses the button.
+  They then type the new one, or press **Fill** in the popup.
+- A page that asks for nothing but an authenticator app's code gets a recipe
+  only when its input is marked `one-time-code`, as Pateat describes no other
+  such page after the login. Elsewhere that code stays with the person.
+- With no service paired, nothing waits for a code sent to the person. A field
+  that says only "Enter the verification code" then takes the authenticator
+  app's code, also where the site sent another one.
+- A second transfer in the same login gets no code by itself when the site shows
+  the code's page again without a press on a page with another path, or when
+  Pateat did not log in in that tab, as such a tab reports no presses. **Fill**
+  in the popup types it. On a page's own keys, a code goes in by itself only
+  once in ten minutes ([ADR 0067](0067-software-keyboard-entry.md)).
+- A field the recipe does not mark as sending the page is typed at each load, as
+  before, also where the page does send itself with it, unless the page only
+  confirms the person.
+- When the recipe marks a field as sending a page that only confirms the person,
+  and the page does not send itself after all, its button stays with the person.
+- A page in a frame gets no mailed or texted code, as before.
+
+Tested with synthetic pages, unit and browser tests only. No real site was used.

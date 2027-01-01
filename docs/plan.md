@@ -1702,15 +1702,17 @@ still open on 2026-10-11.
     2's profile defaults, site overrides, extension editors and multi-page
     fill-only `sign-in` are implemented (November 2026;
     [implementation and limits](adr/0035-page-kinds-per-site.md#implementation-of-delivery-2)).
-    The person presses every button; edited fields, code inputs and software
-    keyboards are left alone. Tests use synthetic pages and accounts, so
-    real-site acceptance remains open. Delivery 3's same-tab confirmation
-    autofill is implemented (November 2026;
+    The person presses every button but those of the pages named below; edited
+    fields are left alone. Tests use
+    synthetic pages and accounts, so real-site acceptance remains open. Delivery
+    3's same-tab confirmation autofill is implemented (November 2026;
     [scope and limits](adr/0035-page-kinds-per-site.md#implementation-of-delivery-3)):
-    only a session-backed confirmed authentication's account can fill ordinary,
-    empty, untouched fields; buttons, authenticator app codes and effectful
-    inputs remain with the person. A code sent by email or SMS is typed in, with
-    nothing pressed, since 2026-12-25
+    only a session-backed confirmed authentication's account can fill empty,
+    untouched fields; other buttons remain with the person. Since 2026-12-31
+    authenticator app codes and fields that may send the page are filled too
+    ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press);
+    synthetic tests only). A code sent by email or SMS is typed in, with nothing
+    pressed, since 2026-12-25
     ([amendment](adr/0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login);
     local tests only, not yet checked on a real site). A page that asks for
     nothing but the birth date, to confirm it, is filled and also submitted

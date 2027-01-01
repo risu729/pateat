@@ -48,9 +48,7 @@ export function createChoiceCode(
     if (context.cancelled) return stop();
     if (working) return;
     const path = pagePath();
-    const found = pageChoices(document);
-    // Where money may move, the choice is the person's from the start.
-    const choices = found?.money ? undefined : found;
+    const choices = pageChoices(document);
     const message = choices && JSON.stringify(choices.names);
     if (told && (told.path !== path || told.message !== message || choices?.started))
       leave(told.path === path && choices?.started === true);

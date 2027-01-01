@@ -193,7 +193,8 @@ export const executionResultSchema = v.strictObject({
    * or its button not pressed, on a page that also asks for something else, shows an amount
    * or says the code approves something other than a sign-in (`code-page`), nor typed from
    * an authenticator app where the page's words no longer name one (`code-unnamed`), or, on a
-   * page of another origin that holds the login, where they say it was sent (`code-sent`).
+   * page of another origin that holds the login or a page after it, where they say it was sent
+   * (`code-sent`).
    */
   detail: v.optional(
     v.picklist([

@@ -66,7 +66,7 @@ export function fillForm({ command, operation, fail }: NativeStep, step: FillSte
         ? characterTakes(input)
         : takes(input, secretOf(index))) &&
     !(signInSlot(step.fields[index]!.slot) && codeMarked(input)) &&
-    !(operation.signInFill && codeMarked(input));
+    !(operation.signInFill && !command.appCode && codeMarked(input));
   if (inputs.some((input, index) => !usable(input, index)))
     return { refused: fail("structural-mismatch", "target-missing") };
   // The other parts of an identifier split over several inputs, found from the first,
@@ -153,7 +153,7 @@ export function fillShape(
   // off the screen, transparent or tiny, is not counted, as the service never saw it
   // (ADR 0027 amendment of 2026-11-07).
   const codeStep =
-    command.code !== undefined &&
+    (command.code ?? command.appCode) !== undefined &&
     (step.effect === "prepare" || buttonless) &&
     step.fields.length === 1;
   const described = (input: HTMLInputElement) => writable(input) && presence(input) === "visible";

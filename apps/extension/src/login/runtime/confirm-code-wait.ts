@@ -32,12 +32,6 @@ export type ConfirmCodeField = {
   token: string;
   path: string;
   target: LoginFieldTarget;
-  /** The page may move money: its code waits for the person's press of **Fill the code**. */
-  money: boolean;
-  /** Names this field, on its document and path, in the popup's press. */
-  fillId: string;
-  /** The person pressed **Fill the code** here before the code came. */
-  approved?: true;
 };
 
 export type ConfirmCodeWait = {
@@ -53,14 +47,9 @@ export type ConfirmCodeWait = {
   /** A later page without a code's field where the person pressed something (`noFieldHere`). */
   passed?: { documentId: string; path: string };
   field?: ConfirmCodeField;
-  /** A field it showed was of a page that may move money, so each later one counts as such. */
-  money?: true;
   /** The service is asked for the code, once per wait. */
   asked?: true;
-  /**
-   * A code that came, until the person presses **Fill the code** on a page that may move
-   * money, or until the field that went away meanwhile shows again.
-   */
+  /** A code that came, until the field that went away meanwhile shows again. */
   held?: Exclude<CodeWaitResult, { status: unknown }>;
   /** Lets the worker stop again, which stays up from the moment a code is held. */
   release?: () => void;

@@ -2241,7 +2241,9 @@ Tested with synthetic pages, unit tests only; not yet checked on Beem.
 The owner decided on 2026-12-25 at 12:08 UTC that a code sent to the person that
 a page asks for after the login "goes in automatically and no button is
 pressed", and that "a page that reads as a transfer or an order waits for the
-popup's Fill". Which pages, when the wait starts and ends and what counts as
+popup's Fill". The second half no longer holds since the
+[amendment of 2026-12-31](#amendment-2026-12-31-codes-and-choices-where-money-may-move).
+Which pages, when the wait starts and ends and what counts as
 money are in
 [ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login).
 What changes here is an agent's choice:
@@ -2254,14 +2256,13 @@ What changes here is an agent's choice:
   site starts or registers its own, as a code that fits two waits is given to
   neither. It counts among the four waits the person does not see yet.
 - **It teaches no sender**, as no login's result confirms the code.
-- **The popup** shows it as a login's, once the page shows the code's field. On
-  a page that may move money it says "This page may move money. Pateat fills in
-  the code only if you press Fill the code." with that button below **Stop
-  waiting**, which discards a code that already came. The badge then shows `✉?`,
-  as for a link the person is asked about.
+- **The popup** shows it as a login's, once the page shows the code's field.
+  Until the
+  [amendment of 2026-12-31](#amendment-2026-12-31-codes-and-choices-where-money-may-move)
+  a page that may move money had a button **Fill the code** there, and its own
+  badge and notice.
 - **The notices** no longer say "this login", as a page after one may have
-  waited, and `not-filled` is new: "its page may move money and you did not
-  press Fill the code".
+  waited.
 
 ## Amendment 2026-12-25: a code asked for after a mailed link
 
@@ -3051,8 +3052,10 @@ The rest is chosen by an agent.
   nor as a copy of a picture elsewhere in the form. A page may mark a chosen
   picture by its look alone, so a click of the person among them also makes the
   choice theirs for good.
-- The page shows no amount, and neither it nor a choice names a transfer, a
-  payment or an order. There the person chooses, and no name leaves the page.
+- No choice names a transfer, a payment or an order, or shows an amount. Until
+  the
+  [second amendment of 2026-12-31](#amendment-2026-12-31-codes-and-choices-where-money-may-move)
+  the page itself had to do neither.
 
 It is looked for in the tab's top document only, on a page where Pateat may type
 a code after the login
@@ -3175,3 +3178,43 @@ for those seconds and is stored only sealed.
 
 **Known limit.** An answer that does not come within 15 seconds, or a call that
 fails, still leaves the code to the person.
+
+## Amendment 2026-12-31: codes and choices where money may move
+
+**Problem.** On a page after the login that may move money, a code sent to the
+person waited for **Fill the code** in the popup, and pictures or checkboxes
+that a mail names were left to the person.
+
+**Decision** (owner, 2026-12-31 13:13 UTC, translated from Japanese): "Apart
+from cards, I think everything up to the input can always be automatic. A TOTP
+may time out, but that can't be helped, and mail/SMS too." It holds for every
+page after the login
+([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)).
+
+- **A code** is typed there as on any other page, and nothing is pressed. The
+  button, the badge `✉?` for it, the notice `not-filled` and
+  `login.code-wait.fill` are removed. `✉?` still asks about a link from another
+  domain.
+- **Pictures or checkboxes** are chosen there too. The service compares the
+  words of the mail, so it needs the names of the page's choices: they now leave
+  a page that shows an amount or names a transfer as well, but only when every
+  choice there is named by its picture (`alt` or `aria-label`). Checkboxes named
+  by words may list payees, orders or products there, and stay the person's.
+  Neither the amount, the page's words nor its title is sent.
+- **What the names say.** On every page, a set is left out whole when one of its
+  names names a transfer, a payment or an order, or shows an amount, an `@` or
+  five or more digits in a row, also with spaces or hyphens between (`tellsMore`
+  in `choice-code.ts`). It is then no such password but what the page is about,
+  so its names stay on the page.
+- **What is sent** is thus the names of all choices of the one set, 4 to 60, as
+  `Kite` or `Lamp`, with the site. On a page that says nothing of money they may
+  also be the words beside checkboxes.
+
+**Known limits.** A page that sends its form by itself once the code is in, or
+once the last picture is chosen, approves a transfer or an order without a
+further press. The name of a choice is read by its words, so a list of people or
+products would be sent when the page says nothing of money, or shows each by a
+picture with that name, but only where the page also names a one-time code and
+says to choose, as before.
+
+Tested with synthetic pages only.

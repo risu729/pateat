@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { recordFillEdits } from "../page/fill-edits";
 import { observedPath } from "../observation/path";
+import { takeKeysOnly } from "../page/cancelled-keys-fixture";
 import { installLoginContent } from "./content";
 import {
   accountFormWithPasswordChange,
@@ -52,6 +53,7 @@ vi.mock("../messaging/protocol", () => ({
       await authorization.destination?.();
       return { ok: new URL(String(message["destination"])).hostname === location.hostname };
     }
+    if (message["type"] === "login.keypad.press") return true;
     if (message["type"] === "login.document.ready" && authorization.ready)
       return authorization.ready(message);
     return { ok: false, reason: "stale-document" };
@@ -112,6 +114,7 @@ async function fill(
       question?: Asked;
     }[],
     account = undefined as { username: string } | undefined,
+    command = {} as Record<string, unknown>,
   } = {},
 ) {
   const token = sent.find((entry) => typeof entry["token"] === "string")?.["token"];
@@ -139,6 +142,7 @@ async function fill(
     },
     values,
     ...(account ? { account } : {}),
+    ...command,
   };
   for (const listener of listeners)
     listener(message, { id: "synthetic-extension" }, (reply) => {
@@ -883,4 +887,114 @@ test.each([
     }),
   ).toMatchObject(ok ? { ok } : { ok, reason: "wrong-account" });
   expect(input("codeword").value).toBe(ok ? "synthetic pet" : "");
+});
+
+/** Types an authenticator app's code as the worker has a verification page do. */
+const appCode = (target: string, command: Record<string, unknown> = {}, attemptId?: string) =>
+  fill(target, {
+    slot: "totp",
+    secret: "otp",
+    value: "482913",
+    ...(attemptId ? { attemptId } : {}),
+    command: { appCode: {}, goesOn: true, ...command },
+  });
+const codeForm = (text: string, inputs = '<input id="code" autocomplete="one-time-code">') =>
+  `<form><p>${text}</p>${inputs}<button>Confirm the transfer</button></form>`;
+const boxes = Array.from(
+  { length: 6 },
+  (_, index) =>
+    `<input id="d${index}" maxlength="1" inputmode="numeric" aria-label="Digit ${index}">`,
+).join("");
+const digits = () => Array.from({ length: 6 }, (_, index) => input(`d${index}`).value).join("");
+
+test.each([
+  ["one input", undefined, "code", () => input("code").value],
+  ["a box per digit", boxes, "d0", digits],
+  ["one input by the page's own keys", undefined, "code", () => input("code").value],
+  ["a box per digit by those keys", boxes, "d0", digits],
+])("an authenticator app's code goes into %s and sends nothing", async (name, html, at, value) => {
+  await install(codeForm("Enter the code from your authenticator app. Amount: $25.00", html));
+  if (name.includes("keys"))
+    takeKeysOnly([...document.querySelectorAll("input")], { readOnly: true });
+  const sends = vi.fn((event: Event) => event.preventDefault());
+  document.querySelector("form")!.addEventListener("submit", sends);
+  document.querySelector("button")!.addEventListener("click", sends);
+  expect(await appCode(at)).toMatchObject({ ok: true, mutation: "possible" });
+  expect(value()).toBe("482913");
+  expect(sends).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["one input", undefined, "code", () => input("code").value],
+  ["a box per digit", boxes, "d0", digits],
+])("the person's Fill types a new code over the old one in %s", async (_, html, at, value) => {
+  await install(codeForm("Enter the code from your authenticator app.", html));
+  await appCode(at);
+  // A login's own fill never does.
+  await appCode(at, { values: [{ slot: "totp", secret: "otp", value: "111111" }] });
+  expect(value()).toBe("482913");
+  const values = [{ slot: "totp", secret: "otp", value: "570364" }];
+  expect(await appCode(at, { values }, "confirm:pick:press")).toMatchObject({ ok: true });
+  expect(value()).toBe("570364");
+});
+
+test("an authenticator app's code that the page takes at its last digit went in", async () => {
+  await install(codeForm("Enter the code from your authenticator app."));
+  input("code").addEventListener("input", () => {
+    if (input("code")?.value.length === 6) document.querySelector("form")!.remove();
+  });
+  expect(await appCode("code")).toMatchObject({ ok: true });
+});
+
+test.each([
+  ["whose page says its code was sent", "We sent a code to your email.", {}, "code-sent"],
+  ["a sent code is awaited for", "Enter the verification code.", { awaited: true }, "code-sent"],
+])("an authenticator app's code never goes into a field %s", async (_, text, code, detail) => {
+  await install(codeForm(text));
+  expect(await appCode("code", { appCode: code })).toMatchObject({ ok: false, detail });
+  expect(input("code").value).toBe("");
+});
+
+test.each([
+  ["a code", "totp", "otp", { appCode: {}, goesOn: true }],
+  ["a value that may send the page", "password", "password", { goesOn: true }],
+])("%s stays out where the page shows another account", async (_, slot, secret, command) => {
+  const field = `<input id="code" ${secret === "otp" ? 'autocomplete="one-time-code"' : 'type="password"'}>`;
+  await install(`<header>other@example.com</header>${codeForm("Confirm.", field)}`);
+  const asked = { slot, value: "482913", secret, account: { username: "me@example.com" } };
+  expect(await fill("code", { ...asked, command })).toMatchObject({ reason: "wrong-account" });
+  expect(input("code").value).toBe("");
+});
+
+test.each([
+  ["first", false],
+  ["last", true],
+])("a page that leaves as its %s field is full took every value: %j", async (at, ok) => {
+  await install('<form><input id="one"><input id="two"></form>');
+  const field = input(at === "first" ? "one" : "two");
+  field.addEventListener("input", () => {
+    if (field.value === "4829") document.querySelector("form")!.remove();
+  });
+  const slots = [
+    { slot: "username", target: { by: "id", value: "one" } },
+    { slot: "custom-1", target: { by: "id", value: "two" } },
+  ];
+  const values = slots.map(({ slot }) => ({ slot, value: "4829" }));
+  expect(await fill("one", { fields: slots, values, command: { goesOn: true } })).toMatchObject({
+    ok,
+    mutation: "possible",
+  });
+});
+
+test("an authenticator app's code is kept out of what the person typed in, and of a sign-in fill", async () => {
+  await install(codeForm("Enter the code from your authenticator app.", boxes));
+  await userEvent.type(input("d2"), "7");
+  expect(await appCode("d0")).toMatchObject({ ok: false, mutation: "none" });
+  expect(digits()).toBe("7");
+  await userEvent.clear(input("d2"));
+  expect(await appCode("d0", {}, "synthetic-sign-in")).toMatchObject({
+    ok: false,
+    detail: "not-authorized",
+  });
+  expect(digits()).toBe("");
 });

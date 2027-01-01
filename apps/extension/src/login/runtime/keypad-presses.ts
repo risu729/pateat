@@ -12,7 +12,8 @@ import type { Execution, Sender } from "./types";
  * show the same fields again when it was wrong. A login has its own guard against that
  * (ADR 0062); a `passive` fill, which Pateat repeats for each document, has none, so its keys
  * are pressed once in 10 minutes for the same fields of the same page in the tab, whoever
- * pressed them last. The person may still choose the account in the popup.
+ * pressed them last. The popup's **Fill**, and the account chosen there, are one press each of
+ * the person's and no such fill.
  */
 export function mayPressKeys(
   rt: Runtime,
@@ -44,8 +45,9 @@ export async function confirmationPress(
   const allowed = await authorizeConfirmation(rt, request, sender);
   const tabId = sender.tab?.id;
   if (!allowed || tabId === undefined) return allowed;
-  const fill = rt.confirmFill.work.get(tabId)?.operation;
-  return fill?.operationId !== request.operationId || mayPressKeys(rt, tabId, fill, true);
+  const work = rt.confirmFill.work.get(tabId);
+  const fill = work?.operation;
+  return fill?.operationId !== request.operationId || mayPressKeys(rt, tabId, fill, !work?.pick);
 }
 
 /** Notes that a login's fill is about to press its first key. */

@@ -26,7 +26,6 @@ const stays = (path: string) => ({
   kind: "fill",
   path,
   values: [`sent-code ${code}`],
-  asked: "auto",
 });
 
 /** A login whose later pages are admitted only once `admit` is called. */

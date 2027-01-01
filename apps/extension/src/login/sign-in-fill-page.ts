@@ -1,7 +1,7 @@
 // The content script's side of a profile or site sign-in fill (ADR 0035): what it refuses
 // to do in that mode, and how it waits for the login's next step without a set time.
 import type * as v from "valibot";
-import { fillOnlyStep } from "@pateat/contracts";
+import { fillOnlyStep, TOTP_HANDLER_SLOT } from "@pateat/contracts";
 import { pageChange } from "../page/page-change";
 import { fillUntouched, fillWrote } from "../page/fill-edits";
 import { showsMaskedNumber, showsUsername } from "../page/sign-in-state";
@@ -234,15 +234,27 @@ export async function passiveRecheck(
 }
 
 /**
+ * Whether the command types an authenticator app's code, and nothing else, into a page after
+ * the login (ADR 0035 amendment of 2026-12-31).
+ */
+const fillsAppCode = ({ operation, appCode }: Execute): boolean =>
+  appCode !== undefined &&
+  confirmOperation(operation) &&
+  operation.step.kind === "fill" &&
+  operation.step.effect === "prepare" &&
+  operation.step.fields.length === 1 &&
+  operation.step.fields[0]!.slot === TOTP_HANDLER_SLOT;
+
+/**
  * Whether a sign-in fill's command asks for more than filling ordinary fields or checking
- * the page: a click, an effectful fill, a code, a choice, an account list or an
- * account switch. The document refuses it whatever the background sent.
+ * the page: a click, an effectful fill, a code but for a page after the login, a choice, an
+ * account list or an account switch. The document refuses it whatever the background sent.
  */
 export function beyondSignInFill(command: Execute): boolean {
   const { step } = command.operation;
   return (
     step.kind === "click" ||
-    fillOnlyStep(step) !== step ||
+    (fillOnlyStep(step) !== step && !fillsAppCode(command)) ||
     command.code !== undefined ||
     command.choose === true ||
     command.list !== undefined ||

@@ -765,8 +765,8 @@ export type LoginReport = (
        * `learned` or `not-learned` with `reason` for the sender and keywords a code taught,
        * and `keywords`, how many keywords it learned. `waitedMs` is how long the code took.
        * The wait of a page after a login (ADR 0035 amendment of 2026-12-25) says as `reason`
-       * what started it (`confirm-press`, `confirm-known`, `confirm-field`), or that its code
-       * waits for the person's press (`confirm-money`), and `ended` with `filled` once typed.
+       * what started it (`confirm-press`, `confirm-known`, `confirm-field`), and `ended` with
+       * `filled` once typed.
        * Never a code, a sender, a keyword, a recipient or a title.
        */
       type: "code-wait";

@@ -22,7 +22,6 @@ const {
   signedIn,
   page,
   status,
-  fill,
   stopWait,
   typed,
   waitReports,
@@ -101,12 +100,13 @@ describe("a change of what a wait for a code after the login stands on", () => {
     expect(typed()).toEqual([]);
   });
 
-  it.each(each)("drops a code held for the person's press at $name", async ({ name }) => {
+  it.each(each)("drops a code held for its field at $name", async ({ name }) => {
     const setup = await signedIn();
-    const { id } = await holding(setup);
+    const verify = await holding(setup);
     await changes[name](setup);
-    await vi.waitFor(async () => expect((await status(setup.h)).codeWait).toBeUndefined());
-    expect(await fill(setup.h, id)).toEqual({ ok: false, reason: "no-code" });
+    await vi.waitFor(() => expect(lastReport(setup)).toMatch(/^ended /u));
+    await verify.field();
+    await quiet();
     expect(typed()).toEqual([]);
   });
 
@@ -326,17 +326,16 @@ describe("the time of a wait for a code after the login", () => {
     expect(typed()).toEqual([]);
   });
 
-  it("drops a code whose Fill the person never pressed, and says so", async () => {
+  it("drops a code whose field never showed again, and says so", async () => {
     const setup = await signedIn();
     clock();
-    const { id } = await holding(setup);
+    await holding(setup);
     await minutes(10);
     await vi.advanceTimersByTimeAsync(CODE_WAIT_CLOCK_SLACK_MS + 1_000);
     expect(lastReport(setup)).toBe("ended expired");
     const after = await status(setup.h);
     expect(after.codeWait).toBeUndefined();
-    expect(after).toMatchObject({ codeNotice: { reason: "not-filled" } });
-    expect(await fill(setup.h, id)).toEqual({ ok: false, reason: "no-code" });
+    expect(after).toMatchObject({ codeNotice: { reason: "unwatched" } });
     expect(typed()).toEqual([]);
   });
 
@@ -394,12 +393,11 @@ describe("a worker that restarts while a page after the login waits for its code
     );
   });
 
-  it("has lost a code that was held for the person's press", async () => {
-    const { id } = await holding(await signedIn());
+  it("has lost a code that was held for its field", async () => {
+    await holding(await signedIn());
     const { h, waits } = restarted();
     await page(h, "verify", "/verify").announce();
     expect((await status(h)).codeWait).toBeUndefined();
-    expect(await fill(h, id)).toEqual({ ok: false, reason: "no-code" });
     expect(waits.registerCodeWait).not.toHaveBeenCalled();
     expect(typed()).toEqual([]);
   });

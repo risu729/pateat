@@ -209,8 +209,8 @@ export const codePressSchema = v.strictObject({
  * The tab's top document shows a code's empty field, or, without `field`, shows none any more
  * (ADR 0035 amendment of 2026-12-25). It carries the field's locator, a split code's length,
  * and flags alone: that the page's words say the code was sent
- * (`sent`), that the page may move money (`money`), that its words name something else than a
- * sign-in or an amount (`other`), as a login that starts there refuses them (ADR 0049), and
+ * (`sent`), that it may move money or its words name something else than a sign-in or an
+ * amount (`other`), as a login that starts there refuses them (ADR 0049), and
  * the path where the person last pressed a button in this document (`from`). `start` is the
  * kind of handler a login could start at there, were it known (ADR 0049 amendment of
  * 2026-12-25); a field whose code an authenticator app makes is said only with `totp`. With
@@ -228,7 +228,6 @@ export const codeFieldSchema = v.strictObject({
       target: loginFieldTargetSchema,
       length: v.optional(v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(8))),
       sent: v.optional(v.literal(true)),
-      money: v.optional(v.literal(true)),
       other: v.optional(v.literal(true)),
       from: v.optional(path),
       start: v.optional(v.picklist(["sent-code", "totp"])),

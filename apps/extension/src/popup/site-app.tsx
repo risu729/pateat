@@ -168,7 +168,6 @@ export function SiteApp({
     askAgain,
     stopCodeWait,
     openLinkOffer,
-    fillCode,
   } = createSiteActions({
     saved,
     busy,
@@ -605,7 +604,6 @@ export function SiteApp({
             onOpenDiagnostics={pageSectionShown ? () => host.openDiagnostics() : undefined}
             onStopCodeWait={() => void stopCodeWait()}
             onOpenLinkOffer={(offer, always) => void openLinkOffer(offer, always)}
-            onFillCode={(fill) => void fillCode(fill)}
             windowPermission={host}
             busy={busy}
           >

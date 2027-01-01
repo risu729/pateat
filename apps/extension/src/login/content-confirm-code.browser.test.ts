@@ -90,7 +90,6 @@ type Field = {
   target: Record<string, unknown>;
   length?: number;
   sent?: true;
-  money?: true;
   other?: true;
 };
 const fields = () => said("code-field").map((entry) => entry["field"] as Field | undefined);
@@ -132,11 +131,7 @@ async function ask(message: Record<string, unknown>) {
 const watch = (target: Field["target"]) =>
   ask({ type: "login.sent-code.watch", path: path(), target, timeoutMs: 60_000 });
 let operations = 0;
-async function fill(
-  target: Field["target"],
-  asked: "auto" | "person" = "auto",
-  { at = path(), code = "482913" } = {},
-) {
+async function fill(target: Field["target"], { at = path(), code = "482913" } = {}) {
   operations += 1;
   const {
     operationId: _operation,
@@ -161,7 +156,7 @@ async function fill(
     },
     values: [{ slot: "sent-code", value: code, secret: "otp" }],
     code: {},
-    confirmCode: asked,
+    confirmCode: true,
   })) as Record<string, unknown>;
   return rest;
 }
@@ -194,7 +189,6 @@ describe("the fill of a code after the login", () => {
     await install(page(inputs));
     const shown = await field();
     expect(shown).toMatchObject({ sent: true });
-    expect(shown).not.toHaveProperty("money");
     expect(await watch(shown.target)).toEqual({ ok: true });
     expect(await fill(shown.target)).toEqual({ ok: true, mutation: "possible" });
     expect(value()).toBe("482913");
@@ -236,24 +230,6 @@ describe("the fill of a code after the login", () => {
     expect(acts).toEqual([]);
   });
 
-  it("types nothing by itself once the page names a transfer, and does at the press", async () => {
-    await install(page(single));
-    const { target } = await field();
-    expect(await watch(target)).toEqual({ ok: true });
-    document.querySelector("h1")!.textContent = "振込内容の確認";
-    expect(await fill(target)).toEqual({
-      ok: false,
-      reason: "value-mismatch",
-      detail: "code-page",
-      mutation: "none",
-    });
-    expect($("#code").value).toBe("");
-    await vi.waitFor(() => expect(fields().at(-1)).toMatchObject({ money: true, other: true }));
-    expect(await fill(target, "person")).toMatchObject({ ok: true });
-    expect($("#code").value).toBe("482913");
-    expect(acts).toEqual([]);
-  });
-
   it("types nothing once the person typed", async () => {
     await install(page(single));
     const { target } = await field();
@@ -265,32 +241,30 @@ describe("the fill of a code after the login", () => {
   });
 
   it.each([
+    { name: "a transfer", show: () => ($("h1").textContent = "振込内容の確認") },
     {
       name: "an amount",
       show: () => $("#hint").insertAdjacentHTML("afterend", "<p>1,000 円</p>"),
     },
-    {
-      name: "a button that orders",
-      show: () => {
-        $("#go").textContent = "注文を確定する";
-      },
-    },
-  ])("types nothing by itself once $name shows", async ({ show }) => {
+    { name: "a button that orders", show: () => ($("#go").textContent = "注文を確定する") },
+  ])("types it by itself where $name shows, and sends nothing", async ({ show }) => {
     await install(page(single));
     const { target } = await field();
     expect(await watch(target)).toEqual({ ok: true });
     show();
-    expect(await fill(target)).toMatchObject({ ok: false, detail: "code-page", mutation: "none" });
-    expect($("#code").value).toBe("");
-    await vi.waitFor(() => expect(fields().at(-1)).toMatchObject({ money: true, other: true }));
+    // No login starts at such a page (ADR 0049).
+    await vi.waitFor(() => expect(fields().at(-1)).toMatchObject({ other: true }));
+    expect(await fill(target)).toMatchObject({ ok: true });
+    expect($("#code").value).toBe("482913");
+    await settle();
+    expect(acts).toEqual([]);
   });
 
-  it("types it by itself on a page of a change, which moves no money", async () => {
+  it("types it by itself on a page of a change", async () => {
     await install(page(single, { heading: "メールアドレスの変更", button: "変更する" }));
     const shown = await field();
     // A login that starts at a code page refuses such a page (ADR 0049).
     expect(shown).toMatchObject({ other: true });
-    expect(shown).not.toHaveProperty("money");
     expect(await watch(shown.target)).toEqual({ ok: true });
     expect(await fill(shown.target)).toMatchObject({ ok: true });
     expect($("#code").value).toBe("482913");
@@ -326,7 +300,7 @@ describe("the fill of a code after the login", () => {
     const { target } = await field();
     const code = "482913".slice(0, max);
     expect(await watch(target)).toEqual({ ok: true });
-    expect(await fill(target, "auto", { code })).toMatchObject({ ok: true });
+    expect(await fill(target, { code })).toMatchObject({ ok: true });
     expect($("[name=authCode]").value).toBe(code);
     expect(acts).toEqual([]);
   });
@@ -339,7 +313,7 @@ describe("the fill of a code after the login", () => {
     expect(await watch(target)).toEqual({ ok: true });
     try {
       history.pushState(null, "", "/other");
-      expect(await fill(target, "auto", { at })).toMatchObject({ ok: false });
+      expect(await fill(target, { at })).toMatchObject({ ok: false });
       expect($("#code").value).toBe("");
     } finally {
       history.replaceState(null, "", url);
@@ -363,13 +337,13 @@ describe("the fill of a code after the login", () => {
     await looked();
     // The old code still stands: the page shows no empty field for the new one.
     expect(fields()).toHaveLength(1);
-    expect(await fill(target, "auto", { code: "570364" })).toMatchObject({ ok: false });
+    expect(await fill(target, { code: "570364" })).toMatchObject({ ok: false });
     expect($("#code").value).toBe("482913");
     $("#code").value = "";
     $("#hint").textContent = "新しい認証コードをメールで送信しました。";
     await vi.waitFor(() => expect(fields()).toHaveLength(2));
     expect(await watch(target)).toEqual({ ok: true });
-    expect(await fill(target, "auto", { code: "570364" })).toMatchObject({ ok: true });
+    expect(await fill(target, { code: "570364" })).toMatchObject({ ok: true });
     expect($("#code").value).toBe("570364");
   });
 

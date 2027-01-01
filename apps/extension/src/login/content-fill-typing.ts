@@ -188,10 +188,10 @@ export async function typeSplitCode(
 export async function typeKeypad(
   native: NativeStep,
   { form, keypadOf }: FillForm,
-  { field, index, input, value }: FieldTyping,
+  { field, index, input, value, typed, taken }: FieldTyping,
   passiveCurrent: () => boolean,
 ) {
-  const { context, operation, step, effects, nativeCancelled, fail } = native;
+  const { context, command, operation, step, effects, nativeCancelled, fail } = native;
   // One press per character on the page's keypad (ADR 0067); a stop is
   // never followed by another press. A keypad field passed `keyable`, so it is
   // an input, never a split date's select.
@@ -203,6 +203,7 @@ export async function typeKeypad(
     // The background learns of the presses before the first one, so only a
     // page replaced after it may count as the page's own submission.
     beforePress: () => announcePress(native),
+    beforeLast: command.goesOn && typed,
     onPress: () => {
       pressed = true;
       effects.keyPressed = true;
@@ -221,6 +222,7 @@ export async function typeKeypad(
         : undefined;
     },
   });
+  if (stopped && command.goesOn && taken(input, stopped)) return undefined;
   if (stopped === "refused") return fail("fill-rejected", "typed-refused", index);
   // The field was pressed to open its keypad before a key was missing, so even
   // without a key press the page may have changed (`mutated`).

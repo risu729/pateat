@@ -274,8 +274,12 @@ service is used only by the person who runs it. The extension sends the service:
   title. When a page has you choose the pictures or checkboxes that an email
   names, during a login or after it, Pateat sends the names of all of them with
   the site, without the page's title, so that the service can compare them with
-  the email. They are deleted with the wait. Nothing is sent from a page that
-  shows an amount or names a transfer, a payment or an order. When a page that
+  the email. They are deleted with the wait. The names are those of the
+  pictures, such as "Kite", or the words beside the checkboxes. On a page that
+  shows an amount or names a transfer, a payment or an order, only names of
+  pictures are sent, and the amount is not. Nothing is sent when one of the
+  names itself shows an amount, an email address or a number of five or more
+  digits, or names a transfer, a payment or an order. When a page that
   says it sent you a code opens before any login, and a login could start there,
   Pateat waits as for a login, and also sends how many seconds ago the page was
   opened, 30 at most, so that a code sent just before is found.

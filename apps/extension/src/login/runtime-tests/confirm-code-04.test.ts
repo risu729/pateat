@@ -26,7 +26,6 @@ const {
   signedIn,
   page,
   status,
-  fill,
   executed,
   typed,
   waitReports,
@@ -140,78 +139,25 @@ describe("a page that changes between the code's arrival and its typing", () => 
     expect(setup.waits.ackCodeWait).toHaveBeenCalledOnce();
   });
 
-  it("holds the code once the page said that it may move money while it waited", async () => {
+  it("types the code also where the page came to name money while it waited", async () => {
     const setup = await signedIn();
     const verify = await waiting(setup);
-    expect((await status(setup.h)).codeWait).not.toHaveProperty("fill");
-    await verify.field({ sent: true, money: true, other: true });
-    await vi.waitFor(async () => expect((await status(setup.h)).codeWait?.fill).toBeDefined());
+    await verify.field({ sent: true, other: true });
     await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    expect(typed()).toEqual([]);
-    const { codeWait } = await status(setup.h);
-    expect(await fill(setup.h, codeWait!.fill!.id)).toEqual({ ok: true, state: "filled" });
-    expect(typed()).toMatchObject([{ values: [stays], asked: "person" }]);
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
   });
 
-  it("takes the person's press for the path it was given on only", async () => {
+  it("types it into the field the page drew in place of the first", async () => {
     const setup = await signedIn();
-    const pay = await waiting(setup, { sent: true, money: true, other: true }, "/transfer");
-    const { id } = (await status(setup.h)).codeWait!.fill!;
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "waits" });
-    // The page shows another transfer's field in place before the code comes.
-    pay.show("/transfer/other");
-    await pay.field({ sent: true, money: true, other: true });
-    await vi.waitFor(async () => expect((await status(setup.h)).codeWait?.fill).toBeDefined());
-    expect((await status(setup.h)).codeWait!.fill!.id).not.toBe(id);
-    await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    expect(typed()).toEqual([]);
-  });
-});
-
-describe("another field on the same page that may move money", () => {
-  const next = { sent: true, money: true, other: true, target: target("code-next") };
-
-  it("asks for the person's press again", async () => {
-    const setup = await signedIn();
-    const pay = await waiting(setup, { sent: true, money: true, other: true }, "/transfer");
-    const { id } = (await status(setup.h)).codeWait!.fill!;
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "waits" });
+    const next = { sent: true, other: true, target: target("code-next") };
+    const pay = await waiting(setup, { sent: true, other: true }, "/transfer");
     await pay.field(next);
-    const again = (await status(setup.h)).codeWait!.fill!.id;
-    expect(again).not.toBe(id);
     await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
+    await vi.waitFor(() =>
+      expect(executed()).toMatchObject([
+        { operation: { step: { fields: [{ target: next.target }] } } },
+      ]),
     );
-    expect(typed()).toEqual([]);
-    expect(await fill(setup.h, id)).toEqual({ ok: false, reason: "no-code" });
-    expect(await fill(setup.h, again)).toEqual({ ok: true, state: "filled" });
-    expect(executed()).toMatchObject([
-      { operation: { step: { fields: [{ target: next.target }] } } },
-    ]);
-  });
-
-  it("takes no press whose code is about to be typed", async () => {
-    const setup = await signedIn();
-    const { pay, id } = await holding(setup);
-    const username = Promise.withResolvers<string>();
-    setup.h.fields.mockClear();
-    setup.h.fields.mockReturnValueOnce(username.promise);
-    const said = fill(setup.h, id);
-    await vi.waitFor(() => expect(setup.h.fields).toHaveBeenCalledOnce());
-    await pay.field(next);
-    username.resolve("holder@mail.example");
-    expect(await said).toEqual({ ok: false, reason: "no-code" });
-    expect(typed()).toEqual([]);
-    const { codeWait } = await status(setup.h);
-    expect(codeWait).toMatchObject({ fill: { arrived: true } });
-    expect(await fill(setup.h, codeWait!.fill!.id)).toEqual({ ok: true, state: "filled" });
   });
 });
 
@@ -254,11 +200,12 @@ describe("a code after the login that is sent again", () => {
 
   it("keeps a code that came already, as the press replaces only an empty wait", async () => {
     const setup = await signedIn();
-    const { pay, id } = await holding(setup);
-    await pay.press();
+    const verify = await holding(setup);
+    await verify.press();
     await quiet();
     expect(setup.waits.registerCodeWait).toHaveBeenCalledOnce();
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "filled" });
+    await verify.field();
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
   });
 });
 
@@ -405,7 +352,7 @@ describe("the account a page shows, in a tab without a login of the site", () =>
     await waiting({ h });
     expect(waits.registerCodeWait).toHaveBeenCalledOnce();
     await come(codeSentTo("other@mail.example"));
-    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays], asked: "auto" }]));
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
   });
 
   it("takes none that went to the other matching account", async () => {
@@ -481,15 +428,7 @@ describe("a page of a sent-code handler that such a login refuses (ADR 0049)", (
     const setup = await signedInWithHandler();
     await waiting(setup, { sent: true, other: true });
     await setup.come();
-    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays], asked: "auto" }]));
-  });
-
-  it("keeps the code for the person's press where the page may move money", async () => {
-    const setup = await signedInWithHandler();
-    const { id } = await holding(setup);
-    expect(typed()).toEqual([]);
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "filled" });
-    expect(typed()).toMatchObject([{ values: [stays], asked: "person" }]);
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
   });
 
   it("serves the site's paths without a handler as any other", async () => {

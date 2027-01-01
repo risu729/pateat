@@ -30,7 +30,7 @@ beforeEach(() => {
   fake.state.awaitReply = undefined;
 });
 const idle = (h: H) => vi.waitFor(async () => expect(await h.login.active()).toBe(false));
-const stays = { kind: "fill", path: "/confirm", values: [`sent-code ${code}`], asked: "auto" };
+const stays = { kind: "fill", path: "/confirm", values: [`sent-code ${code}`] };
 /** What the verification page's recipe fills and presses. */
 const sends = ["password", "login"].map((value) => ({ by: "id", value }));
 const refusals = (reports: Setup["reports"]) =>
@@ -120,23 +120,6 @@ describe("a code asked for on the path of a verification page", () => {
     await next.shown.field();
     await come();
     await vi.waitFor(() => expect(typed()).toEqual([stays]));
-  });
-
-  it("keeps the code of a page that may move money for the press in the popup", async () => {
-    const setup = await signedIn();
-    const { h, come } = setup;
-    const { shown } = await verification(setup);
-    await shown.press(true);
-    const next = codePage(h);
-    await next.shown.announce();
-    await next.shown.field({ sent: true, money: true, other: true });
-    await come();
-    await vi.waitFor(async () =>
-      expect((await status(h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    next.missing();
-    await idle(h);
-    expect(typed()).toHaveLength(1);
   });
 
   it("remembers a page that led to the code on its own path, not the code's page", async () => {

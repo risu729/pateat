@@ -203,7 +203,7 @@ describe("choices of a mailed password in a document", () => {
     code.stop();
   });
 
-  it("are not looked for unless the worker asks, nor named where money may move", async () => {
+  it("are not looked for unless the worker asks, nor where words are chosen and money may move", async () => {
     answer.choices = undefined;
     document.body.innerHTML = html;
     await install();
@@ -216,5 +216,83 @@ describe("choices of a mailed password in a document", () => {
     await install();
     await looked();
     expect(said()).toEqual([]);
+    // Pictures are told of there too.
+    const picture = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+    for (const label of document.querySelectorAll("label"))
+      label.lastChild!.replaceWith(
+        Object.assign(new Image(20, 20), { src: picture, alt: label.textContent }),
+      );
+    await vi.waitFor(() => expect(said()).toEqual([names]));
+  });
+
+  describe("where money may move", () => {
+    const picture = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+    const transfer = (shown: readonly string[] = names) => `<h1>Transfer to Synthetic Payee</h1>
+      <form><p>Select what the one-time password in our email names.</p><p>Amount: $25.00</p>
+      <div>${shown
+        .map(
+          (name) =>
+            `<label><input type="checkbox"><img src="${picture}" width="20" height="20" alt="${name}"></label>`,
+        )
+        .join("")}</div><button>Transfer now</button></form>`;
+    /** The clicks on the checkboxes, by their place, and any on something else. */
+    const placed = () => {
+      const pressed: (number | string)[] = [];
+      document.body.addEventListener(
+        "click",
+        ({ target }) => {
+          const place = boxes().indexOf(target as HTMLInputElement);
+          pressed.push(place < 0 ? (target as Element).localName : place);
+        },
+        { signal: listening.signal },
+      );
+      return pressed;
+    };
+
+    it("are chosen without the button, and the page's amount and words are told to no one", async () => {
+      document.title = "Synthetic Payee";
+      document.body.innerHTML = transfer();
+      const submits = vi.fn((event: Event) => event.preventDefault());
+      document.querySelector("form")!.addEventListener("submit", submits);
+      const pressed = placed();
+      await install();
+      await vi.waitFor(() => expect(said()).toEqual([names]));
+      expect(await choose([1, 3])).toEqual({ ok: true });
+      expect(boxes().map(({ checked }) => checked)).toEqual([false, true, false, true, false]);
+      expect(pressed).toEqual([1, 3]);
+      expect(submits).not.toHaveBeenCalled();
+      const told = sent.filter(({ type }) => type === "login.document.choice-code");
+      expect(Object.keys(told[0]!).toSorted()).toEqual([
+        "names",
+        "path",
+        "token",
+        "type",
+        "version",
+      ]);
+      expect(JSON.stringify(sent)).not.toMatch(/25\.00|Payee|Transfer/u);
+      document.title = "";
+    });
+
+    it.each(["Account 1234567", "holder@mail.example", "Pay $5"])(
+      "are not told of at all beside one named %s",
+      async (name) => {
+        document.body.innerHTML = transfer([...names, name]);
+        await install();
+        await looked();
+        expect(said()).toEqual([]);
+        expect(await choose([0], [...names, name])).toEqual({ ok: false });
+        expect(boxes().some(({ checked }) => checked)).toBe(false);
+      },
+    );
+
+    it("are the person's once they ticked one", async () => {
+      document.body.innerHTML = transfer();
+      await install();
+      await vi.waitFor(() => expect(said()).toEqual([names]));
+      await userEvent.click(boxes()[2]!);
+      await vi.waitFor(() => expect(said()).toEqual([names, "chosen"]));
+      expect(await choose([0])).toEqual({ ok: false });
+      expect(boxes().map(({ checked }) => checked)).toEqual([false, false, true, false, false]);
+    });
   });
 });

@@ -5,7 +5,6 @@ import { registrableSite } from "@pateat/contracts/site";
 import { senderDocumentOrigin } from "../../messaging/sender";
 import { observedPath } from "../../observation/path";
 import { CODE_WAIT_CLOCK_SLACK_MS, type CodeWaitResult } from "../../service/code-waits";
-import type { CodeFillResponse } from "../code-wait-wire";
 import { CONFIRM_CODE_ATTEMPT_PREFIX } from "../sign-in-fill-page";
 import {
   codeFieldSchema,
@@ -29,7 +28,7 @@ import {
 } from "./confirm-code-account";
 import { choiceCodeLeft, choiceCodeMoved, endChoiceCode, recheckChoiceCodes } from "./choice-code";
 import { codeStartOn, learnCodeStart, startsLogin } from "./code-learn";
-import { checkConfirmCode, fillConfirmCode } from "./confirm-code-fill";
+import { fillConfirmCode } from "./confirm-code-fill";
 import {
   confirmCodeIn,
   confirmCodes,
@@ -62,8 +61,8 @@ import type { LiveDocument, Sender } from "./types";
 
 // A code sent to the person that a page asks for after the login (ADR 0035 amendment of
 // 2026-12-25; owner, 2026-12-25 12:08 UTC: "Fill only, automatically"): when Pateat waits for
-// it, on which page, and when the wait ends. Pateat types the code and never sends it, and on
-// a page that may move money it types only once the person presses **Fill the code**.
+// it, on which page, and when the wait ends. Pateat types the code and never sends it, also on
+// a page that may move money (amendment of 2026-12-31).
 
 type Field = NonNullable<CodeFieldMessage["field"]>;
 type Code = Exclude<CodeWaitResult, { status: unknown }>;
@@ -412,7 +411,7 @@ async function confirmCodeShown(
   field: Field,
 ): Promise<void> {
   const { document } = live;
-  // An authenticator app's code is a login's alone.
+  // An authenticator app's code is a login's, or a verification page's own fill's.
   if (field.start === "totp") {
     const page = usedOn(rt, document, path) ? undefined : await confirmCodePage(rt, live);
     if (page?.live.path === path && !(await startsLogin(rt, page, "totp")))
@@ -483,14 +482,11 @@ async function showField(
   path: string,
   field: Field,
 ): Promise<boolean> {
-  if (field.money) wait.confirm.money = true;
   wait.confirm.field = {
     document: live.document,
     token: live.token,
     path,
     target: field.target,
-    money: wait.confirm.money === true,
-    fillId: newId(),
   };
   if (await watchTyping(rt, wait, live)) return true;
   endConfirmCode(rt, wait, "field-gone");
@@ -569,11 +565,7 @@ async function watchTyping(
   return (answer as { ok?: unknown } | undefined)?.ok === true && !wait.ended;
 }
 
-/**
- * The field the wait knows was rendered anew, or its page now may move money. There another
- * field may be another transfer's, so the person is asked for it anew: it is a field of its
- * own, which a fill on its way to the one before notices.
- */
+/** The field the wait knows was rendered anew. */
 async function fieldChanged(
   rt: Runtime,
   wait: ConfirmSentCode,
@@ -581,21 +573,15 @@ async function fieldChanged(
   now: Field,
 ): Promise<void> {
   const field = wait.confirm.field!;
-  const named = now.money && !field.money;
-  if (named) field.money = wait.confirm.money = true;
-  const another = JSON.stringify(field.target) !== JSON.stringify(now.target);
-  if (another && field.money) {
-    wait.confirm.field = { ...field, target: now.target, fillId: newId() };
-    delete wait.confirm.field.approved;
-  } else if (another) field.target = now.target;
-  if (field.money && (named || another)) showSentCode(rt, wait);
-  if (another && !(await watchTyping(rt, wait, live))) endConfirmCode(rt, wait, "field-gone");
+  if (JSON.stringify(field.target) === JSON.stringify(now.target)) return;
+  field.target = now.target;
+  if (!(await watchTyping(rt, wait, live))) endConfirmCode(rt, wait, "field-gone");
 }
 
 /**
  * The page shows no code's field any more. While its document and path stay, as when the page
  * draws the field anew, the wait is hidden again until one shows; else its code is the
- * person's. The person's earlier press of **Fill the code** is not for the next field.
+ * person's.
  */
 async function fieldGone(rt: Runtime, live: LiveDocument, path: string): Promise<void> {
   const wait = confirmCodeIn(rt, live.document.tabId);
@@ -647,7 +633,7 @@ function rememberPage(
   void rt.codePages.rememberCodePage({ origin: page.origin, path: page.path });
 }
 
-/** Holds the wait until its code comes, then types it or keeps it for the person's press. */
+/** Holds the wait until its code comes, then types it, or keeps it while the field is away. */
 async function awaitCode(rt: Runtime, wait: ConfirmSentCode): Promise<void> {
   const result = await holdSentCode(rt, wait);
   if (wait.ended) {
@@ -673,11 +659,8 @@ async function awaitCode(rt: Runtime, wait: ConfirmSentCode): Promise<void> {
 
 const codeOf = (result: Code) => ("value" in result ? result.value : null);
 
-/**
- * Types the code, or keeps it: while the page may move money and the person did not press, or
- * while the field is away.
- */
-async function deliver(rt: Runtime, wait: ConfirmSentCode, result: Code): Promise<boolean> {
+/** Types the code, or keeps it while the field is away. */
+async function deliver(rt: Runtime, wait: ConfirmSentCode, result: Code): Promise<void> {
   const { confirm } = wait;
   const { field } = confirm;
   const arrived = () => {
@@ -686,7 +669,7 @@ async function deliver(rt: Runtime, wait: ConfirmSentCode, result: Code): Promis
     reportConfirmCode(rt, field?.document ?? confirm.document, "arrived", {
       channel: result.channel,
       via: result.via,
-      reason: field?.money ? "confirm-money" : confirm.reason,
+      reason: confirm.reason,
       waitedMs: Math.max(0, Date.now() - wait.registeredAt),
     });
   };
@@ -701,69 +684,23 @@ async function deliver(rt: Runtime, wait: ConfirmSentCode, result: Code): Promis
         unusedNotice(wait, result, wait.typed ? "typed" : wait.stopped ? "stopped" : "ended"),
       );
     forgetResult(result);
-    return false;
   };
   const code = codeOf(result);
   if (code === null) return unused("unreadable");
-  const keep = () => {
+  if (!field && !wait.ended) {
     confirm.held = result;
     stayUp(rt, wait);
-    showSentCode(rt, wait);
-    return false;
-  };
-  if (!field && !wait.ended) return keep();
+    return;
+  }
   // The field went away as the code came, and may show again by now.
   const moved = () => !wait.ended && confirm.field !== field;
-  const waits = () => field?.money === true && !field.approved;
-  const hold = () => {
-    arrived();
-    return keep();
-  };
-  if (waits()) {
-    const checked = await checkConfirmCode(rt, wait, result.recipient);
-    if (moved()) return deliver(rt, wait, result);
-    if (!checked.ok) return unused(checked.reason);
-    if (waits()) return hold();
-  }
-  const asked = field?.money ? "person" : "auto";
-  const refused = await fillConfirmCode(rt, wait, code, result.recipient, asked);
+  const refused = await fillConfirmCode(rt, wait, code, result.recipient);
   if (refused && moved()) return deliver(rt, wait, result);
-  // The page came to show an amount or to name a transfer once the wait had begun.
-  if (refused === "money" && !wait.ended && !wait.typed && field) {
-    field.money = confirm.money = true;
-    return waits() ? hold() : deliver(rt, wait, result);
-  }
-  if (refused) return unused(refused === "money" ? "page" : refused);
+  if (refused) return unused(refused);
   wait.delivered = true;
   arrived();
   endConfirmCode(rt, wait, "filled");
   forgetResult(result);
-  return true;
-}
-
-/**
- * The person pressed **Fill the code** for the page the popup names by `id`: the code that
- * came is typed now, or the one that comes to this document and path is typed once it does.
- */
-export async function approveConfirmCode(
-  rt: Runtime,
-  { tabId, id }: { tabId: number; id: string },
-): Promise<CodeFillResponse> {
-  const wait = confirmCodeIn(rt, tabId);
-  const field = wait?.confirm.field;
-  if (!wait || !field?.money || field.fillId !== id || field.approved)
-    return { ok: false, reason: "no-code" };
-  field.approved = true;
-  const { held } = wait.confirm;
-  if (!held) {
-    showSentCode(rt, wait);
-    return { ok: true, state: "waits" };
-  }
-  delete wait.confirm.held;
-  showSentCode(rt, wait);
-  return (await deliver(rt, wait, held))
-    ? { ok: true, state: "filled" }
-    : { ok: false, reason: "no-code" };
 }
 
 /** The person typed into the field: the code is theirs. */

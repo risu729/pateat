@@ -48,7 +48,7 @@ type Checked =
  * takes none, as the code may have gone to another address; one that cannot be compared, as
  * an SMS's number, is the one-wait rule's.
  */
-export async function checkConfirmCode(
+async function checkConfirmCode(
   rt: Runtime,
   wait: ConfirmSentCode,
   recipient: Code["recipient"],
@@ -78,13 +78,12 @@ export async function checkConfirmCode(
   return here() ? { ok: true, page, field, username } : { ok: false, reason: "unwatched" };
 }
 
-/** Why a page after the login did not take the code; `money` when it waits for the person. */
+/** Why a page after the login did not take the code. */
 export type ConfirmCodeRefusal =
   | "typed"
   | "not-sent"
   | "letters"
   | "unwatched"
-  | "money"
   | "recipient-unread"
   | "recipient-differs";
 
@@ -92,7 +91,6 @@ const refusals: Partial<Record<string, ConfirmCodeRefusal>> = {
   "code-typed": "typed",
   "code-not-sent": "not-sent",
   "code-letters": "letters",
-  "code-page": "money",
 };
 
 /**
@@ -104,7 +102,6 @@ export async function fillConfirmCode(
   wait: ConfirmSentCode,
   code: string,
   recipient: Code["recipient"],
-  asked: "auto" | "person",
 ): Promise<ConfirmCodeRefusal | undefined> {
   const { confirm } = wait;
   const checked = await checkConfirmCode(rt, wait, recipient);
@@ -138,7 +135,7 @@ export async function fillConfirmCode(
       operation,
       values,
       code: {},
-      confirmCode: asked,
+      confirmCode: true,
       ...(account ? { account } : {}),
     }).catch(() => {
       left = true;

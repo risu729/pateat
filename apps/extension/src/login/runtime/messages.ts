@@ -68,17 +68,8 @@ import { change, send, current, saveSession, report, inProgress, unsubmitted } f
 import { forgetSentCode, sentCodeTyped, sweepSentCodes } from "./sent-code";
 import { stopSentCode } from "./sent-code-shown";
 import { openLinkOffer } from "./link-offer";
-import {
-  codeFillRequestSchema,
-  codeWaitStopRequestSchema,
-  linkOfferOpenRequestSchema,
-} from "../code-wait-wire";
-import {
-  approveConfirmCode,
-  confirmCodeTyped,
-  forgetConfirmCodes,
-  recheckConfirmCodes,
-} from "./confirm-code";
+import { codeWaitStopRequestSchema, linkOfferOpenRequestSchema } from "../code-wait-wire";
+import { confirmCodeTyped, forgetConfirmCodes, recheckConfirmCodes } from "./confirm-code";
 import { watchesHere, watchMessage } from "./page-watches";
 import { forgetAgentTab } from "./agent-account";
 import { popupChoice, popupStatus, pickFor, clearChoice, defaultChosenFor } from "./choice";
@@ -293,8 +284,6 @@ export async function handle(rt: Runtime, message: unknown, sender: Sender): Pro
     if (asked.success) return popupStatus(rt, asked.output.tabId, asked.output.pageOrigin);
     const stopWait = v.safeParse(codeWaitStopRequestSchema, message);
     if (stopWait.success) return stopSentCode(rt, stopWait.output.tabId);
-    const fillCode = v.safeParse(codeFillRequestSchema, message);
-    if (fillCode.success) return approveConfirmCode(rt, fillCode.output);
     const openLink = v.safeParse(linkOfferOpenRequestSchema, message);
     if (openLink.success) return openLinkOffer(rt, openLink.output);
     const pick = v.safeParse(pickRequestSchema, message);

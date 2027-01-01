@@ -1,13 +1,10 @@
 import type { TFunction } from "i18next";
 import * as v from "valibot";
 import {
-  codeFillResponseSchema,
   codeNoticeSchema,
   codeWaitShownSchema,
   codeWaitStopResponseSchema,
   linkOfferOpenResponseSchema,
-  type CodeFillRequest,
-  type CodeFillResponse,
   type CodeWaitStopResponse,
   type LinkOfferOpenRequest,
   type LinkOfferOpenResponse,
@@ -523,8 +520,6 @@ export interface ChoiceClient {
   openLinkOffer(
     request: Omit<LinkOfferOpenRequest, "version" | "type">,
   ): Promise<LinkOfferOpenResponse>;
-  /** The person's press on **Fill the code** (ADR 0035 amendment of 2026-12-25). */
-  fillCode(request: Omit<CodeFillRequest, "version" | "type">): Promise<CodeFillResponse>;
 }
 
 export function createChoiceClient(send: (message: unknown) => Promise<unknown>): ChoiceClient {
@@ -575,11 +570,6 @@ export function createChoiceClient(send: (message: unknown) => Promise<unknown>)
       v.parse(
         linkOfferOpenResponseSchema,
         await send({ version: 1, type: "login.link-offer.open", ...request }),
-      ),
-    fillCode: async (request) =>
-      v.parse(
-        codeFillResponseSchema,
-        await send({ version: 1, type: "login.code-wait.fill", ...request }),
       ),
   };
 }

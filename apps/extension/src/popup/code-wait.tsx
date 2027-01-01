@@ -1,11 +1,6 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
-import type {
-  CodeFillShown,
-  CodeNotice,
-  CodeNoticeReason,
-  CodeWaitShown,
-} from "../login/code-wait-wire";
+import type { CodeNotice, CodeNoticeReason, CodeWaitShown } from "../login/code-wait-wire";
 
 // The popup's lines about a code or sign-in link sent to the person (ADR 0092, deliveries 7
 // and 8): what the tab waits for and how long it still waits, and, once, that a
@@ -40,17 +35,6 @@ export function codeWaitText(wait: CodeWaitShown, now: number, t: TFunction): st
   });
 }
 
-/**
- * What the popup says of a page after the login that may move money, whose code Pateat fills in
- * only on the person's press (ADR 0035 amendment of 2026-12-25), before and after it came.
- */
-export const codeFillText = (fill: CodeFillShown, t: TFunction): string =>
-  fill.arrived
-    ? t(
-        "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.",
-      )
-    : t("This page may move money. Pateat fills in the code only if you press Fill the code.");
-
 /** The notice's sentence, by the code's channel. */
 const NOTICE = {
   email: "A code arrived by email but Pateat did not type it: {{why}}.",
@@ -75,7 +59,6 @@ const NOTICE_REASONS = {
   unwatched: "the page changed before Pateat could type it",
   letters: "it has letters but the page's code field takes digits only",
   page: "its page asked for more than a sign-in code",
-  "not-filled": "its page may move money and you did not press Fill the code",
   stopped: "you stopped waiting for it",
   closed: "its tab was closed before Pateat could type it",
   left: "Pateat had already left the code's page to you",

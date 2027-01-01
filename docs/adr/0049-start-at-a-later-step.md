@@ -689,8 +689,9 @@ Consequences:
   ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-25-a-code-sent-to-the-person-after-the-login)).
   A path with a `sent-code` handler at which a login may start stays this
   decision's, also in a tab Pateat logged in, except where rule 2 refuses the
-  page: there that rule types the code and presses nothing, and on a page that
-  may move money only once the person presses **Fill the code**.
+  page: there that rule types the code and presses nothing, since 2026-12-31
+  also on a page that may move money
+  ([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)).
 
 ## Amendment 2026-12-25: a passkey page that shows the account in a read-only field
 

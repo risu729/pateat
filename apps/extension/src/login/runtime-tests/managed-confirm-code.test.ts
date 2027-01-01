@@ -91,7 +91,7 @@ describe("a code a page asks for after the login, with a managed vault", () => {
     });
     vi.setTimerTickMode("nextTimerAsync");
   });
-  const stays = { kind: "fill", path: "/verify", values: [`sent-code ${code}`], asked: "auto" };
+  const stays = { kind: "fill", path: "/verify", values: [`sent-code ${code}`] };
   /** Time for an announcement to come after a read. */
   const later = () => new Promise((resolve) => setTimeout(resolve, 1_000));
 

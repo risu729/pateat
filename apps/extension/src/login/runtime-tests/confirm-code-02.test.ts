@@ -13,7 +13,6 @@ const {
   signedIn,
   page,
   status,
-  fill,
   stopWait,
   typed,
   waitReports,
@@ -78,45 +77,14 @@ describe("the end of a wait for a code after the login", () => {
     await vi.waitFor(() => expect(lastReport(setup)).toBe("ended settings"));
   });
 
-  it("stops at the popup's Stop, also once a code of a money page came", async () => {
+  it("stops at the popup's Stop", async () => {
     const setup = await signedIn();
-    await waiting(setup, { sent: true, money: true, other: true });
-    await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    const { codeWait } = await status(setup.h);
+    await waiting(setup, { sent: true, other: true });
     expect(await stopWait(setup.h)).toEqual({ ok: true });
     expect((await status(setup.h)).codeWait).toBeUndefined();
-    expect(await fill(setup.h, codeWait!.fill!.id)).toEqual({ ok: false, reason: "no-code" });
-    expect(typed()).toEqual([]);
-  });
-
-  it("tells of a money page's code the person never pressed Fill for", async () => {
-    const setup = await signedIn();
-    await waiting(setup, { sent: true, money: true, other: true });
     await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    await page(setup.h, "home", "/home").announce();
     await quiet();
     expect(typed()).toEqual([]);
-    expect(await status(setup.h)).toMatchObject({ codeNotice: { reason: "not-filled" } });
-  });
-
-  it("types nothing at a press after the page changed in place", async () => {
-    const setup = await signedIn();
-    const pay = await waiting(setup, { sent: true, money: true, other: true });
-    await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    const { codeWait } = await status(setup.h);
-    pay.show("/transfer/other");
-    expect(await fill(setup.h, codeWait!.fill!.id)).toEqual({ ok: false, reason: "no-code" });
-    expect(typed()).toEqual([]);
-    expect(await status(setup.h)).toHaveProperty("codeNotice");
   });
 
   it("ends a hidden wait at the third later page without a code's field", async () => {

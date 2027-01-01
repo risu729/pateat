@@ -23,7 +23,7 @@ import { declineTrust } from "../page/trust-choice";
 import { maskedSecret } from "./inputs";
 import { askCharacters } from "./content-characters";
 import { sentCodeRefusal } from "./content-sent-code";
-import { confirmCodeMiss } from "./content-confirm-code";
+import { appCodeMiss, confirmCodeMiss } from "./content-confirm-code";
 import {
   codeFillMiss,
   codePageMiss,
@@ -153,7 +153,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       const fill = { form, inputs: checked.inputs, username: command.account.username, masked };
       const other =
         fillShowsOther(document, fill) ||
-        ((command.codeStart ?? command.confirmCode) !== undefined &&
+        // A page that may send itself leaves no time to see whose it is.
+        ((command.codeStart ?? command.confirmCode ?? command.appCode ?? command.goesOn) !==
+          undefined &&
           pageShowsOther(document, fill.username, { masked }));
       command.account.username = fill.username = "";
       if (other) return checks.otherAccount(command);
@@ -216,10 +218,12 @@ export async function fillStep(native: NativeStep, step: FillStep) {
         : undefined;
     if (refused) return fail("value-mismatch", refused);
     // After the login, the page is read as when its field was found: it still shows this
-    // field alone, and one that may move money by now waits for the person (ADR 0035
-    // amendment of 2026-12-25).
-    const confirmMiss = command.confirmCode && confirmCodeMiss(input, command.confirmCode);
+    // field alone (ADR 0035 amendment of 2026-12-25).
+    const confirmMiss = command.confirmCode && confirmCodeMiss(input);
     if (confirmMiss) return fail("value-mismatch", confirmMiss);
+    const appMiss =
+      command.appCode && input instanceof HTMLInputElement && appCodeMiss(input, command.appCode);
+    if (appMiss) return fail("value-mismatch", appMiss);
     // A login that started at this page types only what it could start for now: the page
     // may have changed while the code was awaited (ADR 0049 amendment of 2026-12-24).
     const startMiss =
@@ -273,7 +277,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
   const lastIn = () => {
     codeIn = true;
   };
-  const typed = buttonless || command.confirmCode ? lastIn : code?.typed;
+  const goesOn = command.confirmCode ?? command.goesOn;
   const taken = (input: Control, stopped: string) =>
     codeIn &&
     (stopped !== "refused" || !input.isConnected || !writable(input) || input.value === "");
@@ -300,7 +304,7 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       const sentCode = field.slot === SENT_CODE_HANDLER_SLOT;
       const own = parts.get(input);
       const group = groups.get(input);
-      const all = own ?? group?.members ?? [input];
+      const all = own ?? group?.members ?? split ?? [input];
       if (
         operation.signInFill &&
         passiveKeeps(window, operation, all, value.secret, () =>
@@ -356,6 +360,9 @@ export async function fillStep(native: NativeStep, step: FillStep) {
       )
         noteTyped(context, input, value.value);
       const phone = phones.get(input);
+      // Of several fields, only the last one's end says that the page has them all.
+      const whole = buttonless || (goesOn && index === step.fields.length - 1);
+      const typed = whole ? lastIn : code?.typed;
       const typing = { field, index, input, value, sentCode, typed, taken, code, phone };
       let failed: ReturnType<typeof fail> | undefined;
       if (split) {
@@ -383,8 +390,8 @@ export async function fillStep(native: NativeStep, step: FillStep) {
     if (step.effect !== "prepare") context.forgetFills();
     if (code && baseline) return await settleCode(native, found, shape, code, baseline);
     // A page after the login that took the code may leave or send its form by itself: that is
-    // no refusal of what was typed (ADR 0035 amendment of 2026-12-25).
-    if (baseline && !(command.confirmCode && codeIn)) {
+    // no refusal of what was typed (ADR 0035 amendments of 2026-12-25 and 2026-12-31).
+    if (baseline && !(goesOn && codeIn)) {
       const failed = await settleFill(native, found, baseline);
       if (failed) return failed;
       // What was typed may have made the page show another form's words.
