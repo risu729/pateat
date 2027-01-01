@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.16.0](https://github.com/risu729/pateat/compare/v0.15.1...v0.16.0) (2027-01-01)
+
+
+### Features
+
+* **extension:** go on with the login after its own master password question ([#2676](https://github.com/risu729/pateat/issues/2676)) ([2744d81](https://github.com/risu729/pateat/commit/2744d81fa699e79c653bc6486e74936650067c7e))
+* **extension:** press the page's button after the popup's Fill during a login ([#2672](https://github.com/risu729/pateat/issues/2672)) ([8c88cfc](https://github.com/risu729/pateat/commit/8c88cfcfba0b263ce46e0539689ee2df9143b75b))
+* **login:** press a page that confirms the person in a tab already signed in ([#2674](https://github.com/risu729/pateat/issues/2674)) ([aef9a3a](https://github.com/risu729/pateat/commit/aef9a3abd16da292230d16fcf916cace4387605f))
+
+
+### Bug Fixes
+
+* **api:** ask for a list's passkey button only when it shows one ([#2664](https://github.com/risu729/pateat/issues/2664)) ([#2666](https://github.com/risu729/pateat/issues/2666)) ([8112041](https://github.com/risu729/pateat/commit/8112041f95ea65c4019e190dcd35c0852d951a5e))
+* **login:** enter the code a signed-in session is asked for again ([#2670](https://github.com/risu729/pateat/issues/2670)) ([0b28e18](https://github.com/risu729/pateat/commit/0b28e18f4d169011f04fd0ac1832a2ff0a306eb2))
+* **login:** read a sign-in page whose labels are tied to no field ([#2669](https://github.com/risu729/pateat/issues/2669)) ([37d2af7](https://github.com/risu729/pateat/commit/37d2af7750cd11c0be09a41d45fe0ad751e5ddc2))
+* **login:** wait for a slow page after a login moved to another host ([#2677](https://github.com/risu729/pateat/issues/2677)) ([2cb05a4](https://github.com/risu729/pateat/commit/2cb05a4047ae87efe6c4127d8800e910d7a328e0)), refs [#2635](https://github.com/risu729/pateat/issues/2635)
+
 ## [0.15.1](https://github.com/risu729/pateat/compare/v0.15.0...v0.15.1) (2027-01-01)
 
 
