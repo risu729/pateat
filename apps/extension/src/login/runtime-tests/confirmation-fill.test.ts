@@ -710,38 +710,34 @@ describe("confirmation path and frame scope", () => {
     },
   );
 
-  it.each(["code", "effect", "click"] as const)(
-    "leaves a confirmation %s step untouched",
-    async (kind) => {
-      const { h, original } = await authenticated();
-      const base = cached();
-      const step =
-        kind === "click"
-          ? base.steps[1]!
-          : {
-              ...base.steps[0]!,
-              ...(kind === "effect" ? { effect: "submit", event: "input" } : {}),
-              fields: [
-                {
-                  slot: kind === "code" ? "totp" : "password",
-                  target: target("password"),
-                },
-              ],
-            };
-      const unsafe = parseLoginRecipe({
-        ...base,
-        maxSubmissions: 2,
-        slots: [kind === "code" ? "totp" : "password"],
-        steps: kind === "click" || kind === "effect" ? [step] : [step, base.steps[1]!],
-      });
-      configure(h, unsafe);
-      await announce(h);
-      await settled(h);
-      expect(confirmations()).toEqual([]);
-      expect(h.fields).not.toHaveBeenCalled();
-      expect(stored()).toEqual(original);
-    },
-  );
+  it.each(["code", "click"] as const)("leaves a confirmation %s step untouched", async (kind) => {
+    const { h, original } = await authenticated();
+    const base = cached();
+    const step =
+      kind === "click"
+        ? base.steps[1]!
+        : {
+            ...base.steps[0]!,
+            fields: [
+              {
+                slot: kind === "code" ? "totp" : "password",
+                target: target("password"),
+              },
+            ],
+          };
+    const unsafe = parseLoginRecipe({
+      ...base,
+      maxSubmissions: 2,
+      slots: [kind === "code" ? "totp" : "password"],
+      steps: kind === "click" ? [step] : [step, base.steps[1]!],
+    });
+    configure(h, unsafe);
+    await announce(h);
+    await settled(h);
+    expect(confirmations()).toEqual([]);
+    expect(h.fields).not.toHaveBeenCalled();
+    expect(stored()).toEqual(original);
+  });
 });
 
 it("uses the real recipe cache mutation epoch across the final asynchronous profile check", async () => {

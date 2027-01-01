@@ -610,8 +610,8 @@ export function forgetResult(result: CodeWaitResult): void {
 }
 
 /**
- * Forgets the code a page after the login held (ADR 0035 amendment of 2026-12-25), for the
- * person's press or as its field had gone away: it was not filled, and the popup says so once.
+ * Forgets the code a page after the login held as its field had gone away (ADR 0035 amendment
+ * of 2026-12-25): it was not filled, and the popup says so once.
  */
 export function dropConfirmHeld(wait: SentCodeWait): void {
   const { confirm } = wait;
@@ -619,13 +619,13 @@ export function dropConfirmHeld(wait: SentCodeWait): void {
   clearTimeout(confirm.timer);
   delete confirm.operation;
   confirm.release?.();
-  const { held, field } = confirm;
+  const { held } = confirm;
   if (!held) return;
   delete confirm.held;
   wait.unread = unusedNotice(
     wait,
     held,
-    wait.stopped ? "stopped" : wait.typed ? "typed" : field?.money ? "not-filled" : "unwatched",
+    wait.stopped ? "stopped" : wait.typed ? "typed" : "unwatched",
   );
   forgetResult(held);
 }

@@ -161,7 +161,7 @@ export function PagePermissionNotes() {
       </p>
       <p className="m-0">
         {t(
-          "Verification pages fill by themselves only after a confirmed Pateat login in the same tab, using that account; Fill in the popup fills one with the account you choose. Off leaves them alone and hides Fill. A page that only confirms who you are is also submitted, once per login; other buttons and codes stay with you. A passkey asked for again is answered with that login's account right after a click or key press on the page, except where money may move.",
+          "Verification pages fill by themselves only after a confirmed Pateat login in the same tab, using that account; Fill in the popup fills one with the account you choose. Off leaves them alone and hides Fill. Codes go in too, also where money may move, and some pages send themselves once a code is complete. A page that only confirms who you are is also submitted, once per login; other buttons stay with you. A passkey asked for again is answered with that login's account right after a click or key press on the page, except where money may move.",
         )}
       </p>
       <p className="m-0">

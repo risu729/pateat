@@ -34,7 +34,6 @@ const {
   signedIn,
   page,
   status,
-  fill,
   stopWait,
   typed,
   waitReports,
@@ -47,7 +46,6 @@ type Setup = Awaited<ReturnType<typeof signedIn>>;
 type H = Setup["h"];
 const lastReport = (setup: Setup) => waitReports(setup.reports).at(-1);
 const stays = `sent-code ${code}`;
-const money = { sent: true, money: true, other: true };
 const hidden = async (setup: Setup) =>
   expect((await status(setup.h)).codeWait, "the wait is not shown").toBeUndefined();
 /** A tab without a login, whose page shows a signed-in marker and no username. */
@@ -70,7 +68,7 @@ async function pressed(setup: Setup) {
   await vi.waitFor(() => expect(lastReport(setup)).toBe("registered confirm-press"));
 }
 
-describe("the worker while a code waits for the person's press", () => {
+describe("the worker while a code waits for its field", () => {
   /** What the worker was asked to stay up for, and whether each is over. */
   const awake = () => {
     const kept: { over: boolean }[] = [];
@@ -85,18 +83,19 @@ describe("the worker while a code waits for the person's press", () => {
     return { kept, keepAlive };
   };
 
-  it.each<{ name: string; end: (setup: Setup, id: string) => unknown }>([
-    { name: "the person presses Fill", end: ({ h }, id) => fill(h, id) },
-    { name: "the person stops", end: ({ h }) => stopWait(h) },
-    { name: "another page loads", end: ({ h }) => page(h, "home", "/home").announce() },
+  it.each<{
+    name: string;
+    end: (setup: Setup, verify: Awaited<ReturnType<typeof holding>>) => unknown;
+  }>([
+    { name: "the field shows again", end: (_, verify) => verify.field() },
+    { name: "the tab closes", end: () => fake.state.removed.forEach((removed) => removed(1)) },
   ])("stays up until $name", async ({ end }) => {
     const { kept, keepAlive } = awake();
     const setup = await signedIn({ keepAlive });
     kept.length = 0;
-    const { id } = await holding(setup);
-    await quiet();
+    const verify = await holding(setup);
     expect(kept).toEqual([{ over: false }]);
-    await end(setup, id);
+    await end(setup, verify);
     await quiet();
     expect(kept).toEqual([{ over: true }]);
   });
@@ -335,9 +334,11 @@ describe("the first press of a leading page in another tab", () => {
 
   it("leaves one whose code came", async () => {
     const setup = await signedInLeading();
-    const { id } = await holding(setup);
+    const verify = await holding(setup);
     await other(setup);
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "filled" });
+    verify.show("/verify");
+    await verify.field();
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
   });
 });
 
@@ -351,7 +352,7 @@ describe("a field that the page draws anew", () => {
     await verify.field();
     expect((await status(setup.h)).codeWait).toBeDefined();
     await setup.come();
-    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays], asked: "auto" }]));
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
     expect(setup.waits.registerCodeWait).toHaveBeenCalledOnce();
     expect(setup.waits.awaitCodeWait).toHaveBeenCalledOnce();
     await vi.waitFor(() =>
@@ -372,7 +373,7 @@ describe("a field that the page draws anew", () => {
     await hidden(setup);
     expect(typed()).toEqual([]);
     await verify.field();
-    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays], asked: "auto" }]));
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
     await vi.waitFor(() => expect(lastReport(setup)).toBe("ended filled"));
   });
 
@@ -388,44 +389,7 @@ describe("a field that the page draws anew", () => {
     await quiet();
     expect(typed()).toEqual([]);
     await verify.field();
-    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays], asked: "auto" }]));
-  });
-
-  it("asks the person again for a page that may move money", async () => {
-    const setup = await signedIn();
-    const pay = await waiting(setup, money);
-    const { id } = (await status(setup.h)).codeWait!.fill!;
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "waits" });
-    await pay.gone();
-    // The new field may be another transfer's, whatever its page says by now.
-    await pay.field();
-    await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    expect(typed()).toEqual([]);
-    const again = (await status(setup.h)).codeWait!.fill!.id;
-    expect(again).not.toBe(id);
-    expect(await fill(setup.h, id)).toEqual({ ok: false, reason: "no-code" });
-    expect(await fill(setup.h, again)).toEqual({ ok: true, state: "filled" });
-  });
-
-  it("keeps a held code for the press through it", async () => {
-    const setup = await signedIn();
-    const { pay } = await holding(setup);
-    await pay.gone();
-    await hidden(setup);
-    await pay.field(money);
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    const { id } = (await status(setup.h)).codeWait!.fill!;
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "filled" });
-    expect(waitReports(setup.reports)).toEqual([
-      "registered confirm-field",
-      "arrived confirm-money",
-      "ended filled",
-    ]);
+    await vi.waitFor(() => expect(typed()).toMatchObject([{ values: [stays] }]));
   });
 
   it("ends as a hidden wait when the field never shows again, and says a code came", async () => {
@@ -464,22 +428,5 @@ describe("the documents that had their automatic wait", () => {
     expect(kept).toContain(`verify-${USED_DOCUMENTS}`);
     for (const removed of fake.state.removed) removed(1);
     await vi.waitFor(() => expect(used.size).toBe(0));
-  });
-});
-
-describe("the log line of a code the person approved before it came", () => {
-  it("says that it arrived", async () => {
-    const setup = await signedIn();
-    await waiting(setup, money);
-    const { id } = (await status(setup.h)).codeWait!.fill!;
-    expect(await fill(setup.h, id)).toEqual({ ok: true, state: "waits" });
-    await setup.come();
-    await vi.waitFor(() =>
-      expect(waitReports(setup.reports)).toEqual([
-        "registered confirm-field",
-        "arrived confirm-money",
-        "ended filled",
-      ]),
-    );
   });
 });

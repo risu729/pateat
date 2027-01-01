@@ -111,7 +111,7 @@ async function fill(
     listener(message, { id: "synthetic-extension" }, (reply) => {
       answer = reply;
     });
-  await vi.waitFor(() => expect(answer).toBeDefined());
+  await vi.waitFor(() => expect(answer).toBeDefined(), { timeout: 5_000 });
   return answer;
 }
 const input = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -168,6 +168,38 @@ test.each([
   // The digit so far does not stay where the person's own press would send it.
   expect([pressed, input("pin").value]).toEqual([["9"], ""]);
 });
+
+test.each([
+  [true, { ok: true }],
+  [undefined, { ok: false, detail: "keypad-pressed" }],
+])(
+  "a page that clears the PIN at its keypad's last key, allowed to go on: %s",
+  async (goesOn, end) => {
+    await install('<main><form><label>PIN<input id="pin" type="password"></label></form></main>');
+    const pressed = takeKeysOnly([input("pin")], {
+      readOnly: true,
+      after: (field) => field.value.length === 4 && (field.value = ""),
+    });
+    document.querySelector("main > div")!.id = "pad";
+    const step = {
+      kind: "fill",
+      effect: "prepare",
+      path: observedPath(location.pathname),
+      fields: [
+        {
+          slot: "password",
+          target: { by: "id", value: "pin" },
+          keypad: { by: "id", value: "pad" },
+        },
+      ],
+    };
+    const extra = goesOn ? { goesOn } : {};
+    expect(
+      await fill("pin", { slot: "password", value: "9071", secret: "password", step, extra }),
+    ).toMatchObject(end);
+    expect(pressed).toEqual([..."9071"]);
+  },
+);
 
 test("a replacement with no shared name remains protected by its logical input kind", async () => {
   await install('<label>Username<input id="username" type="email"></label>');

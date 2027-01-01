@@ -79,12 +79,46 @@ function valueOf(
     : undefined;
 }
 
+/** Names the account of a claim: the page's origin, the vault connection and the item. */
+const accountOf = ({ live, account: { connectionId, itemId } }: ConfirmWork) =>
+  JSON.stringify([live.document.origin, connectionId, itemId]);
+
+/**
+ * The page of `work` shows again and gets nothing, as it sends itself with the value it got after
+ * this login (`typedBefore`): the site refused that value, so no later login sends it either.
+ * `asks` says whether the page still shows the field: a site may show at the same address what
+ * comes after a value it took.
+ */
+export async function identityAgain(
+  rt: Runtime,
+  work: ConfirmWork,
+  asks: () => Promise<boolean>,
+): Promise<void> {
+  const { live, parent } = work;
+  const { tabId, frameId } = live.document;
+  const account = accountOf(work);
+  const claim = rt.confirmFill.presses.find(
+    (entry) =>
+      entry.state === "sent" &&
+      entry.itself &&
+      entry.login === parent?.id &&
+      entry.account === account &&
+      entry.path === live.path,
+  );
+  if (!claim || frameId !== 0 || !(await asks()) || claim.state !== "sent") return;
+  await settlePress(rt, claim, "refused");
+  if (rt.identityPresses.get(tabId)?.claim === claim) rt.identityPresses.delete(tabId);
+  log(rt, live, "shown-again");
+}
+
 /**
  * Whether the page `work` is about to fill gets its button pressed too, asked before anything is
  * typed: a page of the tab's own confirmed login, in its top document, that only confirms the
  * person by the fill's one value, was reached by links or addresses alone, and did not get this
  * value before. That it gets it now is kept first. Undefined when it is only filled, and
- * `refused` when typing alone would send a value again that the site refused.
+ * `refused` when typing alone would send a value again that the site refused: the page sent
+ * itself with it before, or may by the recipe (`goesOn`). `alone` says that the page's recipe
+ * fills nothing else there, as a code beside the value.
  */
 export async function preparePress(
   rt: Runtime,
@@ -96,6 +130,7 @@ export async function preparePress(
     secret?: LoginSecretKind | undefined;
     question?: AskedQuestion | undefined;
   }[],
+  { alone, goesOn }: { alone: boolean; goesOn: boolean },
 ) {
   const { pageReach } = rt.options;
   const { live, parent } = work;
@@ -111,11 +146,10 @@ export async function preparePress(
   const fieldId = plan.binding.slots.find(({ slot }) => slot === field?.slot)?.fieldId;
   if (!field || !first || !fieldId || more.length || field.split || field.characters)
     return fillOnly("fields");
-  const { connectionId, itemId } = work.account;
   const key: PressKey = {
     login: parent.id,
     tabId,
-    account: JSON.stringify([origin, connectionId, itemId]),
+    account: accountOf(work),
     path: live.path,
     fieldId,
   };
@@ -138,7 +172,7 @@ export async function preparePress(
     const here = await claimPress(rt, key).catch(() => undefined);
     if (here) await settlePress(rt, here, "refused", itself);
     log(rt, live, "shown-again", "other-path");
-    return itself ? ("refused" as const) : undefined;
+    return itself || goesOn ? ("refused" as const) : undefined;
   }
   const barring = barringClaim(rt, key);
   if (barring) {
@@ -155,8 +189,11 @@ export async function preparePress(
           ? "refused-before"
           : "sent-before",
       );
-    return barring.state === "refused" && barring.itself ? ("refused" as const) : undefined;
+    return barring.state === "refused" && (barring.itself || goesOn)
+      ? ("refused" as const)
+      : undefined;
   }
+  if (!alone) return fillOnly("fields");
   const value = valueOf(plan, fieldId, first);
   if (!value) return fillOnly("unnamed");
   const id = newId();
@@ -196,6 +233,8 @@ export async function preparePress(
     typing: () => {
       typing = true;
     },
+    /** The value went in, and the page sends itself with it: nothing is pressed. */
+    sent: () => end("submitted", "by-itself", true),
     /** Has the document press, once the fill went in. */
     run: async (typed: string, expiresAt: number, username: string | undefined) => {
       press.stage = "typed";
@@ -226,13 +265,16 @@ export async function preparePress(
         );
       else await end("fill-only", answer.output.reason);
     },
-    /** The fill ended, with the document's answer to it when it was sent one. */
-    done: async (response: Execution | undefined) => {
+    /**
+     * The fill ended, with the document's answer to it when it was sent one. `authorized` says
+     * that the document was allowed to type.
+     */
+    done: async (response: Execution | undefined, authorized: boolean) => {
       delete work.press;
       if (ended) return;
       if (!typing) await end("fill-only", "changed");
       // A page that left while the value was typed, as at its last key, may have sent it.
-      else if (!response?.success) await end("fill-only", "page-left", true);
+      else if (!response?.success) await end("fill-only", "page-left", authorized);
       else if (response.output.reason === "submitted") await end("submitted", "by-itself", true);
       else await end("fill-only", response.output.ok ? "kept" : "not-filled");
     },

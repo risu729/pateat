@@ -492,7 +492,7 @@ describe("where the form goes", () => {
 });
 
 describe("what became of the fill", () => {
-  it.each<[string, () => void, string, string]>([
+  it.each<[string, (h: H) => void, string, string]>([
     [
       "held its value already",
       () => (fake.state.executeReply = { ok: true, mutation: "none" }),
@@ -508,8 +508,12 @@ describe("what became of the fill", () => {
     ],
     [
       "left while the value was typed, and may have sent it",
-      () =>
-        (fake.state.onExecute = async () => {
+      (h) =>
+        (fake.state.onExecute = async (message) => {
+          const { attemptId, operationId } = message["operation"] as LoginOperation;
+          const { token } = message;
+          const request = { type: "login.operation.authorize", token, attemptId, operationId };
+          expect(await told(h, request, confirming)).toBe(true);
           throw new Error("synthetic gone");
         }),
       "fill-only page-left",
@@ -517,7 +521,7 @@ describe("what became of the fill", () => {
     ],
   ])("of a page that %s is not pressed", async (_name, fills, row, state) => {
     const { h, reports } = await start();
-    fills();
+    fills(h);
     expect(await shows(h, reports)).toEqual([row]);
     expect(asked).toEqual(["look"]);
     expect(states()).toEqual([state]);

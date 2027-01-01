@@ -11,29 +11,34 @@ import {
   type ConfirmCodeField,
 } from "../page/confirm-code";
 import { pageShowsAmount } from "../page/amount";
-import { codeApprovesOther } from "../page/code-source";
+import { codeApprovesOther, codeFieldSource } from "../page/code-source";
 import { closestAcross, formOf } from "../page/shadow";
 import { isButton, isScriptButton } from "../page/text";
 import { sendMessage } from "../messaging/protocol";
-import type { CodeFieldMessage, commandSchema, readySchema } from "./wire";
+import type { CodeFieldMessage, readySchema } from "./wire";
 import { codeStartKind, lookOnChange, matches, pagePath, submitButton } from "./content-dom";
 
 type Armed = NonNullable<v.InferOutput<typeof readySchema>["codes"]>;
-type Execute = Extract<v.InferOutput<typeof commandSchema>, { type: "login.execute" }>;
 
 /**
  * Why a code sent to the person must not go into `input` of a page after the login now (ADR
  * 0035 amendment of 2026-12-25), read in the task that types it: the page no longer shows this
- * one empty code field, or, without the person's press in the popup (`auto`), it may move
- * money. Undefined when it may go in.
+ * one empty code field. Undefined when it may go in.
  */
-export function confirmCodeMiss(
-  input: Element,
-  asked: NonNullable<Execute["confirmCode"]>,
-): "code-not-sent" | "code-page" | undefined {
-  const field = confirmCodeField(document);
-  if (field?.input !== input) return "code-not-sent";
-  return field.money && asked === "auto" ? "code-page" : undefined;
+export const confirmCodeMiss = (input: Element): "code-not-sent" | undefined =>
+  confirmCodeField(document)?.input === input ? undefined : "code-not-sent";
+
+/**
+ * Why an authenticator app's code must not go into `input` of a page after the login now (ADR
+ * 0035 amendment of 2026-12-31), read in the task that types it: the page says its code was sent
+ * to the person, or one is awaited for a field that names no such app.
+ */
+export function appCodeMiss(
+  input: HTMLInputElement,
+  { awaited }: { awaited?: true | undefined },
+): "code-sent" | undefined {
+  const source = codeFieldSource(input);
+  return source === "sent" || (awaited && source !== "authenticator") ? "code-sent" : undefined;
 }
 
 /**
@@ -66,7 +71,6 @@ function fieldMessage(
     target,
     ...(length === undefined ? {} : { length }),
     ...(sent ? { sent } : {}),
-    ...(money ? { money } : {}),
     ...(other ? { other } : {}),
     ...(from === undefined ? {} : { from }),
     ...(start ? { start } : {}),

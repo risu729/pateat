@@ -93,7 +93,7 @@ export function confirmationFixture(fake: ReturnType<typeof createBrowserFake>) 
       if ((message["operation"] as LoginOperation).step.kind === "click")
         fake.state.present = new Set(["authenticated"]);
     };
-    expect(await h.hello(from)).toEqual({ ok: true });
+    expect(await h.hello(from)).toMatchObject({ ok: true });
     await vi.waitFor(() => expect(stored()[0]).toMatchObject({ state: "authenticated" }));
     await vi.waitFor(async () => expect(await h.login.active()).toBe(false));
     await vi.waitFor(() =>

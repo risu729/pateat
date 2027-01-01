@@ -96,19 +96,4 @@ export const codeWaitJa = {
     "このアカウントのアドレスに送られたものか確認できませんでした",
   "its sender is no longer one whose links always open":
     "その差出人は「いつも開く」から外されていました",
-  "its page may move money and you did not press Fill the code":
-    "ページで送金や注文が行われる可能性があり、「コードを入力」が押されませんでした",
-  "This page may move money. Pateat fills in the code only if you press Fill the code.":
-    "このページでは送金や注文が行われる可能性があります。「コードを入力」を押したときだけ Pateat がコードを入力します。",
-  "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.":
-    "コードが届きました。このページでは送金や注文が行われる可能性があるため、「コードを入力」を押したときだけ Pateat が入力します。",
-  "Fill the code": "コードを入力",
-  "Filling in the code…": "コードを入力しています…",
-  "Pateat filled in the code. Check the page, then send it yourself.":
-    "コードを入力しました。ページの内容を確かめてから、ご自身で送信してください。",
-  "Pateat will fill in the code here once it arrives.": "コードが届いたら、ここに入力します。",
-  "Pateat could not fill in the code. Check the page.":
-    "コードを入力できませんでした。ページを確かめてください。",
-  "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.":
-    "Pateat：送金や注文が行われる可能性のあるページのコードが届きました。クリックすると、入力するかどうかを選べます。",
 } satisfies Record<keyof typeof codeWaitEn, string>;

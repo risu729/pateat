@@ -190,10 +190,20 @@ export const commandSchema = v.variant("type", [
     code: v.optional(v.strictObject({ submit: v.optional(loginTargetSchema) })),
     /**
      * With `code`: the code goes into a page after the login and nothing sends it (ADR 0035
-     * amendment of 2026-12-25). `auto` types it only while the page says nothing of moving
-     * money; `person` after their press of **Fill the code** in the popup.
+     * amendment of 2026-12-25).
      */
-    confirmCode: v.optional(v.picklist(["auto", "person"])),
+    confirmCode: v.optional(v.literal(true)),
+    /**
+     * With a verification page's fill of an authenticator app's code (ADR 0035 amendment of
+     * 2026-12-31): `awaited` when a code sent to the person is awaited for the page's field,
+     * so only one that names such an app takes this code.
+     */
+    appCode: v.optional(v.strictObject({ awaited: v.optional(v.literal(true)) })),
+    /**
+     * With a verification page's fill (same amendment): the page may go on or send its form by
+     * itself once the value is in, which refuses nothing.
+     */
+    goesOn: v.optional(v.literal(true)),
     /**
      * With a `detail` handler's fill (ADR 0061): the input's choosing radio button is
      * checked first, in the same task as the fill (`chooseFor`).

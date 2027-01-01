@@ -485,7 +485,7 @@ describe("what happens while the judge reads the page", () => {
 
   it("ends once the page says more than a sign-in's", async () => {
     const run = await asked();
-    await run.field({ sent: true, money: true, other: true });
+    await run.field({ sent: true, other: true });
     await left(run, "page");
   }, 20_000);
 

@@ -139,28 +139,24 @@ export function confirmCodeFixture(fake: ReturnType<typeof createBrowserFake>) {
       },
       popup,
     )) as {
-      codeWait?: { fill?: { id: string; arrived?: true } };
+      codeWait?: object;
       codeNotice?: { reason: string };
     };
-  const fill = (h: H, id: string, tabId = 1) =>
-    h.login.handle({ version: 1, type: "login.code-wait.fill", tabId, id }, popup);
   const stopWait = (h: H, tabId = 1) =>
     h.login.handle({ version: 1, type: "login.code-wait.stop", tabId }, popup);
 
   type Executed = {
     operation: LoginOperation;
     values: { slot: string; value: string }[];
-    confirmCode?: string;
   };
   /** What the pages were told to do since the login: only ever a code's fill. */
   const executed = () =>
     fake.state.messages.filter((entry) => entry.type === "login.execute") as unknown as Executed[];
   const typed = () =>
-    executed().map(({ operation: { step }, values, confirmCode }) => ({
+    executed().map(({ operation: { step }, values }) => ({
       kind: step.kind,
       path: step.path,
       values: values.map(({ slot, value }) => `${slot} ${value}`),
-      asked: confirmCode,
     }));
   const waitReports = (reports: LoginReport[]) =>
     reports.flatMap((entry) =>
@@ -180,14 +176,16 @@ export function confirmCodeFixture(fake: ReturnType<typeof createBrowserFake>) {
     await vi.waitFor(async () => expect((await status(h)).codeWait).toBeDefined());
     return verify;
   }
-  /** The same, of a page that may move money, whose code came and waits for the press. */
-  async function holding(setup: { h: H; come: () => Promise<void> }) {
-    const pay = await waiting(setup, { sent: true, money: true, other: true });
+  /** The same, whose field went away before the code came, which is held until it shows again. */
+  async function holding(setup: Awaited<ReturnType<typeof signedIn>>) {
+    const verify = await waiting(setup);
+    await verify.gone();
     await setup.come();
-    await vi.waitFor(async () =>
-      expect((await status(setup.h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    return { pay, id: (await status(setup.h)).codeWait!.fill!.id };
+    await setup.waits.awaitCodeWait.mock.results.at(-1)!.value;
+    // The worker's own steps after it, also while a test holds the clock.
+    // eslint-disable-next-line no-await-in-loop
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    return verify;
   }
   /** Lets work that nothing awaits finish. */
   const quiet = async () => {
@@ -201,7 +199,6 @@ export function confirmCodeFixture(fake: ReturnType<typeof createBrowserFake>) {
     page,
     signedIn,
     status,
-    fill,
     stopWait,
     executed,
     typed,

@@ -101,20 +101,4 @@ export const codeWaitEn = {
     "Pateat could not tell whether it was sent to this account's address",
   "its sender is no longer one whose links always open":
     "its sender is no longer one whose links always open",
-  "its page may move money and you did not press Fill the code":
-    "its page may move money and you did not press Fill the code",
-  "This page may move money. Pateat fills in the code only if you press Fill the code.":
-    "This page may move money. Pateat fills in the code only if you press Fill the code.",
-  "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.":
-    "The code arrived. This page may move money, so Pateat fills it in only if you press Fill the code.",
-  "Fill the code": "Fill the code",
-  "Filling in the code…": "Filling in the code…",
-  "Pateat filled in the code. Check the page, then send it yourself.":
-    "Pateat filled in the code. Check the page, then send it yourself.",
-  "Pateat will fill in the code here once it arrives.":
-    "Pateat will fill in the code here once it arrives.",
-  "Pateat could not fill in the code. Check the page.":
-    "Pateat could not fill in the code. Check the page.",
-  "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.":
-    "Pateat: a code arrived for a page that may move money. Click to choose whether to fill it in.",
 } as const;

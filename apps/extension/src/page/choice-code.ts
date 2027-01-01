@@ -5,7 +5,7 @@ import {
   MIN_CODE_CHOICES,
 } from "@pateat/contracts";
 import * as v from "valibot";
-import { pageShowsAmount } from "./amount";
+import { amountIn, pageShowsAmount } from "./amount";
 import { codeMovesMoney, namesCodeNear, namesMoneyMove } from "./code-source";
 import { nextTask } from "./frames";
 import { closestAcross, composedParent, containsAcross, queryAll, readingPage } from "./shadow";
@@ -20,8 +20,6 @@ import { buttonText, collapseText, isButton, renderedText } from "./text";
 /** A page's choices, in its order. */
 export interface PageChoices {
   names: string[];
-  /** The page, or a choice, shows an amount or names a transfer, a payment or an order. */
-  money: boolean;
   /** One is chosen by now, as far as the page marks it. */
   started: boolean;
 }
@@ -173,23 +171,34 @@ function read(document: Document) {
 }
 
 /**
+ * Whether a choice's name is none of a one-time password, but may be what the page is about:
+ * it names a transfer, a payment or an order, or shows an amount, an email address or a number
+ * as long as an account's. The names leave the page.
+ */
+const tellsMore = (name: string): boolean =>
+  namesMoneyMove(name) ||
+  amountIn(name) ||
+  /@|\d(?:[\s\p{Pd}]*\d){4}/u.test(name.normalize("NFKC"));
+
+/**
  * The choices the page shows, and whether one is chosen: one set of 4 to 60 checkboxes, or
  * pictures that are no link or button, each with another name, beside a button, where the page
  * names a one-time code and says to choose, with nothing to type into beside them and no
- * button that keeps them as settings.
+ * button that keeps them as settings. Where the page may move money, every choice must be named
+ * by its picture, as words may list payees or orders, and nowhere may a name tell more
+ * (`tellsMore`, ADR 0092, second amendment of 2026-12-31).
  */
 export const pageChoices = (document: Document): PageChoices | undefined =>
   readingPage(() => {
     const found = read(document);
-    if (!found) return undefined;
+    if (!found || found.names.some(tellsMore)) return undefined;
     const { names, choices, buttons, area, started } = found;
     const { element } = choices[0]!;
-    const money =
+    const money = () =>
       pageShowsAmount(document) ||
-      names.some(namesMoneyMove) ||
       codeMovesMoney(element) ||
       buttons.some((button) => containsAcross(area, button) && codeMovesMoney(element, button));
-    return { names, money, started };
+    return choices.every(({ drawn }) => drawn) || !money() ? { names, started } : undefined;
   });
 
 /** Whether `target` stands among the page's choices, so that a click there may choose one. */
@@ -205,8 +214,8 @@ export const amongChoices = (document: Document, target: Element): boolean =>
 
 /**
  * Clicks the choices at the places `chosen` of `names`, one after another, and nothing else.
- * False, with the rest left alone, when the page no longer shows `names`, may move money or has
- * something chosen already, when `stands` says so, or when a checkbox does not take its click
+ * False, with the rest left alone, when the page no longer shows `names` or has something
+ * chosen already, when `stands` says so, or when a checkbox does not take its click
  * or loses it to a later one.
  */
 export async function chooseHere(
@@ -216,7 +225,7 @@ export async function chooseHere(
   stands: () => boolean,
 ): Promise<boolean> {
   const before = pageChoices(document);
-  if (!before || before.money || before.started || !stands()) return false;
+  if (!before || before.started || !stands()) return false;
   for (const place of chosen) {
     // A page may draw its choices anew after each.
     const now = readingPage(() => read(document));

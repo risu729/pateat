@@ -15,7 +15,6 @@ const {
   uris,
   page,
   status,
-  fill,
   typed,
   waitReports,
   quiet,
@@ -46,9 +45,7 @@ describe("a code a page asks for after the login: what starts the wait", () => {
     await vi.waitFor(async () => expect((await status(h)).codeWait).toBeDefined());
     await come();
     await vi.waitFor(() =>
-      expect(typed()).toEqual([
-        { kind: "fill", path: "/device/code", values: [stays], asked: "auto" },
-      ]),
+      expect(typed()).toEqual([{ kind: "fill", path: "/device/code", values: [stays] }]),
     );
     await vi.waitFor(() =>
       expect(waitReports(reports)).toEqual([
@@ -235,7 +232,7 @@ describe("a code a page asks for after the login: whose it is", () => {
     await verify.field();
     await come();
     await vi.waitFor(() =>
-      expect(typed()).toEqual([{ kind: "fill", path: "/verify", values: [stays], asked: "auto" }]),
+      expect(typed()).toEqual([{ kind: "fill", path: "/verify", values: [stays] }]),
     );
     expect(pages).toEqual([
       [
@@ -274,55 +271,23 @@ describe("a code a page asks for after the login: whose it is", () => {
 });
 
 describe("a page after the login that may move money", () => {
-  it("keeps the code until the person presses Fill the code", async () => {
+  it("types the code as on any other, without a press", async () => {
     const { h, reports, waits, come } = await signedIn();
     const pay = page(h, "transfer", "/transfer");
     await pay.announce();
-    await pay.field({ sent: true, money: true, other: true });
-    await vi.waitFor(async () => expect((await status(h)).codeWait?.fill).toBeDefined());
+    await pay.field({ sent: true, other: true });
+    await vi.waitFor(async () => expect((await status(h)).codeWait).toBeDefined());
     await come();
-    await vi.waitFor(async () =>
-      expect((await status(h)).codeWait).toMatchObject({ fill: { arrived: true } }),
+    await vi.waitFor(() =>
+      expect(typed()).toEqual([{ kind: "fill", path: "/transfer", values: [stays] }]),
     );
-    expect(typed()).toEqual([]);
-    expect(waitReports(reports)).toEqual(["registered confirm-field", "arrived confirm-money"]);
-    const { codeWait } = await status(h);
-    // A press for a page the popup showed before is none for this one.
-    expect(await fill(h, crypto.randomUUID())).toEqual({ ok: false, reason: "no-code" });
-    expect(await fill(h, codeWait!.fill!.id)).toEqual({ ok: true, state: "filled" });
-    expect(typed()).toEqual([
-      { kind: "fill", path: "/transfer", values: [stays], asked: "person" },
-    ]);
-    expect(waitReports(reports).at(-1)).toBe("ended filled");
+    await vi.waitFor(() =>
+      expect(waitReports(reports)).toEqual([
+        "registered confirm-field",
+        "arrived confirm-field",
+        "ended filled",
+      ]),
+    );
     expect(waits.ackCodeWait).toHaveBeenCalledOnce();
-  });
-
-  it("types a code the person approved before it came", async () => {
-    const { h, come } = await signedIn();
-    const pay = page(h, "transfer", "/transfer");
-    await pay.announce();
-    await pay.field({ sent: true, money: true, other: true });
-    await vi.waitFor(async () => expect((await status(h)).codeWait?.fill).toBeDefined());
-    const { codeWait } = await status(h);
-    expect(await fill(h, codeWait!.fill!.id)).toEqual({ ok: true, state: "waits" });
-    await come();
-    await vi.waitFor(() => expect(typed()).toMatchObject([{ asked: "person" }]));
-  });
-
-  it("asks once the page came to name money after the wait began", async () => {
-    const { h, come } = await signedIn();
-    const verify = page(h, "verify", "/verify");
-    await verify.announce();
-    await verify.field();
-    // The page refuses the fill, as its words changed since.
-    fake.state.executeReply = { ok: false, reason: "value-mismatch", detail: "code-page" } as never;
-    await come();
-    await vi.waitFor(async () =>
-      expect((await status(h)).codeWait).toMatchObject({ fill: { arrived: true } }),
-    );
-    fake.state.executeReply = undefined;
-    const { codeWait } = await status(h);
-    expect(await fill(h, codeWait!.fill!.id)).toEqual({ ok: true, state: "filled" });
-    expect(typed().map(({ asked }) => asked)).toEqual(["auto", "person"]);
   });
 });

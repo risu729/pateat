@@ -33,14 +33,29 @@ const claimSchema = v.strictObject({
   /** The tab's top document when it was claimed; a new top document drops the claim. */
   top: v.optional(v.string()),
 });
+/**
+ * A value typed after the login on a page that may send itself with it, and would get it again
+ * at each load (ADR 0035 amendment of 2026-12-31).
+ */
+const typedSchema = v.strictObject({
+  tabId: v.number(),
+  /** The account's origin, whose next login in the tab starts anew. */
+  origin: v.string(),
+  /** The account, the page and the slots ({@link typedKey}). */
+  key: v.string(),
+  /** Of an authenticator app's code: the page the tab showed, as {@link pressedOn} names it. */
+  page: v.optional(v.string()),
+});
 const schema = v.strictObject({
   proofs: v.pipe(v.array(proofSchema), v.maxLength(100)),
   claims: v.pipe(v.array(claimSchema), v.maxLength(512)),
+  typed: v.pipe(v.array(typedSchema), v.maxLength(512)),
   presses: v.optional(v.pipe(v.array(pressClaimSchema), v.maxLength(MAX_PRESS_CLAIMS))),
 });
 type Proof = v.InferOutput<typeof proofSchema>;
 type Claim = v.InferOutput<typeof claimSchema>;
-/** One tab never holds more claims than this, so it cannot use up every other tab's. */
+type Typed = v.InferOutput<typeof typedSchema>;
+/** One tab never holds more claims, or typed values, than this, so it cannot use up every other tab's. */
 export const TAB_CLAIMS = 64;
 /** Closed master password windows remembered for one tab's pages it no longer shows. */
 export const DECLINED_KEPT = 16;
@@ -122,6 +137,8 @@ export type ConfirmWork = {
   scopeMark?: string;
   reprompted?: true;
   operation?: LoginOperation;
+  /** The operation the page was last allowed to type, so one that then leaves took its value. */
+  authorized?: LoginOperation;
   recipe?: LoginRecipe;
   /**
    * The field of the account's item that answers the question the page asks at a slot which
@@ -142,7 +159,8 @@ export type ConfirmWork = {
  * (`account`); no master password could be asked or it was not given (`reprompt`); no
  * binding for its slots (`plan`); the page's content script did not answer (`unreachable`)
  * or the step never became ready there (`not-ready`); the page's card judgement names one of
- * the step's inputs as a card's security code (`card-code`); another fill's claim (`claim`); a
+ * the step's inputs as a card's security code (`card-code`); another fill's claim (`claim`); the
+ * page may send itself with the value, which was typed there before (`typed`); a
  * value it may not use, could not read or that its inputs cannot take (`value`); its
  * authority changed meanwhile (`changed`); the page refused the delivery (`delivery`); or
  * an error (`error`). A fill that waits for its master password window or found its step
@@ -157,6 +175,7 @@ export type ConfirmStop =
   | "not-ready"
   | "card-code"
   | "claim"
+  | "typed"
   | "value"
   | "changed"
   | "delivery"
@@ -171,6 +190,7 @@ export function createConfirmState() {
     claims: [] as Claim[],
     /** Which values went to a page that only confirms the person (`identity-claims.ts`). */
     presses: [] as PressClaim[],
+    typed: [] as Typed[],
     work: new Map<number, ConfirmWork>(),
     /** Each tab's latest **Fill** press from the popup, in memory only. */
     picks: new Map<number, ConfirmPick>(),
@@ -212,6 +232,7 @@ export function createConfirmState() {
       state.proofs = parsed.output.proofs;
       state.claims = parsed.output.claims;
       state.presses = parsed.output.presses ?? [];
+      state.typed = parsed.output.typed;
       return undefined;
     })
     .catch(() => {
@@ -224,8 +245,8 @@ export async function writeConfirmState(rt: Runtime): Promise<void> {
   const state = rt.confirmFill;
   state.queue = state.queue.then(async () => {
     if (!state.healthy) throw new Error("confirmation-storage-failed");
-    const { proofs, claims, presses } = state;
-    await storage.setItem(KEY, { proofs, claims, ...(presses.length ? { presses } : {}) });
+    const { proofs, claims, typed, presses } = state;
+    await storage.setItem(KEY, { proofs, claims, typed, ...(presses.length ? { presses } : {}) });
     return undefined;
   });
   try {
@@ -253,6 +274,9 @@ export async function rememberConfirmAuthentication(rt: Runtime, metadata: Login
   const found = proofs.find((entry) => entry.id === metadata.id);
   if (found) return;
   rt.confirmFill.proofs = proofs.filter(
+    (entry) => entry.tabId !== metadata.document.tabId || entry.origin !== metadata.account.origin,
+  );
+  rt.confirmFill.typed = rt.confirmFill.typed.filter(
     (entry) => entry.tabId !== metadata.document.tabId || entry.origin !== metadata.account.origin,
   );
   if (rt.confirmFill.proofs.length >= 100) return;
@@ -395,6 +419,75 @@ export async function claimConfirm(rt: Runtime, work: ConfirmWork, key: string):
   return !work.cancelled && state.work.get(work.live.document.tabId) === work;
 }
 
+/** Names what `work` types into `slots` of its page, whichever login or press has it typed. */
+export const typedKey = ({ account, live }: ConfirmWork, slots: readonly string[]): string =>
+  JSON.stringify([
+    account.origin,
+    account.connectionId,
+    account.itemId,
+    live.document.origin,
+    live.path,
+    slots,
+  ]);
+const pageName = (origin: string, path: string) => JSON.stringify([origin, path]);
+
+/** Whether the value `key` names went into its page in the tab before. */
+export const typedBefore = (rt: Runtime, tabId: number, key: string): boolean =>
+  rt.confirmFill.typed.some((entry) => entry.tabId === tabId && entry.key === key);
+
+/**
+ * Keeps that the value `key` names goes into its page, before it does, as a page that sends
+ * itself may be gone before it answers. `known` when it was kept already, `full` when the tab
+ * has too many, so nothing may go in.
+ */
+export async function noteTyped(
+  rt: Runtime,
+  { live, account }: ConfirmWork,
+  key: string,
+  code: boolean,
+): Promise<"new" | "known" | "full"> {
+  const { typed } = rt.confirmFill;
+  const { tabId } = live.document;
+  if (typedBefore(rt, tabId, key)) return "known";
+  if (typed.length >= 512 || typed.filter((entry) => entry.tabId === tabId).length >= TAB_CLAIMS)
+    return "full";
+  // A frame's page is the one around it, whose presses alone are told.
+  const top = code ? rt.documents.get(frameKey({ tabId, frameId: 0 })) : undefined;
+  typed.push({
+    tabId,
+    origin: account.origin,
+    key,
+    ...(top ? { page: pageName(top.document.origin, top.path) } : {}),
+  });
+  await writeConfirmState(rt);
+  return "new";
+}
+
+/** Drops what {@link noteTyped} kept of a value that did not go in after all. */
+export async function forgetTyped(rt: Runtime, tabId: number, key: string): Promise<void> {
+  const state = rt.confirmFill;
+  const before = state.typed.length;
+  state.typed = state.typed.filter((entry) => entry.tabId !== tabId || entry.key !== key);
+  if (state.typed.length !== before) await writeConfirmState(rt);
+}
+
+/**
+ * The person, or their agent, pressed something on a page of the tab: the codes typed on its
+ * other pages may go in there once more, as for a second transfer after the same login. A page
+ * that sends itself and comes back without such a press gets none.
+ */
+export function pressedOn(rt: Runtime, tabId: number, origin: string, path: string): void {
+  const page = pageName(origin, path);
+  update(rt, (state) => {
+    const typed = state.typed.filter(
+      (entry) => entry.tabId !== tabId || entry.page === undefined || entry.page === page,
+    );
+    if (typed.length === state.typed.length) return false;
+    state.typed = typed;
+    return true;
+  });
+}
+
 export function confirmBusy(rt: Runtime, tabId?: number): boolean {
   return tabId === undefined ? rt.confirmFill.work.size > 0 : rt.confirmFill.work.has(tabId);
 }
@@ -484,7 +577,10 @@ function dropPick(rt: Runtime, tabId: number): void {
 }
 
 /** Runs `change` once the session state is read, and writes it only when it changed. */
-function update(rt: Runtime, change: (state: { proofs: Proof[]; claims: Claim[] }) => boolean) {
+function update(
+  rt: Runtime,
+  change: (state: { proofs: Proof[]; claims: Claim[]; typed: Typed[] }) => boolean,
+) {
   void rt.confirmFill.loaded
     .then(async () => {
       if (change(rt.confirmFill)) await writeConfirmState(rt);
@@ -519,10 +615,16 @@ export function forgetConfirmTab(rt: Runtime, tabId: number): void {
   update(rt, (state) => {
     const proofs = state.proofs.filter((entry) => entry.tabId !== tabId);
     const claims = state.claims.filter((entry) => entry.tabId !== tabId);
-    if (proofs.length === state.proofs.length && claims.length === state.claims.length)
+    const typed = state.typed.filter((entry) => entry.tabId !== tabId);
+    if (
+      proofs.length === state.proofs.length &&
+      claims.length === state.claims.length &&
+      typed.length === state.typed.length
+    )
       return false;
     state.proofs = proofs;
     state.claims = claims;
+    state.typed = typed;
     return true;
   });
 }
@@ -588,15 +690,20 @@ export function forgetConfirmProof(rt: Runtime, tabId: number, origin: string): 
 
 /**
  * Chrome replaced tab `removed` with `added` (`tabs.onReplaced`): the proofs move with the
- * login records, which move to the new tab too. The gone page's claims and outcomes go with
- * its documents.
+ * login records, which move to the new tab too, and so does what was typed on its pages. The
+ * gone page's claims and outcomes go with its documents.
  */
 export function moveConfirmTab(rt: Runtime, removed: number, added: number): void {
   cancelConfirm(rt, removed);
   dropPick(rt, removed);
   dropDocuments(rt, (key) => !key.startsWith(`${removed} `));
   update(rt, (state) => {
-    if (!state.proofs.some((entry) => entry.tabId === removed)) return false;
+    const typed = state.typed.some((entry) => entry.tabId === removed);
+    if (typed)
+      state.typed = state.typed
+        .filter((entry) => entry.tabId !== added)
+        .map((entry) => (entry.tabId === removed ? { ...entry, tabId: added } : entry));
+    if (!state.proofs.some((entry) => entry.tabId === removed)) return typed;
     const moved = new Set(
       state.proofs.flatMap((entry) => (entry.tabId === removed ? [entry.origin] : [])),
     );

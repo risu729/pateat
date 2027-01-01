@@ -36,10 +36,15 @@ const sameReference = (left: VaultFieldReference, right: VaultFieldReference) =>
       left.position === right.position &&
       left.count === right.count;
 
-/** The one slot the recipe's fill on `path` takes, if it takes exactly one. */
+/**
+ * The one slot the recipe's fill on `path` takes, if it takes exactly one; an authenticator
+ * app's code beside it is always made from the item's own key.
+ */
 export function confirmSlot(recipe: LoginRecipe, path: string): string | undefined {
   const slots = new Set(
-    confirmationSteps(recipe, path).flatMap(({ step }) => step.fields.map((field) => field.slot)),
+    confirmationSteps(recipe, path)
+      .flat()
+      .flatMap(({ step, code }) => (code ? [] : step.fields.map((field) => field.slot))),
   );
   return slots.size === 1 ? [...slots][0] : undefined;
 }
@@ -61,7 +66,7 @@ export function confirmFieldChoices(
   | { slot: string; fields: ConfirmFieldChoice[]; chosen?: VaultFieldReference; saved?: true }
   | undefined {
   const slot = confirmSlot(recipe, path);
-  if (slot === undefined || slot === "totp" || slot === "username") return undefined;
+  if (slot === undefined || slot === "username") return undefined;
   const connection = catalog.connections.find((entry) => entry.id === account.connectionId);
   const item = connection?.items.find((entry) => entry.id === account.itemId);
   if (!connection?.userId || !item) return undefined;

@@ -212,10 +212,19 @@ Under **Verification while signed in**, **Fill only** uses, in a tab Pateat
 logged you in to, the account whose Pateat login finished successfully in this
 same tab and browser session, never another account. A login under the sign-in
 pages' **Fill only**, where you pressed the buttons yourself, never enables it.
-**Off** leaves the page alone. Pateat fills only ordinary empty, untouched
-fields; buttons, authenticator app codes and fields that
-advance or submit as you type stay with you. Review the form and press its
-button yourself, except on the kinds of page below.
+**Off** leaves the page alone. Pateat fills only empty, untouched fields, from
+the page's own on-screen keys where it takes no typing. Review the form and
+press its button yourself, except on the kinds of page below.
+
+Pateat also types the code of your authenticator app there when the login item
+holds its key, and fields that send the page on as they are typed. Some pages
+send themselves as soon as a code is complete. Such a page can then approve what
+it asks for, also a transfer or an order, without another press from you. Choose
+**Off** for a site where you do not want that. Such a value goes in once for a
+page of a login; a code goes in again after you have clicked or typed on another
+page in the tab, as for your next transfer. The code may run out before you
+press the button, or turn out to be wrong. Type the new one then, or press
+**Fill** in the popup.
 
 A page that only confirms who you are is also submitted: one with a single
 field, for your password, a second password or a secret answer, whose heading or
@@ -267,11 +276,10 @@ When a verification page asks for a code sent to you by email or SMS and Pateat
 is paired with a service that receives your messages, Pateat types the code in
 once it arrives and presses nothing: check the page and send the code yourself.
 The popup shows that Pateat waits for the code, and **Stop waiting** leaves it
-to you. If the page shows an amount, or its words name a transfer, a payment, a
-deposit, a withdrawal, an order, a purchase, an application or a sale, Pateat
-fills in the code only when you press **Fill the code** in the popup. Pateat can
-miss such words, for example in a picture or in another language, so always read
-what a code approves before you send it. Pateat can also miss the code on your
+to you. This is the same on a page that moves money, such as a transfer, a
+payment or an order, so always read what a code approves before you send it. A
+page that sends itself once the code is complete needs no press from you. Pateat
+can miss the code on your
 first visit, when the site sends it before its page says so; type it yourself
 then. Codes in embedded forms, as a card payment's, stay with you.
 

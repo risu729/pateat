@@ -56,12 +56,12 @@ const always = () => true;
 describe("a page's choices", () => {
   it("are its checkboxes by their labels' pictures, though the boxes are clipped away", () => {
     show(boxes());
-    expect(pageChoices(document)).toEqual({ names, money: false, started: false });
+    expect(pageChoices(document)).toEqual({ names, started: false });
   });
 
   it("are its pictures, but none in a link", () => {
     show(gallery());
-    expect(pageChoices(document)).toEqual({ names, money: false, started: false });
+    expect(pageChoices(document)).toEqual({ names, started: false });
   });
 
   it("are checkboxes by their labels' words, and by their own name", () => {
@@ -89,13 +89,55 @@ describe("a page's choices", () => {
     expect(pageChoices(document)?.names).toEqual(names);
   });
 
-  it("say so where money may move", () => {
+  it("are read by their pictures alone where money may move", () => {
     show(boxes().replace("<h1>One-time password", "<h1>Transfer"));
-    expect(pageChoices(document)).toMatchObject({ money: true });
-    show(boxes([...names, "Transfer limit"]));
-    expect(pageChoices(document)).toMatchObject({ money: true });
+    expect(pageChoices(document)?.names).toEqual(names);
     show(boxes(names, "<p>Total: $25.00</p>"));
-    expect(pageChoices(document)).toMatchObject({ money: true });
+    expect(pageChoices(document)?.names).toEqual(names);
+    show(boxes(names, "<p>Total: $25.00</p>").replace(image("Kite"), "Kite"));
+    expect(pageChoices(document)).toBeUndefined();
+  });
+
+  it.each([
+    "Transfer limit",
+    "$25.00",
+    "1,000 円",
+    "holder@mail.example",
+    "Account 12345",
+    "１２３-４５６７",
+    "1 2 3 4 5",
+    "123 - 4567",
+    "123\u20104567",
+    "holder＠mail.example",
+    "ご注文の商品",
+    "お振込先",
+    "25 EUR",
+  ])("are none where one is named %s", (name) => {
+    show(boxes([...names, name]));
+    expect(pageChoices(document)).toBeUndefined();
+    // Nor where the page chooses by words and says nothing of money.
+    show(boxes([...names, "Kettle"]).replace(image("Kettle"), name));
+    expect(pageChoices(document)).toBeUndefined();
+  });
+
+  it("are read by their pictures where a button beside them moves money", () => {
+    const transfer = (html: string) => html.replace('value="Verify"', 'value="Transfer now"');
+    show(transfer(boxes()));
+    expect(pageChoices(document)?.names).toEqual(names);
+    show(transfer(boxes()).replace(image("Kite"), "Kite"));
+    expect(pageChoices(document)).toBeUndefined();
+  });
+
+  it("are not read by a picture's name where the checkbox itself says another", () => {
+    show(
+      boxes(names, "<p>Total: $25.00</p>").replace('id="c0"', 'id="c0" aria-label="Person One"'),
+    );
+    expect(pageChoices(document)).toBeUndefined();
+  });
+
+  it("are read with a short number in a name", () => {
+    show(boxes([...names, "Room 1234"]));
+    expect(pageChoices(document)?.names).toHaveLength(names.length + 1);
   });
 
   it.each([
@@ -156,7 +198,7 @@ describe("rows of choices", () => {
     show(`<form onsubmit="return false"><h4>Choose what your one-time code names.</h4>
       <div>${list}</div><div><label><input type="checkbox" checked>Remember this browser</label></div>
       <button>Go</button></form>`);
-    expect(pageChoices(document)).toEqual({ names, money: false, started: false });
+    expect(pageChoices(document)).toEqual({ names, started: false });
   });
   it("leave out a picture that stands apart", () => {
     const all = rows(5, `<div class="logo">${image("Our bank")}</div>`);
@@ -198,6 +240,12 @@ describe("choosing", () => {
     draw();
     expect(await chooseHere(document, names, [1, 4], always)).toBe(true);
     expect(ticked()).toEqual(["c1", "c4"]);
+  });
+
+  it("ticks them where the page shows an amount", async () => {
+    show(boxes(names, "<p>Total: $25.00</p>"));
+    expect(await chooseHere(document, names, [1], always)).toBe(true);
+    expect(ticked()).toEqual(["c1"]);
   });
 
   it("chooses nothing of other names, after the person chose, or once it may not", async () => {

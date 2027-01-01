@@ -82,27 +82,14 @@ const shownOf = (wait: SentCodeWait): CodeWaitShown => ({
   ...shownKind(wait),
   expires: wait.handle.expires,
   ...offerOf(wait),
-  ...fillOf(wait),
 });
 
 /**
- * The fill a page after the login that may move money asks the person for (ADR 0035 amendment
- * of 2026-12-25), until they press it: `arrived` once the code came.
- */
-function fillOf({ confirm }: SentCodeWait): Pick<CodeWaitShown, "fill"> {
-  if (!confirm?.field?.money || confirm.field.approved) return {};
-  return {
-    fill: { id: confirm.field.fillId, ...(confirm.held ? { arrived: true as const } : {}) },
-  };
-}
-/**
- * Whether the wait holds a code that came: until the person presses **Fill the code**, or
- * until the page after the login's mailed link asks for it (`kept`).
+ * Whether the wait holds a code that came, until the page after the login's mailed link asks
+ * for it (`kept`).
  */
 const holds = (wait: SentCodeWait): boolean =>
-  !wait.first &&
-  !wait.ended &&
-  (wait.confirm?.held !== undefined || (wait.kept === true && Date.now() < wait.handle.expires));
+  !wait.first && !wait.ended && wait.kept === true && Date.now() < wait.handle.expires;
 
 /** Whether the person sees the wait and can stop it: it waits, or holds a code that came. */
 export const sentCodeOpen = (wait: SentCodeWait): boolean => sentCodeWaits(wait) || holds(wait);
@@ -249,7 +236,7 @@ export async function sentCodeNotice(
  * service at once, so no later source is claimed for it, and the held request ends. The
  * login's fill then reads `stopped` and ends `challenge`, leaving the code's page to the
  * person: at once while it holds the wait, else when it reaches that page. The wait of a page
- * after a login ends, also once it holds a code for the person's press, which is dropped.
+ * after a login ends.
  */
 export function stopSentCode(rt: Runtime, tabId: number): CodeWaitStopResponse {
   const wait = waitOf(rt, tabId);

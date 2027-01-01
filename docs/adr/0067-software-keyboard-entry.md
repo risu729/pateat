@@ -446,9 +446,10 @@ fills run anew in each document, with no guard like a login's
 until the account locks. So the worker refuses their keys for fields of the same
 page in the same tab when any fill pressed them in the last 10 minutes
 (`mayPressKeys`, an agent's choice). The person can still choose the account in
-the popup, which starts a login. A code sent to the person has its own rule for
-being typed once. What stays: a page that submits by itself at the last key does
-so before the person reviews a form that **Fill only** filled.
+the popup, which starts a login, and on a page after the login press **Fill**
+there, which fills that one document once. A code sent to the person has its own
+rule for being typed once. What stays: a page that submits by itself at the last
+key does so before the person reviews a form that **Fill only** filled.
 
 **What still holds.** The input must take the value in the first place, by its
 type and length, so a password never goes into an input that shows it. The page

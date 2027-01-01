@@ -48,7 +48,7 @@ export interface ConfirmCodeField {
   sent: boolean;
   /** The page shows an amount or names a transfer, a payment or an order. */
   money: boolean;
-  /** Its code comes from an authenticator app, which no page after the login is given. */
+  /** Its code comes from an authenticator app, so no code sent to the person goes in. */
   app?: true;
 }
 
@@ -195,7 +195,7 @@ export function buttonsBeside(field: HTMLInputElement): HTMLElement[] {
 /**
  * Whether the page of a code `field` may move money: it shows an amount, or its title,
  * headings, the words near the field or a button beside it name a transfer, a payment, an
- * order, a withdrawal or a sale. Its code then waits for the person's press in the popup.
+ * order, a withdrawal or a sale. No login starts at such a page (ADR 0049).
  */
 const movesMoney = (field: HTMLInputElement) =>
   pageShowsAmount(field.ownerDocument) ||

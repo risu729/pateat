@@ -4,6 +4,7 @@ import { senderDocumentOrigin } from "../../messaging/sender";
 import { observedPath } from "../../observation/path";
 import { pageMoneySchema } from "../wire";
 import { siteOf } from "./steps";
+import { pressedOn } from "./confirm-state";
 import type { Runtime } from "./state";
 import type { Sender } from "./types";
 
@@ -66,6 +67,7 @@ export function pageMoneyMessage(
   const page = pageMoney && topPage(sender);
   if (!page) return Promise.resolve();
   const { path, signs, pressed, back } = report.output;
+  if (pressed) pressedOn(rt, page.tabId, page.origin, path);
   return rt.vars.loaded.then(() =>
     loginSites(rt, page.tabId).size
       ? pageMoney.reported(page.tabId, {
