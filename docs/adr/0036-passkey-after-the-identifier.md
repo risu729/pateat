@@ -830,8 +830,11 @@ Known limits:
 Status: chosen by an agent, within the owner's decisions of 2026-11-17 (a
 watched login types the item's authenticator code) and of 2026-12-31 (a page
 that only confirms the person by their passkey passes by itself,
-[#2635](https://github.com/risu729/pateat/issues/2635)); implemented. Tests
-only, not seen on a real site.
+[#2635](https://github.com/risu729/pateat/issues/2635)); implemented.
+Seen on one real site, the one of the issue, in Lustret on 2027-01-01 with
+version 0.15.1 (08:54 UTC): the login answered its passkey, the page that opened
+after it got its button pressed once, and the next page was the one behind it
+3 seconds later. With 0.15.0 (08:26 UTC) the button was not pressed.
 
 **Problem.** A login with a stop just past its plan's last step answers the
 passkey there. Its next page was then read, but no handler of the recipe was
