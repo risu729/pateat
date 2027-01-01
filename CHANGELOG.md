@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/risu729/pateat/compare/v0.15.0...v0.15.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **login:** enter the next pages after a passkey answered at its stop ([#2660](https://github.com/risu729/pateat/issues/2660)) ([f00dd40](https://github.com/risu729/pateat/commit/f00dd4093b3eab708ccfebf592174b345c9085ff)), refs [#2635](https://github.com/risu729/pateat/issues/2635)
+
 ## [0.15.0](https://github.com/risu729/pateat/compare/v0.14.0...v0.15.0) (2027-01-01)
 
 
