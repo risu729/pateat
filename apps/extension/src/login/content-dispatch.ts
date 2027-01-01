@@ -133,11 +133,13 @@ export function createContentListener(context: ContentSession) {
       if (inputs.some((input) => siteValue(window, input) !== undefined))
         return inputs.length === targets.length ? { named: sharedSiteValue(window, inputs) } : {};
       const [password] = onlyInputs(beside);
-      const codeInputs = onlyInputs(codes);
+      const codeInputs = onlyInputs(codes) as HTMLElement[];
       const secret = password ?? codeInputs[0];
       if (!secret || !siteUntouched(window)) return {};
       // Where the code was mailed, the address is the one it went to (amendment of 2027-01-01).
-      if (!password && codeFieldSource(secret as HTMLElement) !== "authenticator") return undefined;
+      // A form may keep a hidden code input beside its password.
+      const asked = codeInputs.filter((input) => input === secret || visible(input));
+      if (asked.some((input) => codeFieldSource(input) !== "authenticator")) return undefined;
       const named = shownSecretAccount(document, secret, codeInputs);
       return named === undefined ? undefined : { named };
     };

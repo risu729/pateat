@@ -239,11 +239,22 @@ describe("the address a page shows beside its code (ADR 0028 amendment of 2027-0
   });
 });
 
-it("reads the address beside a password whose form keeps a hidden code input", async () => {
-  document.body.innerHTML = page("b@example.com", '<input id="code" style="display:none">');
-  expect(
-    await ask(accounts, 6_000, false, "beside", { codes: [{ by: "id", value: "code" }] }),
-  ).toEqual({ ok: true, index: 1 });
+describe("a password whose form has a code input too", () => {
+  const askBoth = () =>
+    ask(accounts, 6_000, false, "beside", { codes: [{ by: "id", value: "code" }] });
+
+  it("reads the address where the code input is hidden", async () => {
+    document.body.innerHTML = page("b@example.com", '<input id="code" style="display:none">');
+    expect(await askBoth()).toEqual({ ok: true, index: 1 });
+  });
+
+  it("picks none where the code it shows was mailed to the address", async () => {
+    document.body.innerHTML = page(
+      "",
+      `<p>We sent a code to b@example.com</p><input id="code" autocomplete="one-time-code">`,
+    );
+    expect(await askBoth()).toEqual({ ok: false, spent: true });
+  });
 });
 
 /** Microsoft's list: a row for each remembered account, then the one for another account. */

@@ -1240,10 +1240,11 @@ shown alone, now:
   pressed (`codeStart` `step-totp`): nothing is typed or pressed where the page
   says that the code approves something other than a sign-in, shows an amount in
   the code's form, the headings or the words at the field (rule 2), or says that
-  it sent the code to the person (`code-sent`). The page is then left to the
-  person. Nor is a code typed into an input that holds something, or where the
-  page's header or navigation shows another account, which ends the login with
-  no switch pressed (rule 5).
+  it sent the code to the person (`code-sent`). The code is then left to the
+  person, and a refused press ends the login as failed (amendment of
+  2026-12-24). Nor is a code typed into an input that holds something, or where
+  the page's header or navigation shows another account, which ends the login
+  with no switch pressed (rule 5).
 
 Three parts of rules 1 and 2 do not hold here, since the layout was learned from
 the page and logins already start at such steps: a page that names no source for
