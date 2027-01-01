@@ -113,6 +113,17 @@ describe("passkeyPage", () => {
       expect(pressed(page({ other: `<button>${text}</button>` }))).toBe("VERIFY");
     },
   );
+  it.each([
+    ["Question Mark", "VERIFY"],
+    ["question-mark icon", "VERIFY"],
+    ["Question", undefined],
+    ["Security question", undefined],
+    ["Question market", undefined],
+  ])("takes an icon named %s for a help icon only when it says so", (name, text) => {
+    const icon = `<svg width="20" height="20"><title>${name}</title><rect width="9" height="9"/></svg>`;
+    const other = `<div>${icon}<span>Try another way?<span role="button">See options</span></span></div>`;
+    expect(pressed(page({ other }), "Verify your identity")).toBe(text);
+  });
   it.each(["Time remaining: 4:59", "This page expires in 4:59", "有効期限：４分５９秒"])(
     "takes %s in an alert for no error",
     (time) => {

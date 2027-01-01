@@ -45,9 +45,12 @@ function asksForPasskey(raw: string): boolean {
 const mayAsk =
   /verify|confirm|authenticat|continue|next|proceed|ok|pass\s?key|パスキー|確認|認証|続|次へ|進む/iu;
 
-/** Another way to confirm the person, which the button may start, as by sending a code. */
+/**
+ * Another way to confirm the person, which the button may start, as by sending a code. "Question
+ * mark" is only the name of a help icon.
+ */
 const anotherMethod =
-  /\b(?:codes?|otp|sms|texts?|messages?|push|e-?mails?|calls?|cards?|notifications?|one[\s-]?time|links?|photos?|questions?|will\s+be\s+sent)\b|コード|番号を(?:お|ご)?送|送信され|(?:認証|確認|暗証)番号|メール|メッセージ|sms|電話|カード|通知|ワンタイム|リンク|撮影|質問/iu;
+  /\b(?:codes?|otp|sms|texts?|messages?|push|e-?mails?|calls?|cards?|notifications?|one[\s-]?time|links?|photos?|questions?(?![\s-]?marks?\b)|will\s+be\s+sent)\b|コード|番号を(?:お|ご)?送|送信され|(?:認証|確認|暗証)番号|メール|メッセージ|sms|電話|カード|通知|ワンタイム|リンク|撮影|質問/iu;
 const passkeyWords = /\bpass\s?keys?\b|パスキー/iu;
 /** A passkey that is only one of the ways, so that the button may start another. */
 const amongOthers =
