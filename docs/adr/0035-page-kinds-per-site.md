@@ -4884,9 +4884,11 @@ Known limits:
 - When the page changes between the worker's answer and the press, it is not
   pressed, and not tried again.
 - A link followed before the worker knows the page that holds it, or before the
-  login is confirmed, leads to a page that is left to the person, and the
-  passkey asked for there goes to the browser. Where the vault answers slowly,
-  this can last some seconds after the page shows.
+  login is confirmed, leads to a page that is left to the person. Where the
+  worker did not know the page, Pateat does not answer the passkey asked for
+  there either: it goes to the browser, or is refused at once in a managed
+  browser. Where the vault answers slowly, this can last some seconds after the
+  page shows.
 
 ## Amendment 2026-12-31: every value but a card's goes in without a press
 
