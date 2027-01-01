@@ -1310,12 +1310,13 @@ but took longer, as for its images or a tracker, ended the login `left-origin`
 then counted as one after a login of Pateat: none was confirmed by a passkey, a
 birth date or a code ([ADR 0035](0035-page-kinds-per-site.md)).
 
-This fits what was seen at Qantas on 2027-01-01 at 09:52 UTC in the owner's
-Chrome ([#2635](https://github.com/risu729/pateat/issues/2635)): the login
-ended `left-origin` on `www.qantas.com`, which greeted the member, after 10.5
-seconds of the site's own time. Two logins there on 2026-12-25, with 4.1 and 7.9
-seconds, ended `authenticated`. The reason is only in that browser's log, which
-was not read, so it is not proven.
+This was found while looking into Qantas
+([#2635](https://github.com/risu729/pateat/issues/2635)): a login there ended
+`left-origin` on 2027-01-01 at 09:52 UTC in the owner's Chrome, on
+`www.qantas.com`, which greeted the member, after 10.5 seconds of the site's own
+time. With this change a login there ended `authenticated` at 11:47 UTC, after
+11.8 seconds. What kept "VERIFY" from being pressed was another cause
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2027-01-01-a-handler-beside-a-signed-in-marker)).
 
 **Decision.** While a page of the login's own site (the same registrable domain)
 loads, its readings no longer count toward the five, until 30 seconds after the

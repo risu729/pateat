@@ -1910,7 +1910,9 @@ the item's username, compared just before it (`pressShowsOther`, also with a
 read-only field beside the button that shows the account), and with no
 account switch: another account ends it `wrong-account` with nothing pressed.
 The page's passkey request is answered with the item's passkey. After a finished
-login such a page counts as a logout; it never ends a watched or stopped one. A
+login such a page counts as a logout, unless a signed-in marker shows on it too
+([ADR 0049 amendment of 2027-01-01](adr/0049-start-at-a-later-step.md#amendment-2027-01-01-a-handler-beside-a-signed-in-marker));
+it never ends a watched or stopped one. A
 ready handler does not hold back the offers of a page without inputs, so a page
 whose start is refused is offered as before
 ([ADR 0049 amendment of 2026-12-19](adr/0049-start-at-a-later-step.md#amendment-2026-12-19-a-start-at-a-passkey-handler)).

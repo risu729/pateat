@@ -957,7 +957,10 @@ The agent's choices, not part of the card:
   signed-in marker or the judge, which were never delayed. It does not apply
   while an account switch from the popup runs or waits for its login page (ADR
   0063), nor while the tab holds an account picked for another login; a pick of
-  the login being corrected is corrected too.
+  the login being corrected is corrected too. Since 2027-01-01 a
+  `passkey` or `totp` handler that shows there beside a signed-in marker
+  corrects nothing
+  ([ADR 0049](0049-start-at-a-later-step.md#amendment-2027-01-01-a-handler-beside-a-signed-in-marker)).
 - What the completion already did stays: the login record sent to the service
   (ADR 0055) and the revision's first result code (ADR 0019) keep
   `authenticated`, since the service takes one record per report and has no way

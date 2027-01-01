@@ -77,6 +77,10 @@ releases a stopped one. Amended on 2026-12-24 by
 [ADR 0049](0049-start-at-a-later-step.md#amendment-2026-12-24-a-start-at-a-code-handler)
 (owner, 14:59 UTC): so does a `sent-code` or `totp` handler shown alone, but
 only after a login that ended `authenticated`, confirmed, in another document.
+Amended on 2027-01-01 by
+[ADR 0049](0049-start-at-a-later-step.md#amendment-2027-01-01-a-handler-beside-a-signed-in-marker)
+(an agent's choice): a `passkey` or `totp` handler beside one of the recipes'
+signed-in markers is no logout.
 
 Amended on 2026-12-25 by
 [ADR 0029](0029-local-sign-in-state.md#amendment-a-failure-sign-no-longer-ends-the-login-2026-12-25)
