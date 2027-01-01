@@ -1474,8 +1474,8 @@ handler ([ADR 0027](0027-per-account-login-routes.md)), and runs its steps:
 - It is entered from the login's own loop, never beside another step of it.
 - The popup no longer offers the page's fields from then on. When the person
   pressed the popup's **Fill** for that page while the window asked, that
-  stands: the login then fills and presses nothing there, as one page would
-  otherwise get two values.
+  stands, also when it failed: the login then fills and presses nothing there,
+  as one page would otherwise get two values.
 - A value the person typed into the input meanwhile is replaced, as before, and
   is now sent too: they gave the master password for the linked one.
 
