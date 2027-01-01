@@ -4801,9 +4801,15 @@ did not press it. Once an agent pressed the button, the passkey was answered
 
 The owner decided on 2026-12-31 (13:16 UTC): **the identity check passes by
 itself with the passkey used for the login**, so both the press and the answer
-after it are Pateat's. The rule is one for every site. A passkey that a page
-asks for with no press at all is still handed on; that is another question. The
-details below were chosen by an agent.
+after it are Pateat's. The rule is one for every site. The details below were
+chosen by an agent.
+
+A passkey that a page after the login asks for with no press at all is still
+handed on. The owner decided so on 2027-01-01 (09:51 UTC), over answering on
+pages that a link opened and over answering everywhere but on a transfer or an
+order. No real site that asks so is known, while a harmful script on a site
+could get an answer with nobody there. When a site turns up that stops this way,
+answering only on pages that a link opened is the option to look at again.
 
 **Which page** (`apps/extension/src/page/passkey-page.ts`). It is read with the
 rules and words of the page with a field, so an amount, an error, a CAPTCHA or a
