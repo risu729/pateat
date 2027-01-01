@@ -116,6 +116,7 @@ export async function stopBeforePassword(rt: Runtime, run: Execution): Promise<v
       passkey: true,
       request: true,
       requestAt: bridged,
+      stopPath: page?.path,
     });
     run.answeredAt = bridged;
   } else if (parked) {
@@ -128,6 +129,7 @@ export async function stopBeforePassword(rt: Runtime, run: Execution): Promise<v
       passkey: true,
       request: true,
       requestAt: deliveredAt,
+      stopPath: page?.path,
     });
     const item = {
       connectionId: run.metadata.account.connectionId,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   laterStartSteps,
   parseLoginRecipe,
@@ -71,6 +71,7 @@ describe("a passkey button that leads to a step asking for the account (ADR 0060
     fake.state.signs = undefined;
     fake.state.loaded = true;
     fake.state.ambiguous = new Set();
+    fake.state.appCode = new Set();
   });
   // The path, steps and budgets of both layouts as stored for the site (2026-11-18).
   const SIGN_IN = "/auth/member/oauth";
@@ -355,9 +356,7 @@ describe("a passkey button that leads to a step asking for the account (ADR 0060
     expect(executed()).toEqual(["click:SIGN IN WITH PASSKEY", "fill:memberId", "click:CONTINUE"]);
     expect(passwordRead(h)).toBe(false);
   });
-  it("types the item's code on the code page that step learned", async () => {
-    vi.useFakeTimers();
-    const { h } = start([{ ...form, revision: 4 }, learned()], discoverable);
+  const withCode = (h: ReturnType<typeof start>["h"]) => {
     const original = h.store.handle.getMockImplementation()!;
     h.store.handle.mockImplementation(async () => {
       const response = await original();
@@ -373,6 +372,11 @@ describe("a passkey button that leads to a step asking for the account (ADR 0060
     h.fields.mockImplementation(async ({ fieldId }) =>
       fieldId === "login.totp-code" ? "012345" : "1234567",
     );
+  };
+  it("types the item's code on the code page that step learned", async () => {
+    vi.useFakeTimers();
+    const { h } = start([{ ...form, revision: 4 }, learned()], discoverable);
+    withCode(h);
     shows(startPage, undefined, () => {
       fake.state.present = new Set(["code", "CONFIRM"]);
     });
@@ -380,6 +384,155 @@ describe("a passkey button that leads to a step asking for the account (ADR 0060
     await until(() => executed().length === 5);
     expect(executed().slice(2)).toEqual(["click:CONTINUE", "fill:code", "click:CONFIRM"]);
     expect(passwordRead(h)).toBe(false);
+  });
+  // ADR 0036 amendment of 2027-01-01.
+  describe("once the passkey was answered at its stop", () => {
+    const MEMBER = "/auth/member/secureprofile";
+    const again = { by: "text" as const, value: "Use your passkey" };
+    const app = { by: "text" as const, value: "Use authenticator app" };
+    /** The step with ways to sign in on its own page too. */
+    const ways = () =>
+      identifierStep({
+        revision: 4,
+        handlers: [
+          { kind: "passkey", path: SIGN_IN, target: again },
+          { kind: "authenticator", path: SIGN_IN, target: app },
+          {
+            kind: "totp",
+            path: SIGN_IN,
+            field: target("code"),
+            target: { by: "text", value: "CONFIRM" },
+          },
+        ],
+      });
+    const answered = async (step = learned()) => {
+      vi.useFakeTimers();
+      const { h } = start([{ ...form, revision: 4 }, step], discoverable);
+      withCode(h);
+      shows(startPage, undefined, () => answeredByBridge(h)());
+      expect(await h.hello()).toEqual({ ok: true });
+      await until(() => status()?.[0]?.["submissions"] === 3);
+      return h;
+    };
+    const page = (shown: string[], path = SIGN_IN) => {
+      fake.state.present = new Set(shown);
+      fake.state.observedPath = path;
+    };
+    /** The page as a new document of the tab. */
+    const opens = (h: Awaited<ReturnType<typeof answered>>, shown: string[], path: string) => {
+      page(shown, path);
+      fake.state.pageUrl = `${origin}${path}`;
+      void h.hello({ documentId: "next-document", url: `${origin}${path}` }, false);
+    };
+    it.each([
+      ["in place", false],
+      ["in a new document", true],
+    ])("presses the learned button of the page it leads to once, %s", async (_label, loads) => {
+      const h = await answered();
+      if (loads) opens(h, ["VERIFY"], MEMBER);
+      else page(["VERIFY"], MEMBER);
+      await until(() => executed().length === 4);
+      expect(executed().at(-1)).toBe("click:VERIFY");
+      expect(status()![0]).toMatchObject({
+        handlers: [{ index: 0, start: 2 }],
+        stopAt: 3,
+        stepCount: 3,
+        // One more than the button's: the answer spent the one the stop keeps.
+        maxSubmissions: 5,
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(executed()).toHaveLength(4);
+      expect(passwordRead(h)).toBe(false);
+    });
+    /** The account's name in the page's header, as some sites show it before the sign-in. */
+    const named = (shown: string[]) => {
+      fake.state.signs = {
+        password: false,
+        code: false,
+        captcha: false,
+        invalid: false,
+        alert: false,
+        username: true,
+      };
+      fake.state.extracted = {
+        "signed-in": {
+          ok: true,
+          observation: {
+            version: 1,
+            origin,
+            path: SIGN_IN,
+            language: "en",
+            complete: true,
+            candidates: shown.map((value, index) => ({
+              id: `c${index}`,
+              role: "button",
+              target: { by: "text", value },
+              label: value,
+            })),
+          },
+        },
+      };
+    };
+    it.each(
+      [
+        ["the passkey's button", [again.value]],
+        ["another way beside it", [again.value, app.value]],
+        ["another way alone", [app.value]],
+        ["a code field beside it", [again.value, "code", "CONFIRM"]],
+      ].flatMap(([label, shown]) => [
+        { label: `${label as string}, in place`, shown: shown as string[], loads: false },
+        { label: `${label as string}, in a new document`, shown: shown as string[], loads: true },
+      ]),
+    )("leaves the page that may still exchange the answer alone: $label", async (given) => {
+      const h = await answered(ways());
+      named(given.shown);
+      if (given.loads) opens(h, given.shown, SIGN_IN);
+      else page(given.shown);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(executed()).toHaveLength(3);
+      // The name beside the button is no sign-in.
+      expect(status()![0]).toMatchObject({ state: "watching", outcome: "challenge" });
+    });
+    it.each(["synthetic-document", "next-document"])(
+      "presses nothing after a restart, which forgets where it answered (%s)",
+      async (documentId) => {
+        await answered();
+        // The stopped worker runs no more.
+        vi.clearAllTimers();
+        const { query } = fake.browser.tabs;
+        fake.browser.tabs.query = async () => [{ id: 1 }] as never;
+        onTestFinished(() => void (fake.browser.tabs.query = query));
+        const { h } = start([{ ...form, revision: 4 }, learned()], discoverable);
+        page(["VERIFY"], MEMBER);
+        fake.state.pageUrl = `${origin}${MEMBER}`;
+        void h.hello({ documentId, url: fake.state.pageUrl }, false);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(executed()).toHaveLength(3);
+        expect(status()![0]).toMatchObject({ state: "watching", outcome: "challenge" });
+      },
+    );
+    it("types the item's code on the page that asks for it in its place", async () => {
+      await answered(ways());
+      page(["code", "CONFIRM"]);
+      await until(() => executed().length === 5);
+      expect(executed().slice(3)).toEqual(["fill:code", "click:CONFIRM"]);
+    });
+    it("types it in a new page too, once the login is watched", async () => {
+      const h = await answered();
+      page([again.value, "memberId", "CONTINUE"]);
+      await until(() => status()?.[0]?.["state"] === "watching", 120_000);
+      fake.state.signs = {
+        password: false,
+        code: true,
+        captcha: false,
+        invalid: false,
+        alert: false,
+      };
+      fake.state.appCode = new Set(["code"]);
+      opens(h, ["code", "CONFIRM"], SIGN_IN);
+      await until(() => executed().length === 5);
+      expect(executed().slice(3)).toEqual(["fill:code", "click:CONFIRM"]);
+    });
   });
   it("answers the conditional request the step makes after Continue with the item", async () => {
     vi.useFakeTimers();

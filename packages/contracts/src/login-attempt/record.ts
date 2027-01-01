@@ -1,6 +1,8 @@
 import type { LoginAttemptMetadata } from "./metadata";
 import type { LoginAttemptEvent } from "./events";
 import {
+  answeredAtStop,
+  handlerSubmissions,
   leftOrigin,
   leftFrame,
   maySignIn,
@@ -305,8 +307,11 @@ export function record(
       };
     case "HANDLER": {
       // After an effect step the handler's steps follow it; at a stop, with nothing in
-      // flight, they go in at the stop step itself (ADR 0036).
-      const start = context.operationId === undefined ? context.stepIndex : context.stepIndex + 1;
+      // flight or after a passkey answered there, they go in at the stop itself (ADR 0036).
+      const start =
+        context.operationId === undefined || answeredAtStop(context)
+          ? context.stepIndex
+          : context.stepIndex + 1;
       return {
         handlers: [
           ...context.handlers,
@@ -327,7 +332,7 @@ export function record(
         stepCount: context.stepCount + event.steps,
         ...(context.failureShown ? { runsUntil: start + event.steps } : {}),
         ...(event.codeBy ? { codeBy: event.codeBy } : {}),
-        maxSubmissions: context.maxSubmissions + event.effects,
+        maxSubmissions: context.maxSubmissions + handlerSubmissions(context, event.effects),
         document: event.document,
         operationId: undefined,
         operationKind: undefined,

@@ -18,6 +18,7 @@ import {
 } from "@pateat/contracts";
 import { type Execution, type DetailWait } from "./types";
 import { stopsPastPlan } from "./attempt-state";
+import { codesAfterAnswer } from "./answered-stop";
 import { parkedOn } from "./passkey";
 import { asksPasskey, observe, passkeyStepAnswered } from "./reconcile";
 import { handlerOrder, codeFieldOf, markerProof, autoSubmitted } from "./steps";
@@ -598,8 +599,7 @@ export async function enterHandler(
   // password looks the same, also before it draws that input: a login that may type one goes
   // on to it, and enters the link page once the page, loaded, has shown none for as long as a
   // next page must show its own (ADR 0092 amendment of 2026-12-25). So does one with a stop
-  // just past its plan, for the password or the passkey its stop is for (ADR 0036): a request
-  // made since the step, one parked on this path at any time or one answered since the step.
+  // just past its plan (ADR 0036): a request made or answered since, or one parked on this path.
   const linkShown = shown.some((entry) => entry.handler.kind === "link");
   if ((typesPassword || stopsPastPlan(run.metadata)) && linkShown) {
     const reading = await readSignInState(rt, run);
@@ -616,6 +616,9 @@ export async function enterHandler(
     if (!run.linkPage || Date.now() - run.linkPage.since < CONTINUATION_STABLE_MS)
       shown = shown.filter((entry) => entry.handler.kind !== "link");
   } else delete run.linkPage;
+  const enterable = await codesAfterAnswer(rt, run, path, shown);
+  if (!Array.isArray(enterable)) return enterable;
+  shown = enterable;
   if (!shown.length) {
     for (const { index, handler } of observable) {
       const check = observed.checks?.[offsets.get(index) ?? 0];

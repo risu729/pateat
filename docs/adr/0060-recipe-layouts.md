@@ -497,8 +497,7 @@ login took the `password` route instead.
   `password` or a TOTP code, and end with an `advance`
   (`identifierLayoutAfter`). Generation derives a click's `advance` from a page
   whose filled fields are all identifiers and that shows no password or code
-  input beside them. Once the login is watched without having answered a
-  passkey at its stop, it may still type the item's TOTP
+  input beside them. Once the login is watched it may still type the item's TOTP
   into a page that asks for an authenticator app's code, as any watched login
   may
   ([ADR 0027 amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)).
@@ -809,8 +808,7 @@ password filled before it. At the stop itself only a `passkey` handler is
 entered, before the page's request was answered. A login could already hold such
 handlers, when the judge added one while it ran.
 
-**Limit.** A handler that shows after the answer at the stop is left to the
-person, as before. So a login that leads straight to the page with "VERIFY" ends
-there as `challenge`. Opened after the login, that page is passed by
-[ADR 0035](0035-page-kinds-per-site.md)'s rule for a page that confirms the
-person by their passkey.
+A handler that shows after the answer at the stop was left to the person, so a
+login that led straight to the page with "VERIFY" ended there. Since
+[ADR 0036's amendment of the same day](0036-passkey-after-the-identifier.md#amendment-handlers-after-the-answer-at-the-stop-2027-01-01)
+such a handler is entered.

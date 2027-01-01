@@ -109,6 +109,59 @@ export function registerPasswordStopContinuations({
       expect(transitionLoginAttempt(stopped, { type: "STOP_JUDGING" })).toEqual(stopped);
     });
 
+    // ADR 0036 amendment of 2027-01-01.
+    it("enters a handler at that stop after the passkey was answered there, with its budget", () => {
+      const coded: LoginRecipe = {
+        ...identifier,
+        handlers: [
+          { kind: "totp", path: "/signin", field: id("code"), target: id("confirm") },
+          { kind: "passkey", path: "/signin", target: id("use-key") },
+        ],
+      };
+      const answered = transitionLoginAttempt(transitionLoginAttempt(advancedPast(), continued), {
+        type: "STOP_ANSWERED",
+        operationId: "answer-one",
+      });
+      const code = { type: "HANDLER", handler: 0, steps: 2, effects: 1, document: top } as const;
+      const watched = transitionLoginAttempt(
+        answered,
+        { type: "OBSERVED", result: "challenge", document: top },
+        1000,
+      );
+      expect(watched.state).toBe("watching");
+      for (const from of [answered, watched]) {
+        const entered = transitionLoginAttempt(from, code);
+        expect(entered).toMatchObject({
+          state: "ready",
+          stepIndex: 2,
+          stepCount: 4,
+          stopAt: 4,
+          submissions: 2,
+          // The code's own, and one more kept: the answer spent the one before.
+          maxSubmissions: 5,
+          handlers: [{ index: 0, start: 2 }],
+        });
+        expect(parseAttemptMetadata(entered)).toEqual(entered);
+        expect(nextLoginOperation(entered, coded, top, "code-one", 1000)).toMatchObject({
+          step: { kind: "fill" },
+        });
+        expect(
+          nextLoginOperation({ ...entered, stepIndex: 3 }, coded, top, "code-two", 1000),
+        ).toMatchObject({ step: { kind: "click", target: id("confirm") } });
+        // The same page never gets it twice.
+        expect(transitionLoginAttempt({ ...entered, stepIndex: 4 }, code)).toMatchObject({
+          stepIndex: 4,
+          stepCount: 4,
+        });
+      }
+      // No room for both: it is left to the person.
+      const full = { ...answered, maxSubmissions: 11 };
+      expect(transitionLoginAttempt(full, code)).toEqual(full);
+      expect(transitionLoginAttempt({ ...full, maxSubmissions: 10 }, code)).toMatchObject({
+        maxSubmissions: 12,
+      });
+    });
+
     it("goes on from the final advance to the stop, where no step is", () => {
       const awaiting = advancedPast();
       expect(awaiting).toMatchObject({

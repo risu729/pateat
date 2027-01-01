@@ -4,7 +4,9 @@ import { type LoginAttemptMetadata, parseAttemptMetadata } from "./metadata";
 import type { LoginAttemptEvent } from "./events";
 import { record } from "./record";
 import {
+  answeredAtStop,
   beforeStop,
+  handlerSubmissions,
   operationMatches,
   stepBudget,
   valueRejected,
@@ -495,11 +497,14 @@ function createLoginAttemptMachine() {
           context.operationEffect === "submit") &&
         !context.handlers.some((entry) => entry.index === event.handler) &&
         context.handlers.length < MAX_ENTERED_HANDLERS &&
-        // A handler shown after the stop is left to the person (ADR 0036).
-        beforeStop(context, context.stepIndex) &&
-        context.stepIndex < context.stepCount &&
+        // At a stop that stands for the password's step, the page may still show its form, so
+        // a handler shown after the answer is left to the person. Just past the plan's last
+        // step it is a page after the sign-in (ADR 0036 amendment of 2027-01-01).
+        ((beforeStop(context, context.stepIndex) && context.stepIndex < context.stepCount) ||
+          (answeredAtStop(context) && stopsPastPlan(context))) &&
         context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
-        context.maxSubmissions + event.effects <= MAX_ATTEMPT_SUBMISSIONS &&
+        context.maxSubmissions + handlerSubmissions(context, event.effects) <=
+          MAX_ATTEMPT_SUBMISSIONS &&
         sameScope(context.document, event.document),
       // Between a code's fill and the click after it, or with the fill still unanswered:
       // an entered handler's first step, or a route step's (`routeStep`); the page's own
@@ -549,7 +554,8 @@ function createLoginAttemptMachine() {
         !context.handlers.some((entry) => entry.index === event.handler) &&
         context.handlers.length < MAX_ENTERED_HANDLERS &&
         context.stepCount + event.steps <= MAX_ATTEMPT_STEPS &&
-        context.maxSubmissions + event.effects <= MAX_ATTEMPT_SUBMISSIONS &&
+        context.maxSubmissions + handlerSubmissions(context, event.effects) <=
+          MAX_ATTEMPT_SUBMISSIONS &&
         sameScope(context.document, event.document),
       // At the stop, with nothing in flight: a `passkey` handler shown beside the stop
       // step's password field goes in before it, as after an effect step (ADR 0036).
