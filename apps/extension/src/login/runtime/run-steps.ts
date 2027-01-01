@@ -303,7 +303,8 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
       // disabled button, whose page then replaces it (ADR 0018 amendment of 2026-11-03).
       const revealing = !onList && replaceableClick(rt, run, upcoming);
       // A passkey button shown disabled until the identifier is typed gets it first, with
-      // the recipe's leading fills (ADR 0027 amendment of 2026-12-11).
+      // the recipe's leading fills (ADR 0027 amendment of 2026-12-11), or only after its wait
+      // when they leave out a password (amendment of 2027-01-01).
       if (!onList && (await typeIdentifierFirst(rt, run))) continue;
       if (!current(rt, run) || run.metadata.state !== "ready") return;
       // Only the tab's own page takes a password in an input marked `new-password` (ADR

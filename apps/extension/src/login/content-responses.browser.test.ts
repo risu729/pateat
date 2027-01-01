@@ -144,3 +144,29 @@ test("tells that the page took the pressed button out, though one of its text is
   document.querySelector("main")!.innerHTML = button;
   expect(replacedPressed(context)).toBe(true);
 });
+
+test("tells that the page took out the passwords shown at the press, though the button stays", () => {
+  const password = "<input type='password' aria-label='Password'>";
+  const view = (fields: string) => {
+    document.body.innerHTML = `<main><div>${fields}</div><button type='button'>Passkey</button></main>`;
+    context = session();
+    watchResponses(context, location.hostname, document.querySelector("button")!);
+    return { fields: document.querySelector("div")!, context };
+  };
+  const swapped = view(`<input aria-label='Name'>${password}`);
+  // A page that only disables its form while it asks its server keeps the field.
+  document.querySelector("button")!.disabled = true;
+  document.querySelectorAll("input").forEach((input) => (input.disabled = true));
+  expect(replacedPressed(swapped.context)).toBe(false);
+  // So does one that draws its form anew meanwhile.
+  swapped.fields.innerHTML = `<input aria-label='Name'>${password}`;
+  expect(replacedPressed(swapped.context)).toBe(false);
+  swapped.fields.innerHTML = "<input aria-label='Name'>";
+  expect(replacedPressed(swapped.context)).toBe(true);
+  // No password showed at the press, so none went.
+  for (const fields of ["<input aria-label='Name'>", `<p hidden>${password}</p>`]) {
+    const other = view(fields);
+    other.fields.innerHTML = "";
+    expect(replacedPressed(other.context)).toBe(false);
+  }
+});

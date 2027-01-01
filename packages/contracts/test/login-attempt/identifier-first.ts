@@ -13,7 +13,7 @@ import { loginAttemptMachine } from "../../src/login-attempt/machine";
 import type { LoginAttemptEvent } from "../../src/login-attempt/events";
 import type { LoginRecipe } from "../../src/login/route-schema";
 import type { LoginStep } from "../../src/login/targets";
-import { identifierFirstSteps } from "../../src/login/routes";
+import { identifierFirstFills, identifierFirstSteps } from "../../src/login/routes";
 import type { LoginAttemptTestContext } from "./context";
 
 /**
@@ -52,18 +52,46 @@ export function registerIdentifierFirst({
       const twice = { ...button, steps: [identifier, identifier, choosePassword] };
       expect(identifierFirstSteps(twice)).toBe(2);
     });
+    it("leaves the password out of a step that fills it beside the account", () => {
+      const branch = { slot: "branch", target: id("branch") };
+      const password = { slot: "password", target: id("password") };
+      const both = {
+        ...identifier,
+        fields: [branch, { slot: "username", target: id("account") }, password],
+      } as LoginStep;
+      const whole = {
+        ...button,
+        slots: ["branch", "username", "password"],
+        steps: [both, identifier, choosePassword],
+      } as LoginRecipe;
+      // No fill after the one that left the password out.
+      expect(identifierFirstFills(whole)).toEqual([
+        { ...identifier, fields: [branch, { slot: "username", target: id("account") }] },
+      ]);
+      const attempt = transitionLoginAttempt(started({ recipe: whole }), event());
+      expect(nextLoginOperation(attempt, whole, top, "fill-one")?.step).toEqual(
+        identifierFirstFills(whole)[0],
+      );
+      // After a fill of the account alone, such a step is left to the password route.
+      expect(identifierFirstFills({ ...whole, steps: [identifier, both, choosePassword] })).toEqual(
+        [identifier],
+      );
+      // A field typed by an on-screen keypad or by single characters is no plain identifier.
+      const keypad = { ...both, fields: [{ ...branch, keypad: {} }, password] };
+      expect(identifierFirstFills({ ...whole, steps: [keypad] } as never)).toEqual([]);
+    });
     it.each<[string, Partial<LoginRecipe>]>([
       ["has no passkey button", { passkey: undefined }],
       ["is passkey-only", { passkeyOnly: true }],
       ["starts with a click", { steps: [choosePassword, identifier] }],
       [
-        "fills the password",
+        "fills the password alone",
         {
-          slots: ["username", "password"],
+          slots: ["password"],
           steps: [
             {
               ...identifier,
-              fields: [...identifier.fields, { slot: "password", target: id("password") }],
+              fields: [{ slot: "password", target: id("password") }],
             } as LoginStep,
             choosePassword,
           ],

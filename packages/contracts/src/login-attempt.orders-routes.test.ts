@@ -35,10 +35,12 @@ it(
   () => {
     const { states, types, failures } = walk(
       { ...recipe, passkey: { path: "/login", target: { by: "id", value: "passkey" } } },
-      { facts, routes: true, focused: true },
+      // Its button may wait for the identifier that the first step fills beside the password
+      // (ADR 0027 amendment of 2027-01-01), on either route: 123,606 states.
+      { facts, routes: true, focused: true, maxStates: 150_000 },
     );
     expect(failures).toEqual([]);
-    expect(states).toBeGreaterThan(12500);
-    expect(types).toContain("ROUTE");
+    expect(states).toBeGreaterThan(60_000);
+    for (const type of ["ROUTE", "IDENTIFIER_FIRST"]) expect(types).toContain(type);
   },
 );

@@ -101,7 +101,8 @@ if (location.search === '?unattended') window.pending = window.request({ challen
  * 2026-12-25); with `?refused&asks` the page then asks for a passkey all the same, with
  * options Pateat leaves to the browser. With `?opens` the page first shows a view with a
  * password whose passkey button can be pressed at once and only opens the view above (ADR
- * 0027 amendment of 2026-12-30).
+ * 0027 amendment of 2026-12-30); with `?opens&reuses` that view's button is the element
+ * that was pressed (amendment of 2027-01-01).
  */
 export const identifierPasskeyPageHtml = (
   allow: string,
@@ -121,9 +122,16 @@ if (new URLSearchParams(location.search).has('opens')) {
     '<button type="button" disabled>Sign in</button><button id="opener" type="button">Sign in with a passkey</button>';
   document.getElementById('opener').addEventListener('click', () => {
     window.evidence.opened = (window.evidence.opened ?? 0) + 1;
+    const opener = document.getElementById('opener');
     app.innerHTML = asking;
+    // A page may draw the next view's button with the element that was pressed.
+    if (new URLSearchParams(location.search).has('reuses')) {
+      opener.id = 'passkey';
+      opener.disabled = true;
+      document.getElementById('passkey').replaceWith(opener);
+    }
     listen();
-  });
+  }, { once: true });
 } else listen();
 function listen() {
 const account = document.getElementById('account');

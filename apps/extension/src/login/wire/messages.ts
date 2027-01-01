@@ -297,7 +297,7 @@ export const titleReplySchema = v.strictObject({
 /**
  * What a document answers to `login.responses`: no `quietMs` without an error, and whether
  * the page changed since the press or may ask for a passkey unseen (`changedSincePress`), or
- * took the pressed button out (`replacedPressed`).
+ * took the pressed button, or the password inputs beside it, out (`replacedPressed`).
  */
 export const responsesReplySchema = v.strictObject({
   ok: v.literal(true),

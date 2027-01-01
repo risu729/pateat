@@ -105,12 +105,16 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
       if (step.kind === "click" && step.target.value === button.value) answered?.();
     };
   };
-  function start(identifierField: "username" | "password" = "username", recipes = [layout()]) {
+  function start(
+    identifierField: "username" | "password" = "username",
+    recipes = [layout()],
+    more: SavedLoginBinding["slots"] = [],
+  ) {
     const reports: LoginReport[] = [];
     const binding: SavedLoginBinding = {
       ...savedBinding,
       recipeId: recipes[0]!.id,
-      slots: [{ slot: "username", field: identifierField }],
+      slots: [{ slot: "username", field: identifierField }, ...more],
     };
     const h = harness(
       { bindings: [binding] },
@@ -182,6 +186,48 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
     await until(() => executed().length === 2);
     expect(executed()).toEqual(["fill:account", `click:${button.value}`]);
     expect(named(reports)).toHaveLength(1);
+  });
+  /** A login whose recipe fills the account and the password in one step. */
+  const startWhole = () =>
+    start(
+      "username",
+      [
+        layout({
+          slots: ["username", "password"],
+          steps: [
+            {
+              kind: "fill",
+              path: SIGN_IN,
+              fields: [
+                { slot: "username", target: target("account") },
+                { slot: "password", target: target("secret") },
+              ],
+              effect: "prepare",
+            },
+            { kind: "click", path: SIGN_IN, target: target("sign-in"), purpose: "submit" },
+          ],
+        }),
+      ],
+      [{ slot: "password", field: "password" }],
+    );
+  it("waits for a button beside the password before it types the account alone", async () => {
+    vi.useFakeTimers();
+    const { h } = startWhole();
+    shows(true, () => void h.login.passkeyAnswered(1, origin, "login.example"));
+    const waited: string[][] = [];
+    const show = fake.state.awaitReply!;
+    fake.state.awaitReply = (readiness) => {
+      if (executed().length === 0)
+        waited.push(
+          (readiness as unknown as { targets: { value: string }[] }).targets.map((t) => t.value),
+        );
+      return show(readiness);
+    };
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 2);
+    expect(waited).toContainEqual([button.value]);
+    expect(executed()).toEqual(["fill:account", `click:${button.value}`]);
+    expect(secretRead(h)).toBe(false);
   });
   it("presses a button that can be pressed without typing anything", async () => {
     vi.useFakeTimers();
@@ -320,6 +366,21 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
       ).toEqual(["identifier-first"]);
     });
 
+    // As Saison Asset Management's page on 2027-01-01 (#2364): the recipe was learned from the
+    // password view, so one step fills the account and the password.
+    it("types the identifier without the password of the same step", async () => {
+      vi.useFakeTimers();
+      let h: ReturnType<typeof start>["h"];
+      opensView(() => h);
+      h = startWhole().h;
+      await h.hello();
+      await until(() => executed().length >= 3);
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(executed()).toEqual([passkeyClick, "fill:account", passkeyClick]);
+      expect(status()?.[0]).toMatchObject({ route: "passkey", identifierFirst: 1 });
+      expect(secretRead(h)).toBe(false);
+    });
+
     it.each([
       ["the page asked for a passkey", (h) => h.login.passkeyAsked(1, origin, false)],
       ["the pressed button stays", () => (fake.state.responses = {})],
@@ -328,6 +389,8 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
         () => (fake.state.responses = { replaced: true, changed: true }),
       ],
       ["its button can be pressed", () => (fake.state.disabled = new Set())],
+      ["the identifier's field is gone", () => fake.state.present!.delete("account")],
+      ["the identifier's field is disabled too", () => fake.state.disabled.add("account")],
     ] as [string, (h: ReturnType<typeof start>["h"]) => unknown][])(
       "types nothing when %s",
       async (_name, happens) => {
@@ -342,6 +405,8 @@ describe("a passkey button that waits for the identifier (ADR 0027)", () => {
         await until(() => executed().length === 1);
         await vi.advanceTimersByTimeAsync(20_000);
         expect(executed()).toEqual([passkeyClick]);
+        // Nor does it give up the press for a fill it waits to type.
+        expect(status()?.[0]).not.toHaveProperty("identifierFirst");
       },
     );
 

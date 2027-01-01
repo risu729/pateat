@@ -466,33 +466,39 @@ export function identifierLayoutAfter(button: LoginRecipe, layout: LoginRecipe):
   );
 }
 /**
- * How many of the recipe's `password` route steps (variant 0) a `passkey` login runs before
- * its click on the passkey button when the button shows but cannot be pressed yet, as one a
- * site keeps disabled until the account identifier is typed (`IDENTIFIER_FIRST`, ADR 0027
+ * The steps of the recipe's `password` route (variant 0) a `passkey` login runs before its
+ * click on the passkey button when the button shows but cannot be pressed yet, as one a site
+ * keeps disabled until the account identifier is typed (`IDENTIFIER_FIRST`, ADR 0027
  * amendment of 2026-12-11): the variant's leading `fill` steps on the button's path that
  * prepare only (no effect, software keyboard or chosen characters) and fill neither the
- * `password` nor a TOTP code. None (0) on a recipe without a button, with alternatives or
- * passkey-only. Whether the account's binding reads a secret into them is the runtime's to
- * check.
+ * `password` nor a TOTP code. When the first step fills those beside the identifier, it is
+ * the only one, without those fields (amendment of 2027-01-01). None on a recipe without a
+ * button, with alternatives or passkey-only. Whether the account's binding reads a secret
+ * into them is the runtime's to check.
  */
-export function identifierFirstSteps(recipe: LoginRecipe): number {
+export function identifierFirstFills(recipe: LoginRecipe): LoginStep[] {
   const button = recipe.passkey;
-  if (!button || recipe.alternatives !== undefined || recipe.passkeyOnly === true) return 0;
-  const steps = passwordVariants(recipe)[0]?.steps ?? [];
-  const identifier = (step: LoginStep) =>
-    step.kind === "fill" &&
-    step.path === button.path &&
-    loginStepEffect(step) === "prepare" &&
-    step.fields.every(
-      (field) =>
-        field.slot !== "password" &&
-        field.slot !== TOTP_HANDLER_SLOT &&
-        field.keypad === undefined &&
-        field.characters === undefined,
+  if (!button || recipe.alternatives !== undefined || recipe.passkeyOnly === true) return [];
+  const fills: LoginStep[] = [];
+  for (const step of passwordVariants(recipe)[0]?.steps ?? []) {
+    if (step.kind !== "fill" || step.path !== button.path || loginStepEffect(step) !== "prepare")
+      break;
+    const fields = step.fields.filter(
+      (field) => field.slot !== "password" && field.slot !== TOTP_HANDLER_SLOT,
     );
-  const after = steps.findIndex((step) => !identifier(step));
-  return after === -1 ? steps.length : after;
+    if (
+      fields.length === 0 ||
+      fields.some((field) => field.keypad !== undefined || field.characters !== undefined)
+    )
+      break;
+    if (fields.length < step.fields.length) return fills.length ? fills : [{ ...step, fields }];
+    fills.push(step);
+  }
+  return fills;
 }
+/** How many steps those are (`identifierFirstFills`), which an attempt records. */
+export const identifierFirstSteps = (recipe: LoginRecipe): number =>
+  identifierFirstFills(recipe).length;
 /**
  * The route a new login takes (ADR 0027), in the owner's order: `passkey` when the item
  * holds a discoverable passkey and the recipe has the route's button, or the start page

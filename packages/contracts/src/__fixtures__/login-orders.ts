@@ -31,7 +31,10 @@ import type { LoginDocument } from "../login/account";
 // route's steps) are built from the walk's recipes as the runtime builds them, so the
 // steps after them are walked too; the guards still see each in every state.
 
-/** More states than this means a guard stopped bounding the attempt. */
+/**
+ * More states than this, or than a larger walk's own `maxStates`, means a guard stopped
+ * bounding the attempt.
+ */
 const MAX_STATES = 60_000;
 
 export const page: LoginDocument = {
@@ -122,6 +125,8 @@ export type WalkStart = {
    * operation other than the one in flight, which every guard refuses alike.
    */
   focused?: boolean;
+  /** For a walk known to reach more states than `MAX_STATES`. */
+  maxStates?: number;
   /**
    * Sends a failure shown in a focused walk too: its mark stays for the rest of the attempt
    * (ADR 0029 amendment of 2026-12-25), so it doubles the states of any walk.
@@ -834,6 +839,7 @@ export function exploreLogin(
     return steps;
   };
   const types = new Set<string>();
+  const { maxStates = MAX_STATES } = start;
   const failures: { broken: string[]; events: AttemptEvent[] }[] = [];
   const queue = [first];
   for (let index = 0; index < queue.length && failures.length < 3; index += 1) {
@@ -859,8 +865,8 @@ export function exploreLogin(
       if (!reached.has(nextKey)) {
         reached.set(nextKey, { event, from: state });
         queue.push(next);
-        if (reached.size > MAX_STATES) {
-          failures.push({ broken: [`more than ${MAX_STATES} states`], events: path(next) });
+        if (reached.size > maxStates) {
+          failures.push({ broken: [`more than ${maxStates} states`], events: path(next) });
           return { states: reached.size, types, failures };
         }
       }
