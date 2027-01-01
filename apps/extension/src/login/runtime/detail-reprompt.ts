@@ -105,7 +105,7 @@ export async function enterUnlocked(rt: Runtime, run: Execution): Promise<void> 
         rt.detailOffers.set(tabId, offer);
     }
     if (!current(rt, run)) return;
-    if (entered()) await quietly(rt, () => saveSession(rt));
+    await quietly(rt, () => saveSession(rt));
     if (handled) return;
   }
   // Not awaited: it only fills, and the login goes on watching meanwhile.
