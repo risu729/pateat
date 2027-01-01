@@ -183,6 +183,8 @@ In the owner's Chrome the page opened after the login and was not pressed, on
 2027-01-01 at 09:53 UTC with version 0.15.1 and at 11:48 UTC with 0.16.0: the
 login's recipe knew the page's button, so the page was taken for a logout
 ([ADR 0049](0049-start-at-a-later-step.md#amendment-2027-01-01-a-handler-beside-a-signed-in-marker)).
+Nor was it at 12:56 UTC with 0.16.1: its help icon is named "Question Mark",
+which was read as another way to confirm the person, by a question.
 
 Amended again on 2026-12-31 by the owner (13:13 UTC,
 [below](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)):
@@ -4813,7 +4815,9 @@ Known limits:
 ## Amendment 2026-12-31: a page that confirms the person by their passkey
 
 Implemented. Tested in Chromium, in the runtime and in a managed browser on
-synthetic pages only; not yet tried on a real site.
+synthetic pages only. On the page of the issue, opened in Lustret on 2027-01-01
+after a login, the reading below finds the button; the press there is not yet
+seen.
 
 Qantas shows a page before the member's details that says "Verify it's you with
 your Passkey" and waits for a press of its one button, "VERIFY"
@@ -4847,7 +4851,8 @@ field, all of these hold:
 - The passkey is not only one of the ways ("you can also use a passkey",
   「パスキーも使えます」), and no heading, title or sentence names another, as a
   code, an SMS, a mail, a notification, a link, a call, a card or a question:
-  the button may start that one, and a code would be sent.
+  the button may start that one, and a code would be sent. The names of pictures
+  count too, but "question mark" only names a help icon.
 - Exactly one button only confirms or goes on ("Verify", "Continue", 確認する),
   alone or with the passkey named in it (「パスキーで認証する」). The words are
   a list of what a button may say, not of what it may not, so "Sign with

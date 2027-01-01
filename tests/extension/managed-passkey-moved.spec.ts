@@ -56,7 +56,8 @@ const confirm = html(
   <p>Your browser will prompt you to verify with a passkey.</p>
   <p>You have <span id="left">300</span> seconds remaining.</p>
   <button type="button" id="verify">VERIFY</button>
-  <p>Try another way? <span role="button" tabindex="0">See options</span></p></main>
+  <div><svg width="20" height="20"><title>Question Mark</title><circle cx="10" cy="10" r="9"/></svg>
+  Try another way? <span role="button" tabindex="0">See options</span></div></main>
   <output id="answer"></output><script>
     const id = new Uint8Array(${JSON.stringify([...Buffer.from(credentialId, "base64url")])});
     const left = document.querySelector("#left");
