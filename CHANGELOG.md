@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/risu729/pateat/compare/v0.14.0...v0.15.0) (2027-01-01)
+
+
+### Features
+
+* **extension:** fill codes after a login without asking, on every page ([#2656](https://github.com/risu729/pateat/issues/2656)) ([2a1db61](https://github.com/risu729/pateat/commit/2a1db61e4ee5091886b17a06ad1d3d2367ddcd00))
+* **extension:** press the button after the pictures that a mail names ([#2659](https://github.com/risu729/pateat/issues/2659)) ([8f01d87](https://github.com/risu729/pateat/commit/8f01d872a321c5f5194ee517851710677bed654e))
+
+
+### Bug Fixes
+
+* **deps:** update dependency lucide-react to v1.98.0 ([#2657](https://github.com/risu729/pateat/issues/2657)) ([f963adf](https://github.com/risu729/pateat/commit/f963adf47f542935c898e41d0f96ad88a1ad0bf0))
+* **deps:** update recludat to v1.27.9 ([#2654](https://github.com/risu729/pateat/issues/2654)) ([74867a0](https://github.com/risu729/pateat/commit/74867a0234306f95d7559feb3e3eeaef23a63ce8))
+* **login:** go on after a passkey button once the step learned a later page ([#2658](https://github.com/risu729/pateat/issues/2658)) ([b7fe758](https://github.com/risu729/pateat/commit/b7fe758bbae9b76470fde3d0c9ea790ca698e661))
+
 ## [0.14.0](https://github.com/risu729/pateat/compare/v0.13.2...v0.14.0) (2026-12-31)
 
 
