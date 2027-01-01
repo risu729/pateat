@@ -2583,10 +2583,10 @@ records its route. A recipe may have a start-page `passkey` route, one click on
 the start page's passkey sign-in button; it is taken first when the item has a
 discoverable passkey. After the click, once the button is gone and the start
 page of another layout of the recipe that asks for the account first shows on
-the button's path (one that fills identifier slots only, has no handlers and
-ends with an `advance`), the login goes on with that layout's steps, stops just
-past them and answers the page's passkey request there with its item, as a stop
-of ADR 0036 does, never typing a password or continuing the recipe
+the button's path (one that fills identifier slots only and ends with an
+`advance`), the login goes on with that layout's steps, stops just past them and
+answers the page's passkey request there with its item, as a stop of ADR 0036
+does, never typing a password or continuing the recipe
 ([ADR 0060 amendment of 2026-11-18](adr/0060-recipe-layouts.md#amendment-2026-11-18-a-passkey-button-that-leads-to-a-step-asking-for-the-account)).
 Before the click, a button that shows but cannot be pressed (`not-clickable`, as
 one kept `disabled` until the account is typed), observed once before its wait

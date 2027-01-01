@@ -491,13 +491,16 @@ login took the `password` route instead.
 - **The layout the button leads to (agent's choice, details beyond the card):**
   another layout of the same recipe, of its revision or a newer one, starting on
   the button's path, with no passkey button of its own, no alternatives, no
-  handlers and no passkey-only start, whose steps fill at least one slot, none
-  of them `password` or a TOTP code, and end with an `advance`
+  handlers (until the
+  [amendment of 2027-01-01](#amendment-2027-01-01-the-step-after-a-passkey-button-may-have-handlers))
+  and no passkey-only start, whose steps fill at least one slot, none of them
+  `password` or a TOTP code, and end with an `advance`
   (`identifierLayoutAfter`). Generation derives a click's `advance` from a page
   whose filled fields are all identifiers and that shows no password or code
-  input beside them. The switch takes over no handler of that layout; once the
-  login is watched it may still type the item's TOTP into a page that asks for
-  an authenticator app's code, as any watched login may
+  input beside them. Once the login is watched without having answered a
+  passkey at its stop, it may still type the item's TOTP
+  into a page that asks for an authenticator app's code, as any watched login
+  may
   ([ADR 0027 amendment of 2026-11-17](0027-per-account-login-routes.md#amendment-2026-11-17-where-a-code-comes-from)).
   The account's plan on that layout's `password` route must pass, for the
   login's own account, and its binding must read no secret into the page: no
@@ -769,3 +772,45 @@ more onto that newer revision while the judged route is unchanged there
 - Recipes generated on the device keep only their head, so a judgement there
   still needs the head's revision. So does a return from an identity provider
   ([ADR 0026](0026-sign-in-through-identity-providers.md)).
+
+## Amendment 2027-01-01: the step after a passkey button may have handlers
+
+Status: a fix by an agent, within the owner's decision of 2026-11-18 above and
+the request of 2026-12-31 that Qantas passes by itself
+([#2635](https://github.com/risu729/pateat/issues/2635)); implemented.
+
+**Problem.** Since 2026-12-31 at 13:19 UTC no login at Qantas got past the
+passkey button from the form that shows the PIN. Seen on 2027-01-01 at 07:03 UTC
+in Lustret on 0.14.0: Pateat pressed "SIGN IN WITH PASSKEY", the page asked for
+the membership number, and nothing was typed there.
+
+The rule above accepts only a layout without handlers. The step's layout had
+none until a login on 2026-12-31 at 13:18 UTC was still being checked when the
+member's page opened. The judge read that page, and the recipe's revisions 3 and
+4 added to the step's layout:
+
+```json
+"handlers": [{ "kind": "passkey", "path": "/auth/member/secureprofile", "target": { "by": "text", "value": "VERIFY" } }],
+"completion": [{ "target": { "by": "text", "value": "Back to My Profile" } }]
+```
+
+So what the recipe learned about a later page stopped every later login at its
+first step.
+
+**Decision.** `identifierLayoutAfter` no longer asks whether the layout has
+handlers. The rest of the rule stays.
+
+After "CONTINUE", the login enters these handlers as any login without a
+password does (ADR 0036): a code page that shows then gets the item's code, or a
+linked detail is filled, a PIN linked from a custom field included. What it must
+not do stays out of reach, since a login with a stop types no password: a
+`password` handler is never pressed, and a button that has a code sent needs a
+password filled before it. At the stop itself only a `passkey` handler is
+entered, before the page's request was answered. A login could already hold such
+handlers, when the judge added one while it ran.
+
+**Limit.** A handler that shows after the answer at the stop is left to the
+person, as before. So a login that leads straight to the page with "VERIFY" ends
+there as `challenge`. Opened after the login, that page is passed by
+[ADR 0035](0035-page-kinds-per-site.md)'s rule for a page that confirms the
+person by their passkey.

@@ -306,6 +306,81 @@ describe("a passkey button that leads to a step asking for the account (ADR 0060
     });
     expect(passwordRead(h)).toBe(false);
   });
+  // As Qantas's recipe since 2026-12-31 at 13:19 UTC (revision 4): a page after the sign-in,
+  // opened while the login still ran, was judged and taught the step's layout its "VERIFY"
+  // button and the signed-in marker, and no later login got past the button (ADR 0060
+  // amendment of 2027-01-01). The password choice and the code page are added here.
+  const learned = () =>
+    identifierStep({
+      revision: 4,
+      handlers: [
+        {
+          kind: "passkey",
+          path: "/auth/member/secureprofile",
+          target: { by: "text", value: "VERIFY" },
+        },
+        { kind: "password", path: SIGN_IN, target: { by: "text", value: "Use PIN" } },
+        {
+          kind: "totp",
+          path: SIGN_IN,
+          field: target("code"),
+          target: { by: "text", value: "CONFIRM" },
+        },
+      ],
+      completion: [{ target: { by: "text", value: "Back to My Profile" } }],
+    });
+  it("goes on with a step that learned its later pages since", async () => {
+    vi.useFakeTimers();
+    const { h } = start([{ ...form, revision: 4 }, learned()], discoverable);
+    shows(startPage, undefined, () => answeredByBridge(h)());
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(
+      () => status()?.[0]?.["state"] === "reconciling" && status()?.[0]?.["submissions"] === 3,
+    );
+    expect(executed()).toEqual(["click:SIGN IN WITH PASSKEY", "fill:memberId", "click:CONTINUE"]);
+    expect(status()![0]).toMatchObject({ route: "password", layout: STEP, stopAt: 2 });
+    expect(passwordRead(h)).toBe(false);
+  });
+  it("never presses the password choice that step learned", async () => {
+    vi.useFakeTimers();
+    const { h } = start([{ ...form, revision: 4 }, learned()], discoverable);
+    // The page offers the PIN after Continue and asks for no passkey.
+    shows(startPage, undefined, () => {
+      fake.state.present = new Set(["Use PIN"]);
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => status()?.[0]?.["state"] === "watching");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(status()![0]).toMatchObject({ outcome: "challenge", layout: STEP });
+    expect(executed()).toEqual(["click:SIGN IN WITH PASSKEY", "fill:memberId", "click:CONTINUE"]);
+    expect(passwordRead(h)).toBe(false);
+  });
+  it("types the item's code on the code page that step learned", async () => {
+    vi.useFakeTimers();
+    const { h } = start([{ ...form, revision: 4 }, learned()], discoverable);
+    const original = h.store.handle.getMockImplementation()!;
+    h.store.handle.mockImplementation(async () => {
+      const response = await original();
+      if (response.ok)
+        response.catalog.connections[0]!.items[0]!.fields.push({
+          id: "login.totp-code",
+          label: "Verification code",
+          name: null,
+          kind: "otp",
+        } as never);
+      return response;
+    });
+    h.fields.mockImplementation(async ({ fieldId }) =>
+      fieldId === "login.totp-code" ? "012345" : "1234567",
+    );
+    shows(startPage, undefined, () => {
+      fake.state.present = new Set(["code", "CONFIRM"]);
+    });
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => executed().length === 5);
+    expect(executed().slice(2)).toEqual(["click:CONTINUE", "fill:code", "click:CONFIRM"]);
+    expect(passwordRead(h)).toBe(false);
+  });
   it("answers the conditional request the step makes after Continue with the item", async () => {
     vi.useFakeTimers();
     const { h } = start([form, identifierStep()], discoverable);
