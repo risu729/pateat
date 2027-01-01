@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/risu729/pateat/compare/v0.16.0...v0.16.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **login:** keep the login on a page that asks for the passkey once more ([#2679](https://github.com/risu729/pateat/issues/2679)) ([cbb16ef](https://github.com/risu729/pateat/commit/cbb16efce052a1955395bcfbdaab3d5c0f5ad0fc))
+* **login:** type the identifier a passkey view asks for, without its step's password ([#2678](https://github.com/risu729/pateat/issues/2678)) ([a1d34ab](https://github.com/risu729/pateat/commit/a1d34abd48e4f0ac008a72d18508cd2424f84a8e))
+
 ## [0.16.0](https://github.com/risu729/pateat/compare/v0.15.1...v0.16.0) (2027-01-01)
 
 
