@@ -3259,6 +3259,10 @@ the login item's, and keeps the link for the tab, saved only once the login ends
 watch ran out, unless the page asks for another detail, changed or refused the
 value, shows a CAPTCHA or keeps the button disabled, or the login only fills
 ([ADR 0061 amendment of 2027-01-01](adr/0061-personal-details-during-a-login.md#amendment-2027-01-01-fill-goes-on-with-the-login)).
+A login that stopped with `detail-reprompt` enters the handler itself, out of
+its watch, once the vault took the master password
+(`apps/extension/src/login/runtime/detail-reprompt.ts`;
+[amendment](adr/0061-personal-details-during-a-login.md#amendment-2027-01-01-a-login-goes-on-after-its-own-master-password-question)).
 A link whose value the site refused, as when the login is rejected or the
 handler's page shows again, is removed. Only the detail sent last is refused, as
 the site went on after the others (`lastPressed`), and one refused in a private

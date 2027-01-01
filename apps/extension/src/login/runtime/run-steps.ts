@@ -47,6 +47,7 @@ import { askedAfterAll, wentOnWithoutButton } from "./passkey-unasked";
 import { stopBeforePassword } from "./stop";
 import { orPasskeyFirst, passkeyDeclined, pressPasskeyFirst } from "./passkey-first";
 import { allowed, DELIVERY_CHECK_MS, mayRead } from "./plan-2";
+import { driveUnlocked, enterUnlocked } from "./detail-reprompt";
 import { submittedByPage, codeSubmitted } from "./handlers";
 import { listOf, listReadiness, listUsernames, listButtons, showsNow } from "./markers";
 import { waitFor } from "./reconcile";
@@ -131,7 +132,10 @@ export async function drive(rt: Runtime, run: Execution): Promise<void> {
     // So is a page that showed something after its judged page described nothing, and a
     // code page the watched document swapped in place. So is the result of a passkey step the
     // page did meanwhile (ADR 0034 amendment of 2026-12-26).
-    if (
+    // First comes a detail whose master password the vault took meanwhile (ADR 0061 amendment
+    // of 2027-01-01).
+    if (current(rt, run) && run.unlocked) void driveUnlocked(rt, run).catch(() => undefined);
+    else if (
       current(rt, run) &&
       (run.passkeyTaken || routedHere(run) || describedHere(run) || changedHere(run))
     )
@@ -196,6 +200,9 @@ export async function runSteps(rt: Runtime, run: Execution): Promise<void> {
   // settles and is read, they may type and submit it themselves (ADR 0092 amendments of
   // 2026-12-24 and 2026-12-25).
   watchPersonsTyping(rt, run);
+  // The detail whose master password the vault took (ADR 0061 amendment of 2027-01-01).
+  if (run.unlocked) await enterUnlocked(rt, run);
+  if (!current(rt, run)) return;
   if (run.metadata.state === "watching") {
     await watchPage(rt, run, routed || described || changed);
     // A `totp` handler the watch entered runs now (ADR 0027 amendment of 2026-11-17).

@@ -615,21 +615,25 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
       );
       h.recipes.recipe.mockResolvedValue(phoneRecipe);
       expect(await h.hello()).toEqual({ ok: true });
-      await vi.waitFor(() => expect(phoneReads(h)).toHaveLength(1));
+      await vi.waitFor(() => expect(phoneReads(h).length).toBeGreaterThan(0));
       expect(askMasterPassword).toHaveBeenCalledOnce();
-      expect(handlerReports(report)).toEqual([[0, "detail", "detail-reprompt"]]);
-      return h;
+      return { h, report };
     }
 
     it.each([memo, "下4桁 5678", "5678"])(
       "is not filled without a link when its field holds %j",
       async (value) => {
-        const h = await verified(value);
+        const { h, report } = await verified(value);
         // Time for a fill that would follow the read.
         await new Promise((resolve) => {
           setTimeout(resolve, 100);
         });
         expect(popupFills()).toEqual([]);
+        expect(detailFills()).toEqual([]);
+        expect(handlerReports(report)).toEqual([
+          [0, "detail", "detail-reprompt"],
+          [0, "detail", "detail-unlinked"],
+        ]);
         expect(fake.state.session["pateat.login-pending-details.v1"] ?? []).toEqual([]);
         // The person's own Fill takes the field's last four digits as they are.
         const documentId = "synthetic-document";
@@ -655,10 +659,15 @@ describe("a birth date or phone number from the person's own items (ADR 0061)", 
     it.each<[string, string, DetailLink[]]>([
       ["a clear number without a link", "090-0000-5678", []],
       ["an unclear value from a saved link", "下4桁 5678", [phoneLink]],
-    ])("is filled with %s", async (_label, value, links) => {
-      await verified(value, links);
-      await vi.waitFor(() => expect(popupFills()).toHaveLength(1));
-      expect(popupFills()[0]).toMatchObject({ fields: [{ value: "5678" }] });
+    ])("is filled and submitted with %s", async (_label, value, links) => {
+      const { report } = await verified(value, links);
+      await vi.waitFor(() => expect(clicks("confirm")).toBe(1), { timeout: 6_000 });
+      expect(detailFills()).toMatchObject([{ values: [{ value: "5678" }] }]);
+      expect(popupFills()).toEqual([]);
+      expect(handlerReports(report).slice(0, 2)).toEqual([
+        [0, "detail", "detail-reprompt"],
+        [0, "detail", "entered"],
+      ]);
     });
   });
 

@@ -926,7 +926,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           [{ slot: "detail", value: "4000000000000002", secret: "card-number" }],
         ]);
       }, 10_000);
-      it("asks for the master password before it reads the card on a site that asks, then fills it", async () => {
+      it("asks for the master password before it reads the card on a site that asks, then goes on with it", async () => {
         realTime();
         onClick({ login: { path: "/confirm", present: ["card", "confirm"] }, confirm: toHome });
         const report = vi.fn<(report: LoginReport) => void>();
@@ -957,14 +957,15 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         expect(detailFills()).toEqual([]);
         expect(documentFills()).toEqual([]);
         answer("verified");
-        await vi.waitFor(() => expect(documentFills()).toHaveLength(1));
-        expect(documentFills()[0]).toMatchObject({
-          path: "/confirm",
-          fields: [{ target: target("card"), value: "4000000000000002", secret: "card-number" }],
+        await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+          timeout: 6_000,
         });
+        expect(detailFills().map((entry) => entry.values)).toEqual([
+          [{ slot: "detail", value: "4000000000000002", secret: "card-number" }],
+        ]);
+        expect(documentFills()).toEqual([]);
         expect(cardReads(h).map(([request]) => request.fieldId)).toEqual(["card.number"]);
-        // The value is filled as the popup's Fill fills it: the person presses the button.
-        expect(clicks("confirm")).toBe(0);
+        expect(clicks("confirm")).toBe(1);
         expect(askMasterPassword).toHaveBeenCalledOnce();
       }, 10_000);
       it.each([["closed" as const], ["unavailable" as const]])(

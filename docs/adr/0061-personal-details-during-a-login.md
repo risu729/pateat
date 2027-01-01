@@ -789,9 +789,10 @@ the login holds the master password for that vault account (decided 12):
   ends `challenge` with `detail-reprompt` instead of filling, the popup proposes
   the link as for `detail-unlinked`, and the same chooser window asks for the
   master password with that item's name, under the same rules for when it opens.
-  Once the vault accepts it, the login holds the password, and the value is read
-  and filled, and the button is left to the person, who checks the value and
-  submits.
+  Once the vault accepts it, the login holds the password and goes on at that
+  page as one that held it from the start: it reads and fills the value and
+  presses the button
+  ([amendment of 2027-01-01](#amendment-2027-01-01-a-login-goes-on-after-its-own-master-password-question)).
 - The popup's **Fill** of such an item asks the same way first, and fills once
   the vault accepts the password. A closed window, or one that cannot open,
   reads and fills nothing, and the popup says the master password was not
@@ -1438,15 +1439,49 @@ from this.
 
 **Limits.**
 
-- After a login asked for the master password by itself (`detail-reprompt`) the
-  value is filled and the button is left to the person, as before. That value
-  comes from a saved link, which must go when the site refuses it, and only a
-  handler that the login itself entered removes it. A **Fill** of such a linked
-  field from the popup is pressed, as the person chose it, and keeps its link
-  when refused.
+- A **Fill** of a field that is already linked, as one whose item waited for the
+  master password, is pressed too, and its link stays when the site refuses the
+  value: only a handler that the login itself entered removes a link.
 - When the site refuses the chosen value and the person then signs in with
   another one they typed, the first choice is saved, as before this amendment.
   The next login sends it once, and its refusal removes it.
 - A page that sends the value by itself at the last character is pressed too
   when nothing tells of it: a request of its own while the button stays enabled,
   or a script's `form.submit()` into another frame or tab.
+
+## Amendment 2027-01-01: A login goes on after its own master password question
+
+Implemented; synthetic tests only.
+
+A login that stopped at a `detail` page because the linked item waits for the
+master password (`detail-reprompt`) asked for it, filled the value and left the
+button to the person. So the login still stopped there, which the owner had just
+called wrong for **Fill** (2027-01-01, 09:51 UTC, above). Here the person chose
+nothing on the page: the value comes from a link an earlier login confirmed, or
+from the only field that gives it, and a login that already held the password
+fills and presses it without a word.
+
+So once the vault takes the password, the login, which watches the page
+meanwhile, enters that `detail` handler, as a watched login enters a `totp`
+handler ([ADR 0027](0027-per-account-login-routes.md)), and runs its steps:
+
+- The page, the item, the link and the input are checked again, the value is
+  read only then, and the login presses the page's button once.
+- A page that shows again after the press is left to the person, and the link is
+  removed, as for any linked value. A value that turns out not to give the
+  detail for sure is not filled, and the page stays the person's
+  (`detail-unlinked`).
+- It is entered from the login's own loop, never beside another step of it.
+- The popup no longer offers the page's fields from then on. When the person
+  pressed the popup's **Fill** for that page while the window asked, that
+  stands, also when it failed: the login then fills and presses nothing there,
+  as one page would otherwise get two values.
+- A value the person typed into the input meanwhile is replaced, as before, and
+  is now sent too: they gave the master password for the linked one.
+
+**Limits.** A login that no longer waits for the person when the password is
+given, ten minutes after it stopped, that has no step left in its budget, that
+only fills, or whose page is in a frame or on another origin than its recipe's,
+fills the value as before and leaves the button to the person. A worker that
+restarts while the window asks forgets the question, as before; the popup's
+**Fill** asks again.

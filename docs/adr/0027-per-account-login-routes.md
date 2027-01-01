@@ -2425,7 +2425,10 @@ for an authenticator app's code (`watchedCode` in
   (`canEnterHandlerWatched`): the watch ends, the handler's steps follow the
   plan's last step run (or go in at a stop, which moves past them, as at a
   stop), and the login is `ready`. The runtime enters only a `totp` handler
-  there. Its result is read as any handler's: a sign-in completes it, and a page
+  there (and, since 2027-01-01, a `detail` handler whose master password the
+  vault just took,
+  [ADR 0061](0061-personal-details-during-a-login.md#amendment-2027-01-01-a-login-goes-on-after-its-own-master-password-question)).
+  Its result is read as any handler's: a sign-in completes it, and a page
   that asks again is watched again, with a new watch, and the code is never
   typed twice (the handler is entered once per login, and `attemptUsesCode`
   refuses a second code).

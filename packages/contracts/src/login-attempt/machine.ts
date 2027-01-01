@@ -543,7 +543,9 @@ function createLoginAttemptMachine() {
       // the page asks for after the person's own step, as Luma's after its emailed code
       // (ADR 0027 amendment of 2026-11-17): its steps follow the plan's last step run, or go
       // in at a stop as there; a login that only fills never types a code. The runtime
-      // checks the handler's kind, the item's code and that no code was typed yet.
+      // checks the handler's kind, the item's code and that no code was typed yet. So goes in
+      // a `detail` handler whose master password the vault just took (ADR 0061 amendment of
+      // 2027-01-01).
       canEnterHandlerWatched: ({ context, event }) =>
         event.type === "HANDLER" &&
         event.instead !== true &&
