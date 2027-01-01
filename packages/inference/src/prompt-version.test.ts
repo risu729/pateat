@@ -80,7 +80,7 @@ describe("prompt versions", () => {
       await promptVersion(entryGenerationInstructions, schema),
     );
     expect(await entryGenerationPromptVersion()).not.toBe(version);
-    // So does a request for a list of accounts (ADR 0028).
+    // A request for a list of accounts (ADR 0028) has both of its own.
     expect(await accountListGenerationPromptVersion()).toBe(
       await promptVersion(
         accountListGenerationInstructions,

@@ -1391,25 +1391,28 @@ with a complete `account-list` that named "Other ways to sign in" as
 the 10-second timeout. The local check drops such a button anyway
 ([ADR 0079](0079-passkey-button-beside-an-account-list.md)).
 
-Now the prompt line and the answer format mention `passkeyButton` only when the
-list shows a button that this check would keep: one whose label or locator names
-a passkey or security key, not its registration. Any other list gets a format
-without that field and its own prompt version. The list line also says that a
-list is one "also when buttons beside them sign in another way"; without the
-field, and without those words, the model abstained on a recorded list beside
-such buttons more often (on 3 of 8 and 4 of 12 tries without them, on 1 of 12
-with them, on 1 of 8 before this change).
+Now the list's prompt line and its `account-list` answer have `passkeyButton`
+only when the list shows a button that this check would keep: one whose label or
+locator names a passkey or security key, not its registration. Any other list
+gets an answer format whose `account-list` has no such field, and its own prompt
+version. The shared instructions and the form plan's answer, which a list may
+not give, still name the field. The list line of both also says that a list is
+one "also when buttons beside them sign in another way": in a small sample on a
+recorded list beside such buttons, the model abstained on 3 of 8 and 4 of 12
+tries without the field and those words, on 1 of 12 with the words, and on 1 of
+8 before this change.
 
 Checked with the production model and prompt on 2027-01-01: the made-up page was
 answered as a list with "Continue" in 4 of 4 tries in English (25 output tokens
-each) and 5 of 5 in Japanese. Of the 25 recorded lists and three made-up ones,
-asked once each, none was cut off and two differed from the expected answer,
-each by naming no `other` button.
+each) and 5 of 5 in Japanese. Of the 25 recorded pages with accounts (14 lists
+and 11 to abstain on) and three made-up lists, asked once each, none was cut off
+and two differed from the expected answer, each by naming no `other` button.
 
 Known limits:
 
 - A list that does show a passkey button still gets the field, so the same loop
-  is possible there; none was seen.
+  is possible there; none was seen. Only two made-up lists, one try each,
+  checked that prompt: no recorded page with accounts shows such a button.
 - A button that signs in with a passkey without saying so in its label or
   locator was dropped before and is not asked for now.
 - A `truncated` answer is still not asked of another model (ADR 0014).

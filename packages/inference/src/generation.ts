@@ -159,8 +159,8 @@ export const generatedPlanSchema = v.strictObject({
 
 /**
  * {@link generatedPlanSchema} for a list of accounts that shows no button for a passkey
- * sign-in ({@link isListPasskeyButton}): the answer has no `passkeyButton`, which the local
- * checks would drop anyway. Offered one, the model named a button such as "Other ways to sign
+ * sign-in ({@link isListPasskeyButton}): its `account-list` answer has no `passkeyButton`,
+ * which the local checks would drop anyway; the form plan's, which no list may use, stays. Offered one, the model named a button such as "Other ways to sign
  * in" there, took it back and repeated its answer up to the output limit
  * (https://github.com/risu729/pateat/issues/2664).
  */
