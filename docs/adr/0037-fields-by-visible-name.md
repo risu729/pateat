@@ -468,7 +468,8 @@ control (`apps/extension/src/page/untied-label.ts`):
    label with the same words.
 
 **Consequences.** The page above is described completely, its fields as 「部店」
-and 「口座番号」, in a browser test of that markup. Its show-password button,
+and 「口座番号」, in a browser test of that markup, and on 2027-01-01 both were
+typed on the page itself in the owner's Chrome. Its show-password button,
 which has neither a name nor a `type`, was a second reason the page stayed
 incomplete; the [architecture](../architecture.md#declarative-recipes-and-ai)
 says when such a button is left out. Of labels and fields that alternate in one

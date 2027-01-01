@@ -4105,4 +4105,11 @@ reaches these recipes too: a site that draws its button anew, disabled, while it
 asks its server, with the identifier's fields still there, gets the identifier
 typed and its button pressed a second time once it can be. Tested on a synthetic
 page with the same two views but only one identifier field, and with a branch
-field in the contracts' tests; not yet on the site.
+field in the contracts' tests.
+
+**Seen on the site.** In the owner's Chrome on build `7bf2fd61` on 2027-01-01,
+opened from `https://app.saison-am.co.jp/`, where the site's own login links
+lead, the login signed in with the passkey in 8.1 seconds (12:57 UTC). Three
+minutes before, with `/signIn` opened directly, both fields were typed and the
+site then said that the login had expired and had to start again from its top
+page.
