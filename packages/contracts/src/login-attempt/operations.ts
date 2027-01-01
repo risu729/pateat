@@ -5,7 +5,7 @@ import {
   routeSlots,
   routeSteps,
   passwordOnly,
-  identifierFirstSteps,
+  identifierFirstFills,
   type LoginRouteChoice,
 } from "../login/routes";
 import {
@@ -102,12 +102,9 @@ export function attemptPlan(
   // A `passkey` login whose button waits for the identifier types it first (ADR 0027
   // amendment of 2026-12-11); a recipe whose steps no longer start so runs nothing.
   if (metadata.route === "passkey" && metadata.identifierFirst !== undefined) {
-    if (identifierFirstSteps(recipe) < metadata.identifierFirst) return undefined;
-    plan.unshift(
-      ...passwordVariants(recipe)[0]!
-        .steps.slice(0, metadata.identifierFirst)
-        .map((step) => ({ step })),
-    );
+    const fills = identifierFirstFills(recipe);
+    if (fills.length < metadata.identifierFirst) return undefined;
+    plan.unshift(...fills.slice(0, metadata.identifierFirst).map((step) => ({ step })));
   }
   if (metadata.route === "password" && metadata.startStep !== undefined && metadata.startPartial) {
     const step = started(plan[metadata.startStep]?.step);

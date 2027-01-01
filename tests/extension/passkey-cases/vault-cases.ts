@@ -180,11 +180,13 @@ export function registerPasskeyVaultCases({
 
   /**
    * Opens the sign-in page of `identifierPasskeyPageHtml` with `query`, for a vault whose item
-   * holds a password and a discoverable passkey, and a recipe with the page's passkey button.
+   * holds a password and a discoverable passkey, and a recipe with the page's passkey button;
+   * with `whole`, one learned from the view that asks for the password beside the identifier.
    */
   const openIdentifierPage = async (
     open: Parameters<Parameters<typeof withVaultProfile>[0]>[0],
     query = "",
+    whole = false,
   ) => {
     const browser = await open();
     await browser.context.route(`${vaultOrigin}/**`, (route) =>
@@ -219,19 +221,22 @@ export function registerPasskeyVaultCases({
       revision: 1,
       origin: vaultOrigin,
       pageKind: "sign-in",
-      slots: ["username"],
+      slots: whole ? ["username", "password"] : ["username"],
       steps: [
         {
           kind: "fill",
           effect: "prepare",
           path: "/login",
-          fields: [{ slot: "username", target: { by: "name", value: "id" } }],
+          fields: [
+            { slot: "username", target: { by: "name", value: "id" } },
+            ...(whole ? [{ slot: "password", target: { by: "name", value: "password" } }] : []),
+          ],
         },
         {
           kind: "click",
           path: "/login",
-          target: { by: "text", value: "Sign in with a password" },
-          purpose: "advance",
+          target: { by: "text", value: whole ? "Sign in" : "Sign in with a password" },
+          purpose: whole ? "submit" : "advance",
         },
       ],
       passkey: { path: "/login", target: { by: "text", value: "Sign in with a passkey" } },
@@ -245,7 +250,10 @@ export function registerPasskeyVaultCases({
         ...account,
         itemId: item.id,
         itemName: item.label,
-        slots: [{ slot: "username", field: "username" }],
+        slots: [
+          { slot: "username", field: "username" },
+          ...(whole ? [{ slot: "password", field: "password" } as const] : []),
+        ],
       },
     ];
     await settingsRequest(options, {
@@ -307,20 +315,25 @@ export function registerPasskeyVaultCases({
     });
   });
 
-  test("a passkey login whose first press only opens the view asking for the identifier types it there and presses that view's button (ADR 0027 amendment of 2026-12-30)", async () => {
-    await withVaultProfile(async (open) => {
-      const { options, page } = await openIdentifierPage(open, "?opens");
-      await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
-      expect(
-        await page.evaluate(() => (window as unknown as { evidence: unknown }).evidence),
-      ).toEqual({ opened: 1, passkeyClicks: 1, passwordClicks: 0, account: "test_username" });
-      await expect
-        .poll(() => send(options, { version: 1, type: "login.probe.status" }))
-        .toMatchObject({
-          attempts: [{ route: "passkey", state: "authenticated", submissions: 2 }],
-        });
+  for (const [view, query, whole] of [
+    ["", "?opens", false],
+    [", with a recipe that fills it beside the password (of 2027-01-01)", "?opens", true],
+    [", when that is the button it pressed (of 2027-01-01)", "?opens&reuses", true],
+  ] as const)
+    test(`a passkey login whose first press only opens the view asking for the identifier types it there and presses that view's button (ADR 0027 amendment of 2026-12-30)${view}`, async () => {
+      await withVaultProfile(async (open) => {
+        const { options, page } = await openIdentifierPage(open, query, whole);
+        await expect(page.locator("#authenticated")).toBeVisible({ timeout: 15_000 });
+        expect(
+          await page.evaluate(() => (window as unknown as { evidence: unknown }).evidence),
+        ).toEqual({ opened: 1, passkeyClicks: 1, passwordClicks: 0, account: "test_username" });
+        await expect
+          .poll(() => send(options, { version: 1, type: "login.probe.status" }))
+          .toMatchObject({
+            attempts: [{ route: "passkey", state: "authenticated", submissions: 2 }],
+          });
+      });
     });
-  });
 
   for (const [name, query, passwordClicks] of [
     ["goes on to the password when the site never asks", "?refused", 1],

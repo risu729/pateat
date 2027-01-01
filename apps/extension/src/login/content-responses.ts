@@ -1,5 +1,5 @@
 import { queryAll } from "../page/shadow";
-import { openModals } from "../page/text";
+import { openModals, shown } from "../page/text";
 import type { ContentSession } from "./content-session";
 
 /** What the page's own requests came back with since a press (`watchResponses`). */
@@ -14,6 +14,8 @@ export type PressResponses = {
   personActed: boolean;
   /** The button pressed. */
   pressed: Element;
+  /** The password inputs that showed at the press. */
+  passwords: readonly Element[];
   /** The modal dialogs already open at the press. */
   modals: ReadonlySet<Element>;
   stop: () => void;
@@ -31,6 +33,9 @@ function ownRequest(entry: PerformanceResourceTiming, site: string): boolean {
   const hostname = URL.parse(entry.name)?.hostname;
   return hostname === site || hostname?.endsWith(`.${site}`) === true;
 }
+
+const shownPasswords = (): Element[] =>
+  queryAll(document, 'input[type="password"]').filter((input) => shown(input));
 
 /**
  * Follows, from just before a press on, the requests the page's scripts then start to their
@@ -59,6 +64,7 @@ export function watchResponses(context: ContentSession, site: string, pressed: E
     endedAt: since,
     personActed: false,
     pressed,
+    passwords: shownPasswords(),
     modals: new Set(openModals(document)),
     stop: () => {
       observer.disconnect();
@@ -92,10 +98,16 @@ export function quietSinceError(context: ContentSession): number | undefined {
 
 /**
  * Whether the page took the pressed button out, as one that swaps its view in place does,
- * even when another button of the same text stands there now.
+ * even when another button of the same text stands there now. A page may draw the next view
+ * with the same button element: then it took out every password input that showed at the
+ * press, and shows none now (ADR 0027 amendment of 2027-01-01).
  */
 export const replacedPressed = ({ responses }: ContentSession): boolean =>
-  responses !== undefined && !responses.pressed.isConnected;
+  responses !== undefined &&
+  (!responses.pressed.isConnected ||
+    (responses.passwords.length > 0 &&
+      responses.passwords.every((input) => !input.isConnected) &&
+      shownPasswords().length === 0));
 
 /**
  * Whether the page is no longer the one the button was pressed on, or may ask for a passkey

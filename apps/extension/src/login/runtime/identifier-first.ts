@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import {
   attemptPlan,
+  identifierFirstFills,
   identifierFirstSteps,
   routeSteps,
   transitionLoginAttempt,
@@ -12,7 +13,7 @@ import {
   type LoginStep,
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
-import { responsesReplySchema, type AwaitMiss } from "../wire";
+import { loginReadiness, responsesReplySchema, type AwaitMiss } from "../wire";
 import { loginSecretKind } from "../vault";
 import { type Execution } from "./types";
 import { change, current, send } from "./attempt";
@@ -131,7 +132,7 @@ async function identifierBeforeButton(
   });
   if (!still()) return false;
   // Only the slots these fills type count: the variant's later steps never run here.
-  const filled = filledSlots(routeSteps(recipe, { route: "password", variant: 0 }).slice(0, steps));
+  const filled = filledSlots(identifierFirstFills(recipe).slice(0, steps));
   if (
     !plan.ok ||
     plan.account.connectionId !== metadata.account.connectionId ||
@@ -159,18 +160,28 @@ async function identifierBeforeButton(
 }
 
 /**
- * A `passkey` login whose button shows on the page but cannot be pressed, as one a site
- * keeps disabled until the account identifier is typed, types that identifier first with
- * its recipe's leading `password` route fills (`identifierFirstSteps`), then waits for the
- * button and clicks it as before; the page's passkey request is answered with its item as
- * on any `passkey` login (ADR 0027 amendment of 2026-12-11, owner 2026-12-11 06:13 UTC).
- * Only before anything ran or was submitted, in the tab's page, outside a chooser and a
- * fill-only or sign-in fill login, on a recipe without alternatives; only while the
- * account's plan on that variant holds for the login's own account and its binding reads
- * no secret into those fills. The button is observed once now, before its wait, so a
- * button already shown disabled costs no step's wait, and again when its wait ran out on
- * `not-clickable` (`miss`), so one that became pressable meanwhile gets nothing typed:
- * its wait failed as before, and it is pressed on the step's retry.
+ * Whether the identifier's fills leave out a password their step fills beside it. That page
+ * signs in without the button too, so a button it only shows disabled for a moment is waited
+ * for before anything is typed (ADR 0027 amendment of 2027-01-01).
+ */
+const leavesPassword = (recipe: LoginRecipe): boolean => {
+  const steps = routeSteps(recipe, { route: "password", variant: 0 });
+  return identifierFirstFills(recipe).some((fill, index) => fill !== steps[index]);
+};
+
+/**
+ * A `passkey` login whose button shows on the page but cannot be pressed, as one a site keeps
+ * disabled until the account identifier is typed, types that identifier first with its
+ * recipe's leading `password` route fills (`identifierFirstSteps`), then waits for the button
+ * and clicks it as before; the page's passkey request is answered with its item as on any
+ * `passkey` login (ADR 0027 amendment of 2026-12-11, owner 2026-12-11 06:13 UTC). Only before
+ * anything ran or was submitted, in the tab's page, outside a chooser and a fill-only or
+ * sign-in fill login, on a recipe without alternatives; only while the account's plan on that
+ * variant holds for the login's own account and its binding reads no secret into those fills.
+ * The button is observed once now, before its wait, so a button already shown disabled costs
+ * no step's wait (but see `leavesPassword`), and again when its wait ran out on
+ * `not-clickable` (`miss`), so one that became pressable meanwhile gets nothing typed: its
+ * wait failed as before, and it is pressed on the step's retry.
  * Returns whether the login now types its identifier first.
  */
 export async function typeIdentifierFirst(
@@ -187,7 +198,8 @@ export async function typeIdentifierFirst(
     metadata.state !== "ready" ||
     metadata.operationId !== undefined ||
     metadata.submissions > 0 ||
-    (miss !== undefined && miss !== "not-clickable")
+    (miss !== undefined && miss !== "not-clickable") ||
+    (miss === undefined && leavesPassword(recipe))
   )
     return false;
   // Shown but disabled only: a missing, hidden or repeated button is waited for as before.
@@ -208,11 +220,12 @@ export const mayTypeAfterPress = (run: Execution, index: number): boolean =>
 /**
  * A `passkey` login whose press only opened the view of the page that asks for the account
  * identifier, in the same document: the page made no passkey request, took the pressed button
- * out (`replacedPressed`), and shows the recipe's button now as one that cannot be pressed.
- * The login types the identifier as `typeIdentifierFirst` does and presses that button once
- * (ADR 0027 amendment of 2026-12-30). Not once the person acted there or a dialog opened, nor
- * with the button pressable, which would be pressed twice for nothing it shows. Returns
- * whether the login went on.
+ * or the password inputs beside it out (`replacedPressed`), and shows the fields of the
+ * recipe's first fill and its button, now one that cannot be pressed. A page that took its
+ * fields away only loads, so the press is held as before. The login types the identifier as
+ * `typeIdentifierFirst` does and presses that button once (ADR 0027 amendment of 2026-12-30).
+ * Not once the person acted there or a dialog opened, nor with the button pressable, which
+ * would be pressed twice for nothing it shows. Returns whether the login went on.
  */
 export async function typeIdentifierAfterPress(rt: Runtime, run: Execution): Promise<boolean> {
   const { metadata, recipe } = run;
@@ -228,8 +241,22 @@ export async function typeIdentifierAfterPress(rt: Runtime, run: Execution): Pro
   );
   if (!replied.success || !replied.output.replaced || replied.output.changed || !still())
     return false;
-  const observed = await observe(rt, run, [button.target], ["clickable"], { explain: true });
-  if (!still() || observed?.path !== button.path || observed.checks?.[0] !== "not-clickable")
+  const fill = identifierFirstFills(recipe)[0];
+  if (!fill) return false;
+  const { targets: fields, require } = loginReadiness(fill);
+  const observed = await observe(
+    rt,
+    run,
+    [button.target, ...fields],
+    ["clickable", ...fields.map(() => require)],
+    { explain: true },
+  );
+  if (
+    !still() ||
+    observed?.path !== button.path ||
+    observed.checks?.[0] !== "not-clickable" ||
+    !observed.targets.slice(1).every((state) => state === "unique")
+  )
     return false;
   if (!(await identifierBeforeButton(rt, run, identifierSteps(run), still))) return false;
   // A request that still comes stops the login before its next step (`askedAfterAll`).

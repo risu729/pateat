@@ -2753,8 +2753,11 @@ below the first point are the agent's choice):
 - **Which steps.** The leading `fill` steps of the recipe's own steps (variant 0
   of the `password` route) on the button's path that only prepare (no effect, no
   software keyboard, no chosen characters) and fill neither the `password` nor a
-  TOTP code (`identifierFirstSteps`). None on a recipe with alternatives or a
-  passkey-only one. The account's plan on that variant must hold for the login's
+  TOTP code (`identifierFirstSteps`; since 2027-01-01 also a first step that
+  fills those beside the identifier, without them,
+  [amendment](#amendment-2027-01-01-an-identifier-that-its-step-fills-beside-the-password)).
+  None on a recipe with alternatives or a passkey-only one. The account's plan
+  on that variant must hold for the login's
   own account (connection and item), and its binding must read none of the
   item's password, a TOTP code or a concealed custom field into the slots those
   steps fill (`readsSecret`, scoped to those slots). That check is made again by
@@ -2772,7 +2775,8 @@ below the first point are the agent's choice):
   nothing submitted, no handler entered, no stop, no later start, no chooser,
   not a fill-only or sign-in fill login, not settled, and in the tab's page (not
   a frame). The button is observed once before its wait, so a button already
-  shown disabled costs no step wait; one that only shows disabled when its wait
+  shown disabled costs no step wait (since 2027-01-01 it does when the fill
+  leaves out a password); one that only shows disabled when its wait
   runs out (`not-clickable`) is observed again then and gets the identifier if
   it still cannot be pressed; one that became pressable by then gets nothing
   typed, its wait fails as any step's does, and the step's retry presses it. An
@@ -3887,7 +3891,10 @@ held:
   and the person did nothing there;
 - the page took the pressed button's element out (`replacedPressed`), so what
   shows now is another button. A button that a site only disables while it asks
-  its server for the options is the same element;
+  its server for the options is the same element. Since 2027-01-01 a page that
+  took out the passwords instead counts too, and the identifier's fields must
+  show
+  ([amendment](#amendment-2027-01-01-an-identifier-that-its-step-fills-beside-the-password));
 - the recipe's button shows at its path and reads `not-clickable`;
 - no modal dialog opened, and no frame that may ask for a passkey shows;
 - the checks of the 2026-12-11 amendment on the recipe's steps, the account's
@@ -4043,3 +4050,59 @@ beside it.
 
 **Limits.** Tested with a synthetic page built from the site's script, not yet
 on the site.
+
+## Amendment 2027-01-01: an identifier that its step fills beside the password
+
+Status: chosen by an agent for
+[#2364](https://github.com/risu729/pateat/issues/2364), not confirmed by the
+owner; implemented.
+
+**Problem.** On 2027-01-01 at 11:45 UTC, in the owner's Chrome on build
+`34138f43`, Saison Asset Management's sign-in page got its first recipe, and no
+field was filled. The site has two views on `/signIn`:
+
+- the password view, described for the recipe: 部店, 口座番号,
+  ログインパスワード, 「ログイン」 (disabled until typed) and an enabled
+  「パスキーでログイン」;
+- the passkey view, seen after the login stood still: 部店, 口座番号, a
+  disabled 「パスキーでログイン」 and 「パスワードでログイン」, which goes back.
+
+That is what the
+[amendment of 2026-12-30](#amendment-2026-12-30-a-passkey-button-that-only-opens-the-view-asking-for-the-identifier)
+describes: the login pressed the first view's button, which only opened the
+second. But this recipe fills all three fields in one step, as most recipes of a
+form with a password do, and `identifierFirstSteps` counted only steps without a
+password. So it counted none, and the login waited with its button held. The
+local log could not be read, so the press itself is concluded from the two
+views.
+
+**Decision.** When the recipe's first step is a `prepare` fill on the button's
+path that fills the `password` or a TOTP code beside the identifier, it counts
+too, without those fields, and nothing after it does (`identifierFirstFills`).
+The attempt's plan holds the reduced step, so no operation names the password's
+field and the vault is not asked for it. What stays in the step must be plain
+fields: with a software keyboard or chosen characters among them the step does
+not count. Every check of the two earlier amendments stays, among them that a
+field whose value is a secret ends it.
+
+The pressed button may also be the very element that the next view shows
+disabled, as a script that redraws only what differs leaves it. So the page
+counts as having opened another view, too, when it took out every password input
+that showed at the press and shows none now (`replacedPressed`). Whether
+Saison's page reuses its button was not read. After the press, the identifier is
+typed only while all fields of that fill show and can be typed in: a site that
+puts a loading text in place of its form, or only disables it, keeps its press
+held as before.
+
+Such a recipe's page can sign in without the button, and its button may show
+disabled only while the page loads. So before the button is pressed, nothing is
+typed on the first look at it, only once its wait ran out with the button still
+disabled.
+
+**Limits.** An item whose binding gives one of the step's other fields a secret,
+as a hidden branch number, is left as before. The limit of 2026-12-30 now
+reaches these recipes too: a site that draws its button anew, disabled, while it
+asks its server, with the identifier's fields still there, gets the identifier
+typed and its button pressed a second time once it can be. Tested on a synthetic
+page with the same two views but only one identifier field, and with a branch
+field in the contracts' tests; not yet on the site.

@@ -2599,7 +2599,7 @@ or found so when its wait runs out and looked at again then, gets the account
 identifier first: the login records `IDENTIFIER_FIRST` and, still on the
 `passkey` route, types it with the recipe's leading `password` variant 0 fills
 on the button's path that prepare and fill no password or code
-(`identifierFirstSteps`), with that variant's binding when it reads no secret
+(`identifierFirstFills`), with that variant's binding when it reads no secret
 into them, then waits for the button and clicks it once. The policy check before
 each step checks again that the binding reads no secret into those fills, and
 each of their fields is checked again before its value is read; either ends the
@@ -2612,6 +2612,11 @@ Since 2026-12-30 a click that only opened, in the same document, the view with
 such a button counts too: the page made no passkey request and took the clicked
 button out, so the login types the identifier and clicks the new button, once
 ([ADR 0027 amendment of 2026-12-30](adr/0027-per-account-login-routes.md#amendment-2026-12-30-a-passkey-button-that-only-opens-the-view-asking-for-the-identifier)).
+Since 2027-01-01 a page that took out the password inputs shown at the click
+counts as well, the identifier's fields must take text, and a first fill that
+types the password beside the identifier types the identifier alone; before the
+click it does so only once the wait for the button ran out
+([ADR 0027 amendment of 2027-01-01](adr/0027-per-account-login-routes.md#amendment-2027-01-01-an-identifier-that-its-step-fills-beside-the-password)).
 After that click the switch to a layout that asks for the account applies as
 above. Otherwise the click needs no binding, and a login on the route that
 reaches no signed-in page is watched as a `password` login is, settling as
