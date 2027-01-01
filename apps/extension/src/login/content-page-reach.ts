@@ -14,8 +14,10 @@ type Shown = { shown: ReturnType<typeof shownHow>; followed?: true };
 
 /**
  * Tells the worker how the pages this top document shows are reached (`createPageReach`), once
- * the answer to its announcement asks for it (`answered`), as in a tab where a login ran or on a
- * page that an item of the vault matches (amendment of 2027-01-01): that it is shown, what kind of thing the person or their agent presses on it, that it sends a form, and
+ * the worker asks for it (`answered`), at once (`login.pages.watch`) or in its answer to the
+ * document's announcement, as in a tab where a login ran or on a page that an item of the vault
+ * matches (amendment of 2027-01-01): that it is shown, what kind of thing the person or their
+ * agent presses on it, that it sends a form, and
  * that it shows another path in place (ADR 0035 amendment of 2026-12-31). No text, link or address
  * is sent. Nothing listens on any other page. Like the watch for money it goes on after the
  * document's login was cancelled.
@@ -123,7 +125,7 @@ export function createPageReachWatch(top = window.top === window) {
       { signal: stopped.signal },
     );
   return {
-    /** Takes the worker's answer to the document's announcement. */
+    /** Takes whether the worker asks for it. */
     answered(asks: true | undefined): void {
       followed = asks === true;
       if (!asks || asked) return;

@@ -28,3 +28,18 @@ it.each([
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(types()).toEqual(new Set(kinds));
 });
+
+it("tells both at once when a command asks before that answer, and each once", async () => {
+  document.body.innerHTML = "<h1>マイページ</h1><p>1,000円</p>";
+  watches = createPageWatches({ token: "synthetic-token", cancelled: false }, { top: true });
+  watches.watchPages();
+  const types = () => sent.map(({ type }) => type).toSorted();
+  const both = ["login.document.page-money", "login.document.page-reach"];
+  await vi.waitFor(() => expect(types()).toEqual(both));
+  watches.answered(
+    { ok: false, reason: "recipe-not-found", pageMoney: true, pageReach: true },
+    location.pathname,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(types()).toEqual(both);
+});

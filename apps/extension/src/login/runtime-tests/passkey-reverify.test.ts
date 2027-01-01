@@ -174,6 +174,8 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     expect(await show(h, "menu", "/menu", none)).toMatchObject({ pageMoney: true });
     await show(h, "details", "/details", none);
   }
+  /** How often a page was asked to say what it shows and how the next ones are reached. */
+  const told = () => fake.state.messages.filter(({ type }) => type === "login.pages.watch").length;
   const handedOn = (reason: string) => ({ kind: "delegate", reason });
 
   it("is answered with the login's item after the press on a details page opened from a menu", async () => {
@@ -327,6 +329,7 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
     const h = start();
     expect(await show(h, "menu", "/menu", none)).not.toHaveProperty("pageMoney");
     expect(fake.state.session["pateat.page-money.v1"]).toBeUndefined();
+    expect(told()).toBe(0);
   });
 
   // A page that asks for the passkey once its button is pressed (ADR 0035 amendment of

@@ -232,6 +232,11 @@ export function createContentListener(context: ContentSession) {
       void detailFill(context, command).then(respond, () => respond({ ok: false }));
       return true;
     }
+    if (command.type === "login.pages.watch") {
+      context.pageWatches.watchPages();
+      respond({ ok: true });
+      return false;
+    }
     if (command.type === "login.birth-date.watch") {
       context.pageWatches.signedIn();
       respond({ ok: true });

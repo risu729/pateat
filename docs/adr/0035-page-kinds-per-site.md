@@ -179,6 +179,9 @@ one button pressed, and the passkey it then asks for is answered. Implemented;
 not yet tried on a real site. In Lustret the page of the issue opened before the
 login had ended, so the login itself pressed the button
 ([ADR 0036](0036-passkey-after-the-identifier.md#amendment-handlers-after-the-answer-at-the-stop-2027-01-01)).
+In the owner's Chrome the page opened after the login, on 2027-01-01 (09:53 UTC)
+with version 0.15.1, and was not pressed: the login had not counted as signed in
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2027-01-01-a-page-that-loads-slowly)).
 
 Amended again on 2026-12-31 by the owner (13:13 UTC,
 [below](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)):
@@ -4734,6 +4737,13 @@ also where a vault item matches the page), to `session:pateat.page-reach.v1`
 as after the browser's Back or a page that said nothing, is not pressed. No
 permission was added for it. The space bar on a link only scrolls the page, so
 it counts as no press.
+
+Since 2027-01-01 (an agent's choice) a page of the login's site is asked to say
+what is pressed on it as soon as it announces itself (`login.pages.watch`), no
+longer only with the answer to its announcement: that answer waits for the
+page's own check, which can now take 30 seconds
+([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2027-01-01-a-page-that-loads-slowly)).
+What it says of money is asked for with it.
 
 **The press.** The fill stays the one of
 [delivery 3](#implementation-of-delivery-3), with its checks. Before it types,

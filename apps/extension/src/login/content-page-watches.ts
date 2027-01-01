@@ -12,8 +12,8 @@ import type { readySchema } from "./wire";
  * What a top document watches of a page after the login. The worker's answer to its
  * announcement asks for a code sent to the person (`createConfirmCode`), also during a login one
  * that is chosen, not typed (`createChoiceCode`), and whether the page may move money
- * (`createPageMoneyWatch`) and how it was reached (`createPageReachWatch`), and commands of
- * their own for a page that asks only for the birth date (`createBirthDateWatch`) and for one
+ * (`createPageMoneyWatch`) and how it was reached (`createPageReachWatch`), which a command asks
+ * for before that answer too (`watchPages`), and commands of their own for a page that asks only for the birth date (`createBirthDateWatch`) and for one
  * that only confirms who the person is by another value (`createIdentityPage`) or by their
  * passkey (`createPasskeyPageWatch`).
  */
@@ -31,6 +31,11 @@ export function createPageWatches(
   return {
     age: code.age,
     choose: choice.choose,
+    /** The tab had a login of the site: says what its pages show and how the next are reached. */
+    watchPages(): void {
+      money.answered(true);
+      reach.answered(true);
+    },
     /** A login does a step here: what is pressed after it says how the next page is reached. */
     loginActs: () => void reach.told(),
     /** A login signed in here: looks for a page that asks for the birth date or the passkey. */
