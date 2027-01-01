@@ -89,6 +89,10 @@ choice within the owner's decision of 2026-12-24, not confirmed by the owner;
 [a login whose first step types the code alone](#amendment-2027-01-01-a-first-step-that-types-the-code-alone)
 keeps the rules of a start at a code handler.
 
+Amended on 2027-01-01 (an agent's choice, not confirmed by the owner;
+implemented, local tests only):
+[a handler that shows beside a signed-in marker is no logout](#amendment-2027-01-01-a-handler-beside-a-signed-in-marker).
+
 Date: 2026-10-18
 
 ## Context
@@ -1256,3 +1260,39 @@ an amount at the code gets the code, as before. A signed-in marker still ends
 such a login `authenticated`, unlike rule 4.
 
 Tested with synthetic pages only.
+
+## Amendment 2027-01-01: a handler beside a signed-in marker
+
+Status: an agent's choice, not confirmed by the owner, for
+[#2635](https://github.com/risu729/pateat/issues/2635); implemented, tested with
+synthetic pages only.
+
+**Problem.** A `passkey` handler shown after a finished login counted as a
+logout: the tab's login was forgotten, and a new one was to start at the
+handler. None started when the page also showed a signed-in marker of the
+origin's recipes, so the page was left alone, and the tab no longer counted as
+signed in. At Qantas the page that asks a signed-in person for their passkey has
+both: the button "VERIFY", which the recipe learned during a login, and the link
+"Back to My Profile", which it learned as its signed-in marker. So the page was
+never read as one that only confirms the person
+([ADR 0035](0035-page-kinds-per-site.md#amendment-2026-12-31-a-page-that-confirms-the-person-by-their-passkey)),
+which the login's record is needed for.
+
+**Decision.** A `passkey` or `totp` handler that shows beside a signed-in marker
+of the origin's recipes, or while these cannot be read, is no logout: no login
+would start there, so the tab's finished login is kept, and the page is one
+after the login. A `sent-code` handler still counts, as it starts a login beside
+such a marker too. Without a marker nothing changes.
+
+This also holds in the document the login completed in, within the 30 seconds in
+which
+[ADR 0029](0029-local-sign-in-state.md#amendment-read-the-result-at-once-and-correct-it-2026-11-03)
+corrects a completion: a login by the passkey may end on such a page. Corrected,
+the tab would have asked for an account, with nothing to fill. The cost is a
+login by another value that such a marker ended too early, on a page that asks
+for the passkey as its second factor in place: it stays `authenticated`.
+
+**Consequence.** A site that leaves such a marker on the page after a real
+logout keeps the tab's login until its first step shows, or another page shows
+the handler without the marker. Until then Pateat presses no sign-in entry of
+the site there. Before, no login started on such a page either.

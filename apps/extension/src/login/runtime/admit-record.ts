@@ -1,4 +1,5 @@
 import {
+  finishedLogin,
   recoverLoginAttempt,
   renewWatch,
   transitionLoginAttempt,
@@ -31,6 +32,7 @@ import { admitConfirm, offersConfirmGeneration } from "./confirm-admit";
 import { onLeftPage } from "./confirm-state";
 import { admitRecipe } from "./admit-recipe";
 import { repairShown } from "./admit-watch";
+import { signedInMiss } from "./handler-start";
 import { startsAgain } from "./starts-again";
 import type { AdmitContext } from "./admit-context";
 
@@ -128,10 +130,15 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
    * Whether the handler the page shows alone counts as a first step after a finished login
    * (ADR 0062 A): a `passkey` one as a logout; a code one only on another document than the
    * one a login ended signed in on, so a code refused, or asked for beside the page that
-   * login read, is never answered again by itself (ADR 0049 amendment of 2026-12-24).
+   * login read, is never answered again by itself (ADR 0049 amendment of 2026-12-24). Neither
+   * a `passkey` nor a `totp` one does beside a signed-in marker, as on a page that asks a
+   * signed-in person for the passkey once more: a login would not start there either, and the
+   * record says that the tab is signed in (amendment of 2027-01-01).
    */
+  let signedInStill = false;
   const handlerReleases = (at: AdmitContext["handlerStart"], ended = ctx.recorded) =>
     at !== undefined &&
+    !signedInStill &&
     (at.kind === "passkey" ||
       (ended?.state === "authenticated" &&
         !ended.unconfirmed &&
@@ -433,6 +440,11 @@ export async function admitRecord(rt: Runtime, ctx: AdmitContext): Promise<Readi
     ctx.recorded = undefined;
   }
 
+  const shownAlone = ctx.start ? undefined : handlerReleases(ctx.handlerStart);
+  if (shownAlone && ctx.recorded && finishedLogin(ctx.recorded)) {
+    signedInStill = (await signedInMiss(rt, ctx.live, shownAlone.kind)) !== undefined;
+    if (rt.documents.get(ctx.key) !== ctx.live) return { ok: false, reason: "stale-document" };
+  }
   const finished = recordStep("finished", {}, Date.now());
 
   if (ctx.recorded && finished.kind === "read-confirm") {

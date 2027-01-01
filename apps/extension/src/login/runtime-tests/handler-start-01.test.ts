@@ -299,6 +299,42 @@ describe("a login that starts at a passkey handler its page shows alone (ADR 004
     expect(status() ?? []).toEqual([]);
     expect(refusals(reports)).toContain("not-started handler-missing");
   });
+  it.each([
+    ["beside a signed-in marker stays signed in", "marker", "next-page"],
+    ["beside one in the login's last document stays signed in", "marker", undefined],
+    ["while the recipes cannot be read stays signed in", "unread", "next-page"],
+    ["alone counts as a logout", "alone", "next-page"],
+  ])(
+    "a handler after the tab's login %s",
+    async (_name, page, documentId) => {
+      shows(["Verify"]);
+      const used = remembered();
+      const { h, handlerHello, reports } = start([used]);
+      h.recipes.routes.mockResolvedValue([used]);
+      await handlerHello();
+      await vi.waitFor(() => expect(status()).toMatchObject([{ state: "authenticated" }]), {
+        timeout: 10_000,
+      });
+      const { id } = status()![0]!;
+      const sent = executes().length;
+      // A page that asks the signed-in person for the passkey once more.
+      fake.state.observedPath = "/signin";
+      shows(page === "marker" ? ["Verify", "authenticated"] : ["Verify"]);
+      if (page === "unread") h.recipes.routes.mockRejectedValue(new Error("unread"));
+      const answer = await handlerHello(documentId ? { documentId } : {});
+      if (page !== "alone") {
+        expect(answer).toMatchObject({ ok: false, reason: "logged-in" });
+        expect(status()).toMatchObject([{ id, state: "authenticated" }]);
+        expect(executes()).toHaveLength(sent);
+        expect(refusals(reports).join()).not.toContain("handler-");
+      } else {
+        expect(answer).toEqual({ ok: true });
+        await vi.waitFor(() => expect(executes()).toHaveLength(sent + 1));
+        expect(status()![0]!["id"]).not.toBe(id);
+      }
+    },
+    20_000,
+  );
   it("starts nothing while a signed-in marker of the origin's recipes shows", async () => {
     shows(["Verify", "authenticated"]);
     const used = remembered();

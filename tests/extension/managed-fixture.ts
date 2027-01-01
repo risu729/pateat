@@ -64,8 +64,10 @@ const documentOf = (layout: LoginRecipe): LoginRecipeDocument => ({
 });
 export const recipe = documentOf(route);
 /** The same recipe for a site whose page after the password asks for more. */
-export const recipeWith = (handlers: NonNullable<LoginRecipe["handlers"]>) =>
-  documentOf({ ...route, handlers });
+export const recipeWith = (
+  handlers: NonNullable<LoginRecipe["handlers"]>,
+  completion = route.completion,
+) => documentOf({ ...route, handlers, completion });
 export const account = { provider: "bitwarden", server: "cloud-us", userId };
 
 export const base64Url = (value: string | Buffer) => Buffer.from(value).toString("base64url");

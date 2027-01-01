@@ -179,9 +179,10 @@ one button pressed, and the passkey it then asks for is answered. Implemented;
 not yet tried on a real site. In Lustret the page of the issue opened before the
 login had ended, so the login itself pressed the button
 ([ADR 0036](0036-passkey-after-the-identifier.md#amendment-handlers-after-the-answer-at-the-stop-2027-01-01)).
-In the owner's Chrome the page opened after the login, on 2027-01-01 (09:53 UTC)
-with version 0.15.1, and was not pressed: the login had not counted as signed in
-([ADR 0022](0022-login-attempts-per-tab-and-origin.md#amendment-2027-01-01-a-page-that-loads-slowly)).
+In the owner's Chrome the page opened after the login and was not pressed, on
+2027-01-01 at 09:53 UTC with version 0.15.1 and at 11:48 UTC with 0.16.0: the
+login's recipe knew the page's button, so the page was taken for a logout
+([ADR 0049](0049-start-at-a-later-step.md#amendment-2027-01-01-a-handler-beside-a-signed-in-marker)).
 
 Amended again on 2026-12-31 by the owner (13:13 UTC,
 [below](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)):
