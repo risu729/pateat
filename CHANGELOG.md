@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/risu729/pateat/compare/v0.16.1...v0.16.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **extension:** press the button of a passkey page with a help icon ([#2682](https://github.com/risu729/pateat/issues/2682)) ([24aeb56](https://github.com/risu729/pateat/commit/24aeb566496201e4b3c2bfb5f52e98662f4e5c10))
+
 ## [0.16.1](https://github.com/risu729/pateat/compare/v0.16.0...v0.16.1) (2027-01-01)
 
 
