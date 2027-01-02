@@ -3432,3 +3432,18 @@ the owner wrote "I allow it" (2027-01-02 04:58 UTC).
   the Worker `FUMI_WORKER_ID` could. A forged offer still reaches only a wait
   that it matches as fumi's would, and a link only on a host of the wait's
   site or of a sender learned for it.
+- **Asked again, with the handbook rule in view.** The handbook's
+  [development/worker-callers.md](https://github.com/risu729/handbook/blob/main/development/worker-callers.md)
+  says that a Worker that should answer only certain Workers checks the
+  caller's OIDC token (owner, 2026-12-25 10:13 UTC), and that no check is needed
+  if any Worker of the account may call it. fumi pointed out that the first
+  answer came without that rule in view. Told what a Worker of the account could
+  then do (a code or link to a live wait, on the wait's hosts only, or a sign-in
+  notice closed; no vault item can be read through these entrypoints), the owner
+  kept the check removed: "Yes, fix the handbook" (2027-01-02 05:27 UTC).
+  Right after, the owner set the general rule the other way round (2027-01-02
+  05:31 UTC, in the project chat): by default a Worker of the account does not
+  check its caller, and only one that returns secrets, such as Recludat, does
+  ([risu729/handbook#49](https://github.com/risu729/handbook/pull/49) is
+  rewritten to say so). `FumiOffer` and `FumiLoginNotice` return no secret, so
+  they check no caller under that rule.
