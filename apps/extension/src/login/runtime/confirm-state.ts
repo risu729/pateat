@@ -133,7 +133,7 @@ export type RegistrationOutcome = "registration-filled" | "registration-fill-sto
  * 2026-12-10); `registration` for a registration page, filled with the account a login there
  * would use (ADR 0018 amendment of 2026-12-30).
  */
-export type ConfirmAccountSource = "login" | "pick" | "shown" | "only" | "registration";
+export type ConfirmAccountSource = "login" | "pick" | "shown" | "only" | "registration" | "reset";
 /**
  * A master password the confirmation's own window accepted for `attemptId connectionId`:
  * it fills the document once, on the path and with the recipe it was asked for, before it
@@ -185,10 +185,14 @@ export type ConfirmWork = {
    * In place of both, in a tab without Pateat's login: the page shows the username of
    * this one matching account (`username`, ADR 0035, amended 2026-11-22), or it is the
    * page's only matching account (`only`, amended 2026-12-10), or the page registers an
-   * account (`registration`, ADR 0018 amendment of 2026-12-30).
+   * account (`registration`, ADR 0018 amendment of 2026-12-30), or it resets a password and
+   * asks for an authenticator app's code (`reset`, ADR 0035 amendment of 2027-01-02).
    */
-  shown?: "username" | "only" | "registration";
-  /** For the last two: the `confirmScopeKey` the account was found with. */
+  shown?: "username" | "only" | "registration" | "reset";
+  /**
+   * For `only` and `registration`, and for the only match of a `reset`: the `confirmScopeKey`
+   * the account was found with.
+   */
   onlyScope?: string;
   /** For `only`: the page shows an account that is not this one's username. */
   otherShown?: true;
@@ -218,7 +222,8 @@ export type ConfirmWork = {
  * Where a confirmation fill stopped: the recipe has no fillable step on the path
  * (`no-step`); no account, or the page, settings or vault no longer admit the fill
  * (`account`); no master password could be asked or it was not given (`reprompt`); no
- * binding for its slots (`plan`); the page's content script did not answer (`unreachable`)
+ * binding for its slots (`plan`), or its item makes no authenticator app's code (`no-code`);
+ * the page's content script did not answer (`unreachable`)
  * or the step never became ready there (`not-ready`); the page's card judgement names one of
  * the step's inputs as a card's security code (`card-code`); another fill's claim (`claim`); the
  * page may send itself with the value, which was typed there before (`typed`); a
@@ -232,6 +237,7 @@ export type ConfirmStop =
   | "account"
   | "reprompt"
   | "plan"
+  | "no-code"
   | "unreachable"
   | "not-ready"
   | "card-code"
@@ -243,6 +249,9 @@ export type ConfirmStop =
   | "error"
   | "asked"
   | "claimed";
+
+/** No account is known for a page, with why a login there would be refused (`choose`). */
+export type NoAccount = `no-account:${string}`;
 
 /** Session evidence outlives the worker, never a browser restart. No values are stored. */
 export function createConfirmState() {
@@ -272,7 +281,7 @@ export function createConfirmState() {
         reason: ConfirmOutcome;
         declined?: true;
         accountSource?: ConfirmAccountSource;
-        stoppedAt?: ConfirmStop;
+        stoppedAt?: ConfirmStop | NoAccount;
         /** The visit the fill ended in, whose rows alone log this end. */
         visit?: ConfirmVisit;
       }

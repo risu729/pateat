@@ -59,6 +59,7 @@ import {
   CONFIRM_PICK_ATTEMPT_PREFIX,
   CONFIRM_ONLY_ATTEMPT_ID,
   CONFIRM_REGISTRATION_ATTEMPT_ID,
+  CONFIRM_RESET_ATTEMPT_ID,
   CONFIRM_SHOWN_ATTEMPT_ID,
 } from "../sign-in-fill-page";
 import type { Runtime } from "./state";
@@ -197,23 +198,29 @@ export type ConfirmFillEnd = "filled" | "kept" | "stopped" | "asked" | "claimed"
 export const registrationClaim = (live: LiveDocument) =>
   JSON.stringify(["registration", live.document]);
 
+export const resetClaim = (live: LiveDocument) =>
+  JSON.stringify(["reset", live.document, live.path]);
+
 /**
  * The claim of a step's fill on the document and path: the login's or the press's own, and
  * one claim for a fill in a tab without Pateat's login, whether for the account the page
  * shows or for its only matching account, so neither fills a page the other filled, also
- * after a worker restart. A registration page's fill claims its document whatever its path.
+ * after a worker restart. A registration page's fill claims its document whatever its path, and
+ * a password reset's its document and path.
  */
 const claimOf = (work: ConfirmWork, recipe: LoginRecipe, { index, code }: ConfirmPart) =>
   work.shown === "registration"
     ? registrationClaim(work.live)
-    : JSON.stringify([
-        work.shown ? "shown" : work.id,
-        work.live.document,
-        work.live.path,
-        recipe.id,
-        index,
-        ...(code ? ["code"] : []),
-      ]);
+    : work.shown === "reset"
+      ? resetClaim(work.live)
+      : JSON.stringify([
+          work.shown ? "shown" : work.id,
+          work.live.document,
+          work.live.path,
+          recipe.id,
+          index,
+          ...(code ? ["code"] : []),
+        ]);
 
 /**
  * What the page must ask beside a text input for the Hidden field `fieldId` to go in as a
@@ -297,9 +304,13 @@ async function unready(
 /**
  * What the page checks before an authenticator app's code goes in (ADR 0035 amendment of
  * 2026-12-31): whether a code sent to the person is awaited for its field, or after a press
- * that may have sent one, whose field was not told of yet.
+ * that may have sent one, whose field was not told of yet; or that the page resets a password.
  */
-function appCodeOf(rt: Runtime, { live }: ConfirmWork): { awaited?: true } {
+function appCodeOf(
+  rt: Runtime,
+  { live, shown }: ConfirmWork,
+): { awaited?: true } | { reset: true } {
+  if (shown === "reset") return { reset: true };
   const { tabId, documentId } = live.document;
   const confirm = confirmCodeIn(rt, tabId)?.confirm;
   const awaited =
@@ -420,11 +431,13 @@ async function fillPart(
   const attemptId =
     work.shown === "registration"
       ? CONFIRM_REGISTRATION_ATTEMPT_ID
-      : work.shown === "only"
-        ? CONFIRM_ONLY_ATTEMPT_ID
-        : work.shown
-          ? CONFIRM_SHOWN_ATTEMPT_ID
-          : (work.pick ? CONFIRM_PICK_ATTEMPT_PREFIX : CONFIRM_ATTEMPT_PREFIX) + work.id;
+      : work.shown === "reset"
+        ? CONFIRM_RESET_ATTEMPT_ID
+        : work.shown === "only"
+          ? CONFIRM_ONLY_ATTEMPT_ID
+          : work.shown
+            ? CONFIRM_SHOWN_ATTEMPT_ID
+            : (work.pick ? CONFIRM_PICK_ATTEMPT_PREFIX : CONFIRM_ATTEMPT_PREFIX) + work.id;
   const values: Values = [];
   const forget = () => {
     for (const value of values) value.value = "";

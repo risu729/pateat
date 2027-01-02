@@ -23,6 +23,8 @@ import {
   confirmCodeTabFree,
   confirmCodeTop,
   mayHaveCodeAccount,
+  mayHaveItem,
+  resetCodePage,
   type ConfirmCodeAccount,
   type ConfirmCodePage,
 } from "./confirm-code-account";
@@ -44,8 +46,10 @@ import {
   type ConfirmSentCode,
 } from "./confirm-code-wait";
 import { confirmRecipesOn } from "./generation-scope";
+import { recordFor } from "./hold";
 import { holdSentCode } from "./link-offer";
 import { identify } from "./messages";
+import { fillResetCode } from "./reset-code";
 import { forgetResult } from "./sent-code";
 import {
   loginCodeWaits,
@@ -117,18 +121,25 @@ async function leading(
 /**
  * What the answer to a document's announcement adds (`codes`): the document watches for a
  * code's field, and reports the person's first press that may lead to one ({@link leading}).
- * Nothing for a page whose code Pateat would not type.
+ * Nothing for a page whose code Pateat would not type. After a login that did not sign in, only a
+ * page that resets a password may get one (`reset`, {@link fillResetCode}).
  */
 export async function confirmCodesHere(
   rt: Runtime,
   sender: Sender,
   token: string,
-): Promise<{ codes?: Awaited<ReturnType<typeof leading>> }> {
+): Promise<{ codes?: Awaited<ReturnType<typeof leading>>; reset?: true }> {
   if (!rt.codeWaits || sender.frameId !== 0 || sender.tab?.id === undefined) return {};
   const live = rt.documents.get(frameKey({ tabId: sender.tab.id, frameId: 0 }));
   if (live?.token !== token || live.document.documentId !== sender.documentId) return {};
-  const page = await confirmCodePage(rt, live, () => documentSettings(rt, live));
-  if (!page || !(await mayHaveCodeAccount(rt, page))) return {};
+  const read = () => documentSettings(rt, live);
+  const page = await confirmCodePage(rt, live, read);
+  if (!page || !(await mayHaveCodeAccount(rt, page))) {
+    // Without a login in the tab, no item matches the page then.
+    if (page && !recordFor(rt, sender.tab.id, live.document.origin)) return {};
+    const resets = await resetCodePage(rt, live, read);
+    return resets && (await mayHaveItem(rt, resets)) ? { codes: {}, reset: true } : {};
+  }
   return { codes: await leading(rt, { origin: live.document.origin, path: page.live.path }) };
 }
 
@@ -402,7 +413,7 @@ async function noFieldHere(rt: Runtime, live: LiveDocument, path: string): Promi
  * automatic wait, unless another tab of the site waits already. A page a login may start at
  * (ADR 0049) is that login's, unless its words or an amount keep the login from it. One whose
  * code no account after a login takes may be learned, so that a login starts there
- * ({@link startHere}).
+ * ({@link startHere}). A page that resets a password is no login's ({@link fillResetCode}).
  */
 async function confirmCodeShown(
   rt: Runtime,
@@ -411,6 +422,7 @@ async function confirmCodeShown(
   field: Field,
 ): Promise<void> {
   const { document } = live;
+  if (field.reset) return fillResetCode(rt, live, path, field.target);
   // An authenticator app's code is a login's, or a verification page's own fill's.
   if (field.start === "totp") {
     const page = usedOn(rt, document, path) ? undefined : await confirmCodePage(rt, live);

@@ -53,10 +53,10 @@ export async function agentAccount(
     return { reason: found.reason, ...("detail" in found ? { detail: found.detail } : {}) };
   const candidates = found.candidates.map(({ connectionId, itemId }) => ({ connectionId, itemId }));
   if (!everyNamedUsable(snapshot.snapshot.settings, snapshot.catalog, named))
-    return { reason: "account-ambiguous", candidates: candidates.slice(0, 100) };
+    return { reason: "account-ambiguous", candidates: candidates.slice(0, 100), named: true };
   const matching = candidates.filter(({ itemId }) => named.includes(itemId));
   return matching.length > 1
-    ? { reason: "account-ambiguous", candidates: matching.slice(0, 100) }
+    ? { reason: "account-ambiguous", candidates: matching.slice(0, 100), named: true }
     : matching[0];
 }
 

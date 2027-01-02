@@ -11,7 +11,7 @@ import {
 } from "@pateat/contracts";
 import type { AttemptSpans } from "./spans";
 import type { AttemptMethods } from "./methods";
-import type { ConfirmStop } from "./confirm-state";
+import type { ConfirmStop, NoAccount } from "./confirm-state";
 import type { ServiceTiming } from "../../service/transport";
 import { type ListMissReport as ListMiss, type LaterMiss } from "../wire";
 import { type AskReason } from "../choice-wire";
@@ -209,14 +209,16 @@ export type LoginReport = (
        * `confirm-fill-stopped`): whose account fills, the tab's
        * confirmed login's, the person's **Fill** pick's (ADR 0035, amended 2026-11-17),
        * the one account the page shows (amended 2026-11-22) or the page's only matching
-       * account (amended 2026-12-10).
+       * account (amended 2026-12-10), or `reset` on a page that resets a password (amended
+       * 2027-01-02).
        */
-      accountSource?: "login" | "pick" | "shown" | "only" | "registration";
+      accountSource?: "login" | "pick" | "shown" | "only" | "registration" | "reset";
       /**
        * For `confirm-fill-stopped` and `registration-fill-stopped`: where the fill stopped
-       * (ADR 0035, #1761).
+       * (ADR 0035, #1761); on a page that resets a password also the reason that no account
+       * of it is known, as a login's refusal has it.
        */
-      stoppedAt?: ConfirmStop;
+      stoppedAt?: ConfirmStop | NoAccount;
       /**
        * How the fill of a registration page ended (`registration-filled` or
        * `registration-fill-stopped`, ADR 0018 amendment of 2026-12-30); logged on the device

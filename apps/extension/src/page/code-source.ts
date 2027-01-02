@@ -1,4 +1,4 @@
-import { codeSourceOf, codeWords, type CodeSource } from "@pateat/contracts";
+import { codeSourceOf, codeWords, namesPasswordReset, type CodeSource } from "@pateat/contracts";
 import { fieldLabel } from "../observation/extract-labels";
 import {
   nearCodeDescription,
@@ -237,19 +237,18 @@ const notYou =
   /(\bif\b[^.]{0,60}\b(?:wasn['\u2019]?t you|was not you|(?:didn['\u2019]?t|did not) (?:request|ask|try|sign|make))\b[^.]{0,80})\b(?:chang|updat|reset)\w*\s+your\s+password\b/giu;
 
 const folded = (text: string) => text.normalize("NFKC");
+/** The page's first-level headings. */
+const pageHeadings = (page: Document): string[] =>
+  queryAll(page, "h1, [role~='heading' i][aria-level='1']").map(
+    (heading) => renderedText(heading, 300) ?? "",
+  );
 /**
  * The texts that say what the page of `field` is for: its title and first-level headings, and
  * the headings of the field's part of the page.
  */
 function titleTexts(field: HTMLElement): string[] {
   const page = field.ownerDocument;
-  return [
-    page.title,
-    ...queryAll(page, "h1, [role~='heading' i][aria-level='1']").map(
-      (heading) => renderedText(heading, 300) ?? "",
-    ),
-    ...nearCodeHeadings(field),
-  ].map(folded);
+  return [page.title, ...pageHeadings(page), ...nearCodeHeadings(field)].map(folded);
 }
 /** {@link titleTexts} and the text of the `button`. */
 const purposeTexts = (field: HTMLElement, button: Element | undefined): string[] => [
@@ -302,6 +301,23 @@ export const codePurposeTexts = (field: HTMLElement): string[] => [
   ...titleTexts(field),
   ...statementTexts(field),
 ];
+
+/**
+ * Whether the page of a code `field` resets a password or recovers an account, by its title and
+ * first-level headings (ADR 0035 amendment of 2027-01-02), and its words neither open an account
+ * nor set up what the code comes from, as an authenticator app. A heading of a part of the page,
+ * as "Forgot your password?" beside a sign-in's code, says nothing of the page, and nor does a
+ * first-level one beside one of `buttons` that signs in. Only this flag leaves the function.
+ */
+export function codeResetsPassword(field: HTMLElement, buttons: readonly Element[] = []): boolean {
+  return (
+    namesPasswordReset({
+      title: field.ownerDocument.title,
+      headings: pageHeadings(field.ownerDocument),
+      buttons: buttons.map((button) => buttonText(button) ?? controlText(button) ?? ""),
+    }) && !codePurposeTexts(field).some(grants)
+  );
+}
 
 /**
  * Whether the page of `field` names a transfer, a payment, an order, a withdrawal, a deposit,

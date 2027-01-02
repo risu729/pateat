@@ -358,6 +358,18 @@ describe("what the agent is told of a page where no login runs", () => {
     }
   });
 
+  it("hears why no code went into a page that resets a password, after a failed login too", () => {
+    const stopped = refused("not-started", "confirm-fill-stopped", {
+      accountSource: "reset",
+      stoppedAt: "no-code",
+    });
+    const filled = refused("not-started", "confirm-filled", { accountSource: "reset" });
+    for (const before of [undefined, failed("unknown-submit"), notStarted("no-recipe-on-path")]) {
+      expect(nextProgress(before, stopped)).toEqual(notStarted("reset-code-stopped:no-code"));
+      expect(nextProgress(before, filled)).toBeNull();
+    }
+  });
+
   it("keeps that the saved username is too long over the recipe not starting", () => {
     const report = refused("not-started", "first-step-missing");
     expect(nextProgress(notStarted("username-too-long"), report)).toBeUndefined();

@@ -201,6 +201,11 @@ Amended on 2027-01-01 (an agent's reading of the owner's decision of 2026-12-31
 a page that only confirms the person by a password or a secret answer is pressed
 also in a tab where Pateat did not log in. Implemented; synthetic tests only.
 
+Amended on 2027-01-02 (an agent's choice, not confirmed by the owner,
+[below](#amendment-2027-01-02-the-code-of-an-app-on-a-page-that-resets-a-password)):
+a page that resets a password gets the code of the item's authenticator app,
+with no login in the tab and nothing pressed. Implemented; synthetic tests only.
+
 Date: 2026-10-12
 
 ## Context
@@ -5165,3 +5170,73 @@ Known limits:
   more, where a login of Pateat's would send it once in all.
 - When the worker stops between the press and the next page, the outcome stays
   unknown, and the page is filled only until the browser closes.
+
+## Amendment 2027-01-02: the code of an app on a page that resets a password
+
+Implemented. Tested in the runtime and in Chromium on synthetic pages only.
+
+An agent reset a password in Lustret, and after the mailed code the site asked
+for the code of the authenticator app
+([issue 2668](https://github.com/risu729/pateat/issues/2668)). The page was
+titled "Reset your password…". Its field stayed empty and nothing said why: such
+a page may start no login (`codeApprovesOther`), and the account of a page after
+the login comes from a login that had not gone through there. The
+[amendment of 2026-12-31](#amendment-2026-12-31-every-value-but-a-cards-goes-in-without-a-press)
+fills every value but a card's without asking on a page after the login. A reset
+proves the same person to the same site, so the code goes in there too. An agent
+chose this and the conditions below; the owner did not confirm them.
+
+**Which page.** Its title or a first-level heading names resetting a password or
+recovering an account (`namesPasswordReset`, the words that
+[ADR 0060](0060-recipe-layouts.md#amendment-2027-01-02-a-page-that-resets-a-password-is-no-start-page)
+keeps from being a start page), it shows one empty code field whose words name
+an authenticator app, and nothing there opens an account or sets up an app. The
+document sends `reset` with its `login.document.code-field`, and no word of the
+page. It reads all of this again in the task that types.
+
+**Whose code.** The first of these that holds:
+
+1. The account of a login of Pateat's that signed the tab in to the site.
+2. The account that the person picked for the page or an agent named, or the
+   only matching item.
+3. Of several, the one whose username the page shows, also before a saved
+   default: people reset the account that they use less.
+4. The account of the tab's last login there, which did not sign in. A reset
+   often follows such a login.
+5. The site's default. In a managed browser it is not used where several items
+   match ([ADR 0093](0093-recludat-managed-vault.md)).
+
+Else the popup offers the choice, and the agent of a managed browser gets
+`choose_account`. So it does at once where an agent named several that match, or
+one that may not be used (`unknown_account`). An item that asks for the master
+password still counts: the fill then stops with `reprompt`, and no other
+account's code goes in instead. Beside the record of a login the popup offers no
+choice, so that page is left with `no-account:account-ambiguous`. A login that
+ended in the tab, or that only waits for its result, does not hold the page. One
+that still works does.
+
+**What goes in.** The code alone, once per document and path, by the fill of a
+verification page with its checks: **Verification while signed in** set to
+**Fill only**, no pause, an item that may be used here and asks for no master
+password, and a field that the person left alone. Nothing is pressed. The recipe
+of this one step is made from the page and never stored, and no model is asked.
+
+**What is told.** The log's `login.refused` has `accountSource` `reset`. Where
+no code went in, `stoppedAt` says why, with `no-code` for an item that holds no
+key of an app, or `no-account:` with the reason that refuses a login there, as
+`no-account:vault-unavailable:locked`. The agent gets the same as `not_started`
+with `reset-code-stopped:no-code`. Nothing is told where **Verification while
+signed in** is **Off**, the site is paused or excluded, or no item matches, as
+on every page that Pateat leaves alone.
+
+Known limits:
+
+- The new password is not typed or saved. The mailed code is typed only as on
+  any page after the login.
+- A page that names the reset only in a picture, or in a language whose words
+  are not listed, gets nothing, and so does a code page whose words name no app.
+- A reset that only a second-level heading or a box names gets nothing, as such
+  a box also stands beside a sign-in's code. Nor does a page that asks for the
+  code and the new password at once, unless the code's own label names the app.
+- A code that the site refused is not typed again on the same path, also when
+  the page loads again. Typing it is left to the person or the agent.
