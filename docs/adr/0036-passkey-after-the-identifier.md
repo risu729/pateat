@@ -56,7 +56,10 @@ Amended on 2026-12-30
 ([below](#amendment-a-passkey-before-the-identifier-2026-12-30), #2557; the
 owner's rule of 2026-12-25 applied by an agent, its details not confirmed by the
 owner): a login of an item without a password presses the page's passkey button
-before it types the identifier too.
+before it types the identifier too. Amended on 2027-01-02
+([below](#amendment-a-pressed-button-that-stays-after-the-answer-2027-01-02);
+agent change, not confirmed by the owner): a pressed passkey button that
+can be pressed again fifteen seconds after Pateat's answer ends the hold.
 
 Date: 2026-10-13
 
@@ -867,3 +870,63 @@ a `totp` handler one step too far, typed nothing and ended `retry-limit`.
 
 At a stop that stands for the password's own step nothing changes before the
 watch: the page may still show its form.
+
+## Amendment: a pressed button that stays after the answer (2027-01-02)
+
+Status: chosen by an agent, within the owner's decision of 2026-12-25
+(03:43 UTC); implemented.
+
+**Problem.** On `vercel.com/login`
+([#2706](https://github.com/risu729/pateat/issues/2706)) a login pressed
+"Continue with Passkey" and Pateat answered the request. The site refused the
+passkey ("Couldn't verify this passkey. Try again or use another method.") and
+kept its form and the button. The login was still waiting a minute later, when
+the tab left: a pressed button is held for two minutes
+([ADR 0027](0027-per-account-login-routes.md)), while the same refusal after the
+page's own request is read after fifteen seconds
+([ADR 0034](0034-answer-page-passkey-requests.md#amendment-a-refused-answer-is-the-persons-2026-12-25)).
+The popup showed a login in progress meanwhile.
+
+**Decision.** Once Pateat answered the request of a pressed passkey button, a
+`passkey` handler's or the `passkey` route's, the hold ends fifteen seconds
+(`REQUEST_HOLD_MS`) after the answer when the page offers the button again
+(`leftAfterAnswer`):
+
+- The button can be pressed, on the path it was pressed on. One that is
+  disabled, natively or by `aria-disabled`, or in an `aria-busy` element may
+  still wait for the site (`idle-button`).
+- The page has loaded and shows neither an unsolved CAPTCHA nor a modal dialog
+  without the sign-in form, as one that asks for an approval on a phone.
+- The page prompted for no other passkey since the answer, and the tab opened no
+  tab or window since the press. A `conditional` request alone does not count.
+
+The login then ends as it does after the two minutes: `challenge`, watched, now
+with the reason `sign-in-shown` in its `login.attempt` line. A page that misses
+any of these, or that never got an answer, is held for the two minutes as
+before.
+
+Once Pateat answered the press, nothing signs in by itself after such an end,
+with the password, an SSO method or the passkey again: the record says
+`passkeyRefused`, and the tab's next page that shows the sign-in form asks for
+an account. This holds after the fifteen seconds, after the two minutes, also
+when the page prompted again or opened a window meanwhile, and when the site
+loaded a new document that shows the button again, which ends the login at once.
+Without it a login that ended `challenge` starts once more on a page loaded
+again (ADR 0027 amendment of 2026-12-19), which pressed the button a second
+time.
+
+Not chosen: a failure shown, as after the page's own request (`refusedAnswer`).
+It would end the flow of an identity provider's login, where the person may go
+on another way, and a window the site opens once the person allowed it could no
+longer complete the login
+([ADR 0029](0029-local-sign-in-state.md#amendment-a-window-chrome-may-have-blocked-2026-12-26)).
+
+**Limits.** A site that takes longer than fifteen seconds and leaves its button
+ready to be pressed meanwhile counts as one that refused. When it then signs in
+on the same page without a new path, the login does not see it. On a new page a
+signed-in account still completes the login, but less is done on the way there,
+as a question whether to stay signed in, which is left to the person. The answer
+is known to the running worker only: after a restart of it during the hold, the
+login is held for the two minutes and may start once more, as before.
+
+Tested with synthetic pages only, not on a real site.

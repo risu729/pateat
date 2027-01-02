@@ -32,7 +32,7 @@ import {
 import { ssoChild } from "./sso-state";
 import { inPlaceNext, stepTargets, markerProof } from "./steps";
 import { sampleSignedIn, notJudged, learn } from "./judge";
-import { refusedAnswer, parkedOn, bridgeAnswer } from "./passkey";
+import { answeredPress, refusedAnswer, parkedOn, bridgeAnswer } from "./passkey";
 import { switchLayout, continueOn } from "./continuation";
 import { listOf, listReadiness } from "./markers";
 import { enterHandler, sentCodeLeftForApp } from "./handlers";
@@ -458,6 +458,7 @@ export async function reconcile(
             type: "OBSERVED",
             result: "challenge",
             document: run.live.document,
+            ...answeredPress(rt, run),
           });
           return undefined;
         }

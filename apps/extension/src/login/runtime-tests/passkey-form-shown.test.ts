@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseLoginRecipe, type LoginRecipe, type LoginStep } from "@pateat/contracts";
 import { createLoginBadge, memoryBadgeStorage } from "../badge";
 import type { LoginReport } from "../runtime/report";
@@ -110,27 +110,36 @@ describe("a sign-in form still shown after Pateat's passkey answer", () => {
     await until(() => expect(login()).toMatchObject({ outcome: "unknown-submit", settled: true }));
   }
 
-  it("tells the popup once the site had its time, and leaves the login as it was", async () => {
+  it("tells the popup once the site had its time, also once the hold ended for it", async () => {
     const w = start();
     await pressed(w);
     await at(TAKEN_MS - 100);
     const before = asksPage();
     expect(await w.status()).toEqual({ state: "awaiting-result" });
-    // The page is read for the popup only, and only when a window may have been blocked.
+    // The page is not read before, and the popup reads it only when a window may be blocked.
     expect(asksPage()).toBe(before);
-    await at(TAKEN_MS);
+    await at(TAKEN_MS + 1_000);
+    expect(login()).toMatchObject({ state: "watching", outcome: "challenge", route: "passkey" });
+    const ended = { state: "watching", outcome: "challenge", passkeyFormShown: true };
+    expect(await w.status()).toEqual(ended);
+    await at(HELD_MS + 1_000);
+    expect(await w.status()).toEqual(ended);
+  });
+
+  it("tells it during the hold too, of a button that cannot be pressed again yet", async () => {
+    const w = start();
+    fake.state.disabled = new Set(["key"]);
+    onTestFinished(() => void (fake.state.disabled = new Set()));
+    await pressed(w);
+    await at(TAKEN_MS + 1_000);
     expect(await w.status()).toEqual({ state: "awaiting-result", passkeyFormShown: true });
-    expect(asksPage()).toBe(before + 1);
+    const before = asksPage();
     await at(HELD_MS - 1_000);
-    expect(asksPage()).toBe(before + 1);
+    // Nobody asked, so the page was not read.
+    expect(asksPage()).toBe(before);
     expect(login()).toMatchObject({ state: "awaiting-result" });
     await at(HELD_MS + 1_000);
     expect(login()).toMatchObject({ state: "watching", outcome: "challenge", route: "passkey" });
-    expect(await w.status()).toEqual({
-      state: "watching",
-      outcome: "challenge",
-      passkeyFormShown: true,
-    });
   });
 
   it.each([

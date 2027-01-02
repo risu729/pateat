@@ -48,7 +48,8 @@ import { readField } from "./field-read";
 import { onSentPage } from "./sent-route";
 import { renewHeldWait } from "./sent-code-register";
 import { typeIdentifierAfterPress } from "./identifier-first";
-import { wentOnUnasked } from "./passkey-unasked";
+import { answeredPress } from "./passkey";
+import { leftAfterAnswer, wentOnUnasked } from "./passkey-unasked";
 import { armSiteWait } from "./session-store";
 import { noteRobotCheck } from "./moves";
 import { leftCaptcha, noteCaptcha, readEntry, type StartShown } from "./captcha-left";
@@ -792,6 +793,9 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
       // The page's passkey button led to no request: on to the password (ADR 0034).
       if (await wentOnUnasked(rt, run, expired)) return;
       if (!current(rt, run) || !observing()) return;
+      // The site did not take the passkey Pateat answered it with (ADR 0036).
+      if (await leftAfterAnswer(rt, run)) return;
+      if (!current(rt, run) || !observing()) return;
       if (expired) {
         // A press left to the person under a CAPTCHA may have sent nothing.
         if (run.heldForCaptcha !== true) await refuseStaying(rt, run);
@@ -800,6 +804,7 @@ export async function reconcileBounded(rt: Runtime, run: Execution): Promise<voi
           type: "OBSERVED",
           result: "challenge",
           document: run.live.document,
+          ...answeredPress(rt, run),
         });
         return;
       }

@@ -19,7 +19,7 @@ import {
 import { type Execution, type DetailWait } from "./types";
 import { stopsPastPlan } from "./attempt-state";
 import { codesAfterAnswer } from "./answered-stop";
-import { parkedOn } from "./passkey";
+import { answeredPress, parkedOn } from "./passkey";
 import { asksPasskey, observe, passkeyStepAnswered } from "./reconcile";
 import { handlerOrder, codeFieldOf, markerProof, autoSubmitted } from "./steps";
 import { readSignInState, reconcileBounded } from "./sign-in";
@@ -665,10 +665,6 @@ export async function enterHandler(
       if (!shown.length) return false;
     }
   }
-  const challenge = () =>
-    stop
-      ? stop.end()
-      : change(rt, run, { type: "OBSERVED", result: "challenge", document: run.live.document });
   // A handler page shown again after its handler ran is left to the person, and so is a
   // second code in one login, so a wrong code or key is never retried into a lockout.
   // Neither does a page that shows this login's passkey button again after its press get
@@ -678,6 +674,15 @@ export async function enterHandler(
       entry.handler.kind === "passkey" &&
       run.metadata.handlers.some((entered) => entered.index === entry.index),
   );
+  const challenge = () =>
+    stop
+      ? stop.end()
+      : change(rt, run, {
+          type: "OBSERVED",
+          result: "challenge",
+          document: run.live.document,
+          ...(passkeyAgain ? answeredPress(rt, run) : {}),
+        });
   const refusal = (entry: (typeof entries)[number]) => {
     if (
       run.metadata.handlers.some((entered) => entered.index === entry.index) ||

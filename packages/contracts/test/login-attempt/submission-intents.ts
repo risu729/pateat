@@ -389,6 +389,18 @@ export function registerSubmissionIntents({
     expect(nextLoginOperation(authenticated, recipe, document, "click-again")).toBeUndefined();
   });
 
+  it("keeps a refused passkey with a challenge only", () => {
+    const awaiting = transitionLoginAttempt(submitting(), {
+      type: "SUBMITTED",
+      operationId: "click-one",
+    });
+    const observed = { type: "OBSERVED", passkeyRefused: true } as const;
+    const ended = transitionLoginAttempt(awaiting, { ...observed, result: "challenge" });
+    expect(ended).toMatchObject({ outcome: "challenge", passkeyRefused: true });
+    expect(parseAttemptMetadata(JSON.parse(JSON.stringify(ended)))).toEqual(ended);
+    expect(() => transitionLoginAttempt(awaiting, { ...observed, result: "unknown" })).toThrow();
+  });
+
   it("keeps unconfirmed completion through storage and recovery, without permitting resubmission", () => {
     const awaiting = transitionLoginAttempt(submitting(), {
       type: "SUBMITTED",

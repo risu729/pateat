@@ -93,7 +93,9 @@ export type TargetState = v.InferOutput<typeof targetStateSchema>;
  * button such as "Continue" while the page shows a field to type in (`passkeyControl`, ADR
  * 0036 amendment of 2026-12-25), and `passkey-heading-button` the step button of a page whose
  * heading names the passkey sign-in, read as when it was learned (`headsPasskeyButton`, ADR
- * 0049 amendment of 2026-12-26). `filled` takes a shown input Pateat wrote its value into in
+ * 0049 amendment of 2026-12-26). `idle-button` takes a clickable one that is neither
+ * `aria-disabled` nor in an `aria-busy` element, as a native button may be while the site works
+ * (ADR 0036 amendment of 2027-01-02). `filled` takes a shown input Pateat wrote its value into in
  * this document and that no input event shows was edited since (`fillWrote`), without
  * reading its value (ADR 0041 amendment of 2026-12-25).
  */
@@ -101,6 +103,7 @@ export const targetRequirementSchema = v.picklist([
   "writable",
   "settable",
   "clickable",
+  "idle-button",
   "described-writable",
   "described-clickable",
   "shown",

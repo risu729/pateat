@@ -123,9 +123,9 @@ describe("a passkey before the password and before a code", () => {
   });
   const asked = (generation: ReturnType<typeof service>) =>
     generation.judge.mock.calls.filter((call) => call[7] === true).length;
-  const until = async (check: () => boolean) => {
+  const until = async (check: () => boolean, maxMs = 60_000) => {
     for (let spent = 0; !check(); spent += 100) {
-      if (spent > 60_000) throw new Error("Condition not reached in fake time");
+      if (spent > maxMs) throw new Error("Condition not reached in fake time");
       // eslint-disable-next-line no-await-in-loop
       await vi.advanceTimersByTimeAsync(100);
     }
@@ -549,14 +549,20 @@ describe("a passkey before the password and before a code", () => {
 
     describe("after the press", () => {
       const { completion: _marker, ...markerless } = known;
+      let harnessed: ReturnType<typeof harness>;
       /** Pateat answers the passkey request of the press; the page then does `then`. */
-      const answered = async (then: () => void, recipeOf = known) => {
+      const answered = async (
+        then: () => void,
+        recipeOf = known,
+        report: (entry: LoginReport) => void = () => undefined,
+      ) => {
         let h!: ReturnType<typeof harness>;
         const go = run(
           recipeOf,
           { verdict: "signed-in" },
           { on: ["/signin"] },
-          (made) => (h = made),
+          (made) => (h = harnessed = made),
+          { report },
         );
         fake.state.onExecute = async () => {
           h.login.passkeyRequested(1, origin);
@@ -584,6 +590,136 @@ describe("a passkey before the password and before a code", () => {
         await vi.advanceTimersByTimeAsync(10_000);
         expect(executed().map((step) => step.kind)).toEqual(["click"]);
         expect(status()![0]).toMatchObject({ outcome: "unknown-submit", stopAt: 1 });
+      });
+
+      describe("when the button still shows after the answer", () => {
+        const waited = () => (answeredAt ? Date.now() - answeredAt : 0);
+        let answeredAt = 0;
+        const plain = {
+          password: false,
+          code: false,
+          captcha: false,
+          invalid: false,
+          alert: false,
+        };
+        const reports: LoginReport[] = [];
+        const stays = (then: () => void = () => undefined) => {
+          reports.length = 0;
+          answeredAt = 0;
+          return answered(
+            () => {
+              answeredAt = Date.now();
+              fake.state.signs = plain;
+              then();
+            },
+            known,
+            (entry) => reports.push(entry),
+          );
+        };
+
+        it("leaves the page to the person fifteen seconds after it", async () => {
+          await stays();
+          await until(() => status()?.[0]?.["state"] === "watching");
+          expect(waited()).toBeGreaterThanOrEqual(15_000);
+          expect(waited()).toBeLessThan(17_000);
+          expect(executed().map((step) => step.kind)).toEqual(["click"]);
+          expect(status()![0]).toMatchObject({
+            outcome: "challenge",
+            passkeyRefused: true,
+            stopAt: 1,
+          });
+          expect(reports.findLast((entry) => entry.type === "attempt")).toMatchObject({
+            reason: "sign-in-shown",
+          });
+        });
+
+        it.each([
+          ["is disabled, as while the site checks it", () => fake.state.disabled.add(start.value)],
+          ["is beside a dialog that opened", () => void (fake.state.modal = true)],
+          [
+            "is beside an unsolved CAPTCHA",
+            () => void (fake.state.signs = { ...plain, captcha: true, captchaUnsolved: true }),
+          ],
+          ["is on a page still loading", () => void (fake.state.loaded = false)],
+        ])("goes on waiting while it %s", async (_name, then) => {
+          onTestFinished(() => {
+            fake.state.loaded = true;
+            fake.state.modal = false;
+          });
+          await stays(then);
+          await until(() => waited() >= 50_000);
+          expect(status()![0]).toMatchObject({ state: "awaiting-result" });
+          expect(clicks(start.value)).toBe(1);
+        });
+
+        it.each([
+          [
+            "prompted for a passkey again",
+            () => harnessed.login.passkeyAsked(1, origin, true, "synthetic-document"),
+          ],
+          ["opened a tab", () => fake.browser.tabs.onCreated.emit({ id: 2, openerTabId: 1 })],
+        ])("goes on waiting once the page %s", async (_name, then) => {
+          await stays();
+          await until(() => waited() >= 5000);
+          then();
+          await until(() => waited() >= 50_000);
+          expect(status()![0]).toMatchObject({ state: "awaiting-result" });
+        });
+
+        it("presses nothing on the page loaded again after it", async () => {
+          await stays();
+          await until(() => status()?.[0]?.["state"] === "watching");
+          fake.state.onExecute = undefined;
+          void harnessed.hello({ documentId: "reloaded" });
+          await until(() => waited() >= 40_000);
+          expect(clicks(start.value)).toBe(1);
+          expect(clicks("next")).toBe(0);
+        });
+
+        it("presses nothing on the page loaded again after the two minutes either", async () => {
+          await stays(() => fake.state.disabled.add(start.value));
+          await until(() => status()?.[0]?.["state"] === "watching", 130_000);
+          expect(waited()).toBeGreaterThanOrEqual(100_000);
+          expect(status()![0]).toMatchObject({ outcome: "challenge", passkeyRefused: true });
+          fake.state.onExecute = undefined;
+          fake.state.disabled.delete(start.value);
+          const endedAt = waited();
+          void harnessed.hello({ documentId: "reloaded" });
+          await until(() => waited() >= endedAt + 20_000);
+          expect(clicks(start.value)).toBe(1);
+          expect(clicks("next")).toBe(0);
+        });
+
+        it("presses nothing once the site answered with its start page again", async () => {
+          await stays();
+          await until(() => waited() >= 3000);
+          fake.state.onExecute = undefined;
+          void harnessed.hello({ documentId: "refused" });
+          await until(() => status()?.[0]?.["state"] === "watching");
+          expect(status()![0]).toMatchObject({ outcome: "challenge", passkeyRefused: true });
+          void harnessed.hello({ documentId: "reloaded" });
+          await until(() => waited() >= 40_000);
+          expect(clicks(start.value)).toBe(1);
+          expect(clicks("next")).toBe(0);
+        });
+
+        it("still ends after a request for the form's autofill alone", async () => {
+          await stays();
+          await until(() => waited() >= 5000);
+          harnessed.login.passkeyAsked(1, origin, false, "synthetic-document");
+          await until(() => status()?.[0]?.["state"] === "watching");
+          expect(waited()).toBeLessThan(17_000);
+        });
+
+        it("signs in where the site takes longer than that, its button disabled", async () => {
+          await stays(() => fake.state.disabled.add(start.value));
+          await until(() => waited() >= 30_000);
+          fake.state.observedPath = "/home";
+          fake.state.present = new Set(["logout"]);
+          fake.state.extracted = { "signed-in": homePage };
+          await until(() => status()?.[0]?.["state"] === "authenticated");
+          expect(clicks(start.value)).toBe(1);
+        });
       });
 
       it("types nothing on a new start page that shows without an answer", async () => {

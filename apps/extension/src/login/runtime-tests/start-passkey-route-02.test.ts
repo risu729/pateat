@@ -125,6 +125,57 @@ describe("the start page's passkey route (ADR 0027)", () => {
   const settled = (state: string, outcome?: string) => () =>
     status()?.[0]?.["state"] === state &&
     (outcome === undefined || status()?.[0]?.["outcome"] === outcome);
+  it("ends as a challenge fifteen seconds after Pateat's answer when the button can be pressed again", async () => {
+    vi.useFakeTimers();
+    const service = generation();
+    const { h } = start(routed, { generation: service });
+    fake.state.onExecute = async () => {
+      fake.state.present = new Set([button.value]);
+      fake.state.signs = {
+        password: false,
+        code: false,
+        captcha: false,
+        invalid: false,
+        alert: false,
+      };
+      h.login.passkeyRequested(1, origin);
+      await vi.advanceTimersByTimeAsync(1);
+      h.login.passkeyAnswered(1, origin, "login.example");
+    };
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => clicks(button.value) === 1);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(status()![0]).toMatchObject({ state: "awaiting-result" });
+    await until(settled("watching", "challenge"), 3000);
+    // Nor does anything sign in by itself on the tab's next page, with the button or without.
+    await h.hello({ documentId: "reloaded" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    fake.state.present = new Set(["email", "password", "login"]);
+    await h.hello({ documentId: "reloaded-again" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(service.judge).not.toHaveBeenCalled();
+    expect(clicks(button.value)).toBe(1);
+    expect(clicks("login")).toBe(0);
+  });
+  it("presses nothing again after the site answered the passkey with its start page", async () => {
+    vi.useFakeTimers();
+    const { h } = start(routed, { generation: generation() });
+    fake.state.onExecute = async () => {
+      fake.state.present = new Set([button.value]);
+      h.login.passkeyRequested(1, origin);
+      await vi.advanceTimersByTimeAsync(1);
+      h.login.passkeyAnswered(1, origin, "login.example");
+    };
+    expect(await h.hello()).toEqual({ ok: true });
+    await until(() => clicks(button.value) === 1);
+    await vi.advanceTimersByTimeAsync(3000);
+    await h.hello({ documentId: "refused" });
+    await until(settled("watching", "challenge"), 3000);
+    await h.hello({ documentId: "reloaded" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(clicks(button.value)).toBe(1);
+  });
+
   describe("the held click", () => {
     const securityKey = { by: "text" as const, value: "Use security key" };
     const webauthnPage = observation("/login/webauthn", [

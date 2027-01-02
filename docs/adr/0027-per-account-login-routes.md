@@ -759,7 +759,10 @@ without a new owner decision:
   app that moved on in the same document and kept its old view there, hidden; a
   page that hides the button while it waits, behind a spinner, ends the hold as
   one that removes it does. A button that shows disabled or busy, as
-  "Verifying", still holds. This applies to a handler's click too. A new
+  "Verifying", still holds. (Since 2027-01-02 the hold of a passkey button ends
+  15 seconds after Pateat's answer once the button can be pressed again,
+  [ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-pressed-button-that-stays-after-the-answer-2027-01-02).)
+  This applies to a handler's click too. A new
   document of the tab that shows the button again on its path, as after a reload
   back to the start page, ends `challenge` at once; the button is never clicked
   again or judged. A click left to the person because a CAPTCHA shows is held

@@ -3,20 +3,29 @@ import {
   attemptPlan,
   type LoginOperation,
   passkeyAnswersRequest,
+  routeSignInTargets,
   routeSteps,
 } from "@pateat/contracts";
-import { firstReadiness, responsesReplySchema, type AwaitMiss, type LoginReadiness } from "../wire";
+import {
+  firstReadiness,
+  responsesReplySchema,
+  stateResultSchema,
+  type AwaitMiss,
+  type LoginReadiness,
+} from "../wire";
 import { change, current, send, unsubmitted } from "./attempt";
 import { terminal } from "./attempt-state";
-import { REQUEST_WAIT_MS } from "./constants";
+import { REQUEST_HOLD_MS, REQUEST_WAIT_MS } from "./constants";
 import { missNow } from "./markers";
 import { openedSinceStep } from "./opened-tab";
 import { bridgeAnswer, fallBack, passkeyAsked } from "./passkey";
+import { observe } from "./reconcile";
 import { repairAsking } from "./repair-run";
 import { readSignInState } from "./sign-in";
 import { passkeyOnPage } from "./sso/on-page";
 import { chooserPickedPasskey } from "./sso/passkey-refused";
 import { expire } from "./step-values";
+import { asksForPasskey } from "./steps";
 import type { Runtime } from "./state";
 import type { Execution } from "./types";
 
@@ -198,6 +207,58 @@ export async function wentOnUnasked(
   if (miss !== undefined || run.metadata.route !== "passkey") return false;
   run.unasked = { since: pressedAt, documentId: run.live.document.documentId };
   await fallBack(rt, run, "request-missing");
+  return true;
+}
+
+/**
+ * Leaves the page to the person while the pressed passkey button is held, once the site did
+ * not take the passkey Pateat answered it with (ADR 0036 amendment of 2027-01-02):
+ * `REQUEST_HOLD_MS` after the answer the page still offers the button on its path, to be
+ * pressed again. One that is disabled or busy may still exchange the answer. A page that
+ * prompted for a passkey again or opened a tab, is still loading, or shows an unsolved CAPTCHA
+ * or a dialog without the sign-in form waits for something else. Those stay held. Nothing
+ * signs in by itself after it (`passkeyRefused`). Returns whether the login ended.
+ */
+export async function leftAfterAnswer(rt: Runtime, run: Execution): Promise<boolean> {
+  const { recipe, metadata, live } = run;
+  const { document } = live;
+  const step = attemptPlan(recipe, metadata)?.[metadata.stepIndex]?.step;
+  const refused = () => {
+    const at = bridgeAnswer(rt, run);
+    const from = rt.passkeyAnswers.get(`${document.tabId} ${document.origin}`)?.documentId;
+    return (
+      current(rt, run) &&
+      (from === undefined || from === document.documentId) &&
+      run.heldClick === metadata.stepIndex &&
+      run.metadata.operationId === metadata.operationId &&
+      run.heldForCaptcha !== true &&
+      at !== undefined &&
+      Date.now() - at >= REQUEST_HOLD_MS &&
+      (asksOf(rt, run)?.promptAt ?? 0) <= at &&
+      rt.effects.get(document.tabId)?.openedTab !== true
+    );
+  };
+  if (step?.kind !== "click" || !asksForPasskey(recipe, metadata, metadata.stepIndex)) return false;
+  if (!refused()) return false;
+  const page = await observe(rt, run, [step.target], ["idle-button"]);
+  if (page?.path !== step.path || page.targets[0] !== "unique" || !refused()) return false;
+  const own = [step.target, ...routeSignInTargets(recipe, metadata.route)].slice(0, 24);
+  const state = v.safeParse(
+    stateResultSchema,
+    await send(rt, live, { type: "login.state", own }).catch(() => undefined),
+  );
+  if (!state.success || !state.output.ok || !refused()) return false;
+  const { signs, modal, loaded } = state.output;
+  if (!loaded || modal || signs.captchaUnsolved) return false;
+  await change(
+    rt,
+    run,
+    { type: "OBSERVED", result: "challenge", document, passkeyRefused: true },
+    undefined,
+    undefined,
+    undefined,
+    "sign-in-shown",
+  );
   return true;
 }
 

@@ -193,6 +193,17 @@ export function clickable(
   );
 }
 /**
+ * A {@link clickable} button that the page does not mark as disabled or at work: a native one may
+ * say so by `aria-disabled` or `aria-busy` alone (ADR 0036 amendment of 2027-01-02).
+ */
+export const idleButton = (
+  element: Element | undefined,
+  options: { fragment?: boolean } = {},
+): element is HTMLElement =>
+  clickable(element, options) &&
+  !disabledControl(element) &&
+  !closestAcross(element, '[aria-busy="true"]');
+/**
  * A shown control that names the password as the way to confirm the sign-in (ADR 0048):
  * a button or a script button, or with `fragment` as {@link clickable} takes it a link to a
  * fragment of its own document, whose accessible name and all the text it holds
@@ -390,7 +401,8 @@ function passkeyControl(element: Element | undefined, target: LoginMarkerTarget)
  * element, a link too; with `passkey-button`, a shown one but a bare step button beside a
  * field to type in, {@link passkeyControl}, ADR 0036 amendment of 2026-12-25; with
  * `passkey-heading-button`, the step button of a page whose heading names the passkey sign-in,
- * {@link headsPasskeyButton}, ADR 0049 amendment of 2026-12-26; with `filled`,
+ * {@link headsPasskeyButton}, ADR 0049 amendment of 2026-12-26; with `idle-button`, a clickable
+ * button the page does not say is at work, {@link idleButton}; with `filled`,
  * a shown input that holds what Pateat wrote there, {@link fillWrote}, ADR 0041 amendment of
  * 2026-12-25);
  * without it, or with `present`, any one element counts. A target named by its accessible name may
@@ -415,6 +427,7 @@ export function targetState(
   return (require === "writable" && !writable(element)) ||
     (require === "settable" && !settable(element)) ||
     (require === "clickable" && !clickable(element, { fragment })) ||
+    (require === "idle-button" && !idleButton(element, { fragment })) ||
     (require === "described-writable" && !(writable(element) && described())) ||
     (require === "described-clickable" && !(clickable(element, { fragment }) && described())) ||
     (require === "shown" && !shown) ||
@@ -504,7 +517,8 @@ export function targetCheck(
     require === "sent-code" ||
     require === "chosen-code" ||
     require === "stated-code";
-  const clicking = require === "clickable" || require === "described-clickable";
+  const clicking =
+    require === "clickable" || require === "idle-button" || require === "described-clickable";
   if (require === "code-destination" && element instanceof HTMLElement && visible(element))
     return destinationCheck(document, target);
   if (require === "own-code-destination" && element instanceof HTMLElement && visible(element))

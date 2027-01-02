@@ -15,7 +15,7 @@ import { recordFor, tabAttempt } from "./hold";
 import { countSignIn } from "./relogin";
 import { terminal, idle, openStop } from "./attempt-state";
 import { type LiveDocument, type ParkedRequest, type Execution } from "./types";
-import { frameKey, recordKey } from "./steps";
+import { asksForPasskey, frameKey, recordKey } from "./steps";
 import {
   PASSKEY_SIGNED_IN,
   PASSKEY_REFUSED_MS,
@@ -909,6 +909,17 @@ export function bridgeAnswer(rt: Runtime, run: Execution): number | undefined {
   return answer && effect?.attemptId === run.metadata.id && answer.at >= effect.at
     ? answer.at
     : undefined;
+}
+
+/**
+ * What a result of a login that still shows its pressed passkey button keeps once Pateat
+ * answered that press: it never starts again by itself (ADR 0036 amendment of 2027-01-02).
+ */
+export function answeredPress(rt: Runtime, run: Execution): { passkeyRefused?: true } {
+  const { recipe, metadata } = run;
+  return asksForPasskey(recipe, metadata, metadata.stepIndex) && bridgeAnswer(rt, run) !== undefined
+    ? { passkeyRefused: true }
+    : {};
 }
 
 /**
