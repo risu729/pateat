@@ -97,8 +97,9 @@ tests only): with several matching items and no default,
 [the address a code page shows](#amendment-2027-01-01-the-address-a-code-page-shows)
 picks the item whose username equals it.
 
-Amended on 2027-01-01 (an agent's choice, not confirmed by the owner, not yet
-seen in the owner's Chrome): the service asks for the list's passkey button
+Amended on 2027-01-01 (an agent's choice, not confirmed by the owner, seen in
+the owner's Chrome on 2027-01-02): the service asks for the list's passkey
+button
 [only when the list shows one](#amendment-2027-01-01-a-list-without-a-passkey-button).
 
 Date: 2026-10-12
@@ -1442,6 +1443,12 @@ answered as a list with "Continue" in 4 of 4 tries in English (25 output tokens
 each) and 5 of 5 in Japanese. Of the 25 recorded pages with accounts (14 lists
 and 11 to abstain on) and three made-up lists, asked once each, none was cut off
 and two differed from the expected answer, each by naming no `other` button.
+
+Checked in the owner's Chrome on 2027-01-02 at 00:17 UTC (build `4adc71cd`): on
+Agoda's page with one remembered account, the recipe was repaired to revision 2
+and the same visit ended `authenticated` after 18.3 seconds, with nothing
+pressed by a person and no code asked for. Which button Pateat pressed was not
+read, as the local log was locked.
 
 Known limits:
 
