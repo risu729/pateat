@@ -334,6 +334,9 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
    */
   const openedTabs = new Map<number, OpenedTab>();
 
+  /** When each tab was created, while this worker runs and the tab is open. */
+  const createdTabs = new Map<number, number>();
+
   /** The logins that sent a page of a tab they opened to the judge, until they end. */
   const openedJudged = new Set<string>();
 
@@ -732,6 +735,7 @@ export function createRuntimeState(settings: SettingsRuntime, options: LoginRunt
     moveJudgements,
     leftFrames,
     openedTabs,
+    createdTabs,
     openedJudged,
     seenMarkers,
     openedReadings,

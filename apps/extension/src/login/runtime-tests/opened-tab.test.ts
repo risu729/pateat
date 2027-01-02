@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseLoginRecipe, type LoginStep } from "@pateat/contracts";
-import { WATCH_MS, WATCH_SETTLE_MS } from "../runtime/constants";
+import { SITE_MOVE_MS, WATCH_MS, WATCH_SETTLE_MS } from "../runtime/constants";
 import type { Judged, Page } from "./opened-tab-fixture";
 const fake = await vi.hoisted(async () => (await import("./browser-fake")).createBrowserFake());
 vi.mock("wxt/browser", () => ({ browser: fake.browser }));
@@ -117,6 +117,128 @@ describe("a login that ends in a tab its own tab opened", () => {
       await vi.advanceTimersByTimeAsync(0);
       await open(w, board, { tabId: OTHER, opener: null });
       expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+    });
+  });
+
+  // Chrome names the tab in front as the opener of a window that a tab behind it opens (#2210).
+  describe("while another tab was in front", () => {
+    const FRONT = 9;
+    /** The site's window opens, for which Chrome names the front tab or none. */
+    const opens = (openerTabId?: number, id: number = CHILD) =>
+      fake.emitCreated({ id, ...(openerTabId === undefined ? {} : { openerTabId }) });
+
+    it.each([
+      ["names the front tab", FRONT],
+      ["names none", null],
+    ])("completes when Chrome %s as the opener", async (_case, opener) => {
+      const w = worker();
+      await pressed(w);
+      opens(opener ?? undefined);
+      await open(w, { path: "/loading" }, { documentId: "loading", opener });
+      undecided();
+      await vi.advanceTimersByTimeAsync(SITE_MOVE_MS);
+      // The same tab still counts for a later page.
+      await open(w, board, { opener });
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+      expect(await another(w)).toEqual({ ok: true });
+    });
+
+    it("completes in a tab Chrome replaced meanwhile", async () => {
+      const w = worker();
+      await pressed(w);
+      opens(FRONT);
+      for (const listener of fake.state.replaced) listener(OTHER, CHILD);
+      await open(w, board, { tabId: OTHER, opener: FRONT });
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+    });
+
+    it("does not count a tab from before the press", async () => {
+      const w = worker();
+      await first(w, false);
+      opens(FRONT);
+      await vi.advanceTimersByTimeAsync(1);
+      await pressed(w);
+      await open(w, board, { opener: FRONT });
+      undecided();
+    });
+
+    it("does not count a tab from long after it, nor one that closed", async () => {
+      const w = worker();
+      await pressed(w);
+      opens(FRONT, OTHER);
+      for (const listener of fake.state.removed) listener(OTHER);
+      await open(w, board, { tabId: OTHER, documentId: "again", opener: FRONT });
+      undecided();
+      await vi.advanceTimersByTimeAsync(SITE_MOVE_MS + 1);
+      opens(FRONT);
+      await open(w, board, { opener: FRONT });
+      undecided();
+    });
+
+    const passkeys = async () => ({ passkey: true, discoverable: true });
+    const keyed = parseLoginRecipe({
+      ...recipe,
+      passkey: { path: "/signin", target: target("key") },
+    });
+
+    it("counts a tab from after a late passkey answer, and none the person opened before", async () => {
+      const w = worker({ passkeys }, keyed);
+      await pressed(w);
+      await vi.advanceTimersByTimeAsync(SITE_MOVE_MS + 5000);
+      opens(FRONT, OTHER);
+      const mine = { tabId: OTHER, opener: FRONT };
+      await open(w, board, { ...mine, documentId: "before" });
+      await vi.advanceTimersByTimeAsync(5000);
+      w.h.login.passkeyAnswered(LOGIN, origin, "login.example", { connectionId, itemId });
+      await open(w, board, { ...mine, documentId: "after" });
+      undecided();
+      opens(FRONT);
+      await open(w, board, { opener: FRONT });
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+    });
+
+    it("does not count a tab from after a passkey answered once the login settled", async () => {
+      const w = worker();
+      await pressed(w);
+      await vi.advanceTimersByTimeAsync(SITE_MOVE_MS + 5000);
+      const other = { connectionId, itemId: "another-item" };
+      const facts = { incognito: false, documentId: "form" };
+      w.h.login.passkeyAnswered(LOGIN, origin, "login.example", other, facts);
+      opens(FRONT);
+      await open(w, board, { opener: FRONT });
+      undecided();
+    });
+
+    it("keeps its link when Chrome names another opener later", async () => {
+      const w = worker();
+      await pressed(w);
+      await open(w, { path: "/loading" }, { documentId: "loading" });
+      undecided();
+      await open(w, board, { opener: FRONT });
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+    });
+
+    it("still needs a page that proves the sign-in", async () => {
+      const w = worker();
+      await pressed(w);
+      opens(FRONT);
+      await open(w, { path: "/help", shows: ["orders"] }, { opener: FRONT });
+      undecided();
+    });
+
+    it.each([
+      ["of another origin", { ...board, origin: "https://www.login.example" }, {}],
+      ["in an incognito window", board, { incognito: true }],
+    ])("does not count a page %s", async (_case, page, from) => {
+      const w = worker();
+      await pressed(w);
+      opens(FRONT);
+      await open(w, page, { opener: FRONT, ...from });
+      undecided();
+      // Nor is it kept as the login's, which would count as the site's window.
+      const kept = JSON.stringify(fake.state.session["pateat.login-opened-tabs.v1"]);
+      expect(kept).toContain(`"tabId":${CHILD}`);
+      expect(kept).not.toContain("attemptId");
     });
   });
 
@@ -439,6 +561,36 @@ describe("a login that ends in a tab its own tab opened", () => {
       expect(lines.map(({ verdict }) => verdict)).toEqual(["sent", "signed-in"]);
       for (const line of lines) expect(line).not.toHaveProperty("moved");
       expect(JSON.stringify(w.judge.mock.calls)).not.toContain("ada@example.test");
+    });
+
+    it("completes a login whose passkey button is a handler, as on a form with a password too", async () => {
+      const handled = parseLoginRecipe({
+        ...recipe,
+        handlers: [{ kind: "passkey", path: "/signin", target: target("key") }],
+      });
+      const passkeys = async () => ({ passkey: true, discoverable: true });
+      const w = judging(() => ({ verdict: "signed-in" }), { passkeys }, handled);
+      await pressed(w);
+      expect(login()).toMatchObject({ route: "password", handlers: [{ index: 0 }] });
+      await open(w, plain);
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+      expect(passwords()).toBe(0);
+    });
+
+    const unended = (w: ReturnType<typeof judging>) =>
+      w.report.mock.calls.flatMap(([line]) => (line.type === "opened-tab" ? [line.reason] : []));
+
+    it.each([
+      ["not-loaded", { ...plain, loaded: false }, 0],
+      ["not-signed-in", { ...plain, signs: { password: true } }, 0],
+      ["not-judged", plain, 1],
+    ] as const)("logs `%s` for a page that did not end the login", async (reason, page, before) => {
+      const w = judging(() => ({ verdict: "unclear" }));
+      await pressed(w);
+      if (before) await open(w, plain, { documentId: "earlier" });
+      await open(w, page);
+      undecided();
+      expect(unended(w)).toEqual([reason]);
     });
 
     it.each(["unclear", "optional", "challenge", "rejected"] as const)(

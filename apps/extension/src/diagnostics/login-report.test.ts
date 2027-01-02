@@ -362,3 +362,27 @@ describe("a login's login.windows line", () => {
     ).toBeUndefined();
   });
 });
+
+describe("a login.opened-tab line", () => {
+  it("says why the page did not complete the login, and stays on the device", () => {
+    const log = vi.fn(async () => undefined);
+    const origin = "https://member.example";
+    const url = `${origin}/app/home`;
+    createLoginReporter({ log })({
+      type: "opened-tab",
+      tabId: 7,
+      origin,
+      url,
+      reason: "no-username",
+    });
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "login.opened-tab",
+      { origin, url, reason: "no-username" },
+      expect.anything(),
+    );
+    const fields = { origin, reason: "no-username" };
+    expect(
+      problemLine({ time: 1_798_900_000_000, level: "warn", event: "login.opened-tab", fields }),
+    ).toBeUndefined();
+  });
+});

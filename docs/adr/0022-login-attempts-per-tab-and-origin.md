@@ -66,6 +66,12 @@ Amended on 2026-12-26 (an agent's choice, not confirmed by the owner, for
 a tab that the login's tab opened may complete the login; see
 [the last section](#amendment-2026-12-26-a-login-that-ends-in-a-tab-it-opened).
 
+Amended on 2027-01-02 (an agent's choice, not confirmed by the owner, for
+[#2210](https://github.com/risu729/pateat/issues/2210); implemented): that also
+holds for a tab that a background tab's login opened, for which Chrome names
+another opener; see
+[its amendment](#amendment-2027-01-02-a-window-a-background-tab-opens).
+
 Amended on 2026-12-30 by [ADR 0029](0029-local-sign-in-state.md) (an agent's
 choice, not confirmed by the owner, for
 [#2559](https://github.com/risu729/pateat/issues/2559); implemented): the time
@@ -1065,7 +1071,9 @@ such a page. SSO flows and a passkey request answered in another tab
 
 **Logs.** The completion is `login.attempt` with the reason `opened-tab`, under
 the login's tab. A judgement is `recipe.judge` under the opened tab. No field is
-new, so the service needs no change first.
+new, so the service needs no change first. Since 2027-01-02 a page that was read
+and did not complete the login says why in `login.opened-tab`, kept on the
+device.
 
 **Alternatives not taken.**
 
@@ -1092,6 +1100,52 @@ new, so the service needs no change first.
   same document gets no automatic help there.
 
 Tested on synthetic pages only; not tried on the site.
+
+## Amendment 2027-01-02: a window a background tab opens
+
+An agent's change, not confirmed by the owner.
+
+**Problem** ([#2210](https://github.com/risu729/pateat/issues/2210)). On
+2026-12-26 at 11:33:55 UTC in the owner's Chrome (build `2de132f1`), Pateat
+answered the passkey of SBI VC Trade's trader login and the trading screen
+opened in a new tab. The login stayed `awaiting-result` until its tab closed 70
+seconds later, and the service was asked nothing about the new tab. The likely
+cause was reproduced in Chromium: when the tab that opens a window is not the
+one in front of its browser window, `openerTabId` names the tab in front. So the
+trading screen was not linked to the login. Whether the login's tab was behind
+another then is not recorded. The log showed no vault or settings change that
+could explain it.
+
+**Decision.** When the opener Chrome names has no login that the page may end,
+or Chrome names none, the page is linked to the login that fits by time. The tab
+was created (`tabs.onCreated`) at most 30 seconds (`SITE_MOVE_MS`) after the
+login's last step, or after the passkey answer that Pateat gave for that step. A
+tab opened in between, while the person still decides on a passkey, is not
+linked. Only one login of the page's origin may fit, in the same normal or
+incognito session. Everything else of the
+[amendment of 2026-12-26](#amendment-2026-12-26-a-login-that-ends-in-a-tab-it-opened)
+holds as before. The link says only which login the page may end, and the page
+itself has to prove the sign-in. A tab the person opens on the site in those
+seconds can therefore end the login only when it is signed in, and it shares its
+cookies with the login's tab. The times are kept in the worker's memory alone.
+
+**Alternatives not taken.**
+
+- `webNavigation.onCreatedNavigationTarget` names the tab that opened the
+  window, also from the background. It needs the `webNavigation` permission,
+  which the extension does not have, and a new permission is the owner's choice.
+- Linking any page of the origin, however old its tab. A tab that was open
+  before may have been signed in all along.
+
+**Known limits.** A named window that was open already creates no tab, so one
+that an earlier login did not link stays unlinked. A worker that Chrome stopped
+between the login's step and the tab's first page forgets both times. The login
+then ends as before. A tab that the person opens on the site in those seconds
+also counts as the site's window, so the popup does not hint at a blocked window
+([ADR 0029](0029-local-sign-in-state.md)), and its page may take the login's one
+judgement.
+
+Tested on synthetic pages, in Chromium too; not tried on the site.
 
 ## Amendment 2026-12-26: an advert beside the code's form
 
