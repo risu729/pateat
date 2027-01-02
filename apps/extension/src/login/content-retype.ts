@@ -18,8 +18,21 @@ import type { ContentSession } from "./content-session";
  */
 const KEEP_FOCUS_MS = 1_500;
 
-/** What the person does with the page, as Chrome reports it. */
-const personEvents = ["keydown", "beforeinput", "input", "pointerdown"] as const;
+/**
+ * What the person does with the page, as Chrome reports it. A Tab out of another frame sends
+ * this document its `keyup` alone.
+ */
+const personEvents = ["keydown", "keyup", "beforeinput", "input", "pointerdown"] as const;
+
+/** Whether the person did anything in this document since the call, until `signal` ends. */
+function watchPerson(signal: AbortSignal): () => boolean {
+  let acted = false;
+  const act = ({ isTrusted }: Event) => {
+    if (isTrusted) acted = true;
+  };
+  for (const type of personEvents) window.addEventListener(type, act, { capture: true, signal });
+  return () => acted;
+}
 
 /** The last input a fill typed an identifier into, until it is forgotten ({@link forgetTyped}). */
 interface Typed {
@@ -27,6 +40,8 @@ interface Typed {
   value: string;
   /** Whether the page showed signs of submitting the value by itself since its typing began. */
   sent: () => boolean;
+  /** Whether the person, and not the page alone, may have given the input the focus it has. */
+  personFocused: () => boolean;
   /** Aborted once it is forgotten; ends its listeners. */
   forgotten: AbortController;
   /** It was typed again, which happens once a fill. */
@@ -59,16 +74,21 @@ export function noteTyped(context: ContentSession, input: HTMLInputElement, valu
   const forgotten = new AbortController();
   const { signal } = forgotten;
   const sent = watchSubmission(input, signal);
-  lastTyped.set(context, { input, value, sent, forgotten, again: false });
+  // A fill leaves an input that holds its value already as it is, its focus too.
+  const kept = input.value === value && focusedElement() === input;
+  const acted = watchPerson(signal);
+  const personFocused = () => kept || acted();
+  lastTyped.set(context, { input, value, sent, personFocused, forgotten, again: false });
   context.waits.signal.addEventListener("abort", () => forgetTyped(context), { signal });
 }
 
 /**
  * Types the last character of the document's last fill again, once a fill, when the button of
  * the click step `readiness` waits for shows but is disabled, and keeps the focus in that input.
- * Only while the input holds exactly what was typed, nothing else has focus (a focused input,
- * this one too, is one the person uses) and the page shows no sign of submitting the value by
- * itself. Nothing to type answers at once; else until when the input keeps its focus and how it
+ * Only while the input holds exactly what was typed, nothing else has focus (another focused
+ * input is one the person may use, and so is this one unless the page alone can have focused it,
+ * as Apple Account's sign-in does with each error it shows, #2709) and the page shows no sign of
+ * submitting the value by itself. Nothing to type answers at once; else until when the input keeps its focus and how it
  * is left then: not once the person acted or it holds something else.
  */
 export function retypeForButton(
@@ -89,29 +109,29 @@ export function retypeForButton(
     !disabledControl(matches(readiness.targets[0]!)[0])
   )
     return undefined;
-  const { input, value, sent, forgotten } = typed;
+  const { input, value, sent, personFocused, forgotten } = typed;
   const { signal } = forgotten;
   // Without a focused element the body has focus, or a dialog's own box around the input.
   const active = focusedElement();
-  if (active && (active === input || !containsAcross(active, input))) return undefined;
+  if (active && (active === input ? personFocused() : !containsAcross(active, input)))
+    return undefined;
   typed.again = true;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   if (!setter || !value || !writable(input) || input.value !== value) return undefined;
-  let personActed = false;
-  const act = ({ isTrusted }: Event) => {
-    if (isTrusted) personActed = true;
-  };
-  for (const type of personEvents) window.addEventListener(type, act, { capture: true, signal });
+  const personActed = watchPerson(signal);
   const form = formOf(input);
   const same = () =>
     pagePath() === readiness.path && input.isConnected && formOf(input) === form && !sent();
-  const goes = () => !signal.aborted && !personActed && writable(input) && same();
+  const goes = () => !signal.aborted && !personActed() && writable(input) && same();
+  // In an unfocused window Chrome sent the page no `focus` for its own move to the input, so
+  // the move is made again. Elsewhere a second `focus` could bring back the page's error.
+  if (active === input && !document.hasFocus()) blurElement(input);
   return retypeLastCharacter(input, value, setter, { goes, same }).then((done) =>
     done
       ? {
           until: Date.now() + KEEP_FOCUS_MS,
           leave: () => {
-            if (signal.aborted || personActed) return;
+            if (signal.aborted || personActed()) return;
             if (input.value !== value || focusedElement() !== input) return;
             // The typing again took back what the page made of the fill's `change`.
             if (!sent()) input.dispatchEvent(new Event("change", { bubbles: true }));

@@ -263,6 +263,27 @@ describe("a button the page enables only while the filled input has focus", () =
     expect(await awaitButton()).toEqual({ ok: true });
   });
 
+  it.each([
+    // Apple Account's sign-in asks for a passkey again at each `focus`, which can fail again.
+    ["a focused window, which gets no second focus", () => undefined, []],
+    ["an unfocused window, which got no focus yet", unfocusedWindow, ["blur", "focus"]],
+  ])("is enabled after the page focused the input itself in %s", async (_name, setUp, moves) => {
+    await install();
+    setUp();
+    enablesWhileFocused();
+    expect(await fill()).toMatchObject({ ok: true });
+    expect(button().disabled).toBe(true);
+    input("account").focus();
+    const events: string[] = [];
+    for (const type of ["focus", "blur"])
+      input("account").addEventListener(type, () => events.push(type));
+    const values = typedInto(input("account"));
+    expect(await awaitButton()).toEqual({ ok: true });
+    expect(events).toEqual(moves);
+    expect(values).toEqual([address.slice(0, -1), address]);
+    expect(document.activeElement).toBe(input("account"));
+  });
+
   it("gets one more typing a fill, in the last input alone", async () => {
     await install();
     const first = typedInto(input("account"));
@@ -323,18 +344,50 @@ describe("typing the last character again", () => {
   it.each([
     ["the page changed the value", () => (input("account").value = "other@example.com")],
     ["the person is in another input", () => input("other").focus()],
-    ["the person is in the input itself", () => input("account").focus()],
+    ["the person clicked into the input itself", () => userEvent.click(input("account"))],
+    [
+      "the person came to the input itself by a key",
+      async () => {
+        input("other").focus();
+        await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      },
+    ],
     ["the input is disabled", () => (input("account").disabled = true)],
     ["the button is gone", () => button().remove()],
   ])("is left out when %s", async (_name, change) => {
     await install();
     expect(await fill()).toMatchObject({ ok: true });
-    change();
+    await change();
     const values = typedInto(input("account"));
     const active = document.activeElement;
     expect(await awaitButton(1_000)).toMatchObject({ ok: false, reason: "timeout" });
     expect(values).toEqual([]);
     expect(document.activeElement).toBe(active);
+  });
+
+  it("is left out when the person came from another frame, which got the key's start", async () => {
+    // Before the content script's listeners, as that frame's keydown never reaches this one.
+    const swallow = (event: Event) => event.stopImmediatePropagation();
+    addEventListener("keydown", swallow, true);
+    cleanups.push(() => removeEventListener("keydown", swallow, true));
+    await install();
+    expect(await fill()).toMatchObject({ ok: true });
+    input("account").focus();
+    await userEvent.keyboard("{Shift}");
+    const values = typedInto(input("account"));
+    expect(await awaitButton(1_000)).toMatchObject({ ok: false, reason: "timeout" });
+    expect(values).toEqual([]);
+  });
+
+  it("is left out when the input had focus and the value before the fill", async () => {
+    await install();
+    input("account").value = address;
+    input("account").focus();
+    expect(await fill()).toMatchObject({ ok: true });
+    const values = typedInto(input("account"));
+    expect(await awaitButton(1_000)).toMatchObject({ ok: false, reason: "timeout" });
+    expect(values).toEqual([]);
+    expect(document.activeElement).toBe(input("account"));
   });
 
   it.each([
