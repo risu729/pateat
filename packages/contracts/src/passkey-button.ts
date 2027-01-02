@@ -141,3 +141,50 @@ export const headingPasskeyButton = (
   ].filter((text): text is string => text !== undefined);
   return texts.length > 0 && texts.every(namesStepOnly);
 };
+
+/** What a button names that signs in with a passkey: "a passkey", "your security key". */
+const enPasskey = "(?:(?:a|your|my|the) )?(?:pass ?key|security key)";
+/**
+ * The whole text of a button that signs in with a passkey, in words that say nothing else:
+ * "Login with Passkey", "Use your passkey", "Passkey", "パスキーでログイン".
+ */
+const plainPasskeyButton = new RegExp(
+  `^(?:${[
+    `(?:(?:sign|log) ?in|continue|verify|confirm|authenticate) (?:with|using|by) ${enPasskey}`,
+    `(?:use )?${enPasskey}(?: (?:sign|log) ?in)?`,
+    "(?:パスキー|セキュリティキー)(?:で(?:の)?(?:ログイン|サインイン|認証|確認|本人確認|続行|続ける)(?:する)?|を(?:使用|利用)(?:する|して(?:ログイン|サインイン)(?:する)?)|を使(?:う|って(?:ログイン|サインイン)(?:する)?)|認証|ログイン)?",
+  ].join("|")})$`,
+  "iu",
+);
+/**
+ * The one button of a page that signs in with a passkey, for a judgement that names the page's
+ * other ways and leaves it out (ADR 0027 amendment of 2027-01-02). The words alone decide here,
+ * so they must be a {@link plainPasskeyButton}'s, not only name one: "Continue without a
+ * passkey" and "Try passkey again" are none. Undefined where several buttons sign in with one,
+ * and where the title or a heading that names a passkey reads as its registration, an offer or a
+ * failure; the "New" of a site's own name is none of these.
+ */
+export const solePasskeyButton = <
+  T extends Pick<ObservedCandidate, "role" | "label" | "target" | "overlaid" | "transparent">,
+>(page: {
+  candidates: readonly T[];
+  headings?: readonly string[] | undefined;
+  title?: string | undefined;
+}): T | undefined => {
+  const [button, ...others] = page.candidates.filter(signsInWithPasskey);
+  if (!button || others.length > 0 || button.transparent) return undefined;
+  const texts = [
+    button.label,
+    button.target.by === "text" ? button.target.value : undefined,
+  ].filter((text) => text !== undefined);
+  const named = [page.title ?? "", ...(page.headings ?? [])]
+    .map(labelWords)
+    .filter((text) => passkeyWording.test(text));
+  return texts.length > 0 &&
+    texts.every((text) =>
+      plainPasskeyButton.test(labelWords(text).trim().replaceAll(/\s+/gu, " ")),
+    ) &&
+    !named.some((text) => registers(text) || headingRefusal.test(text))
+    ? button
+    : undefined;
+};

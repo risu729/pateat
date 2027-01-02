@@ -708,7 +708,10 @@ discoverable, as the page cannot name its credential yet.
 
 Agent's choices, not confirmed by the owner separately: the button is learned
 through the paid judge call rather than pressed on its words alone, so a wrong
-button is not pressed; the stop after the handler; the one-second wait; and the
+button is not pressed (since
+[2027-01-02](0027-per-account-login-routes.md#amendment-2027-01-02-a-passkey-button-the-judge-leaves-out)
+also by its words, where that call names only the page's other ways); the stop
+after the handler; the one-second wait; and the
 exclusions above.
 
 Known limits:

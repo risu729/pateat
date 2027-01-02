@@ -5,6 +5,7 @@ import {
   namesPasskey,
   registersPasskey,
   signsInWithPasskey,
+  solePasskeyButton,
 } from "./passkey-button";
 
 const labelled = (label: string, value = "login") => ({
@@ -206,6 +207,69 @@ describe("a passkey named by the page's heading (ADR 0049 amendment of 2026-12-2
       ]),
     ).toBe(false);
   });
+});
+
+describe("the only passkey button of a page (ADR 0027 amendment of 2027-01-02)", () => {
+  const as = (label: string, role: "button" | "link" = "button") => ({ role, ...labelled(label) });
+  const passkey = as("Login with Passkey");
+  const others = [as("Login with emailed one-time code"), as("Login with Google", "link")];
+
+  it("is the one that signs in, beside other ways and one that makes a passkey", () => {
+    expect(solePasskeyButton({ candidates: [...others, passkey, as("Create passkey")] })).toBe(
+      passkey,
+    );
+  });
+  it("is none where no button or several sign in with one", () => {
+    expect(solePasskeyButton({ candidates: others })).toBeUndefined();
+    expect(solePasskeyButton({ candidates: [as("Login with Passkey", "link")] })).toBeUndefined();
+    expect(solePasskeyButton({ candidates: [passkey, as("Use security key")] })).toBeUndefined();
+  });
+  it("is none that is covered or drawn as an image alone", () => {
+    expect(solePasskeyButton({ candidates: [{ ...passkey, overlaid: true }] })).toBeUndefined();
+    expect(solePasskeyButton({ candidates: [{ ...passkey, transparent: true }] })).toBeUndefined();
+  });
+  it.each([
+    "Login with Passkey",
+    "Sign in with a passkey",
+    "Use your passkey",
+    "Continue with security key",
+    "Passkey",
+    "パスキーでログイン",
+    "パスキーを使用する",
+  ])("takes %j", (label) => {
+    const button = as(label);
+    expect(solePasskeyButton({ candidates: [button] })).toBe(button);
+  });
+  it.each([
+    "Continue without a passkey",
+    "Skip passkey",
+    "Try passkey again",
+    "Activate passkey",
+    "Save a passkey",
+    "Not now, passkey later",
+    "パスキー以外でログイン",
+    "パスキーを使わない",
+    "パスキーを使わずにログイン",
+  ])("takes none whose words say anything else: %j", (label) => {
+    expect(solePasskeyButton({ candidates: [as(label)] })).toBeUndefined();
+  });
+  it("takes none that only its locator names", () => {
+    const button = { role: "button" as const, target: { by: "id" as const, value: "passkey" } };
+    expect(solePasskeyButton({ candidates: [button] })).toBeUndefined();
+    expect(solePasskeyButton({ candidates: [{ ...button, label: "Go" }] })).toBeUndefined();
+  });
+  it("takes one on a site whose own name has such a word", () => {
+    const title = "Identity - University of New South Wales";
+    expect(solePasskeyButton({ candidates: [passkey], title, headings: [title] })).toBe(passkey);
+  });
+  it.each(["Create a passkey", "Couldn't verify your passkey", "Sign in faster with a passkey"])(
+    "takes none on a page that says %j",
+    (text) => {
+      expect(solePasskeyButton({ candidates: [passkey], headings: [text] })).toBeUndefined();
+      expect(solePasskeyButton({ candidates: [passkey], title: text })).toBeUndefined();
+      expect(solePasskeyButton({ candidates: [passkey], headings: ["Hi!"] })).toBe(passkey);
+    },
+  );
 });
 
 describe("a passkey button pressed before the password (ADR 0036, owner 2026-12-25)", () => {
