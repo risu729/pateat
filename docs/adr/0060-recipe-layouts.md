@@ -846,14 +846,15 @@ Japanese):
 
 - a part of its title says so and names no sign-in, as "Reset your password to
   access your Canva account"; or
-- one of its headings says so, as "Forgotten your password?", while neither the
-  title, a heading nor a button names a sign-in. "Can't log in?" and "Back to
-  log in" name none.
+- one of its headings says so, as "Reset your password", while neither the title
+  nor another heading names a sign-in. Where the heading only speaks of a
+  forgotten password, as "Forgotten your password?", no button may name one
+  either. "Can't log in?" and "Back to log in" name none.
 
 The path is not read: USI's sign-in form above is on
 `/student/Usi/Forgotten/Success`. A sign-in page whose box under the form is
-headed "Forgot your password?" still matches when its title, a heading or a
-button says "Log in". A sign-in page wrongly read as a reset costs a model
+headed "Forgot your password?" still matches when its title, another heading or
+a button says "Log in". A sign-in page wrongly read as a reset costs a model
 request and may get a recipe of its own, without the first one's bindings and
 handlers; a third path that shows the form then matches both and is added to
 neither. A reset page whose words are not known is taken for the start page as
