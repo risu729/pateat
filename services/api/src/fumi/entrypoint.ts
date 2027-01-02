@@ -42,28 +42,22 @@ export async function fumiOwner(env: Env): Promise<string | undefined> {
   return row?.id;
 }
 
-/**
- * A receipt that echoes the request's identity: its operation, `""` when that is not a
- * string, and its `requestSha256` when it carries one as a string.
- */
+/** A receipt that echoes the request's operation; `""` when that is not a string. */
 export function receiptOf(request: unknown, result: FumiOfferResult): FumiReceipt {
-  const text = (key: string) => {
-    const value: unknown =
-      typeof request === "object" && request !== null ? Reflect.get(request, key) : undefined;
-    return typeof value === "string" ? value : undefined;
-  };
-  const requestSha256 = text("requestSha256");
+  const operationId: unknown =
+    typeof request === "object" && request !== null
+      ? Reflect.get(request, "operationId")
+      : undefined;
   return {
     schemaVersion: 1,
-    operationId: text("operationId") ?? "",
-    ...(requestSha256 === undefined ? {} : { requestSha256 }),
+    operationId: typeof operationId === "string" ? operationId : "",
     result,
   };
 }
 
 /**
  * How long fumi waits for an offer's answer: it stops 5 seconds after its call
- * (risu729/fumi#814). A request without fumi's `attempt` counts it from its arrival.
+ * (risu729/fumi#814), which Pateat counts from the request's arrival.
  */
 export const FUMI_WAIT_MS = 5000;
 
@@ -103,19 +97,18 @@ const workerClock: OfferClock = {
 };
 
 /**
- * One fumi offer (ADR 0092 delivery 5). A request that fails fumi's protocol, or whose
- * body does not hash to the `requestSha256` it carries, is `rejected`. While `FUMI_OWNER_ID` names
+ * One fumi offer (ADR 0092 delivery 5). A request that fails fumi's protocol is `rejected`. While `FUMI_OWNER_ID` names
  * no existing owner the offer is `not_applicable` and nothing is stored. Otherwise the
  * offer is mapped onto `CodeOffer` and given to the owner's `CodeWaits`: the object first
  * names the waits that need the model check, which is asked about each of them at once
  * within one budget, made when the first check starts: `MODEL_CHECK_MS`, or less when
- * fumi stops waiting sooner, less `CLAIM_RESERVE_MS` for the claim. fumi stops at its
- * `attempt.expiresAt`, or `FUMI_WAIT_MS` after the request arrived when it sends no attempt. The
+ * fumi stops waiting sooner, less `CLAIM_RESERVE_MS` for the claim. fumi stops
+ * `FUMI_WAIT_MS` after the request arrived. The
  * subject, text and sender are masked (`maskSource`). A wait whose site has no learned
  * keyword on the source's channel has Claude asked beside Clef (`learnKeywords`). Then it
  * matches with the waits the model answered `yes` for, sealing the keywords the model named
  * the site by with a value it matched (ADR 0092, Learned senders and keywords), and claims,
- * and stores the result. An attempt already expired asks no model and goes straight to the
+ * and stores the result. An offer whose time is already up asks no model and goes straight to the
  * object, which answers its stored result or `retryable_error`; one with no budget left
  * asks no model either, so no wait matches by the model check.
  *
@@ -140,7 +133,7 @@ export async function takeFumiOffer(
   const ownerId = await fumiOwner(env);
   if (ownerId === undefined) return receiptOf(request, "not_applicable");
   const waits = codeWaitsOf(codeWaitsNamespace(ctx), ownerId);
-  const expiresAt = offer.attempt?.expiresAt ?? arrived + FUMI_WAIT_MS;
+  const expiresAt = arrived + FUMI_WAIT_MS;
   const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
   const inTime: WaitAnswer[] = [];
   const late: Promise<WaitAnswer>[] = [];
@@ -200,19 +193,14 @@ export async function takeFumiOffer(
   return receiptOf(request, result);
 }
 
-/**
- * fumi's status lookup: the stored result of an operation, or `not_found`. A request that
- * names a `requestSha256` finds only an offer of that digest.
- */
+/** fumi's status lookup: the stored result of an operation, or `not_found`. */
 export async function fumiReceipt(env: Env, ctx: OfferContext, request: unknown) {
   const parsed = v.safeParse(fumiReceiptRequestSchema, request);
   if (!parsed.success) return receiptOf(request, "rejected");
   const ownerId = await fumiOwner(env);
   if (ownerId === undefined) return receiptOf(request, "not_found");
-  const { operationId, requestSha256 } = parsed.output;
   const result = await codeWaitsOf(codeWaitsNamespace(ctx), ownerId).receipt(
-    operationId,
-    requestSha256,
+    parsed.output.operationId,
   );
   return receiptOf(request, result);
 }

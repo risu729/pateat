@@ -1,8 +1,9 @@
-import { createExecutionContext, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { hostsOfSite } from "../src/code-waits/match";
-import { FumiLoginNotice as FumiLoginNoticeClass } from "../src/login-notices/entrypoint";
+import { FUMI_WAIT_MS } from "../src/fumi/entrypoint";
+import { takeLoginNotice } from "../src/login-notices/entrypoint";
 import { LOGIN_NOTICE_PLUGIN_ID } from "../src/login-notices/manifest";
 import {
   claimSignIn,
@@ -16,12 +17,10 @@ import { codeWaitsOf } from "../src/routes/code-waits";
 import {
   bindings,
   FumiLoginNotice,
-  without,
   fumiOwner,
   hex,
   ownerRequest,
   register,
-  rehash,
   request,
   result,
   statusOf,
@@ -105,7 +104,7 @@ describe("FumiLoginNotice: a sign-in explains one notice", () => {
     expect(await offer(body)).toEqual(result(body, "handled"));
     expect(await receipt(statusOf(body))).toEqual(result(body, "handled"));
     expect(await receipt({ ...statusOf(body), requestSha256: hex("e") })).toMatchObject({
-      result: "not_found",
+      result: "rejected",
     });
     expect(await receipt({ ...statusOf(body), extra: true })).toMatchObject({ result: "rejected" });
     expect(await kept(device)).toMatchObject([{ claimed_by: body.operationId }]);
@@ -231,21 +230,23 @@ describe("FumiLoginNotice: notices no sign-in explains", () => {
   );
 });
 
-/** What `offer` answers a changed body with its hash made again, as fumi would send it. */
-const answerOf = async (changed: Record<string, unknown>) =>
-  (await offer(await rehash(changed))).result;
+/** What `offer` answers a changed body. */
+const answerOf = async (changed: Record<string, unknown>) => (await offer(changed)).result;
 
 describe("FumiLoginNotice: fumi's requests", () => {
-  it("takes no sign-in for an attempt fumi already gave up on", async () => {
+  it("takes no sign-in for an offer fumi already gave up on", async () => {
     const device = await fumiOwner();
     await signIn(device);
-    const body = await notice({}, { expiresAt: Date.now() - 1 });
-    expect(await offer(body)).toEqual(result(body, "retryable_error"));
+    const body = await notice();
+    // It arrived more than fumi's five seconds ago.
+    const late = Date.now() - FUMI_WAIT_MS - 1;
+    expect(await takeLoginNotice(env, { exports }, body, late)).toEqual(
+      result(body, "retryable_error"),
+    );
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
     expect(await kept(device)).toMatchObject([{ claimed_by: null }]);
-    // A later attempt of the same operation is taken.
-    const again = { ...body, attempt: { generation: 2, expiresAt: Date.now() + 5000 } };
-    expect(await offer(again)).toEqual(result(body, "handled"));
+    // fumi sends the same body again, and it is taken.
+    expect(await offer(body)).toEqual(result(body, "handled"));
   });
 
   it.each<[string, (body: Awaited<ReturnType<typeof notice>>) => Record<string, unknown>]>([
@@ -263,7 +264,12 @@ describe("FumiLoginNotice: fumi's requests", () => {
     ["another plugin", (body) => ({ ...body, pluginId: "kogane" })],
     ["a notification request", (body) => ({ ...body, kind: "notification" })],
     ["an operation ID that is no SHA-256", (body) => ({ ...body, operationId: "op-1" })],
-    ["an attempt that is no object", (body) => ({ ...body, attempt: "soon" })],
+    ["the requestSha256 fumi sent before #814", (body) => ({ ...body, requestSha256: hex("a") })],
+    ["the manifestSha256 fumi sent before #814", (body) => ({ ...body, manifestSha256: hex("d") })],
+    [
+      "the attempt fumi sent before #814",
+      (body) => ({ ...body, attempt: { generation: 1, expiresAt: Date.now() + 5000 } }),
+    ],
     [
       "a receipt that is no timestamp",
       (body) => ({
@@ -287,16 +293,6 @@ describe("FumiLoginNotice: fumi's requests", () => {
     expect(await offer(code)).toEqual(result(code, "rejected"));
   });
 
-  it("rejects a body that does not hash to its requestSha256", async () => {
-    const device = await fumiOwner();
-    await signIn(device);
-    const body = await notice({ authenticatedDomain: "bank.example" });
-    const changed = { ...body, input: { ...body.input, authenticatedDomain: SITE } };
-    expect(await offer(changed)).toEqual(result(body, "rejected"));
-    expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
-    expect(await kept(device)).toMatchObject([{ claimed_by: null }]);
-  });
-
   it.each([
     ["unset", ""],
     ["naming no owner", "fumi-test-owner-absent"],
@@ -310,21 +306,6 @@ describe("FumiLoginNotice: fumi's requests", () => {
     bindings.FUMI_OWNER_ID = device.ownerId;
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
     expect(await offer(body)).toEqual(result(body, "handled"));
-  });
-
-  it("takes a notice without digest, manifest hash, attempt or token (risu729/fumi#814)", async () => {
-    const device = await fumiOwner();
-    await signIn(device);
-    const body = without(await notice());
-    const { operationId } = body as { operationId: string };
-    // Vitest counts a rejection on the binding's far side as unhandled, so this calls the class.
-    const direct = new FumiLoginNoticeClass(createExecutionContext(), env);
-    expect(await direct.offer(body)).toEqual({ schemaVersion: 1, operationId, result: "handled" });
-    expect(await direct.receipt({ schemaVersion: 1, operationId })).toEqual({
-      schemaVersion: 1,
-      operationId,
-      result: "handled",
-    });
   });
 });
 

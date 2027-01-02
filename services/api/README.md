@@ -1159,10 +1159,9 @@ becomes `spoiled` (`handled`), and one already ambiguous or spoiled stays the
 person's (`not_applicable`), so fumi still tells the person. Each result is kept
 by `operationId` with its digest (`requestSha256`) for seven days: the same pair
 again, or `receipt()`, answers it without matching again; the same `operationId`
-with another hash answers `rejected` without matching or storing, as fumi's
-protocol refuses a changed body under an operation, and `receipt()` answers
-`not_found` for that hash. A new operation whose `expiresAt` (fumi's
-`attempt.expiresAt`, or 5,000 ms after arrival) has passed when its claim would
+with another digest answers `rejected` without matching or storing, as fumi's
+protocol refuses a changed body under an operation. A new operation whose
+`expiresAt` (5,000 ms after the request arrived) has passed when its claim would
 start answers `retryable_error` with no effect and no result, so fumi may offer
 the same body again. Offers run one at a time (`blockConcurrencyWhile`). If
 sealing the value fails, the wait is spoiled and the source answers
@@ -1223,31 +1222,27 @@ wait's value at its expiry, keeps the wait an hour more so its `GET` answers
 `pateat` reaches over a Service Binding of the same account (fumi's
 [ADR 0014](https://github.com/risu729/fumi/blob/main/docs/adr/0014-offer-sign-in-codes-and-links-to-pateat.md)),
 with the methods of fumi's `RoutingOfferService`. Every answer is fumi's receipt
-`{ schemaVersion: 1, operationId, result }`, with the request's `requestSha256`
-when it carried one. It takes both fumi's request of before
-[risu729/fumi#814](https://github.com/risu729/fumi/issues/814) and the simpler
-one without `requestSha256`, `manifestSha256` and `attempt`, each optional on
-its own
+`{ schemaVersion: 1, operationId, result }`. It takes fumi's request as sent
+since [risu729/fumi#814](https://github.com/risu729/fumi/issues/814), without
+`requestSha256`, `manifestSha256` and `attempt`
 ([amendment of 2027-01-02](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2027-01-02-fumis-simpler-offers-and-no-caller-token)).
 
 - `offer(request)` takes fumi's owner request (`fumi-offer-v1`): `schemaVersion`
   1, `kind` `owner`, a 64-hex `operationId`, `source`
   `{ eventId, rawSha256, receivedAt }`, `pluginId` `pateat`, `manifestVersion`
-  (any string), optionally `manifestSha256`, `requestSha256` and `attempt`
-  `{ generation, expiresAt }`, and
-  an `input` of exactly the seven fields the manifest requests: `channel`
-  (`mail` or `sms`), `from`, `to`, `subject`, `text`, `authenticatedDomain` and
-  `signIn` (`{ codes: [{ value, display }], links: [{ url, host }] }`). Every
+  (any string), and an `input` of exactly the seven fields the manifest
+  requests: `channel` (`mail` or `sms`), `from`, `to`, `subject`, `text`,
+  `authenticatedDomain` and `signIn`
+  (`{ codes: [{ value, display }], links: [{ url, host }] }`). Every
   object is strict, because fumi sends only the fields its protocol lists and
   the manifest's `offerInputFields` request; only where fumi's ADR 0014 does not
   say a field is always sent is its absence taken: a missing or `null`
   `authenticatedDomain` is `null`, and a missing `signIn.codes` or
   `signIn.links` is empty. Its digest is the SHA-256 of its canonical JSON as
-  fumi sent it, without `requestSha256` and `attempt` (fumi's
-  `canonicalOfferJson`: keys sorted, no number but 1), which is what fumi's
-  `requestSha256` was. A request that fails the schema, cannot be made
-  canonical, or carries a `requestSha256` other than its digest answers
-  `rejected` and changes nothing. `FUMI_OWNER_ID` is an
+  fumi sent it (fumi's former `canonicalOfferJson`: keys sorted, no number but
+  1). A request that fails the schema, as one that still carries
+  `requestSha256`, `manifestSha256` or `attempt`, or cannot be made canonical
+  answers `rejected` and changes nothing. `FUMI_OWNER_ID` is an
   optional secret that `cloudflare.config.ts` does not declare, so releases do
   not need it (cf deploy keeps undeclared secrets); the Worker reads it with
   `Reflect.get`. While it is unset or names no row of `owners`, `FumiOffer` is
@@ -1267,12 +1262,11 @@ its own
   ordinary mail asks no model. Each named wait is asked about at once
   (`askCodeSource`, `src/code-waits/model-check.ts`) within one budget that
   starts with the first question: 3,500 ms (`MODEL_CHECK_MS`), or what is left
-  before fumi's `attempt.expiresAt`, or without one 5,000 ms after the request
-  arrived (`FUMI_WAIT_MS`), less 400 ms for the claim
-  (`CLAIM_RESERVE_MS`) when that is less. With no budget left no model is asked,
-  and an attempt already expired asks none either; then
+  of fumi's wait, 5,000 ms from the request's arrival (`FUMI_WAIT_MS`), less 400
+  ms for the claim (`CLAIM_RESERVE_MS`) when that is less. With no budget left
+  no model is asked, and an offer whose wait has ended asks none either; then
   `offer(source, { modelSaidYes, modelKeywords, expiresAt })` matches and claims
-  as above (an expired attempt answers its stored result or `retryable_error`).
+  as above (an ended wait answers its stored result or `retryable_error`).
 - A check the budget cut short goes on in `waitUntil`, up to 15,000 ms from its
   start (`LATE_CHECK_MS`). When fumi was answered `not_applicable` and such a
   check then says `yes`, `offerLate(source, { modelSaidYes, modelKeywords })`
@@ -1281,11 +1275,10 @@ its own
   ([amendment of 2026-12-31](../../docs/adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-31-a-model-check-that-answers-late)).
 - Neither method asks for a token of its caller: any Worker of the account with
   a Service Binding to this entrypoint can call it. A token that fumi before
-  #814 sends as the second argument is not read.
-- `receipt({ schemaVersion: 1, operationId, requestSha256? })` answers the
-  stored result, `not_found` when there is none, when `requestSha256` names
-  another digest, or when `FUMI_OWNER_ID` names no owner, and `rejected` for a
-  malformed request.
+  #923 sent as the second argument is not read.
+- `receipt({ schemaVersion: 1, operationId })` answers the stored result,
+  `not_found` when there is none or `FUMI_OWNER_ID` names no owner, and
+  `rejected` for a malformed request.
 - `manifest()` answers `{ json, sha256 }`: the owner manifest's exact bytes
   (`src/fumi/manifest.ts`) and their SHA-256, which fumi's
   `GET /api/admin/routing/owner-manifest/pateat` reads and checks. Once fumi's
