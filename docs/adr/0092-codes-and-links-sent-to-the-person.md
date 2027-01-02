@@ -3441,9 +3441,9 @@ the owner wrote "I allow it" (2027-01-02 04:58 UTC).
   then do (a code or link to a live wait, on the wait's hosts only, or a sign-in
   notice closed; no vault item can be read through these entrypoints), the owner
   kept the check removed: "Yes, fix the handbook" (2027-01-02 05:27 UTC).
-  `FumiOffer` and `FumiLoginNotice` are therefore Workers that any Worker of the
-  account may call. The handbook page now names them in its section "When the
-  check can be left out"
-  ([risu729/handbook#49](https://github.com/risu729/handbook/pull/49)), whose
-  condition that the owner's approval is recorded in the repository's ADR this
-  amendment meets.
+  Right after, the owner set the general rule the other way round (2027-01-02
+  05:31 UTC, in the project chat): by default a Worker of the account does not
+  check its caller, and only one that returns secrets, such as Recludat, does
+  ([risu729/handbook#49](https://github.com/risu729/handbook/pull/49) is
+  rewritten to say so). `FumiOffer` and `FumiLoginNotice` return no secret, so
+  they check no caller under that rule.
