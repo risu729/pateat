@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { withoutRandomIds } from "./random-ids-fixture";
 
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
@@ -35,7 +36,7 @@ describe("a card verification form the kept card fills by itself", () => {
     expect(run.lines.at(-1)).toMatchObject({ outcome: "filled", via: "auto" });
     // The log names no value, card, login or account.
     expect(JSON.stringify(run.lines)).not.toMatch(/4111|2031|04\/31|123"|card-1|login-1|Visa/u);
-    expect(JSON.stringify(run.session.value)).not.toMatch(/4111|04\/31|2031|"123"|Visa/u);
+    expect(withoutRandomIds(run.session.value)).not.toMatch(/4111|04\/31|2031|"123"|Visa/u);
     expect(await run.verify.hooks.section(TAB, asks())).toEqual({
       login: "Login login-1",
       linked: { connectionId: "personal", itemId: "card-1" },

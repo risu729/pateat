@@ -149,6 +149,9 @@ describe("a first page compared with a recipe's sign-in form", () => {
     expect(sameFormRecipe([asksUser], page(user))?.id).toBe("gen-learned");
     expect(sameFormRecipe([asksUser], page(user, reset))).toBeUndefined();
     expect(sameFormRecipe([asksUser], page(user, { headings: reset.headings }))).toBeUndefined();
+    // One title may serve a site's whole sign-in.
+    const recovery = { title: "Sign in - Example", headings: ["Account recovery"] };
+    expect(sameFormRecipe([asksUser], page(user, recovery))).toBeUndefined();
     const signIn = { title: "Log in | Example", headings: reset.headings };
     expect(sameFormRecipe([asksUser], page(user, signIn))?.id).toBe("gen-learned");
     // So does a button that signs in, under the heading of a box for a lost password.

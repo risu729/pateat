@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { withoutRandomIds } from "./random-ids-fixture";
 
 vi.mock("wxt/browser", () => ({ browser: { tabs: {}, runtime: {} } }));
 
@@ -44,8 +45,8 @@ describe("the paying bank account's last four digits on a card verification form
     expect(run.lines.at(-1)).toMatchObject({ outcome: "filled", via: "auto", bank: "filled" });
     // Neither the log nor what is kept of the fill holds a digit or the item's name.
     expect(JSON.stringify(run.lines)).not.toMatch(/0987|6543|みどり|bank-1|custom/u);
-    expect(JSON.stringify(run.session.value)).not.toMatch(/0987|6543|みどり|custom/u);
-    expect(JSON.stringify([...run.got.values(), run.asked, run.sent])).not.toMatch(/0987/u);
+    expect(withoutRandomIds(run.session.value)).not.toMatch(/0987|6543|みどり|custom/u);
+    expect(withoutRandomIds([...run.got.values(), run.asked, run.sent])).not.toMatch(/0987/u);
     expect(await run.verify.hooks.section(TAB, asksAccount())).toEqual({
       login: "Login login-1",
       linked: { connectionId: "personal", itemId: "card-1" },
