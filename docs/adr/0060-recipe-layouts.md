@@ -712,8 +712,9 @@ still a new recipe" above records that.
   is a page on either path.
 - The comparison proves the elements the recipe uses, not the rest of the page:
   a form on another path of the origin with the same locators, roles and only
-  those password inputs is taken for the start page. The change-password guard
-  and the exact locators bound that.
+  those password inputs is taken for the start page. The change-password guard,
+  the exact locators and, since 2027-01-02, the words of a password reset bound
+  that.
 - A signed-in site's page that asks for the identifier and the password again
   with the same locators, read as signed out because it shows no learned marker
   and no matching username, is still taken for the start page, and a login runs
@@ -846,12 +847,17 @@ Japanese):
 - a part of its title says so and names no sign-in, as "Reset your password to
   access your Canva account"; or
 - one of its headings says so, as "Forgotten your password?", while neither the
-  title nor a heading names a sign-in.
+  title, a heading nor a button names a sign-in. "Can't log in?" and "Back to
+  log in" name none.
 
 The path is not read: USI's sign-in form above is on
 `/student/Usi/Forgotten/Success`. A sign-in page whose box under the form is
-headed "Forgot your password?" still matches when its title or a heading says
-"Log in". A page wrongly read as a reset costs one model request.
+headed "Forgot your password?" still matches when its title, a heading or a
+button says "Log in". A sign-in page wrongly read as a reset costs a model
+request and may get a recipe of its own, without the first one's bindings and
+handlers; a third path that shows the form then matches both and is added to
+neither. A reset page whose words are not known is taken for the start page as
+before.
 
 A path stored in `starts` before this amendment stays there until its recipe is
 revoked.

@@ -186,7 +186,13 @@ export function sameFormRecipe(
   if (
     !observation.complete ||
     observation.accounts !== undefined ||
-    namesPasswordReset(observation.title, observation.headings)
+    namesPasswordReset({
+      title: observation.title,
+      headings: observation.headings,
+      buttons: observation.candidates.flatMap(({ role, label }) =>
+        role === "button" && label ? [label] : [],
+      ),
+    })
   )
     return undefined;
   const matches = heads.flatMap((recipe) => {
