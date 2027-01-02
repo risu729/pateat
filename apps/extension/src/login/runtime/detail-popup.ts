@@ -37,6 +37,7 @@ import {
   detailValue,
   isCardDetail,
   isPersonalDetail,
+  nearPage,
   shownDetail,
   type DetailCandidate,
   MAX_CARD_GUESS_READS,
@@ -240,9 +241,12 @@ export async function guessCard<T extends { itemId: string }>(
   snapshot: { settings: LocalSettings; revision: number },
   catalog: VaultCatalog,
   candidates: T[],
+  tied = false,
 ): Promise<{ candidates: T[]; preselect: boolean }> {
   const policy = snapshot.settings;
-  let byName = { candidates, preselect: true };
+  // Several cards the names point at alike select none by name (ADR 0061, amendment of
+  // 2027-01-02): the page may ask for any of them.
+  let byName = { candidates, preselect: !tied };
   const connection = catalog.connections.find((entry) => entry.id === offer.account.connectionId);
   if (
     !connection ||
@@ -460,6 +464,11 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
   const { catalog } = snapshot;
   const offer = shownOffer(rt, tabId, pageOrigin);
   const live = offer && rt.documents.get(frameKey(offer.document));
+  const pageNear = {
+    host: page.url.hostname,
+    title: page.title,
+    login: found.connection.items.find((entry) => entry.id === found.owner.itemId)?.label,
+  };
   const details = [];
   for (const [at, field] of (offer?.fields ?? []).entries()) {
     if (offer!.fields.findIndex((other) => other.detail === field.detail) !== at) continue;
@@ -490,6 +499,7 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
     // value's first input.
     let preselect = field.detail !== "member-id";
     if (live && isCardDetail(field.detail) && candidates.length > 1) {
+      const named = candidates.filter((entry) => nearPage(entry.itemLabel, pageNear)).length;
       // eslint-disable-next-line no-await-in-loop
       const guess = await guessCard(
         rt,
@@ -499,6 +509,7 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
         snapshot.snapshot,
         catalog,
         candidates,
+        named > 1,
       );
       ({ candidates } = guess);
       preselect &&= guess.preselect;

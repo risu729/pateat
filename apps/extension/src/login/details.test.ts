@@ -710,6 +710,57 @@ describe("the fields the popup proposes for a detail (ADR 0061)", () => {
     ]);
   });
 
+  it("never counts a generic word, a card network or a grade as pointing at the host", () => {
+    const plain = item("plain", "Synthetic plain", card.fields);
+    const other = item("other", "Zentora Card", card.fields);
+    const gold = item("gold", "Gold Visa", card.fields);
+    const named = item("named", "ＥＸＡＭＰＬＥ", card.fields);
+    const { catalog, connection } = vault([plain, other, gold, named]);
+    const host = { host: "www.examplecard.co.jp", loginItemId: "login" };
+    expect(ids(detailCandidates(policy(), catalog, connection, "card-code", host))).toEqual([
+      "named card.code",
+      "plain card.code",
+      "other card.code",
+      "gold card.code",
+    ]);
+  });
+
+  it("puts first an item whose name holds a word of the login item's name", () => {
+    const own = item("login", "ゼントラNet", login.fields);
+    const plain = item("plain", "Synthetic plain", card.fields);
+    const gold = item("gold", "ゼントラゴールド", card.fields);
+    const kana = item("kana", "ぜんとら Visa", card.fields);
+    const latin = item("latin", "Shopping", card.fields);
+    const short = item("short", "ゼン", card.fields);
+    const { catalog, connection } = vault([own, plain, latin, short, gold, kana]);
+    const found = (name: string) => {
+      own.label = name;
+      return ids(
+        detailCandidates(policy(), catalog, connection, "card-code", {
+          host: "www.example.jp",
+          loginItemId: "login",
+        }),
+      );
+    };
+    // Katakana and hiragana alike, inside a name written without spaces.
+    expect(found("ゼントラNet")).toEqual([
+      "gold card.code",
+      "kana card.code",
+      "plain card.code",
+      "latin card.code",
+      "short card.code",
+    ]);
+    // A Latin word counts only whole, and a generic or short word never.
+    expect(found("Shop Net")).toEqual([
+      "plain card.code",
+      "latin card.code",
+      "short card.code",
+      "gold card.code",
+      "kana card.code",
+    ]);
+    expect(found("ゼン カード")).toEqual(found("Shop Net"));
+  });
+
   it("puts first an item whose whole name is in the page's title", () => {
     const plain = item("plain", "Synthetic card", card.fields);
     const titled = item("titled", "ゴールドカード", card.fields);

@@ -69,6 +69,18 @@ function bare(word: string): string {
   return part ? bare(word.slice(0, -part.length)) : word;
 }
 
+/**
+ * The words of a name that may name a company, for ordering a list by it (ADR 0061
+ * amendment of 2027-01-02): {@link words} without generic words, card network names,
+ * grades and words that say too little alone, each {@link bare}. "楽天 Card" is `楽天`,
+ * "JCB CARD W" `w`, "EPOS Net" `epos`.
+ */
+export const namingWords = (text: string): string[] =>
+  words(text)
+    .filter((word) => !generic.has(word))
+    .map(bare)
+    .filter((word) => !generic.has(word) && !weakAlone.has(word) && !network.test(word));
+
 /** A text's names: its runs of words with no generic word between them. */
 function names(texts: readonly string[]): string[][] {
   const runs: string[][] = [];

@@ -17,6 +17,7 @@ import {
   type VaultItemMetadata,
 } from "@pateat/contracts";
 import type { CardBrand } from "../page/card-hints";
+import { namingWords } from "./card-name";
 import type { LoginSecretKind } from "./wire";
 
 // Personal details asked during a login (ADR 0061): which vault fields may give each
@@ -524,6 +525,7 @@ export function detailCandidates(
   limit = MAX_DETAIL_CANDIDATES,
 ): DetailCandidate[] {
   const found: (DetailCandidate & { rank: number; near: boolean })[] = [];
+  const login = connection.items.find((entry) => entry.id === page.loginItemId)?.label;
   for (const item of connection.items) {
     if (item.inactive || connection.quarantinedItemIds?.includes(item.id)) continue;
     if (!readsFrom(detail, item, page.loginItemId)) continue;
@@ -545,7 +547,7 @@ export function detailCandidates(
             : isIdentity(item)
               ? 1
               : 2,
-        near: nearPage(item.label, page),
+        near: nearPage(item.label, { ...page, login }),
       });
     }
   }
@@ -735,15 +737,40 @@ export function detailFieldLabel(
     .join(" / ");
 }
 
-/** Whether an item's name points at the page: an ASCII word of 3 or more in its host, or the whole name in its title. */
-function nearPage(name: string, page: { host: string; title?: string | undefined }): boolean {
+/** Katakana as hiragana, so that エポス and えぽす read alike. */
+const hiragana = (text: string) =>
+  text.replace(/[\u30a1-\u30f6]/gu, (char) => String.fromCodePoint(char.codePointAt(0)! - 0x60));
+/** A word long enough to point at a company: 3 characters, or 2 kanji (楽天). */
+const long = (word: string) => [...word].length >= 3 || /^\p{Script=Han}{2}$/u.test(word);
+
+/**
+ * Whether an item's name points at the page (ADR 0061, amendment of 2027-01-02). Its
+ * words that may name a company ({@link namingWords}, so no "card" or "Gold") are read:
+ * - an ASCII word of 3 or more in the page's host: "EPOS Card" on `www.eposcard.co.jp`;
+ * - a word of the login item's name, which the owner wrote, in the item's name: "エポスNet"
+ *   points at "エポスゴールド". Kana words, which a name writes without spaces, are found
+ *   inside the name, hiragana and katakana alike; Latin ones only as a whole word.
+ * Or the whole name is in the page's title. A part of the title is never enough, as the
+ * page writes its title.
+ */
+export function nearPage(
+  name: string,
+  page: { host: string; title?: string | undefined; login?: string | undefined },
+): boolean {
   const host = page.host.toLowerCase();
-  const words =
-    name
-      .normalize("NFKC")
-      .toLowerCase()
-      .match(/[a-z0-9]{3,}/gu) ?? [];
-  if (words.some((word) => host.includes(word))) return true;
+  const own = namingWords(name);
+  if (own.some((word) => /^[a-z0-9]{3,}$/u.test(word) && host.includes(word))) return true;
+  if (page.login !== undefined) {
+    const held = hiragana(own.join(" "));
+    const latin = new Set(own);
+    const shared = namingWords(page.login).filter(long);
+    if (
+      shared.some((word) =>
+        /^[\p{Script=Latin}\p{Nd}]/u.test(word) ? latin.has(word) : held.includes(hiragana(word)),
+      )
+    )
+      return true;
+  }
   const title = page.title?.normalize("NFKC");
   return (
     title !== undefined && name.trim().length > 0 && title.includes(name.normalize("NFKC").trim())
