@@ -12,6 +12,7 @@ import {
   typed,
   value,
 } from "./content-card-fill-fixture";
+import { withoutRandomIds } from "./random-ids-fixture";
 
 // ADR 0035 amendment of 2026-12-11: a document's side of the popup's card Fill refuses an
 // input or a frame that does not show, on synthetic pages in Chromium
@@ -427,7 +428,7 @@ describe("a frame the browser cannot confirm visible (ADR 0035 amendment of 2026
         },
       }),
     ]);
-    expect(JSON.stringify(sent)).not.toMatch(/4111|123"/u);
+    expect(withoutRandomIds(sent)).not.toMatch(/4111|123"/u);
   });
 
   it("takes the values back when the page covers the frame while they are typed", async () => {
