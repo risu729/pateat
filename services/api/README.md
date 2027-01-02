@@ -1282,14 +1282,17 @@ since [risu729/fumi#814](https://github.com/risu729/fumi/issues/814), without
 - `manifest()` answers `{ json, sha256 }`: the owner manifest's exact bytes
   (`src/fumi/manifest.ts`) and their SHA-256, which fumi's
   `GET /api/admin/routing/owner-manifest/pateat` reads and checks. Once fumi's
-  owner has adopted it, fumi reads it every 5 minutes and pins new bytes by
-  itself only when their `version` is above the pinned one
+  owner has adopted it, fumi reads it once an hour, at minute 41
+  ([risu729/fumi#945](https://github.com/risu729/fumi/pull/945)), and pins new
+  bytes by itself only when their `version` is above the pinned one
   ([fumi ADR 0015](https://github.com/risu729/fumi/blob/main/docs/adr/0015-name-owners-once-and-trust-their-manifests.md)):
   new bytes under the same version are refused, so every manifest change raises
   `version` (a positive integer), and a test holds each published version's
-  SHA-256. The manifest is `pluginId` `pateat`, `version` `1`, `protocol`
-  `fumi-offer-v1`, `mode` `exclusive`, `inputFields` `["channel"]`,
-  `offerInputFields`
+  SHA-256. Until fumi has read a new manifest, up to an hour after its deploy,
+  offers still come under the previous one, so a manifest change keeps taking
+  those, or fumi is asked to read the manifests at once. The manifest is
+  `pluginId` `pateat`, `version` `1`, `protocol` `fumi-offer-v1`, `mode`
+  `exclusive`, `inputFields` `["channel"]`, `offerInputFields`
   `["channel", "signIn", "authenticatedDomain", "to", "from", "subject", "text"]`,
   `capabilities` `["offer"]` and `match`
   `channel == "mail" || channel == "sms"`. Its match reads only `channel`, so
