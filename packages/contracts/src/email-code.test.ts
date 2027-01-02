@@ -16,6 +16,7 @@ import {
   destinationsIn,
   foldMasks,
   saysWhereCodeGoes,
+  sendsCodeTo,
 } from "./send-question";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
@@ -112,6 +113,51 @@ describe("a button that takes a mailed code", () => {
     "Verify another way",
     "Change email",
   ])("is not %j", (text) => expect(namesEmailCode(text)).toBe(false));
+});
+
+describe("a button that says where it sends the code (#2708)", () => {
+  it.each([
+    ["Email code to p***@example.com", "email"],
+    ["Email code to [email]", "email"],
+    ["Email a one-time code to taro@example.com", "email"],
+    ["Email me a security code at p***@example.com", "email"],
+    ["Send a verification code to p***@example.com", "email"],
+    ["Send code to [masked]", "email"],
+    ["Send one-time password to p***@example.com", "email"],
+    ["p***@example.comに認証コードを送信", "email"],
+    ["p***@example.com 宛にコードを送信する", "email"],
+    ["ワンタイムパスワードを p***@example.com に送る", "email"],
+    ["Text code to +XX XXXXXXX34", "sms"],
+    ["Text a code to [number]", "sms"],
+    ["Send code to •••-•••-1234", "sms"],
+  ])("%j sends it by %s", (text, by) => {
+    expect(sendsCodeTo(text)).toBe(by);
+    expect(namesMailWay(text)).toBe(by === "email");
+  });
+  it.each([
+    "Email code",
+    "Send code",
+    "Email code to",
+    "Email code to my friend",
+    "Email password to p***@example.com",
+    "Send my password to p***@example.com",
+    "Email link to p***@example.com",
+    "Email invoice to p***@example.com",
+    "Email code to p***@example.com and q***@example.com",
+    "Email code to p***@example.com or text 090-1234-5678",
+    "Email code to 090-1234-5678",
+    "Text code to p***@example.com",
+    "Call +XX XXXXXXX34 with a code",
+    "Resend code to p***@example.com",
+    "Don't send code to p***@example.com",
+    "Change p***@example.com",
+    "Send a promo code to p***@example.com",
+    "Send a QR code to p***@example.com",
+    "Send 500 to p***@example.com",
+    "p***@example.comを変更する",
+    "p***@example.comに認証コードを再送信",
+    "p***@example.comにパスワードを送信",
+  ])("%j does not", (text) => expect(sendsCodeTo(text)).toBeUndefined());
 });
 
 describe("a button that sends a code", () => {
@@ -473,6 +519,37 @@ describe("a described page", () => {
     // The choice of a way sends nothing by itself.
     expect(codeDestinationRefusal(method, at(method))).toBe(true);
   });
+  // Built like the page of Microsoft Entra that chooses how to verify (#2708).
+  const picker: LoginObservation = {
+    ...send,
+    path: "/[id]/login",
+    language: "en",
+    title: "Verify your identity",
+    nearButtons: [],
+    candidates: [
+      button("c1", "Email code to [email]", { target: { by: "test-id", value: "Email" } }),
+      button("c2", "Cancel"),
+      button("c3", "Click here for troubleshooting information"),
+    ],
+  };
+  it("sends a code by a button that alone says where it goes", () => {
+    expect(codeDestinationRefusal(picker, at(picker))).toBe(false);
+    expect(codeDestinationRefusal(picker, at(picker, "c2"))).toBe(true);
+    expect(codeDestinationRefusal(picker, at(picker, "c3"))).toBe(true);
+  });
+  it.each<[string, Partial<LoginObservation>]>([
+    ["a title that names nothing", { title: "Welcome" }],
+    ["a payment", { title: "Confirm your payment" }],
+    ["an address to change", { headings: ["Change your email"] }],
+    ["a password's reset", { headings: ["Reset your password"] }],
+    ["a code already sent", { nearButtons: ["We have just sent a code to your email."] }],
+    ["a call", { nearButtons: ["We will call you with the code."] }],
+    ["an input", { candidates: [...picker.candidates, field] }],
+  ])("sends none by such a button with %s", (_, change) => {
+    const page = { ...picker, ...change };
+    expect(codeDestinationRefusal(page, at(page))).toBe(true);
+  });
+
   it.each<[string, Partial<LoginObservation>]>([
     ["a button that only goes on", { candidates: [button("c1", "次へ")] }],
     ["no text that says where the code goes", { nearButtons: ["本人認証", "会員番号"] }],

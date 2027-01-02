@@ -1,4 +1,4 @@
-import { codeDestinationRefusal, type LoginObservation } from "@pateat/contracts";
+import { codeDestinationRefusal, type LoginObservation, type LoginTarget } from "@pateat/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { observedPath } from "../observation/path";
 import { installLoginContent } from "./content";
@@ -46,7 +46,7 @@ afterEach(() => {
   document.title = originalTitle;
 });
 
-const target = { by: "text" as const, value: "発行する" };
+const issue = { by: "text" as const, value: "発行する" };
 const path = () => observedPath(location.pathname);
 async function ask(message: Record<string, unknown>) {
   const token = sent.find((entry) => typeof entry["token"] === "string")?.["token"];
@@ -59,7 +59,11 @@ async function ask(message: Record<string, unknown>) {
   return answer.value as Record<string, unknown>;
 }
 let operations = 0;
-async function press(time = 8_000, destination?: { username?: string; channel?: "email" }) {
+async function press(
+  time = 8_000,
+  destination?: { username?: string; channel?: "email" },
+  target: LoginTarget = issue,
+) {
   operations += 1;
   const { ok, reason } = await ask({
     type: "login.execute",
@@ -78,7 +82,7 @@ async function press(time = 8_000, destination?: { username?: string; channel?: 
   });
   return { ok, reason };
 }
-const check = async (at = target) =>
+const check = async (at = issue) =>
   (
     (await ask({
       type: "login.observe",
@@ -88,7 +92,7 @@ const check = async (at = target) =>
       explain: true,
     })) as { checks: string[] }
   ).checks[0];
-const option = (username?: string) =>
+const option = (username?: string, target: LoginTarget = issue) =>
   ask({
     type: "login.destination.option",
     path: path(),
@@ -520,5 +524,46 @@ describe("an only address and a button that goes on", () => {
   ])("is read beside a ticked box %s", async (_, more, around, expected) => {
     await next(more, around);
     expect(await check(goes)).toBe(expected);
+  });
+});
+
+// Microsoft Entra's page that chooses how to verify (#2708, ADR 0092 amendment of 2027-01-02).
+describe("a button that alone says where it sends the code", () => {
+  const sends = { by: "text" as const, value: "Email code to p*****1@example.com" };
+  const picker = async (label = sends.value) => {
+    const chosen = await page("");
+    document.title = "Verify your identity";
+    document.body.innerHTML = `<h1>Verify your identity</h1>
+      <button type="button" id="send">${label}</button><button type="button">Cancel</button>`;
+    document.querySelector("#send")!.addEventListener("click", () => {
+      chosen.push("send");
+      document.body.innerHTML = "<h1>Enter code</h1><input>";
+    });
+    return chosen;
+  };
+  it.each([
+    ["person1@example.com", "fits"],
+    ["other@example.com", "differs"],
+    [undefined, "uncompared"],
+  ])("compares its address with the username %s", async (username, recipient) => {
+    await picker();
+    expect(await option(username, sends)).toEqual({ ok: true, channel: "email", recipient });
+  });
+  it("says that the code comes by a text message", async () => {
+    const text = { by: "text" as const, value: "Text code to +XX XXXXXXX34" };
+    await picker(text.value);
+    expect(await option("person1@example.com", text)).toEqual({
+      ok: true,
+      channel: "sms",
+      recipient: "unknown",
+    });
+  });
+  it.each([
+    ["person1@example.com", { ok: true }, ["send"]],
+    ["other@example.com", { ok: false, reason: "structural-mismatch" }, []],
+  ])("is pressed only for the item's own address: %s", async (username, answer, pressed) => {
+    const chosen = await picker();
+    expect(await press(2_500, { username, channel: "email" }, sends)).toEqual(answer);
+    expect(chosen).toEqual(pressed);
   });
 });

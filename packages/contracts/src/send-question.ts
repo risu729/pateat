@@ -233,10 +233,56 @@ export function saysWhereCodeGoes(text: string): boolean {
 export const withoutAddresses = (text: string): string =>
   foldMasks(text).replaceAll(shownAddress, " ");
 
+/** The code such a button names: never a password alone, which may be the account's. */
+const enSentCode =
+  "(?:(?:a|an|the|my|your) )?(?:(?:one time|verification|security|authentication|login|log in|sign in) )?(?:code|passcode)|(?:(?:a|an|the|my|your) )?one time password";
+const jaSentCode = `(?:${codeNoun}|コード)`;
+const sendsCodeToLabel = new RegExp(
+  `^(?:${[
+    `(?:(?:send|get|receive)|(?<mail>e ?mail)|(?<text>text|sms))(?: me)? (?:${enSentCode}) (?:to|at) D`,
+    `D(?:に|へ|宛て?に)${jaSentCode}を(?:送信|送付|送る)(?:する)?`,
+    `${jaSentCode}をD(?:に|へ|宛て?に)(?:送信|送付|送る)(?:する)?`,
+  ].join("|")})$`,
+  "iu",
+);
+/**
+ * How a button whose whole text says that pressing it sends a one-time code to the one address
+ * or number it shows sends it, as "Email code to p***@example.com" and
+ * 「p***@example.comに認証コードを送信」 do (ADR 0092 amendment of 2027-01-02). Undefined for any
+ * other text, as one that shows no address, calls, changes the address or sends a password.
+ */
+export function sendsCodeTo(text: string): "email" | "sms" | undefined {
+  const folded = foldMasks(text);
+  if (destinationsIn(folded).size !== 1) return undefined;
+  let mail = false;
+  let phone = false;
+  const marked = folded
+    .replaceAll(shownAddress, (shown) => {
+      if (shown === "[number]") phone = true;
+      else mail = true;
+      return " D ";
+    })
+    .replaceAll(digitRun, (run) => {
+      if (phonesIn(run).length === 0) return run;
+      phone = true;
+      return " D ";
+    });
+  if (mail === phone) return undefined;
+  const said = joined(marked.replaceAll(/[^\p{L}\p{N}]+/gu, " "));
+  const found = sendsCodeToLabel.exec(said);
+  if (!found || found.groups?.[mail ? "text" : "mail"] !== undefined) return undefined;
+  return mail ? "email" : "sms";
+}
+
 /** Words that name email, and words that name a phone, as one of the ways to get a code. */
 const mailWords = /(?<!ショート)メール|\be ?mails?\b/iu;
 const phoneWords =
   /電話|携帯|スマートフォン|スマホ|ショートメ(?:ッセージ|ール)|sms|音声|通話|\b(?:(?:tele)?phone|mobile|cell|landline|text|call|voice)\b/iu;
+/** Whether a text names email, or a phone or a text message. */
+export const namesMailOrPhone = (text: string): boolean => {
+  const said = joined(text.replaceAll(/[^\p{L}\p{N}]+/gu, " "));
+  return mailWords.test(said) || phoneWords.test(said);
+};
 /** A phone's own mail, whose first word names no phone number. */
 const phonesMail =
   /(?:携帯|スマートフォン|スマホ)(?:電話)?(?:用)?の?(?=(?:e|電子)?メール)|\b(?:mobile|phone) (?=e ?mail)/giu;

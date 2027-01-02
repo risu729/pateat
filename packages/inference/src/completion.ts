@@ -216,7 +216,7 @@ export const completionInstructions = [
   "to the address it shows is codeDestination instead.",
   "codeDestination is for a page of the sign-in that asks which email address or phone",
   "number to send a one-time code to, or has a button that sends one to the address or number",
-  "it shows. Such a page usually takes no code itself. One that shows the code's input too, but",
+  "it shows, such as Email code to [email]. Such a page usually takes no code itself. One that shows the code's input too, but",
   "sends the code only once its own button is pressed, such as Send SMS above the input, and",
   "does not say that a code was sent, fills both code, with the button that submits the code as",
   "submit, never the one that sends it, and codeDestination, with the button that sends it. A",

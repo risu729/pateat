@@ -69,6 +69,29 @@ describe("a page that asks where to send a one-time code", () => {
     });
   });
 
+  // Built like the page of Microsoft Entra that chooses how to verify (#2708).
+  it("names a button that alone says where it sends the code", async () => {
+    const target = { by: "test-id", value: "Email" } as const;
+    const picker = page({
+      path: "/[id]/login",
+      language: "en",
+      title: "Verify your identity",
+      headings: [],
+      candidates: [
+        control("c1", "button", "Email code to [email]", { target }),
+        control("c2", "button", "Cancel"),
+      ],
+    });
+    expect(await judge(picker, named("c1"))).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge", codeDestination: { target, channel: "email" } },
+    });
+    expect(await judge(picker, named("c2"))).toMatchObject({
+      status: "ok",
+      value: { decision: "challenge" },
+    });
+  });
+
   it.each<[string, LoginObservation, string]>([
     ["a button that issues a card", issuing({ headings: ["カードの発行"] }), "c5"],
     [

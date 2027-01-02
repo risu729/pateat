@@ -3221,6 +3221,8 @@ phone (`destinationRadio`); only such a choice, or a button that issues the
 code, is the person's where the page speaks of registering the device or shows
 an address that cannot be the item's username (`readDestinationOption`,
 [its amendment of 2026-12-30](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-30-an-address-beside-a-phone)),
+as is a button that itself says where it sends the code, beside any other way
+([its amendment of 2027-01-02](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2027-01-02-a-button-that-says-where-it-sends-the-code)),
 or, with a `field`, the send button of a page that takes the code itself, whose
 `sent-code` handler the login enters once it pressed that button
 ([its amendment of 2026-12-25](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2026-12-25-a-send-button-beside-the-codes-input)),

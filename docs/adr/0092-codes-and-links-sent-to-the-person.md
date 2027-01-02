@@ -174,6 +174,11 @@ first step). Implements the
 [phase 4](../plan.md#phase-4-issues-and-work-as-needed) item on signing in with
 a code or link sent by email, extended to SMS.
 
+Amended on 2027-01-02 (chosen by an agent): a page whose button alone says where
+it sends the code, as "Email code to p\*\*\*@example.com", has that button
+pressed. Implemented; synthetic tests only. See
+[the amendment below](#amendment-2027-01-02-a-button-that-says-where-it-sends-the-code).
+
 Date: 2026-12-11
 
 ## Context
@@ -2016,12 +2021,14 @@ The rest is an agent's choice within that decision.
   none may speak of a call or a voice, and the page shows no amount anywhere.
 - Such a page shows one button that sends, at most one address or phone number,
   and no radio button, box to tick, list or button with an address on it: it has
-  nothing to choose. Nor may a heading ask where the code goes: without a radio
-  button, how the page lets the person choose is not read. A number of 7 to 15
-  digits or marks counts as a phone number, and so does a shorter one that ends
-  in two digits after a mark (`•••34`); a longer one is a member's or a card's.
-  This replaces the first known limit of the amendment of 2026-12-24 for such
-  pages.
+  nothing to choose (since
+  [2027-01-02](#amendment-2027-01-02-a-button-that-says-where-it-sends-the-code)
+  the sending button itself may show the address). Nor may a heading ask where
+  the code goes: without a radio button, how the page lets the person choose is
+  not read. A number of 7 to 15 digits or marks counts as a phone number, and so
+  does a shorter one that ends in two digits after a mark (`•••34`); a longer
+  one is a member's or a card's. This replaces the first known limit of the
+  amendment of 2026-12-24 for such pages.
 
 The service learned the page after the choice of the mail as an emailed code's
 from a `sent` login only; since
@@ -3451,3 +3458,49 @@ the owner wrote "I allow it" (2027-01-02 04:58 UTC).
   ([risu729/handbook#49](https://github.com/risu729/handbook/pull/49) is
   rewritten to say so). `FumiOffer` and `FumiLoginNotice` return no secret, so
   they check no caller under that rule.
+
+## Amendment 2027-01-02: a button that says where it sends the code
+
+Implemented. Tested in Chromium and with faked models on synthetic pages only.
+
+The International Baccalaureate's student sign-in runs on Microsoft Entra. After
+the password it shows a page titled "Verify your identity" with one button,
+"Email code to" and the masked address, beside "Cancel" and a help button
+([issue 2708](https://github.com/risu729/pateat/issues/2708)). On 2027-01-02
+(15:10 UTC) the judge named that button and the channel `email`, and the local
+check refused it, so the login stopped. Since the
+[amendment of 2026-12-25](#amendment-2026-12-25-a-choice-of-method-and-a-button-that-sends)
+a page without a heading that asks where the code goes needs two things: a
+button that only says that it sends a code ("Send code"), and a sentence of the
+page that says where to. Here the button says both, and the page has no
+sentence.
+
+- **The button** (`sendsCodeTo`): its whole text says that a one-time code is
+  sent to the one address or number it shows, masked or not. Examples are "Send
+  a verification code to …", "Text a code to …" and 「…に認証コードを送信」. Not
+  taken are a button that sends a password, a link or anything else, that sends
+  the code again, calls, or shows no address or two.
+- **The page** keeps the other conditions of 2026-12-25: its title, headings or
+  short lines name the confirmation of a sign-in, and nothing on it names a
+  payment, a change, another task, a code already sent or a call. It shows no
+  input, box, list or amount, and at most one address beside the button's. It
+  also says nothing of registering the device.
+- **Several such buttons.** Beside one that mails the code, one may text it. The
+  mail's is pressed then, as with radio buttons
+  ([2026-12-30](#amendment-2026-12-30-an-address-beside-a-phone)). With two
+  addresses or two phones nothing is pressed.
+- **Any other way** beside it leaves the choice to the person: an app, a
+  passkey, "Use another method", or any other button or link outside the page's
+  header and footer that names a mail, a phone or a code (`namesWayBeside`).
+  Known limit: a way in words that list does not have, as "Approve with Duo",
+  does not stop the press; the person then gets a mail to their own address.
+- **The address** on the button is compared with the item's username, as on a
+  page with a choice (2026-12-30). When it cannot be that one, nothing is
+  pressed: the code would go to another mailbox.
+- **The channel** of the wait comes from the button's own text, and a button
+  whose hidden text says more is not taken.
+- The judge has to name the button as `codeDestination`. As `emailCodeButton`
+  it is still refused, unless the page also names the code it mails.
+
+The judge's instructions name such a label as an example. That gives them a new
+prompt version, so a page judged before is judged again.
