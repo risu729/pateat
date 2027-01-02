@@ -492,12 +492,13 @@ Now the last character is also typed again in an input that has focus, if the
 document got no trusted `keydown`, `keyup`, `beforeinput`, `input` or
 `pointerdown` since the fill began to type in it: without one the page moved the
 focus there. An input that had focus and already held the value before the fill
-is left alone, because the fill does not touch it. In an unfocused window, where
-Chrome sends the page no `focus` for its own move, the input is left and focused
-again first. In a focused one it is not, because Apple's page may ask for a
-passkey at each `focus`. All other conditions stay, and it still happens once
-per fill, so a page that shows such an error after that, for the first time or
-again, and before the button is pressed keeps the button disabled.
+is left alone, because the fill does not touch it, even where the page gave it
+that focus, as after an earlier login in the same document. In an unfocused
+window, where Chrome sends the page no `focus` for its own move, the input is
+left and focused again first. In a focused one it is not, because Apple's page
+may ask for a passkey at each `focus`. All other conditions stay, and it still
+happens once per fill, so a page that shows such an error after that, for the
+first time or again, and before the button is pressed keeps the button disabled.
 
 These choices are the agent's, not confirmed by the owner. A person who takes
 the input without any of these events, as with some assistive technology, has
@@ -506,5 +507,6 @@ button is still disabled.
 
 Checked on Apple's page in Chromium with a synthetic address and a passkey
 request answered with nothing, without pressing "Continue": with the input
-focused by the page, the button stayed disabled before this change and was
-enabled in under 0.1 s after it.
+focused by the page in a focused window, the button stayed disabled before this
+change and was enabled in under 0.1 s after it, also when each of the page's
+later passkey requests was answered so too.

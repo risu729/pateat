@@ -88,8 +88,8 @@ export function noteTyped(context: ContentSession, input: HTMLInputElement, valu
  * Only while the input holds exactly what was typed, nothing else has focus (another focused
  * input is one the person may use, and so is this one unless the page alone can have focused it,
  * as Apple Account's sign-in does with each error it shows, #2709) and the page shows no sign of
- * submitting the value by itself. Nothing to type answers at once; else until when the input keeps its focus and how it
- * is left then: not once the person acted or it holds something else.
+ * submitting the value by itself. Nothing to type answers at once; else until when the input
+ * keeps its focus and how it is left then: not once the person acted or it holds something else.
  */
 export function retypeForButton(
   context: ContentSession,
