@@ -86,17 +86,20 @@ describe("the managed vault over the browser host's private name", () => {
     expect(host.server).toBe("cloud-us");
   });
 
-  it("names a Vaultwarden server by its exact HTTPS origin", async () => {
-    const session = { connectionId, userId, keyGeneration };
-    const server = "https://vault.example.test";
-    const { host } = await connected(() => ({ ...session, server }));
-    expect(host).toMatchObject({ ...session, server });
-  });
+  it.each(["cloud-us", "cloud-eu", "https://vault.example.test"])(
+    "takes the server %s as it is",
+    async (server) => {
+      const session = { connectionId, userId, keyGeneration };
+      const { host } = await connected(() => ({ ...session, server }));
+      expect(host).toMatchObject({ ...session, server });
+    },
+  );
 
   it.each([
     { server: "https://vault.example.test/" },
     { server: "http://localhost" },
-    { server: "cloud-us" },
+    { server: "us" },
+    { server: "cloud-us", region: "us" },
     { server: "https://vault.example.test", region: "us" },
     {},
   ])("refuses a session that names its server as %j", async (named) => {

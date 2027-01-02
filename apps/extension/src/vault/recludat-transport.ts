@@ -13,13 +13,15 @@ const sessionEntries = {
   userId: accountSchema.entries.userId,
   keyGeneration: v.string(),
 };
-/** Recludat names Bitwarden's cloud by its region and a Vaultwarden server by its origin. */
+/** Recludat names the server as Pateat does. Releases before recludat#180 name Bitwarden's
+ * cloud by its region, and Lustret still uses one of those. */
 const sessionSchema = v.union([
-  v.strictObject({ ...sessionEntries, region: v.picklist(["us", "eu"]) }),
   v.strictObject({
     ...sessionEntries,
-    server: v.pipe(v.string(), v.startsWith("https://"), accountSchema.entries.server),
+    // Only a local connection may use plain HTTP.
+    server: v.pipe(v.string(), v.regex(/^(?:cloud-|https:)/u), accountSchema.entries.server),
   }),
+  v.strictObject({ ...sessionEntries, region: v.picklist(["us", "eu"]) }),
 ]);
 const replySchema = v.strictObject({ reply: v.nullable(v.string()) });
 const repliesSchema = v.strictObject({ replies: v.nullable(v.array(v.string())) });
@@ -60,8 +62,9 @@ export async function connectRecludat({
     if (!response.ok) throw new Error("unavailable");
     return await response.json();
   }
-  // One at a time. Recludat answers them in turn anyway, and refuses a fifth that waits,
-  // also when the browser has given up on the others. A refusal costs every other read.
+  // One at a time. A new scan ends the launch's open one, and Recludat refuses a fifth
+  // request while four still work, also when the browser has given up on those. A refusal
+  // costs every other read.
   let last: Promise<unknown> = Promise.resolve();
   async function ask<const Schema extends v.GenericSchema>(
     schema: Schema,
