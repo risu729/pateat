@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/risu729/pateat/compare/v0.16.2...v0.17.0) (2027-01-02)
+
+
+### Features
+
+* **extension:** take Recludat's own name of the server ([#2703](https://github.com/risu729/pateat/issues/2703)) ([c0d7cca](https://github.com/risu729/pateat/commit/c0d7cca1d3c67953cdd70de4b6c76dd1820286ab)), refs [#2696](https://github.com/risu729/pateat/issues/2696)
+* **login:** type an app's code on a page that resets a password ([#2692](https://github.com/risu729/pateat/issues/2692)) ([a224f89](https://github.com/risu729/pateat/commit/a224f89533c58a58ada4e12de20df2ad04403343))
+
+
+### Bug Fixes
+
+* **deps:** update dependency hono to v5.0.8 ([#2704](https://github.com/risu729/pateat/issues/2704)) ([85e40cb](https://github.com/risu729/pateat/commit/85e40cb8f4281f24750faf14f9acc9d8ddd250f6))
+* **deps:** update dependency react-i18next to v18.0.6 ([#2701](https://github.com/risu729/pateat/issues/2701)) ([49cbb3d](https://github.com/risu729/pateat/commit/49cbb3d2b4a4dd8933e7d053d83199b15ef4bd1f))
+* **deps:** update recludat to v1.27.10 ([#2699](https://github.com/risu729/pateat/issues/2699)) ([01737da](https://github.com/risu729/pateat/commit/01737da36f9f6287b0a3929056305491c672a4c6))
+* **deps:** update recludat to v1.28.0 ([#2702](https://github.com/risu729/pateat/issues/2702)) ([e17a958](https://github.com/risu729/pateat/commit/e17a9584c3497ad5731fa44935fd6c6d599d9b86))
+* **generation:** know a recovery page under a sign-in title ([#2693](https://github.com/risu729/pateat/issues/2693)) ([acf78e4](https://github.com/risu729/pateat/commit/acf78e493e05dae70e4711e6844689814c3dcc29))
+* **generation:** take no password reset page for a sign-in start ([#2690](https://github.com/risu729/pateat/issues/2690)) ([75abec7](https://github.com/risu729/pateat/commit/75abec78215e2c617e7c27e1e30eae08042c719c))
+
 ## [0.16.2](https://github.com/risu729/pateat/compare/v0.16.1...v0.16.2) (2027-01-01)
 
 
