@@ -6,10 +6,14 @@ import {
   declinesToSend,
   destinationsIn,
   goesOnToCode,
+  foldMasks,
   goesOnToDestination,
+  letsSendCodeTo,
+  namesWayBeside,
   offersToSendCode,
   registersDevice,
   sendsCode,
+  sendsCodeTo,
   type LoginTarget,
   type PageTexts,
 } from "@pateat/contracts";
@@ -19,12 +23,14 @@ import { showsAnyAmount } from "./amount";
 import {
   chosenDestination,
   chrome,
+  comparedWith,
   destinationRadio,
   type DestinationShown,
 } from "./destination-radio";
 import { closestAcross, flatContains, flatParent, queryAll } from "./shadow";
 import { findTargets, visible } from "./targets";
 import {
+  controlContent,
   controlName,
   controlText,
   isButton,
@@ -146,19 +152,58 @@ export const listed =
   "[role='option' i], [role='listbox' i], [role='combobox' i], [role='radio' i], [role='checkbox' i], [role='switch' i]";
 
 /**
+ * How a control sends the code to the address or number its own text shows (`sendsCodeTo`), when
+ * its hidden text says the same.
+ */
+function sendsBy(element: HTMLElement): "email" | "sms" | undefined {
+  const [by, ...others] = [controlContent(element) ?? "", ...controlTexts(element)].map(
+    sendsCodeTo,
+  );
+  return others.every((other) => other === by) ? by : undefined;
+}
+
+/** Whether a control or link beside `only` may be another choice, but one that texts the code. */
+const choosesBeside = (document: Document, only: HTMLElement) =>
+  queryAll(document, "button, input, a, [role='button' i], [onclick]").some(
+    (element) =>
+      element !== only &&
+      element instanceof HTMLElement &&
+      visible(element) &&
+      (element.localName === "a" || isButton(element) || isScriptButton(element)) &&
+      outsideChrome(element) &&
+      !flatContains(element, only) &&
+      !flatContains(only, element) &&
+      sendsBy(element) !== "sms" &&
+      [...controlTexts(element), renderedText(element, 200) ?? ""].some(namesWayBeside),
+  );
+
+/**
  * Whether the page itself says where its one button that sends a code sends it, as V Point's
  * 「以下のメールアドレスに認証コードが送信されます」 with 「認証コードを送信する」 (ADR 0092
- * amendment of 2026-12-25): no second such button, no list or box to tick, no second address or
- * number, and none that is itself a control or link, as one to choose is.
+ * amendment of 2026-12-25), or that button does alone, as "Email code to p***@example.com"
+ * (amendment of 2027-01-02): no second such button, no list or box to tick, no second address or
+ * number, and none that is itself another control or link, as one to choose is. Beside a button
+ * that sends the code to an address, one may text it to a phone: the mail is chosen, as with a
+ * radio button ({@link destinationRadio}). Any other way beside it is the person's to choose.
  */
 function sendsThere(document: Document, only: HTMLElement): boolean {
-  if (!says(only, sendsCode) || controlsThat(document, sendsCode).length !== 1) return false;
+  const by = sendsBy(only);
+  if (!by && !says(only, sendsCode)) return false;
+  const shows = controlsThat(
+    document,
+    (text) => sendsCode(text) || sendsCodeTo(text) !== undefined || destinationsIn(text).size > 0,
+  ).filter((element) => element !== only);
+  if (shows.length > (by === "email" ? 1 : 0) || shows.some((other) => sendsBy(other) !== "sms"))
+    return false;
   const page = pageTexts(document);
   return (
     page !== undefined &&
-    offersToSendCode(page) &&
+    (by
+      ? letsSendCodeTo(page) &&
+        !registersDevice({ ...page, near: page.lines }) &&
+        !choosesBeside(document, only)
+      : offersToSendCode(page)) &&
     destinationsIn(page.lines.join("\n")).size <= 1 &&
-    controlsThat(document, (text) => destinationsIn(text).size > 0).length === 0 &&
     !queryAll(document, listed).some(
       (element) => element instanceof HTMLElement && visible(element),
     ) &&
@@ -239,17 +284,22 @@ function onlySends(document: Document, only: HTMLElement): boolean {
 
 /**
  * Where such a page has the code sent, as it shows: by the option chosen
- * ({@link chosenDestination}), or without one by its sentence. Only fixed words leave the
- * document.
+ * ({@link chosenDestination}), or without one by its button, whose address is compared with the
+ * item's `username`, or its sentence. Only fixed words leave the document.
  */
 export function shownDestination(
   document: Document,
-  { radio, others, strict }: CodeDestination,
+  { control: only, radio, others, strict }: CodeDestination,
   username: string | undefined,
 ): DestinationShown {
   if (radio) return chosenDestination(radio, others, { strict, username });
+  const by = sendsBy(only);
+  if (by === "email") {
+    const shown = [...destinationsIn(foldMasks(controlTexts(only).join("\n")))];
+    return { channel: by, recipient: comparedWith(shown, username) };
+  }
   const page = pageTexts(document);
-  const channel = page && codeGoesBy([...page.headings!, ...page.near]);
+  const channel = by ?? (page && codeGoesBy([...page.headings!, ...page.near]));
   return { ...(channel ? { channel } : {}), recipient: "unknown" };
 }
 

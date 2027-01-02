@@ -540,3 +540,113 @@ describe("the pages of a sign-in without a password that send a code by email", 
     expect(pressed).toEqual([]);
   });
 });
+
+// Microsoft Entra's page that chooses how to verify, as it was read on 2027-01-02 (#2708, ADR 0092
+// amendment of that day): only the button says where the code goes. Synthetic addresses.
+describe("a page whose button alone says where it sends the code", () => {
+  const mail = { by: "text" as const, value: "Email code to p*****1@example.com" };
+  const option = (kind: string, text: string) =>
+    `<div role="listitem"><div role="group" aria-label="${kind} code to {0}">
+      <button type="button" id="${kind}" data-testid="${kind}"><div><img alt="" src="data:,"></div><div data-testid="mainText">${text}</div></button></div></div>`;
+  const picker = ({
+    options = option("Email", mail.value),
+    more = "",
+  }: { options?: string; more?: string } = {}) =>
+    `<div id="userDisplayName">person1@example.com</div>
+    <div role="heading" aria-level="1" id="credentialPickerTitle">Verify your identity</div>${more}
+    <form method="post" action="/send" style="display:none"><input type="hidden" name="x"></form>
+    <div role="list">${options}</div>
+    <button type="button" aria-label="Cancel" id="cancel">Cancel</button>
+    <div role="contentinfo"><a id="more" href="#" role="button" aria-label="Click here for troubleshooting information">...</a></div>`;
+  const title = "Verify your identity";
+
+  it("presses it once, and ends at the code's input", async () => {
+    const pressed = await page({ title, body: picker() });
+    document.querySelector("#Email")!.addEventListener("click", () => {
+      document.body.innerHTML = "<h1>Enter code</h1><input>";
+    });
+    expect(await check(mail)).toBe("ok");
+    expect(await press(mail)).toEqual(done);
+    expect(pressed).toEqual(["Email"]);
+  });
+  it("presses it beside one that texts the code, and never that one", async () => {
+    const text = { by: "text" as const, value: "Text code to +XX XXXXXXX34" };
+    const body = picker({ options: option("Email", mail.value) + option("Text", text.value) });
+    const pressed = await page({ title, body });
+    expect(await check(text)).toBe("code-task");
+    expect(await check(mail)).toBe("ok");
+    expect(await press(mail, 2_500)).toEqual(done);
+    expect(pressed).toEqual(["Email"]);
+  });
+  it.each<[string, string, Page]>([
+    [
+      "a second address",
+      "code-task",
+      {
+        body: picker({
+          options: option("Email", mail.value) + option("Other", "Email code to q***@example.com"),
+        }),
+      },
+    ],
+    [
+      "two phones beside it",
+      "code-task",
+      {
+        body: picker({
+          options:
+            option("Email", mail.value) +
+            option("Text", "Text code to +XX XXXXXXX34") +
+            option("Text2", "Text code to +XX XXXXXXX56"),
+        }),
+      },
+    ],
+    [
+      "another address on the page",
+      "code-task",
+      { body: picker({ more: "<p>q***@example.com</p>" }) },
+    ],
+    ...[
+      ["an authenticator app", `<button type="button">Use my authenticator app</button>`],
+      ["a passkey", `<button type="button">Use a passkey</button>`],
+      ["another method", `<a href="https://other.example/">Use another method</a>`],
+      ["a text without its number", `<button type="button">Text me a code</button>`],
+      ["a mail without its address", `<button type="button">Email another address</button>`],
+    ].map(([name, more]): [string, string, Page] => [
+      name!,
+      "code-task",
+      { body: picker({ more: more! }) },
+    ]),
+    [
+      "hidden words in the button",
+      "code-task",
+      {
+        body: picker({
+          options: option("Email", `${mail.value}<span hidden> and change it</span>`),
+        }),
+      },
+    ],
+    ["a payment's title", "code-task", { title: "Confirm your payment", body: picker() }],
+    [
+      "a code already sent",
+      "code-task",
+      { body: picker({ more: "<p>We have just sent a code to your email.</p>" }) },
+    ],
+    [
+      "a device it registers",
+      "code-task",
+      { body: picker({ more: "<p>This device will be remembered.</p>" }) },
+    ],
+    [
+      "a box to tick",
+      "code-task",
+      { body: picker({ more: `<label><input type="checkbox">Don't ask again</label>` }) },
+    ],
+    ["an input", "code-beside", { body: picker({ more: `<input type="text" name="memo">` }) }],
+    ["an amount", "code-beside", { body: picker({ more: "<p>$100.00</p>" }) }],
+  ])("presses nothing on a page with %s", async (_, miss, change) => {
+    const pressed = await page({ title, ...change });
+    expect(await check(mail)).toBe(miss);
+    expect(await press(mail)).toEqual(refused);
+    expect(pressed).toEqual([]);
+  });
+});

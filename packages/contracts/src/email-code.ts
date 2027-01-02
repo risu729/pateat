@@ -7,7 +7,13 @@ import {
   otherTaskWords,
 } from "./code-step";
 import { codeSentStatement } from "./authenticator-choice";
-import { destinationOffered, saysWhereCodeGoes, withoutAddresses } from "./send-question";
+import {
+  destinationOffered,
+  namesMailOrPhone,
+  saysWhereCodeGoes,
+  sendsCodeTo,
+  withoutAddresses,
+} from "./send-question";
 import type { LoginObservation, ObservedCandidate } from "./observation";
 
 // The pages of a sign-in that ask how to confirm it, and that send the code by email once a
@@ -51,8 +57,12 @@ const emailChoice = new RegExp(
  * another way, a link, an address to confirm, add or change, or only the mail.
  */
 export const namesEmailCode = (text: string): boolean => emailChoice.test(spaced(text));
-/** The same for a button that also shows the address, as 「メールで認証する（p***@example.com）」. */
-export const namesMailWay = (text: string): boolean => namesEmailCode(withoutAddresses(text));
+/**
+ * The same for a button that also shows the address, as 「メールで認証する（p***@example.com）」 and
+ * "Email code to p***@example.com".
+ */
+export const namesMailWay = (text: string): boolean =>
+  namesEmailCode(withoutAddresses(text)) || sendsCodeTo(text) === "email";
 
 /** Another way to confirm a sign-in than a code sent to an address or a phone. */
 const anotherWay = new RegExp(
@@ -81,6 +91,14 @@ const sentThing = /コード|番号|パスワード|\b(?:codes?|passwords?|passc
  */
 export const sendsCode = (text: string): boolean =>
   goesOnToCode(text) && sentThing.test(spaced(text));
+/**
+ * Whether a control beside a button that sends a code may be another way to get one or to confirm
+ * the sign-in ({@link namesAnotherWay}), or anything else with a mail, a phone or a code, such as
+ * "Email another address" and "I have a code" (ADR 0092 amendment of 2027-01-02).
+ */
+export const namesWayBeside = (text: string): boolean =>
+  !goesBackLabel(text) &&
+  (namesAnotherWay(text) || namesMailOrPhone(text) || sentThing.test(spaced(text)));
 /**
  * Words of a task with the account other than signing in, beside those of a payment, an order
  * or a change, wherever a page says them.
@@ -188,6 +206,13 @@ export const offersEmailCode = (texts: PageTexts): boolean =>
  */
 export const offersToSendCode = (texts: PageTexts): boolean =>
   confirmsSignIn(texts) && allTexts(texts).some(saysWhereCodeGoes) && !saysCall(texts);
+
+/**
+ * Whether a page's texts let a button be pressed that itself says where it sends the code
+ * ({@link sendsCodeTo}): the page then need not say it (ADR 0092 amendment of 2027-01-02).
+ */
+export const letsSendCodeTo = (texts: PageTexts): boolean =>
+  confirmsSignIn(texts) && !saysCall(texts);
 
 /** The end of a part of a sentence that a line break cut: 「ワンタイムパスワードを」. */
 const cutShort = /[をのがは]\s*$/u;
@@ -347,7 +372,8 @@ export function emailCodeRefusal(page: JudgedPage, button: ObservedCandidate): b
  * before the service learns a `code-destination` handler. The button's label and its text
  * locator, whichever it has, must both go on ({@link goesOnToDestination}), and the page must
  * take no code itself. A page whose headings do not ask it still counts when its texts say where
- * the code goes and the button says that it sends one (amendment of 2026-12-25). What is said
+ * the code goes and the button says that it sends one (amendment of 2026-12-25), or when
+ * the button alone says both (amendment of 2027-01-02). What is said
  * of the device beside several options is the extension's to read, which sees them.
  */
 export function codeDestinationRefusal(page: JudgedPage, button: ObservedCandidate): boolean {
@@ -356,6 +382,8 @@ export function codeDestinationRefusal(page: JudgedPage, button: ObservedCandida
   const asks =
     asksForCodeDestination(page.headings ?? [], page.title) &&
     texts.every((text) => goesOnToDestination(text, () => pageTextsOf(page)));
-  const sends = texts.every(sendsCode) && offersToSendCode(pageTextsOf(page));
+  const sends =
+    (texts.every(sendsCode) && offersToSendCode(pageTextsOf(page))) ||
+    (texts.every((text) => sendsCodeTo(text) !== undefined) && letsSendCodeTo(pageTextsOf(page)));
   return texts.length === 0 || !(asks || sends) || takesValue(page);
 }
