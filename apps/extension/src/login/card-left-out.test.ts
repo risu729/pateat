@@ -131,8 +131,9 @@ describe("the cards a card detail's list leaves out", () => {
     });
   });
 
-  it("counts the cards past the list's first 20, and nothing for another detail", () => {
-    expect(leftOutCards(settings, catalog, personal, "card-code", 23).more).toBe(3);
+  it("counts the cards past the list's first 100, and nothing for another detail", () => {
+    expect(leftOutCards(settings, catalog, personal, "card-code", 100).more).toBeUndefined();
+    expect(leftOutCards(settings, catalog, personal, "card-code", 103).more).toBe(3);
     expect(leftOutCards(settings, catalog, personal, "phone-last-4", 30)).toEqual({});
   });
 

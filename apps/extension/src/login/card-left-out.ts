@@ -7,20 +7,13 @@ import {
   type VaultCatalog,
   type VaultConnectionMetadata,
 } from "@pateat/contracts";
-import {
-  builtinSources,
-  detailFieldIds,
-  isCard,
-  isCardDetail,
-  MAX_DETAIL_CANDIDATES,
-  readable,
-} from "./details";
-import type { LeftOutCards, LeftOutReason } from "./detail-wire";
+import { builtinSources, detailFieldIds, isCard, isCardDetail, readable } from "./details";
+import { MAX_CARD_DETAIL_CANDIDATES, type LeftOutCards, type LeftOutReason } from "./detail-wire";
 
 /**
  * The cards the popup's list for `detail` leaves out, counted by why (ADR 0061 amendment of
  * 2026-12-24), from the device's catalog only: no value is read. `listed` is how many
- * candidates the list had before it was cut to `MAX_DETAIL_CANDIDATES`. A card in the
+ * candidates the list had before it was cut to `MAX_CARD_DETAIL_CANDIDATES`. A card in the
  * trash, archived or quarantined is the person's own choice and is not counted, nor is one
  * of an account this device does not use, or whose account cannot be told. Only card
  * details count; another detail gives `{}`.
@@ -74,7 +67,7 @@ export function leftOutCards(
     const reason = cardLeftOut(settings, catalog, connection, item, fieldIds);
     if (reason) add(reason);
   }
-  if (listed > MAX_DETAIL_CANDIDATES) add("more", listed - MAX_DETAIL_CANDIDATES);
+  if (listed > MAX_CARD_DETAIL_CANDIDATES) add("more", listed - MAX_CARD_DETAIL_CANDIDATES);
   return left;
 }
 

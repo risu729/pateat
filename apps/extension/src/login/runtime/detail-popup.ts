@@ -51,6 +51,7 @@ import { leftOutCards } from "../card-left-out";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../../page/card-hints";
 import {
   detailFillRequestSchema,
+  MAX_CARD_DETAIL_CANDIDATES,
   type DetailFillResponse,
   type DetailRemoveResponse,
   type DetailResponse,
@@ -517,7 +518,11 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
     // missing (ADR 0061 amendment of 2026-12-24).
     const left = leftOutCards(policy, catalog, found.connection, field.detail, candidates.length);
     const leaves = Object.keys(left).length > 0;
-    candidates = candidates.slice(0, MAX_DETAIL_CANDIDATES);
+    // A card detail lists as many cards as a payment form's section (owner 2027-01-02).
+    candidates = candidates.slice(
+      0,
+      isCardDetail(field.detail) ? MAX_CARD_DETAIL_CANDIDATES : MAX_DETAIL_CANDIDATES,
+    );
     // A split birth date is named as the one input it reads as (ADR 0061).
     const format = detailFieldFormat(field);
     // A birth date or phone number no field gives is listed still, so the popup says

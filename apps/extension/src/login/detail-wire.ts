@@ -8,6 +8,12 @@ import type { TFunction } from "i18next";
 import * as v from "valibot";
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120));
+/**
+ * The most cards the popup lists for a card detail (ADR 0061 amendment of 2026-12-24,
+ * owner 2027-01-02 16:09 UTC), as many as a payment form's card section; other details
+ * list at most 20.
+ */
+export const MAX_CARD_DETAIL_CANDIDATES = 100;
 const count = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100_000)));
 
 /**
@@ -16,8 +22,8 @@ const count = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxVal
  * account than the login item's; its field for the detail empty; not used by Pateat's
  * settings (not selected, excluded, or that field excluded); waiting for its custom fields'
  * review; changed since the device's copy of the vault, which a sync brings up to date; or
- * past the list's first 20. Each counts the cards it left out; one that left out none is
- * absent.
+ * past the list's first `MAX_CARD_DETAIL_CANDIDATES`. Each counts the cards it left out;
+ * one that left out none is absent.
  */
 const leftOutEntries = {
   "other-account": count,
@@ -84,7 +90,7 @@ export const detailResponseSchema = v.variant("ok", [
                * Empty only for a birth date or phone number no field gives, or a card
                * detail whose cards were all left out (`left`).
                */
-              candidates: v.pipe(v.array(sourceSchema), v.maxLength(20)),
+              candidates: v.pipe(v.array(sourceSchema), v.maxLength(MAX_CARD_DETAIL_CANDIDATES)),
               /**
                * For a card detail: how many cards the list leaves out, by why (ADR 0061
                * amendment of 2026-12-24), read from the device's catalog only.
@@ -219,7 +225,7 @@ export function leftOutText(
   detail: LoginDetail,
   left: LeftOutCards | undefined,
   t: TFunction,
-  cap = 20,
+  cap = MAX_CARD_DETAIL_CANDIDATES,
 ): string | undefined {
   if (!left) return undefined;
   const empty =
