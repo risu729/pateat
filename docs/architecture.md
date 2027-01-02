@@ -2118,7 +2118,11 @@ When the wait for the next click then finds its button shown but disabled, the
 last input of that fill, if it took an identifier, gets focus again and its last
 character is deleted and typed again, once per fill, for a page that takes a
 value only while its input keeps the focus, as Apple Account's sign-in does
-([#2554](https://github.com/risu729/pateat/issues/2554)). A secret, a value that
+([#2554](https://github.com/risu729/pateat/issues/2554)). An input that has the
+focus by then is left alone if the person used the page since its typing began,
+or if it had the focus and the value before the fill; otherwise the page focused
+it, as Apple's does with each error it shows
+([#2709](https://github.com/risu729/pateat/issues/2709)). A secret, a value that
 fills its `maxlength` and one the page shows signs of submitting by itself are
 never typed again. The input keeps the focus until the button is enabled, or for
 at most 1.5 s, and is then left with a `change` and a blur, unless the person

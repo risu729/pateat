@@ -27,7 +27,9 @@ owner's 03:45 UTC separator-insertion decision, implemented below. Amended on
 2026-12-24 for a password the page encodes as its field is left (owner's
 decision, implemented below). Amended on 2026-12-30 for a button that is enabled
 only while the filled input has focus (an agent's fix of
-[issue 2554](https://github.com/risu729/pateat/issues/2554), below).
+[issue 2554](https://github.com/risu729/pateat/issues/2554), below). Amended on
+2027-01-02 for an input the page focused itself (an agent's fix of
+[issue 2709](https://github.com/risu729/pateat/issues/2709), below).
 
 Date: 2026-10-10
 
@@ -414,11 +416,14 @@ page shows a sign of a submission by then, and a blur, and the wait runs on to
 its own bound of 10 s.
 
 It happens once per fill, and only while the input holds exactly the value the
-fill gave it and no other element has focus. An input that has focus, that one
-too, is one the person uses. It never happens for a secret, a one-time code,
-whole or split, an identifier as long as its input's `maxlength` or split over
-several inputs, a personal detail, a value pressed on a page's keypad, a value
-the page rewrote, a sign-in fill on page load, a confirmation page's fill or a
+fill gave it and no other element has focus. Another input that has focus is one
+the person may use. So is that input itself, unless the page alone can have
+focused it ([amendment of
+2027-01-02](#amendment-2027-01-02-an-input-the-page-focused-itself)). It never
+happens for a secret, a one-time code, whole or split, an identifier as long as
+its input's `maxlength` or split over several inputs, a personal detail, a value
+pressed on a page's keypad, a value the page rewrote, a sign-in fill on page
+load, a confirmation page's fill or a
 press of Enter ([ADR 0064](0064-enter-in-a-form-without-a-button.md)). Nor does
 it happen while the page shows a sign, since the typing began, that it submits
 the value by itself: those the watch of a code reads without its button
@@ -469,3 +474,39 @@ These choices are the agent's, not confirmed by the owner:
 
 Checked with synthetic pages in Chromium; not yet on Apple's page with this
 change.
+
+## Amendment 2027-01-02: an input the page focused itself
+
+[Issue 2709](https://github.com/risu729/pateat/issues/2709): Apple Account's
+sign-in showed "Failed to verify your identity. Try again." after the fill, its
+"Continue" button stayed disabled, and the login ended `retry-limit`. The page
+shows that error when its own passkey request, which it makes as its account
+input takes focus, gets an answer it cannot use, whatever was typed. With each
+new error it focuses the account input, and the button is disabled while the
+error shows. Typing in the focused input takes the error away. The rule of
+2026-12-30 typed nothing there, because it took an input with focus for one the
+person uses. What answered the passkey request in the owner's Chrome is not
+known; Pateat's bridge does not run in frames.
+
+Now the last character is also typed again in an input that has focus, if the
+document got no trusted `keydown`, `keyup`, `beforeinput`, `input` or
+`pointerdown` since the fill began to type in it: without one the page moved the
+focus there. An input that had focus and already held the value before the fill
+is left alone, because the fill does not touch it, even where the page gave it
+that focus, as after an earlier login in the same document. In an unfocused
+window, where Chrome sends the page no `focus` for its own move, the input is
+left and focused again first. In a focused one it is not, because Apple's page
+may ask for a passkey at each `focus`. All other conditions stay, and it still
+happens once per fill, so a page that shows such an error after that, for the
+first time or again, and before the button is pressed keeps the button disabled.
+
+These choices are the agent's, not confirmed by the owner. A person who takes
+the input without any of these events, as with some assistive technology, has
+its last character typed again once, and loses the focus 1.5 s later if the
+button is still disabled.
+
+Checked on Apple's page in Chromium with a synthetic address and a passkey
+request answered with nothing, without pressing "Continue": with the input
+focused by the page in a focused window, the button stayed disabled before this
+change and was enabled in under 0.1 s after it, also when each of the page's
+later passkey requests was answered so too.
