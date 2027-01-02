@@ -57,25 +57,26 @@ async function noticeOf(
 /**
  * One mail fumi offers as a possible sign-in notice (ADR 0095): `handled`, which closes it
  * without telling the person, only when one of Pateat's own sign-ins explains it. Requests
- * are checked and answered as `takeFumiOffer` does.
+ * are checked and answered as `takeFumiOffer` does; `arrived` is when the request came, from
+ * which fumi's `FUMI_WAIT_MS` count.
  */
 export async function takeLoginNotice(
   env: Env,
   ctx: Pick<OfferContext, "exports">,
   request: unknown,
+  arrived = Date.now(),
 ): Promise<FumiReceipt> {
-  const arrived = Date.now();
   const parsed = v.safeParse(loginNoticeRequestSchema, request);
   const digest = parsed.success ? await requestDigest(request as object) : undefined;
   if (!parsed.success || digest === undefined) return receiptOf(request, "rejected");
   const ownerId = await fumiOwner(env);
   if (ownerId === undefined) return receiptOf(request, "not_applicable");
-  const { operationId, attempt } = parsed.output;
+  const { operationId } = parsed.output;
   const result = await codeWaitsOf(codeWaitsNamespace(ctx), ownerId).closeNotice(
     {
       operationId,
       requestSha256: digest,
-      expiresAt: attempt?.expiresAt ?? arrived + FUMI_WAIT_MS,
+      expiresAt: arrived + FUMI_WAIT_MS,
     },
     await noticeOf(env, ownerId, parsed.output),
   );

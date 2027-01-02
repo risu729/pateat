@@ -14,17 +14,6 @@ const TOKEN_URL = "https://api.anthropic.com/v1/oauth/token";
 const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 export const hex = (character: string) => character.repeat(64);
 
-/** fumi's canonical JSON, written here apart from the service's to check it. */
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value !== null && typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, item]) => [key, canonical(item)]),
-    );
-  return value;
-}
 export async function sha256(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return new Uint8Array(digest).toHex();
@@ -43,15 +32,15 @@ export type Input = {
   };
 };
 
-type RequestExtra = { receivedAt?: string | null; expiresAt?: number; operationId?: string };
+type RequestExtra = { receivedAt?: string | null; operationId?: string };
 
-/** A fumi owner request to a plugin, with its hash and an attempt that expires in five seconds. */
+/** A fumi owner request to a plugin, as fumi sends it since risu729/fumi#814. */
 export async function ownerRequest<T extends object>(
   pluginId: string,
   input: T,
   extra: RequestExtra = {},
 ) {
-  const hashed = {
+  return {
     schemaVersion: 1,
     kind: "owner",
     operationId: extra.operationId ?? (await sha256(crypto.randomUUID())),
@@ -65,13 +54,7 @@ export async function ownerRequest<T extends object>(
     },
     pluginId,
     manifestVersion: "1",
-    manifestSha256: hex("d"),
     input,
-  };
-  return {
-    ...hashed,
-    requestSha256: await sha256(JSON.stringify(canonical(hashed))),
-    attempt: { generation: 1, expiresAt: extra.expiresAt ?? Date.now() + 5000 },
   };
 }
 
@@ -105,25 +88,6 @@ export const sms = (text: string, input: Partial<Input> = {}) =>
 
 export type Body = Awaited<ReturnType<typeof request>>;
 
-/** `changed` with its `requestSha256` made again over its own body, as fumi would. */
-export async function rehash(changed: Record<string, unknown>) {
-  const { requestSha256: _hash, attempt, ...hashed } = changed;
-  return { ...hashed, attempt, requestSha256: await sha256(JSON.stringify(canonical(hashed))) };
-}
-
-/** Fields a fumi of risu729/fumi#814 no longer sends; a stored offer may still carry some. */
-export type Dropped = "requestSha256" | "manifestSha256" | "attempt";
-
-/** `body` as a fumi of risu729/fumi#814 sends it: without the fields `dropped` names. */
-export function without<T extends object>(
-  body: T,
-  dropped: readonly Dropped[] = ["requestSha256", "manifestSha256", "attempt"],
-): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(body).filter(([key]) => !(dropped as readonly string[]).includes(key)),
-  );
-}
-
 type OwnerEntrypoint = Record<"offer" | "receipt", (body: unknown) => Promise<unknown>> & {
   manifest(): Promise<{ json: string; sha256: string }>;
 };
@@ -138,15 +102,13 @@ export const { FumiOffer, FumiLoginNotice } = exports as unknown as Record<
 export const offer = (body: unknown) => FumiOffer.offer(body);
 export const receipt = (body: unknown) => FumiOffer.receipt(body);
 /** fumi's status request for an offer. */
-export const statusOf = (body: { operationId: string; requestSha256: string }) => ({
+export const statusOf = (body: { operationId: string }) => ({
   schemaVersion: 1,
   operationId: body.operationId,
-  requestSha256: body.requestSha256,
 });
-export const result = (body: { operationId: string; requestSha256: string }, value: string) => ({
+export const result = (body: { operationId: string }, value: string) => ({
   schemaVersion: 1,
   operationId: body.operationId,
-  requestSha256: body.requestSha256,
   result: value,
 });
 

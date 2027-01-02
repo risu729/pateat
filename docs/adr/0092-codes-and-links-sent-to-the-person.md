@@ -3407,7 +3407,11 @@ the owner wrote "I allow it" (2027-01-02 04:58 UTC).
   the new one. Each dropped field is optional on its own, since an offer fumi
   stored before its deploy is sent again unchanged after it, with
   `manifestSha256` but no `requestSha256`, `attempt` or token.
-  `manifestVersion` only informs: any string is taken.
+  `manifestVersion` only informs: any string is taken. Once fumi's new shape
+  was live (risu729/fumi#911, 2027-01-02 06:15 UTC) and fumi said the old one
+  could go, the old shape was dropped: a request that still carries
+  `requestSha256`, `manifestSha256` or `attempt` is `rejected`, and answers no
+  longer carry `requestSha256`.
 - **The digest.** Pateat makes the request's digest itself, as fumi made
   `requestSha256`: the SHA-256 of the canonical JSON without `requestSha256`
   and `attempt`. The receipt store keys on the operation and this digest, so an

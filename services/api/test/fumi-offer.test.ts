@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { codeSourceDecisionPromptVersion, codeSourcePromptVersion } from "@pateat/inference";
 import { describe, expect, it, vi } from "vitest";
 import { LATE_CHECK_MS } from "../src/code-waits/model-check";
-import { fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
+import { FUMI_WAIT_MS, fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
 import { fumiManifest, fumiManifestPublication } from "../src/fumi/manifest";
 import {
   FumiOffer,
@@ -16,7 +16,6 @@ import {
   peek,
   receipt,
   register,
-  rehash,
   request,
   result,
   rowsOf,
@@ -35,6 +34,16 @@ import { enrollOwner, type Device } from "./sync/harness";
 // numbers only, with the models answered locally.
 
 useFakeModels();
+
+/** `now` of a clock whose first reading, the offer's arrival, is `arrived`, and later ones `after` ms on. */
+function clockFrom(arrived: number, after: number) {
+  let first = true;
+  return () => {
+    if (!first) return arrived + after;
+    first = false;
+    return arrived;
+  };
+}
 
 describe("FumiOffer: fumi's requests", () => {
   it("gives fumi's mail to the wait, with its To header and domain", async () => {
@@ -126,15 +135,27 @@ describe("FumiOffer: fumi's requests", () => {
     },
   );
 
-  it("rejects a request whose body does not hash to its requestSha256", async () => {
+  it.each([
+    ["requestSha256", hex("a")],
+    ["manifestSha256", hex("d")],
+    ["attempt", { generation: 1, expiresAt: Date.now() + 5000 }],
+  ])("rejects a request that still carries %s, as fumi sent before #814", async (key, value) => {
     const device = await fumiOwner();
     const wait = await register(device);
-    const body = await request();
-    const changed = { ...body, input: { ...body.input, text: "Your sign-in code is 999999." } };
-    expect(await offer(changed)).toEqual(result(body, "rejected"));
+    const body = { ...(await request()), [key]: value };
+    expect(await offer(body)).toEqual(result(body, "rejected"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
   });
+
+  it.each(["2.0.0-beta+1", "", "a version fumi never sent before"])(
+    "refuses no offer for its manifestVersion %j",
+    async (manifestVersion) => {
+      await register(await fumiOwner());
+      const body = { ...(await request()), manifestVersion };
+      expect(await offer(body)).toEqual(result(body, "handled"));
+    },
+  );
 
   it.each<[string, (body: Body) => Record<string, unknown>]>([
     [
@@ -145,7 +166,6 @@ describe("FumiOffer: fumi's requests", () => {
     ["a notification request", (body) => ({ ...body, kind: "notification" })],
     ["another plugin", (body) => ({ ...body, pluginId: "kogane" })],
     ["an operation ID that is no SHA-256", (body) => ({ ...body, operationId: "op-1" })],
-    ["an attempt that is no object", (body) => ({ ...body, attempt: "soon" })],
     [
       "a link that is not https",
       (body) => ({
@@ -164,7 +184,7 @@ describe("FumiOffer: fumi's requests", () => {
     const body = await request();
     const changed = change(body);
     // The hash covers the change, so only the shape refuses it.
-    expect(await offer(await rehash(changed))).toMatchObject({ result: "rejected" });
+    expect(await offer(changed)).toMatchObject({ result: "rejected" });
   });
 
   type Change = (input: Record<string, unknown>) => void;
@@ -217,7 +237,7 @@ describe("FumiOffer: fumi's requests", () => {
           });
     const changed = structuredClone(body) as unknown as { input: Record<string, unknown> };
     change(changed.input);
-    expect(await offer(await rehash(changed))).toMatchObject({ result: expected });
+    expect(await offer(changed)).toMatchObject({ result: expected });
     expect(fakes.runs).toEqual([]);
   });
 
@@ -226,10 +246,10 @@ describe("FumiOffer: fumi's requests", () => {
     const body = await request();
     const nullLinks = structuredClone(body) as unknown as { input: Record<string, unknown> };
     nullLinks.input["signIn"] = { codes: body.input.signIn.codes, links: null };
-    expect(await offer(await rehash(nullLinks))).toMatchObject({ result: "rejected" });
+    expect(await offer(nullLinks)).toMatchObject({ result: "rejected" });
     const noSubject = structuredClone(body) as unknown as { input: Record<string, unknown> };
     delete noSubject.input["subject"];
-    expect(await offer(await rehash(noSubject))).toMatchObject({ result: "rejected" });
+    expect(await offer(noSubject)).toMatchObject({ result: "rejected" });
   });
 
   it.each([
@@ -257,7 +277,7 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await offer(body)).toEqual(result(body, "handled"));
     expect(await receipt(status)).toEqual(result(body, "handled"));
     expect(await receipt({ ...status, requestSha256: hex("e") })).toMatchObject({
-      result: "not_found",
+      result: "rejected",
     });
     expect(await receipt({ ...status, extra: true })).toMatchObject({ result: "rejected" });
     // The same operation with another body is refused, as fumi's protocol asks.
@@ -268,13 +288,18 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await offer(other)).toEqual(result(other, "rejected"));
   });
 
-  it("leaves no effect for an attempt fumi already gave up on", async () => {
+  it("leaves no effect for an offer fumi already gave up on", async () => {
     const device = await fumiOwner();
     const wait = await register(device);
-    const body = await request({}, { expiresAt: Date.now() - 1 });
-    expect(await offer(body)).toEqual(result(body, "retryable_error"));
+    const body = await request();
+    // fumi's five seconds ended before the claim.
+    const clock = { now: clockFrom(Date.now() - 6000, 6000), deadline: AbortSignal.timeout };
+    const ctx = { exports, waitUntil: () => {} };
+    expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "retryable_error"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
+    // fumi sends the same body again, and it is taken.
+    expect(await offer(body)).toEqual(result(body, "handled"));
   });
 
   it("publishes the manifest fumi pins", async () => {
@@ -698,13 +723,16 @@ describe("FumiOffer: the model check", () => {
     });
   });
 
-  describe("the budget within fumi's attempt", () => {
-    /** A clock `left` ms before the attempt expires, which records each budget it gives. */
-    function clockBefore(expiresAt: number, left: number) {
+  describe("the budget within fumi's five seconds", () => {
+    /**
+     * A clock of an offer that arrived at `arrived` and then waited until `left` ms of fumi's
+     * five seconds remain, which records each budget it gives.
+     */
+    function clockBefore(left: number, arrived = Date.now()) {
       const budgets: number[] = [];
       return {
         budgets,
-        now: () => expiresAt - left,
+        now: clockFrom(arrived, FUMI_WAIT_MS - left),
         deadline: (ms: number) => {
           budgets.push(ms);
           return new AbortController().signal;
@@ -714,13 +742,13 @@ describe("FumiOffer: the model check", () => {
     const ctx = { exports, waitUntil: () => {} };
 
     it.each([
-      ["3,500 ms while the attempt has time", 60_000, 3_500],
-      ["what is left of the attempt less the claim's reserve", 1_400, 1_000],
+      ["3,500 ms while fumi waits long enough", 5_000, 3_500],
+      ["what is left of fumi's wait less the claim's reserve", 1_400, 1_000],
     ])("gives the model %s", async (_, left, budget) => {
       const device = await fumiOwner();
       const wait = await claudeWait(device);
       const body = await anthropicMail();
-      const clock = clockBefore(body.attempt.expiresAt, left);
+      const clock = clockBefore(left);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "handled"));
       expect(clock.budgets).toEqual([budget, LATE_CHECK_MS]);
       expect(fakes.runs).toHaveLength(1);
@@ -734,7 +762,7 @@ describe("FumiOffer: the model check", () => {
       const device = await fumiOwner();
       const wait = await claudeWait(device);
       const body = await anthropicMail();
-      const clock = clockBefore(body.attempt.expiresAt, left);
+      const clock = clockBefore(left);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "not_applicable"));
       expect(clock.budgets).toEqual([]);
       expect(fakes.runs).toEqual([]);
@@ -742,12 +770,11 @@ describe("FumiOffer: the model check", () => {
       expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     });
 
-    it("asks no model and answers retryable_error once the attempt has expired", async () => {
+    it("asks no model and answers retryable_error once fumi's wait has ended", async () => {
       const device = await fumiOwner();
       const wait = await claudeWait(device);
-      const mail = await anthropicMail();
-      const body = await request(mail.input as Partial<Input>, { expiresAt: Date.now() - 1 });
-      const clock = clockBefore(body.attempt.expiresAt, 0);
+      const body = await anthropicMail();
+      const clock = clockBefore(0, Date.now() - FUMI_WAIT_MS - 1);
       expect(await takeFumiOffer(env, ctx, body, clock)).toEqual(result(body, "retryable_error"));
       expect(clock.budgets).toEqual([]);
       expect(fakes.runs).toEqual([]);
