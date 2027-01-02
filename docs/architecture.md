@@ -651,7 +651,7 @@ certificate. The managed build's Content Security Policy must allow the name.
 
 | Body | Answer |
 | --- | --- |
-| `{"op":"session"}` | `connectionId`, `userId`, `keyGeneration` and either `region` (`us` or `eu`) or `server` (a Vaultwarden server's HTTPS origin) of the launch |
+| `{"op":"session"}` | `connectionId`, `userId`, `keyGeneration` and `server` (`cloud-us`, `cloud-eu` or a Vaultwarden server's HTTPS origin) of the launch. A Recludat before [recludat#180](https://github.com/risu729/recludat/issues/180) sends `region` (`us` or `eu`) instead for Bitwarden's cloud |
 | `{"op":"scan","previous":null}` | `{"kind":"scan","scan":"<id>"}`, or `unchanged` with the revision |
 | `{"op":"page","scan":"<id>","raw":"…"}` | `{"reply":"…"}` |
 | `{"op":"finish","scan":"<id>"}` | `{"revision":{…}}` of the complete scan |
