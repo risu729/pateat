@@ -473,6 +473,18 @@ describe("the popup's guess of a card (owner 2026-10-23 12:26 UTC)", () => {
     expect(
       order(rankCards(candidates, facts, { last4: [], brands: ["Mastercard", "Visa"] })),
     ).toEqual([["one", "two", "three"], true]);
+    // Names that point at several cards alike select none then (amendment of 2027-01-02).
+    expect(order(rankCards(candidates, facts, { last4: [], brands: ["Visa"] }, true))).toEqual([
+      ["one", "two", "three"],
+      false,
+    ]);
+    expect(
+      order(rankCards(candidates, facts, { last4: [], brands: ["Mastercard"] }, true)),
+    ).toEqual([["two", "one", "three"], true]);
+    expect(order(rankCards(candidates, facts, { last4: ["1111"], brands: [] }, true))).toEqual([
+      ["one", "two", "three"],
+      true,
+    ]);
   });
 
   it("selects none when the page shows last digits no card ends in", () => {

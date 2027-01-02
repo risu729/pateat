@@ -379,7 +379,12 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         hints: unknown,
         overrides: Partial<LocalSettings> = {},
         /** Card items with Bitwarden's re-prompt, and the harness's further options. */
-        reprompt: { cards?: string[]; live?: Parameters<typeof harness>[1] } = {},
+        reprompt: {
+          cards?: string[];
+          live?: Parameters<typeof harness>[1];
+          /** Card items' names; `Card a` for `card-a` by default, which names nothing. */
+          labels?: Record<string, string>;
+        } = {},
       ) {
         onClick({ login: { path: "/confirm", present: ["code", "confirm"] } });
         fake.state.cardHints = hints;
@@ -394,7 +399,7 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
             response.catalog.connections[0]!.items.push(
               ...ids.map((id) => ({
                 id,
-                label: `Synthetic ${id}`,
+                label: reprompt.labels?.[id] ?? `Card ${id.slice(5)}`,
                 ...(reprompt.cards?.includes(id) ? { reprompt: true as const } : {}),
                 allowedOrigins: [],
                 groupIds: [],
@@ -542,6 +547,36 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           });
           expect(reads(h).map(([item]) => item)).toContain("card-b");
         }, 10_000);
+      });
+      it("selects none by name when the login item's name points at several cards alike", async () => {
+        // The harness's login item is "Synthetic item".
+        const labels = {
+          "card-a": "Other card",
+          "card-b": "Syntheticゴールド",
+          "card-c": "Synthetic Visa",
+        };
+        const { h } = await stopped(
+          ["card-a", "card-b", "card-c"],
+          { ok: true, last4: [], brands: [] },
+          {},
+          { labels },
+        );
+        expect(await offered(h)).toEqual({
+          order: ["card-b", "card-c", "card-a"],
+          preselect: false,
+        });
+        // Brands that pick no one card decide nothing either.
+        fake.state.cardHints = { ok: true, last4: [], brands: ["Visa", "Mastercard"] };
+        expect(await offered(h)).toEqual({
+          order: ["card-b", "card-c", "card-a"],
+          preselect: false,
+        });
+        // What the page shows still decides.
+        fake.state.cardHints = { ok: true, last4: ["7351"], brands: [] };
+        expect(await offered(h)).toEqual({
+          order: ["card-a", "card-b", "card-c"],
+          preselect: undefined,
+        });
       });
       it("selects the only card of the brand the page names when no last digits match", async () => {
         const { h } = await stopped(["card-a", "card-b"], {
