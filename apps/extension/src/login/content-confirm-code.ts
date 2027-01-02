@@ -11,7 +11,7 @@ import {
   type ConfirmCodeField,
 } from "../page/confirm-code";
 import { pageShowsAmount } from "../page/amount";
-import { codeApprovesOther, codeFieldSource } from "../page/code-source";
+import { codeApprovesOther, codeFieldSource, codeResetsPassword } from "../page/code-source";
 import { closestAcross, formOf } from "../page/shadow";
 import { isButton, isScriptButton } from "../page/text";
 import { sendMessage } from "../messaging/protocol";
@@ -31,12 +31,19 @@ export const confirmCodeMiss = (input: Element): "code-not-sent" | undefined =>
 /**
  * Why an authenticator app's code must not go into `input` of a page after the login now (ADR
  * 0035 amendment of 2026-12-31), read in the task that types it: the page says its code was sent
- * to the person, or one is awaited for a field that names no such app.
+ * to the person, or one is awaited for a field that names no such app. With `reset`, the page no
+ * longer resets a password, or shows another field than this one empty one for the app's code.
  */
 export function appCodeMiss(
   input: HTMLInputElement,
-  { awaited }: { awaited?: true | undefined },
-): "code-sent" | undefined {
+  { awaited, reset }: { awaited?: true | undefined; reset?: true | undefined },
+): "code-sent" | "code-page" | undefined {
+  if (reset) {
+    const field = emptyCodeField(document);
+    return field?.app && field.input === input && codeResetsPassword(input, buttonsBeside(input))
+      ? undefined
+      : "code-page";
+  }
   const source = codeFieldSource(input);
   return source === "sent" || (awaited && source !== "authenticator") ? "code-sent" : undefined;
 }
@@ -58,20 +65,22 @@ function asksOther(field: HTMLInputElement): boolean {
 
 /**
  * What the worker is told of the field; nothing of one for an authenticator app's code where no
- * login could start.
+ * login could start, but on a page that resets a password (`reset`), where none ever does.
  */
 function fieldMessage(
   { input, target, length, sent, money, app }: ConfirmCodeField,
   from: string | undefined,
 ): CodeFieldMessage["field"] {
   const other = money || asksOther(input);
-  const start = other ? undefined : codeStartKind(target);
-  if (app && !start) return undefined;
+  const reset = app && codeResetsPassword(input, buttonsBeside(input));
+  const start = other || reset ? undefined : codeStartKind(target);
+  if (app && !start && !reset) return undefined;
   return {
     target,
     ...(length === undefined ? {} : { length }),
     ...(sent ? { sent } : {}),
     ...(other ? { other } : {}),
+    ...(reset ? { reset } : {}),
     ...(from === undefined ? {} : { from }),
     ...(start ? { start } : {}),
   };

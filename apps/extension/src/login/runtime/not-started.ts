@@ -1,7 +1,7 @@
 import { type LoginRecipe } from "@pateat/contracts";
 import { publish, report } from "./attempt";
 import { confirmSigns } from "./markers";
-import type { ConfirmAccountSource, ConfirmOutcome, ConfirmStop } from "./confirm-state";
+import type { ConfirmAccountSource, ConfirmOutcome, ConfirmStop, NoAccount } from "./confirm-state";
 import type { Runtime } from "./state";
 import type { ConfirmVisit, LiveDocument, Shown } from "./types";
 
@@ -21,7 +21,7 @@ export function noteNotStarted(
    * are logged without it. For `no-recipe-on-path`: why the page was not sent (`unsent`).
    */
   end: {
-    stoppedAt?: ConfirmStop | undefined;
+    stoppedAt?: ConfirmStop | NoAccount | undefined;
     unshown?: boolean;
     unsent?: string | undefined;
   } = {},
@@ -175,7 +175,7 @@ export async function settleConfirmFill(
   reason: ConfirmOutcome,
   declined = false,
   accountSource: ConfirmAccountSource = "login",
-  stoppedAt?: ConfirmStop,
+  stoppedAt?: ConfirmStop | NoAccount,
 ): Promise<void> {
   const current = rt.confirmVisits.get(page.document.tabId);
   const visit =
@@ -207,6 +207,17 @@ export async function settleConfirmFill(
       reason: "not-started",
       detail: reason,
       registrationFill: true,
+      ...(stoppedAt ? { stoppedAt } : {}),
+    });
+  // Nor has one that resets a password.
+  if (accountSource === "reset")
+    report(rt, page.document, {
+      type: "refused",
+      tabId: page.document.tabId,
+      origin: page.document.origin,
+      reason: "not-started",
+      detail: reason,
+      accountSource,
       ...(stoppedAt ? { stoppedAt } : {}),
     });
   await publish(rt, page);

@@ -71,6 +71,11 @@ export const CONFIRM_ONLY_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}only`;
  */
 export const CONFIRM_REGISTRATION_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}registration`;
 /**
+ * The attempt ID of the fill of an authenticator app's code on a page that resets a password
+ * (ADR 0035 amendment of 2027-01-02).
+ */
+export const CONFIRM_RESET_ATTEMPT_ID = `${CONFIRM_ATTEMPT_PREFIX}reset`;
+/**
  * Whether a registration page's fill must not go in, read in the task that types it: the page
  * no longer registers an account with exactly `inputs`, both empty, or the person edited one.
  */

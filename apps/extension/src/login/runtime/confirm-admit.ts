@@ -566,7 +566,7 @@ type ConfirmEnd =
  */
 export function runConfirmWork(
   rt: Runtime,
-  ctx: AdmitContext,
+  ctx: Pick<AdmitContext, "document" | "live" | "key">,
   authority: Pick<
     ConfirmWork,
     "live" | "id" | "account" | "parent" | "pick" | "shown" | "onlyScope"

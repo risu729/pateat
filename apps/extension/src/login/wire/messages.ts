@@ -213,7 +213,8 @@ export const codePressSchema = v.strictObject({
  * amount (`other`), as a login that starts there refuses them (ADR 0049), and
  * the path where the person last pressed a button in this document (`from`). `start` is the
  * kind of handler a login could start at there, were it known (ADR 0049 amendment of
- * 2026-12-25); a field whose code an authenticator app makes is said only with `totp`. With
+ * 2026-12-25); a field whose code an authenticator app makes is said only with `totp`, or with
+ * `reset` on a page that resets a password (ADR 0035 amendment of 2027-01-02). With
  * `settled`, said once per path and never beside a field, the person pressed something on the
  * page, which shows no code's field.
  */
@@ -229,6 +230,7 @@ export const codeFieldSchema = v.strictObject({
       length: v.optional(v.pipe(v.number(), v.integer(), v.minValue(4), v.maxValue(8))),
       sent: v.optional(v.literal(true)),
       other: v.optional(v.literal(true)),
+      reset: v.optional(v.literal(true)),
       from: v.optional(path),
       start: v.optional(v.picklist(["sent-code", "totp"])),
     }),

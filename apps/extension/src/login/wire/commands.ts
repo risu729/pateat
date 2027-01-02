@@ -198,9 +198,15 @@ export const commandSchema = v.variant("type", [
     /**
      * With a verification page's fill of an authenticator app's code (ADR 0035 amendment of
      * 2026-12-31): `awaited` when a code sent to the person is awaited for the page's field,
-     * so only one that names such an app takes this code.
+     * so only one that names such an app takes this code; `reset` on a page that resets a
+     * password (amendment of 2027-01-02).
      */
-    appCode: v.optional(v.strictObject({ awaited: v.optional(v.literal(true)) })),
+    appCode: v.optional(
+      v.strictObject({
+        awaited: v.optional(v.literal(true)),
+        reset: v.optional(v.literal(true)),
+      }),
+    ),
     /**
      * With a verification page's fill (same amendment): the page may go on or send its form by
      * itself once the value is in, which refuses nothing.

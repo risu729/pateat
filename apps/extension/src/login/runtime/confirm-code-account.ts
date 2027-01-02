@@ -7,7 +7,7 @@ import {
 import { registrableSite } from "@pateat/contracts/site";
 import { browser } from "wxt/browser";
 import { observedPath } from "../../observation/path";
-import { terminal } from "./attempt-state";
+import { idle, terminal } from "./attempt-state";
 import { confirmScopeKey, hasConfirmAuthentication } from "./confirm-state";
 import { shownConfirmAccount } from "./confirm-shown";
 import { probeMode } from "./constants";
@@ -53,9 +53,10 @@ export type ConfirmCodePage = {
 /**
  * Whether the tab may wait for a code after a login on the page of `live`, its top document:
  * no login, SSO flow or account switch at work there, and state that can be read. A page may
- * replace the document meanwhile, as the person's press beside which a wait starts does.
+ * replace the document meanwhile, as the person's press beside which a wait starts does. With
+ * `reset`, a login there that only waits for its result does not count ({@link resetCodePage}).
  */
-export function confirmCodeTabFree(rt: Runtime, live: LiveDocument): boolean {
+export function confirmCodeTabFree(rt: Runtime, live: LiveDocument, reset = false): boolean {
   const { tabId, frameId, origin } = live.document;
   return (
     rt.codeWaits !== undefined &&
@@ -64,25 +65,27 @@ export function confirmCodeTabFree(rt: Runtime, live: LiveDocument): boolean {
     rt.confirmFill.healthy &&
     rt.vars.storageHealthy &&
     !manualPending(rt, live) &&
-    !tabWorksOnLogin(rt, tabId, origin, live.incognito)
+    !tabWorksOnLogin(rt, tabId, origin, live.incognito, reset)
   );
 }
 
 /**
  * Whether a login, an SSO flow, a pick from the popup or an account switch is at work in the
  * tab or on the site of `origin`, so the account of the tab's last login may not stay its own.
+ * With `reset`, a login without a step left to run (`idle`) is none.
  */
 export function tabWorksOnLogin(
   rt: Runtime,
   tabId: number,
   origin: string,
   incognito: boolean | undefined,
+  reset = false,
 ): boolean {
   const running = tabAttempt(rt, tabId);
   const flow = rt.sso.flows.get(tabId);
   const site = siteOf(origin);
   return (
-    (running !== undefined && !terminal(running)) ||
+    (running !== undefined && !terminal(running) && !(reset && idle(running))) ||
     (flow !== undefined && flow.ended !== true) ||
     rt.manualStarts.get(tabId)?.pick !== undefined ||
     rt.switchesRunning.has(tabId) ||
@@ -92,9 +95,9 @@ export function tabWorksOnLogin(
 }
 
 /** Whether Pateat may wait for a code in this document, which is still the tab's. */
-export const confirmCodeMayRun = (rt: Runtime, live: LiveDocument): boolean =>
+export const confirmCodeMayRun = (rt: Runtime, live: LiveDocument, reset = false): boolean =>
   rt.documents.get(frameKey(live.document))?.document.documentId === live.document.documentId &&
-  confirmCodeTabFree(rt, live);
+  confirmCodeTabFree(rt, live, reset);
 
 /** The page of `live` at `url`, when the settings let Pateat type a code sent to the person there. */
 async function pageAt(
@@ -155,6 +158,20 @@ export async function confirmCodePage(
   return confirmPageNow(rt, live, () => confirmCodeMayRun(rt, live), read);
 }
 
+/**
+ * {@link confirmCodePage} of a page that may reset a password (ADR 0035 amendment of 2027-01-02),
+ * also in a tab whose login only waits for its result: a reset often follows one that failed.
+ */
+export async function resetCodePage(
+  rt: Runtime,
+  live: LiveDocument,
+  read?: () => Promise<SettingsResponse>,
+): Promise<ConfirmCodePage | undefined> {
+  if (!confirmCodeMayRun(rt, live, true)) return undefined;
+  await rt.confirmFill.loaded;
+  return confirmPageNow(rt, live, () => confirmCodeMayRun(rt, live, true), read);
+}
+
 /** The tab's top document as the worker knows it, or `live` while it knows none. */
 export const confirmCodeTop = (rt: Runtime, live: LiveDocument): LiveDocument =>
   rt.documents.get(frameKey({ tabId: live.document.tabId, frameId: 0 })) ?? live;
@@ -186,7 +203,7 @@ export async function confirmCodePressedPage(
 }
 
 /** The tab's confirmed logins of the page's origin, or else of other origins of its site. */
-function provenLogins(rt: Runtime, live: LiveDocument): LoginAttemptMetadata[] {
+export function provenLogins(rt: Runtime, live: LiveDocument): LoginAttemptMetadata[] {
   const { tabId, origin } = live.document;
   const own = recordFor(rt, tabId, origin);
   if (own) return hasConfirmAuthentication(rt, own) ? [own] : [];
@@ -284,6 +301,14 @@ export async function confirmCodeAccount(
   return (await eligibleItem(rt, page, shown.account)) ? shown : undefined;
 }
 
+/** Whether an item of the vault matches the page, by the metadata read since it announced. */
+export async function mayHaveItem(rt: Runtime, { live }: ConfirmCodePage): Promise<boolean> {
+  const scope = await generationSlotsFor(rt, live, undefined, false, undefined, () =>
+    documentSettings(rt, live),
+  ).catch(() => undefined);
+  return scope !== undefined && scope.items.length > 0;
+}
+
 /**
  * Whether a page may have such an account, without asking the page or the vault for one. In a
  * managed browser this uses the metadata read since the document announced (ADR 0093): the
@@ -293,10 +318,7 @@ export async function mayHaveCodeAccount(rt: Runtime, page: ConfirmCodePage): Pr
   const { live } = page;
   if (provenLogins(rt, live).length) return true;
   if (recordFor(rt, live.document.tabId, live.document.origin)) return false;
-  const scope = await generationSlotsFor(rt, live, undefined, false, undefined, () =>
-    documentSettings(rt, live),
-  ).catch(() => undefined);
-  return scope !== undefined && scope.items.length > 0;
+  return mayHaveItem(rt, page);
 }
 
 /**

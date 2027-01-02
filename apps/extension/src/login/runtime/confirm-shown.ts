@@ -48,6 +48,19 @@ export async function shownConfirmAccount(
   live: LiveDocument,
   here: () => LiveDocument | undefined,
 ): Promise<ShownConfirmAccount | undefined> {
+  const found = await shownAccount(rt, live, here);
+  return found?.asks ? undefined : found?.shown;
+}
+
+/**
+ * The same, also when the account's item asks for the master password on the page (`asks`), for
+ * a page that no other account may be filled on then.
+ */
+export async function shownAccount(
+  rt: Runtime,
+  live: LiveDocument,
+  here: () => LiveDocument | undefined,
+): Promise<{ shown: ShownConfirmAccount; asks: boolean } | undefined> {
   const read = async () => {
     const snapshot = await rt.settings
       .handle({ version: 1, type: "settings.get" })
@@ -114,15 +127,18 @@ export async function shownConfirmAccount(
   const item = scope.items.find(
     (entry) => entry.connection.id === found.connectionId && entry.item.id === found.itemId,
   )?.item;
-  if (!item || itemAsksForMasterPassword(scope.settings, item, live.url)) return undefined;
+  if (!item) return undefined;
   return {
-    account: {
-      origin: live.document.origin,
-      connectionId: found.connectionId,
-      itemId: found.itemId,
+    asks: itemAsksForMasterPassword(scope.settings, item, live.url),
+    shown: {
+      account: {
+        origin: live.document.origin,
+        connectionId: found.connectionId,
+        itemId: found.itemId,
+      },
+      source: found.source,
+      ...(found.source === "only" && after !== undefined ? { scopeKey: after } : {}),
+      ...(found.source === "only" && other ? { other } : {}),
     },
-    source: found.source,
-    ...(found.source === "only" && after !== undefined ? { scopeKey: after } : {}),
-    ...(found.source === "only" && other ? { other } : {}),
   };
 }

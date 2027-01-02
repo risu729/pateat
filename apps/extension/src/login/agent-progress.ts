@@ -177,6 +177,11 @@ export function nextProgress(
   if (report.type === "attempt") return afterAttempt(before, report);
   if (report.type === "attempt-closed") return null;
   if (report.type === "handler") return afterHandler(before, report);
+  // A page that resets a password is not the login's that ran or failed before it.
+  if (report.type === "refused" && report.accountSource === "reset")
+    return report.detail === "confirm-fill-stopped"
+      ? { state: "not_started", reason: code("reset-code-stopped", report.stoppedAt) }
+      : null;
   // What the page or a frame of it says beside a login that runs or failed is not about it.
   if (before && !before.asking && before.state !== "not_started") return undefined;
   if (report.type === "generation") return afterGeneration(before, report);

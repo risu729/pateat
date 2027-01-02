@@ -51,9 +51,12 @@ function askPages(rt: Runtime, sender: Sender, token: string): void {
 
 /** What the answer to its announcement asks it to watch. */
 export async function watchesHere(rt: Runtime, sender: Sender, token: string) {
-  const codes = await confirmCodesHere(rt, sender, token).catch(() => undefined);
+  const { reset, ...watched }: Awaited<ReturnType<typeof confirmCodesHere>> =
+    await confirmCodesHere(rt, sender, token).catch(() => ({}));
+  // A page that may only reset a password gets no other code.
+  const codes = reset ? undefined : watched;
   return {
-    ...codes,
+    ...watched,
     ...(await choicesHere(rt, sender, token, codes?.codes !== undefined).catch(() => undefined)),
     ...pageMoneyHere(rt, sender),
     // A page that may get such a code is one that may be filled.

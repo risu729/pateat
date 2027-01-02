@@ -227,6 +227,14 @@ page in the tab, as for your next transfer. The code may run out before you
 press the button, or turn out to be wrong. Type the new one then, or press
 **Fill** in the popup.
 
+When you reset a password and the site asks for the code of your authenticator
+app on the way, Pateat types that code too, also without a login in the tab. It
+uses the account the tab is signed in with, or else the only item that matches.
+Of several, it uses the one you picked or the one whose username the page shows,
+then the one the tab last tried to sign in with, then the site's default.
+Otherwise choose one in the popup. It presses nothing and types no other value
+there.
+
 A page that only confirms who you are is also submitted: one with a single
 field, for your password, a second password or a secret answer, whose heading or
 title says that it confirms you, and whose button says no more than "Confirm",

@@ -4,14 +4,15 @@ import {
   itemAsksForMasterPassword,
   loginFieldFacts,
   runsLogin,
+  TOTP_HANDLER_SLOT,
   type LoginRecipe,
   type SettingsResponse,
   type SettingsSnapshot,
 } from "@pateat/contracts";
 import { browser } from "wxt/browser";
 import { recordFor, tabAttempt, switchingElsewhere } from "./hold";
-import { frameKey, siteOf } from "./steps";
-import { terminal } from "./attempt-state";
+import { codeFieldOf, frameKey, siteOf } from "./steps";
+import { idle, terminal } from "./attempt-state";
 import { liveScope, topScope, bindingFor } from "./plan";
 import { heldSettings } from "./plan-2";
 import { routesOf } from "./generation-scope";
@@ -59,11 +60,13 @@ function authorityCurrent(rt: Runtime, work: ConfirmWork): boolean {
   }
   // The account the page shows, or its only matching account, holds until the person
   // presses **Fill**, a login of the tab's origin is recorded or an SSO flow runs in the tab.
+  // A reset often follows a login that failed there, whose record changes nothing.
   if (work.shown) {
     const flow = rt.sso.flows.get(live.document.tabId);
     return (
       confirmPickFor(rt, live) === undefined &&
-      recordFor(rt, live.document.tabId, live.document.origin) === undefined &&
+      (work.shown === "reset" ||
+        recordFor(rt, live.document.tabId, live.document.origin) === undefined) &&
       (!flow || flow.ended === true)
     );
   }
@@ -88,7 +91,7 @@ export function confirmCurrent(rt: Runtime, work: ConfirmWork): boolean {
     rt.confirmFill.work.get(live.document.tabId) === work &&
     rt.documents.get(frameKey(live.document)) === live &&
     authorityCurrent(rt, work) &&
-    (!running || terminal(running)) &&
+    (!running || terminal(running) || (work.shown === "reset" && idle(running))) &&
     !manualPending(rt, live) &&
     !rt.manualStarts.get(live.document.tabId)?.pick &&
     !rt.switchesRunning.has(live.document.tabId) &&
@@ -155,7 +158,12 @@ export async function confirmAccount(
 ) {
   const snapshot = await snapshotFor(rt, work, read);
   if (!snapshot) return;
-  if (work.shown && work.shown !== "username" && work.onlyScope !== confirmScopeKey(snapshot))
+  if (
+    (work.shown === "only" ||
+      work.shown === "registration" ||
+      (work.shown === "reset" && work.onlyScope !== undefined)) &&
+    work.onlyScope !== confirmScopeKey(snapshot)
+  )
     return;
   const { account } = work;
   const scoped = await liveScope(rt, snapshot, work.live, account);
@@ -234,6 +242,14 @@ function passwordBinding({ item, eligible }: Found, slots: readonly string[]) {
   return { slots: slots.map((slot) => ({ slot, fieldId: PASSWORD_FIELD })) };
 }
 
+/** The one slot takes the code of the item's authenticator key. */
+function codeBinding({ connection, item, eligible }: Found, recipe: LoginRecipe) {
+  const fieldId = codeFieldOf(connection, item.id, [], recipe);
+  return fieldId !== undefined && eligible.fieldIds.includes(fieldId)
+    ? { slots: [{ slot: TOTP_HANDLER_SLOT, fieldId }] }
+    : undefined;
+}
+
 /** The bindings of a verification's recipe, while it is the origin's current one. */
 async function recipeBinding(
   rt: Runtime,
@@ -277,11 +293,12 @@ async function planOnce(
   slots: readonly string[],
   read: ReadSettings,
 ) {
-  // A registration page's recipe is made of the page itself and never stored.
+  // The recipe of a page that registers an account or resets a password is made of the page
+  // itself and never stored.
   const registers = work.shown === "registration";
-  const recipeCurrent = registers
-    ? () => true
-    : await rt.recipes.fence?.(recipe).catch(() => undefined);
+  const resets = work.shown === "reset";
+  const recipeCurrent =
+    registers || resets ? () => true : await rt.recipes.fence?.(recipe).catch(() => undefined);
   if (!recipeCurrent) return "recipes-written" as const;
   const found = await confirmAccount(rt, work, read);
   if (!found) return;
@@ -294,7 +311,9 @@ async function planOnce(
   if (!recipeCurrent()) return "recipes-written" as const;
   const binding = registers
     ? passwordBinding(found, slots)
-    : await recipeBinding(rt, work, recipe, slots, found);
+    : resets
+      ? codeBinding(found, recipe)
+      : await recipeBinding(rt, work, recipe, slots, found);
   if (!binding) return;
   const latest = await confirmAccount(rt, work, heldSettings);
   if (!latest || !sameAuthority(found, latest) || !confirmCurrent(rt, work) || !snapshotCurrent())

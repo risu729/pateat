@@ -792,6 +792,8 @@ type Refusal = {
   /** Automatic login of the site is paused; the candidates are offered (ADR 0062). */
   paused?: true;
   noUriMatch?: true;
+  /** An agent named several accounts that match, or one that may not be used (ADR 0093). */
+  named?: true;
   /**
    * For `vault-unavailable`, a value-free code for why, for the log (`unsearchedCode`), or
    * `site-default-account-unknown`.

@@ -416,6 +416,10 @@ An agent chose these details:
 - `no-recipe-on-path` says after a colon why the page was not sent for a recipe,
   as `no-recipe-on-path:no-vault-match:no-item` (2026-12-30,
   [ADR 0066](0066-problem-lines-sent-to-the-service.md#amendment-why-a-page-without-a-recipe-was-not-sent-2026-12-30)).
+- `reset-code-stopped` says after a colon why a page that resets a password got
+  no code of an authenticator app (2027-01-02,
+  [ADR 0035](0035-page-kinds-per-site.md#amendment-2027-01-02-the-code-of-an-app-on-a-page-that-resets-a-password)).
+  It replaces a `failed`, as the reset is not the login that failed before it.
 - A page whose address the model is already asked about counts as running
   (2026-12-29). A Slack workspace's password page was loaded again just before
   its recipe came. The agent was told `no-recipe-on-path` and left, though the
