@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.18.0](https://github.com/risu729/pateat/compare/v0.17.0...v0.18.0) (2027-01-02)
+
+
+### Features
+
+* **extension:** list up to 100 cards for a login's card detail ([#2710](https://github.com/risu729/pateat/issues/2710)) ([0788aed](https://github.com/risu729/pateat/commit/0788aede5047c4aea4d0ad431af1970644788647))
+* **extension:** order cards by the login item's name, not by generic words ([#2711](https://github.com/risu729/pateat/issues/2711)) ([3000d17](https://github.com/risu729/pateat/commit/3000d171160022c1a308b84ffc690ec73d7e39af))
+
+
+### Bug Fixes
+
+* **deps:** update recludat to v1.29.0 ([#2715](https://github.com/risu729/pateat/issues/2715)) ([c667b26](https://github.com/risu729/pateat/commit/c667b263bbf41a1184f2b6c6435e6b94a5389be0))
+* **extension:** press a passkey page's button after a page that names a transfer ([#2717](https://github.com/risu729/pateat/issues/2717)) ([1e3b38e](https://github.com/risu729/pateat/commit/1e3b38efe19405285025f2388b925b77f7eb5027)), refs [#2635](https://github.com/risu729/pateat/issues/2635)
+* **extension:** type again in an input the page focused itself ([#2716](https://github.com/risu729/pateat/issues/2716)) ([abc4f7d](https://github.com/risu729/pateat/commit/abc4f7d7920a0052f1951a2bdb6ac35f0483a5c4)), refs [#2709](https://github.com/risu729/pateat/issues/2709)
+* **inference:** learn the passkey button the judge leaves out ([#2719](https://github.com/risu729/pateat/issues/2719)) ([00c3e0e](https://github.com/risu729/pateat/commit/00c3e0edb9eef4d5e21da8db7278a0b9a28e71f0)), refs [#2707](https://github.com/risu729/pateat/issues/2707)
+* **login:** complete a login whose background tab opened the signed-in page ([#2718](https://github.com/risu729/pateat/issues/2718)) ([1f51826](https://github.com/risu729/pateat/commit/1f51826965e0b55dc413661bf2d6b2ff44bd11ae))
+
 ## [0.17.0](https://github.com/risu729/pateat/compare/v0.16.2...v0.17.0) (2027-01-02)
 
 
