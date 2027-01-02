@@ -105,7 +105,7 @@ export type OfferOptions = {
    * keywords).
    */
   modelKeywords?: Readonly<Record<string, readonly string[]>>;
-  /** fumi's `attempt.expiresAt`. */
+  /** When fumi stops waiting: `FUMI_WAIT_MS` after the offer arrived. */
   expiresAt?: number;
 };
 
@@ -427,9 +427,9 @@ export class CodeWaits extends DurableObject<Env> {
    * answered `yes` for; a wait it did not answer for, or answered otherwise, is not matched by
    * step 4. Two or more matching waits are all made ambiguous; a matching wait that already
    * holds a value is spoiled. A repeated operation answers its stored result without matching
-   * again, and the same `operationId` with another request hash answers `rejected` (fumi's
+   * again, and the same `operationId` with another request digest answers `rejected` (fumi's
    * protocol: a changed body under an operation is refused) without matching or storing
-   * anything. A new operation whose attempt expired (`expiresAt`, fumi's `attempt.expiresAt`)
+   * anything. A new operation whose time is up (`expiresAt`, when fumi stops waiting)
    * answers `retryable_error` with no effect, as fumi's protocol asks of a strict receiver just
    * before its claim. A source that fails `codeOfferSchema` matches nothing. Each wait is
    * matched with the learned senders and keywords it was registered with. A link that came only

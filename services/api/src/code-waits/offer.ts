@@ -82,8 +82,8 @@ export type StoredOfferResult = "handled" | "not_applicable";
 
 /**
  * fumi's owner offer results that `CodeWaits` answers: a stored one, `rejected` for a
- * known operation offered again with another request hash, and `retryable_error` only for
- * an attempt fumi had already given up on (`attempt.expiresAt` passed) before the claim,
+ * known operation offered again with another request digest, and `retryable_error` only
+ * for an offer fumi had already given up on (its 5 seconds passed) before the claim,
  * which leaves no effect and no receipt, so fumi may offer the same body again.
  */
 export type CodeOfferResult = StoredOfferResult | "rejected" | "retryable_error";
