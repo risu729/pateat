@@ -663,10 +663,12 @@ When a `detail` handler shows and no link has a value for any of its inputs:
    come first, since an identity holds the person's own details (owner,
    2026-11-11 12:46 UTC); for a birth date or phone number, the login item's own
    come before them and a secure note's after (decided 13). Then, within each,
-   an item whose name holds a run of three or more ASCII letters or digits found
-   in the page's host name, or which appears whole in the page's title, comes
-   first; for a card detail, what the page shows about its card ranks before
-   that ([The card guess](#the-card-guess)).
+   an item whose name points at the page comes first: a word of three or more
+   ASCII letters or digits of its name is in the page's host name, a word of
+   the login item's name is in its name, or it appears whole in the page's
+   title. Generic words, card network names and grades never point
+   (amendment of 2027-01-02). For a card detail, what the page shows about its
+   card ranks before that ([The card guess](#the-card-guess)).
 3. The popup's "This page" section shows what the page asks for and the
    candidates, the first one selected unless the guess is a tie, for example
    "This page asks for your birth year and month." and "本人 › 生年月日", with
@@ -956,7 +958,8 @@ card once, under the first of these reasons that fits:
 4. `review`: the card waits for a review of its custom fields.
 5. `vault-stale`: the card changed after this device last read the vault, and a
    sync brings the device's copy up to date.
-6. `more`: the card is past the list's first 20.
+6. `more`: the card is past the list's first 100 (20 before the amendment of
+   2027-01-02).
 
 A card in the trash, archived or quarantined is the person's own choice and is
 not counted. Neither is a card whose account cannot be told, nor one of the
@@ -1485,3 +1488,43 @@ only fills, or whose page is in a frame or on another origin than its recipe's,
 fills the value as before and leaves the button to the person. A worker that
 restarts while the window asks forgets the question, as before; the popup's
 **Fill** asks again.
+
+## Amendment 2027-01-02: a card detail lists up to 100 cards
+
+The owner decided on 2027-01-02 at 16:09 UTC that a card detail's list holds up
+to 100 cards, as many as a payment form's card section. Other details keep 20.
+On EPOS Net, the line showed that the list had left out the cards past the first
+20: `listed=20 noValue=2 more=23`, so 43 cards could give the code. The card
+guess still reads the number and brand of the first 20 only.
+
+## Amendment 2027-01-02: which card names point at the page
+
+The owner chose on 2027-01-02 at 16:19 UTC, and asked at 16:20 UTC, that a
+card's name points at the page as step 2 of
+[Guess, propose, confirm](#guess-propose-confirm) now says:
+
+- **No generic words.** The words of an item's name are read as the card
+  verification form reads a card's name (`namingWords` in `card-name.ts`):
+  without words such as "card", "net" or "カード", card network names, grades
+  such as "Gold", and words that say too little alone. Before, a card named
+  "Example Card" pointed at every host with "card" in it, so on EPOS Net's
+  `www.eposcard.co.jp` every such card came before the issuer's own and out of
+  the 20 cards the guess reads.
+- **The login item's name.** A word of the login item's name, which the owner
+  wrote, in a card's name points at the page too: a login item "Zentora Net"
+  points at a card "Zentora Gold". A word of kana or kanji is found inside the
+  card's name, since such a name is written without spaces ("ゼントラゴールド"),
+  with katakana and hiragana alike; a Latin word only as a whole word. A word
+  needs three characters, or two kanji, so "W" in "JCB CARD W" points at
+  nothing.
+- **Not a part of the title.** The page writes its title, so only the whole name
+  in the title counts, as before. A page could otherwise choose which card is
+  selected by writing an issuer's name.
+- **A tie selects none.** When the names point at several cards alike and the
+  page's last digits or brand decide nothing, no card is selected.
+  The page may ask for any of them, and **Fill** sends the value and presses the
+  page's button in one click.
+
+Kana are not read as Latin letters, so "エポス" never matches a host
+`eposcard`, nor a Latin login item name "EPOS Net". The login item's name covers
+that case only when it writes the issuer's name as the card's name does.

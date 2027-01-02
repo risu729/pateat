@@ -7,8 +7,8 @@ import { path } from "./wire/primitives";
 // (`moneySigns`): a passkey asked again after the login is not answered on such a page, nor
 // on the page after one (ADR 0035 amendment of 2026-12-30). Kept in session storage, as the
 // worker often stops while the person reads a page. Only a document's ID, its path as observed
-// (ADR 0039), the signs and whether something was pressed are kept, for the last pages of the
-// latest tabs, and the same of the page the tab's login signed in on.
+// (ADR 0039), the signs, whether something was pressed and whether that was a link are kept, for
+// the last pages of the latest tabs, and the same of the page the tab's login signed in on.
 
 export const PAGE_MONEY_KEY = "session:pateat.page-money.v1";
 const MAX_TABS = 64;
@@ -25,6 +25,8 @@ const pageSchema = v.strictObject({
   signs: v.optional(moneySignsSchema),
   /** The person, or their agent, pressed something on it. */
   pressed: v.optional(v.literal(true)),
+  /** What was pressed on it last is a link that leads to another page (amendment of 2027-01-02). */
+  followed: v.optional(v.literal(true)),
   /** The tab's login did its last step on it: the pages after it are not the login's own. */
   acted: v.optional(v.literal(true)),
   /** What came before the oldest page kept, once an older one was dropped. */
@@ -95,15 +97,17 @@ function namesMove(page: PageId, words: readonly string[], signIn: SignIn | unde
  * says it works on a transfer and goes on by itself, leaves what came before it. So does one
  * whose headings name a transfer or the like while it has nothing to send or press (`offers`):
  * it may be a home page that names what the site offers, or a step of a transfer that began
- * on the page before.
+ * on the page before. With `linked`, neither a page whose link was followed nor one before
+ * it counts.
  */
-function leaves({ pages, signIn }: Tab, index: number): Before {
+function leaves({ pages, signIn }: Tab, index: number, linked = false): Before {
   let offered = false;
   let unread = false;
   // A page not known before a pressed one says nothing of what that one is.
   const unknown = () => (offered ? "none" : "unknown");
   for (let at = index; at >= 0; at--) {
     const page = pages[at]!;
+    if (linked && page.followed) return unread ? "unknown" : "none";
     if (page.signs) {
       if (moves(page, page.signs, signIn)) return "before";
       const offers = namesMove(page, page.signs.offers, signIn);
@@ -237,8 +241,25 @@ export function createPageMoney(session: SessionValue) {
         const pages: Page[] = tab.pages.map(({ acted: _acted, ...entry }) => entry);
         return { pages: pages.with(-1, { ...pages.at(-1)!, acted: true }), signIn };
       }),
-    /** What is known of the page a tab shows, with what it says itself, and the one before. */
-    around: (tabId: number, shown: PageId, said: MoneySigns = noMoneySigns): Promise<MoneyAround> =>
+    /** Whether what was pressed on the page just now is a link that leads to another page. */
+    followed: (tabId: number, page: PageId, followed: boolean): Promise<void> =>
+      changePages(tabId, (pages) => {
+        const at = pages.findLastIndex((entry) => same(entry, page));
+        const { followed: before, ...rest } = pages[at] ?? {};
+        if (at < 0 || followed === (before === true)) return undefined;
+        return pages.with(at, { ...(rest as Page), ...(followed ? { followed } : {}) });
+      }),
+    /**
+     * What is known of the page a tab shows, with what it says itself, and the one before.
+     * With `linked`, a page does not count as the one before once a link on it was followed: a
+     * transfer that goes on leads to its next page by a button, a form or by itself.
+     */
+    around: (
+      tabId: number,
+      shown: PageId,
+      said: MoneySigns = noMoneySigns,
+      linked = false,
+    ): Promise<MoneyAround> =>
       inTurn(() => {
         const tab = tabs.get(tabId) ?? { pages: [] };
         const last = tab.pages.at(-1);
@@ -251,7 +272,7 @@ export function createPageMoney(session: SessionValue) {
         )
           return "here";
         const before = tab.pages.length - (here ? 2 : 1);
-        return before < 0 ? (here?.after ?? "unknown") : leaves(tab, before);
+        return before < 0 ? (here?.after ?? "unknown") : leaves(tab, before, linked);
       }),
     /**
      * Whether the person, or their agent, left the pages of `login`, which sent a credential,

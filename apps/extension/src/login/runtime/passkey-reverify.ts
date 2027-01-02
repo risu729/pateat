@@ -16,12 +16,13 @@ import type { Runtime } from "./state";
 /**
  * Decides a passkey request that names its credentials after the tab's login (ADR 0035
  * amendment of 2026-12-30): answered with the item of that login right after a press on the
- * page, which may be Pateat's own (`pressedPasskeyPage`), or handed on with why. It is not answered without a press (`confirm-fill`), while no
- * confirmed login of the tab is known or another account's is on its way (`confirm-account`),
- * on a paused site (`paused`), on a page that may move money (`confirm-money`), nor on the
- * page after one (`confirm-money-before`) or after one that is not known
- * (`confirm-page-unknown`). The page's kind and its press come from the bridge's isolated
- * world, never from the page's own words.
+ * page, which may be Pateat's own (`pressedPasskeyPage`), or handed on with why. It is not
+ * answered without a press (`confirm-fill`), while no confirmed login of the tab is known or
+ * another account's is on its way (`confirm-account`), on a paused site (`paused`), on a page
+ * that may move money (`confirm-money`), nor on the page after one (`confirm-money-before`) or
+ * after one that is not known (`confirm-page-unknown`). After Pateat's own press a page
+ * before does not count once a link on it was followed (amendment of 2027-01-02). The page's
+ * kind and its press come from the bridge's isolated world, never from the page's own words.
  */
 export async function decideReverification(
   rt: Runtime,
@@ -49,7 +50,7 @@ export async function decideReverification(
   if (!page || !pageMoney) return { reason: "confirm-page-unknown" };
   const path = observedPath(page.path);
   const money = async () => {
-    const around = await pageMoney.around(tabId, { documentId, path }, page.signs);
+    const around = await pageMoney.around(tabId, { documentId, path }, page.signs, own);
     return around === "here"
       ? "confirm-money"
       : around === "before"

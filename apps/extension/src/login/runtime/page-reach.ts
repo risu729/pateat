@@ -88,7 +88,7 @@ export function pageReachMessage(
 ): Promise<void> | undefined {
   const report = v.safeParse(pageReachSchema, message);
   if (!report.success) return undefined;
-  const { pageReach } = rt.options;
+  const { pageReach, pageMoney } = rt.options;
   const page = pageReach && topPage(sender);
   if (!page) return Promise.resolve();
   const said = report.output;
@@ -111,6 +111,8 @@ export function pageReachMessage(
     }
     // Also of a page whose login or item is gone by now: a press there still led on.
     if ("moved" in said) return pageReach.moved(tabId, here, said.moved === "back");
+    // Not waited for: what the tab tells next must not overtake this press.
+    void pageMoney?.followed(tabId, here, said.press === "link");
     return pageReach.pressed(tabId, here, said.press, loginHere(rt, tabId, origin) === undefined);
   });
 }

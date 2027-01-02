@@ -206,6 +206,13 @@ Amended on 2027-01-02 (an agent's choice, not confirmed by the owner,
 a page that resets a password gets the code of the item's authenticator app,
 with no login in the tab and nothing pressed. Implemented; synthetic tests only.
 
+Amended again on 2027-01-02 (an agent's choice, not confirmed by the owner,
+[below](#amendment-2027-01-02-money-on-the-page-before-one-that-asks-for-the-passkey)):
+the button of a page that only confirms the person by their passkey is pressed,
+and the passkey answered, also where the page before it names a transfer, an
+order or the like, when a link there was followed. Implemented; synthetic tests
+only.
+
 Date: 2026-10-12
 
 ## Context
@@ -4306,6 +4313,9 @@ balance is none.
 - A page that was left without a press leaves what came before it. A page that
   says "processing" and goes on by itself so does not hide the transfer before
   it. Any trusted click or key press on the page counts as a press.
+- After Pateat's own press the page before does not count once a link on it was
+  followed
+  ([amendment of 2027-01-02](#amendment-2027-01-02-money-on-the-page-before-one-that-asks-for-the-passkey)).
 - **A page before that Pateat does not know is treated as one that moves money**
   (`confirm-page-unknown`). To know it in the ordinary case, the login content
   script reports each page of a tab in which Pateat signed in, starting with the
@@ -4334,7 +4344,8 @@ To compare them without keeping a page's text, the page gives a short digest of
 each text that names a money's move. It cannot be read back, but a guessed text
 can be checked against it. Only the document's ID, its path as observed
 ([ADR 0039](0039-redacted-token-path-segments.md)), those digests, how an amount
-shows and whether something was pressed are kept: for the last three pages of at
+shows and whether something was pressed, since 2027-01-02 also whether that was
+a link, are kept: for the last three pages of at
 most 64 tabs and the login's own page, in session storage. No text, amount or
 value leaves the page.
 
@@ -4884,7 +4895,9 @@ allows it when all of these hold (`login/runtime/passkey-page.ts`):
 - Links or addresses alone led to the page, by the record of the amendment
   above.
 - The page and the one before it move no money, by the rules for a passkey asked
-  again. The request after the press would be refused there anyway.
+  again. The request after the press would be refused there anyway. Since the
+  [amendment of 2027-01-02](#amendment-2027-01-02-money-on-the-page-before-one-that-asks-for-the-passkey)
+  a page before does not count once a link on it was followed.
 
 The document then reads the page again and presses, unless the person or an
 agent clicked or typed on it meanwhile.
@@ -4895,11 +4908,13 @@ again until a link leads to it once more: not after a reload, a restarted worker
 or a failed passkey, nor after another login that the site led back from. This
 needs no claim per login: no secret is sent that a site could count as wrong.
 
-**The answer.** The worker keeps the press in memory. The first request
-after it that names its credentials is treated as one after a press of the
-person's, when it comes from that document and path within ten seconds,
-with every check of 2026-12-30. When the document was allowed to press but did
-not, as the person was faster, that one request is still answered so.
+**The answer.** The worker keeps the press in memory. The first request after it
+that names its credentials is treated as one after a press of the person's, when
+it comes from that document and path within ten seconds, with every check of
+2026-12-30, the one of the page before as changed on
+[2027-01-02](#amendment-2027-01-02-money-on-the-page-before-one-that-asks-for-the-passkey).
+When the document was allowed to press but did not, as the person was faster,
+that one request is still answered so.
 
 **The log** is `login.identity-page`: `press`, or `no-press` with the reason.
 
@@ -5240,3 +5255,52 @@ Known limits:
   code and the new password at once, unless the code's own label names the app.
 - A code that the site refused is not typed again on the same path, also when
   the page loads again. Typing it is left to the person or the agent.
+
+## Amendment 2027-01-02: money on the page before one that asks for the passkey
+
+Implemented. Tested in the runtime on synthetic pages only.
+
+On 2027-01-02 (15:19 UTC, build acf78e4) "VERIFY" was not pressed at Qantas in
+the owner's Chrome, although it had been the day before
+([issue 2635](https://github.com/risu729/pateat/issues/2635)). The log said
+`no-press` with `money-before`: a heading or button of the account page, from
+which the page was opened, had a word for a transfer, an order or the like.
+Which one is not known, as the log keeps no words. An account page may offer
+something else on each visit, so this rule can change the result from day to
+day.
+
+**Decision.** For a page that Pateat presses, and for the passkey asked for
+right after that press, the page before does not count when what was pressed on
+it last is a link that leads to another page: what `login/page-reach.ts` calls
+`link`. A link that names a transfer or the like is `ending`, and one that only
+goes on, as "Continue", is `onward`. The same holds over a page in between that
+only forwards. An agent chose this; the
+owner asked that the button be pressed.
+
+A transfer goes on by a button, a form, a link that only goes on, or by itself,
+as a page that says "processing" does. After each of these the page before still
+counts. That is why the rule was not dropped for every page that links or
+addresses led to (`pageReach`): a page that forwards passes on how it was
+reached, so the one after "processing" would have been pressed.
+
+What stays:
+
+- Links or addresses alone must have led to the page since the login. So it is
+  not pressed after a button or a form, also when its address is opened then
+  (`reached-acted`).
+- A page that itself shows an amount or names a transfer is not pressed
+  (`money-here`), and a passkey asked for there is handed on (`confirm-money`).
+- A passkey asked for after the person's own press keeps the rule of 2026-12-30
+  with the page before it.
+
+Known limits:
+
+- A site that goes on with a transfer by a link whose words do not say so
+  ("Move money" is not in the lists), and then asks for the passkey on a page
+  that names neither an amount nor the transfer, gets the press and the answer.
+- After a page that names a transfer, a page opened by its address is not
+  pressed, as an agent may open it. The page cannot tell this from one that the
+  page before went on to by itself: `document.referrer` is empty in both cases
+  on a site that keeps its addresses back (`no-referrer`).
+- The store keeps three pages. After two that only forward, the page before them
+  counts again.

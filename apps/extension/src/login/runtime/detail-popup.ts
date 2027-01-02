@@ -37,6 +37,7 @@ import {
   detailValue,
   isCardDetail,
   isPersonalDetail,
+  nearPage,
   shownDetail,
   type DetailCandidate,
   MAX_CARD_GUESS_READS,
@@ -51,6 +52,7 @@ import { leftOutCards } from "../card-left-out";
 import { cardBrandOf, cardBrands, MAX_CARD_LAST_4 } from "../../page/card-hints";
 import {
   detailFillRequestSchema,
+  MAX_CARD_DETAIL_CANDIDATES,
   type DetailFillResponse,
   type DetailRemoveResponse,
   type DetailResponse,
@@ -239,9 +241,12 @@ export async function guessCard<T extends { itemId: string }>(
   snapshot: { settings: LocalSettings; revision: number },
   catalog: VaultCatalog,
   candidates: T[],
+  tied = false,
 ): Promise<{ candidates: T[]; preselect: boolean }> {
   const policy = snapshot.settings;
-  let byName = { candidates, preselect: true };
+  // Several cards the names point at alike select none by name (ADR 0061, amendment of
+  // 2027-01-02): the page may ask for any of them.
+  let byName = { candidates, preselect: !tied };
   const connection = catalog.connections.find((entry) => entry.id === offer.account.connectionId);
   if (
     !connection ||
@@ -351,7 +356,7 @@ export async function guessCard<T extends { itemId: string }>(
       now.snapshotId !== connection.snapshotId
     )
       return byName;
-    return keepGuess(rankCards(candidates, facts, hints));
+    return keepGuess(rankCards(candidates, facts, hints, tied));
   } finally {
     facts.clear();
     hints.last4.fill("");
@@ -459,6 +464,11 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
   const { catalog } = snapshot;
   const offer = shownOffer(rt, tabId, pageOrigin);
   const live = offer && rt.documents.get(frameKey(offer.document));
+  const pageNear = {
+    host: page.url.hostname,
+    title: page.title,
+    login: found.connection.items.find((entry) => entry.id === found.owner.itemId)?.label,
+  };
   const details = [];
   for (const [at, field] of (offer?.fields ?? []).entries()) {
     if (offer!.fields.findIndex((other) => other.detail === field.detail) !== at) continue;
@@ -489,6 +499,7 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
     // value's first input.
     let preselect = field.detail !== "member-id";
     if (live && isCardDetail(field.detail) && candidates.length > 1) {
+      const named = candidates.filter((entry) => nearPage(entry.itemLabel, pageNear)).length;
       // eslint-disable-next-line no-await-in-loop
       const guess = await guessCard(
         rt,
@@ -498,6 +509,7 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
         snapshot.snapshot,
         catalog,
         candidates,
+        named > 1,
       );
       ({ candidates } = guess);
       preselect &&= guess.preselect;
@@ -517,7 +529,11 @@ export async function popupDetail(rt: Runtime, tabId: number): Promise<DetailRes
     // missing (ADR 0061 amendment of 2026-12-24).
     const left = leftOutCards(policy, catalog, found.connection, field.detail, candidates.length);
     const leaves = Object.keys(left).length > 0;
-    candidates = candidates.slice(0, MAX_DETAIL_CANDIDATES);
+    // A card detail lists as many cards as a payment form's section (owner 2027-01-02).
+    candidates = candidates.slice(
+      0,
+      isCardDetail(field.detail) ? MAX_CARD_DETAIL_CANDIDATES : MAX_DETAIL_CANDIDATES,
+    );
     // A split birth date is named as the one input it reads as (ADR 0061).
     const format = detailFieldFormat(field);
     // A birth date or phone number no field gives is listed still, so the popup says
