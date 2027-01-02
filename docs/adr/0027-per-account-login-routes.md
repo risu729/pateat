@@ -304,6 +304,11 @@ Amended on 2026-12-30 by the
 (agent change, not confirmed by the owner; implemented): a signed-in marker that
 a page showed before the login began does not complete a watched login there.
 
+Amended on 2027-01-02 (chosen by an agent, see
+[below](#amendment-2027-01-02-a-passkey-button-the-judge-leaves-out)): a page
+that offers several ways to confirm the sign-in gets its passkey button learned
+also where the judge names only another way.
+
 Date: 2026-10-11
 
 ## Context
@@ -4113,3 +4118,36 @@ lead, the login signed in with the passkey in 8.1 seconds (12:57 UTC). Three
 minutes before, with `/signIn` opened directly, both fields were typed and the
 site then said that the login had expired and had to start again from its top
 page.
+
+## Amendment 2027-01-02: a passkey button the judge leaves out
+
+Implemented. Tested with synthetic pages only.
+
+After the identifier, UNSW's PageUp sign-in offers Google, LinkedIn, "Login with
+emailed one-time code" and, below them, "Login with Passkey"
+([issue 2707](https://github.com/risu729/pateat/issues/2707)). On 2027-01-02
+(15:21 UTC) the judge answered `challenge` and named the button of the mailed
+code only. The checks refused that button, so nothing of the page was learned,
+and the login stopped there although its item holds a passkey.
+
+- **The judge is told** to name the button of each way a page offers, and the
+  passkey's always. The new instructions have a new prompt version, so pages
+  judged before are judged again.
+- **The service also looks itself.** With the new instructions the model still
+  left the button out in 1 of 12 runs. So when a `challenge` names the button of
+  a mailed code, a password or an authenticator app but no `passkeyButton`, the
+  page's only button that signs in with a passkey is taken for it
+  (`solePasskeyButton`). Its words alone decide here, so its whole text must say
+  that and nothing else: "Login with Passkey", 「パスキーでログイン」. "Continue
+  without a passkey" and "Try passkey again" are not taken.
+- None is taken where several such buttons show, beside any field to fill but a
+  search, on a page that says a link was sent, or under a title or heading that
+  creates or offers a passkey or says that one failed. There the judge's answer
+  alone counts, as before.
+
+An item without a passkey does not enter the handler. On this page it goes on
+with another way that the judgement holds, or stops as before. On a later page
+of the same path that shows the button again, a login for such an item stops
+(`missing-fact`), as it does for any passkey button that the judge names. The
+mailed code's button of this page is still refused: its label is in no list and
+the page's heading does not name a sign-in.

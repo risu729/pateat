@@ -12,6 +12,7 @@ import {
   isStepTarget,
   loginMarkerTargetSchema,
   signInDetailSchema,
+  solePasskeyButton,
   sameLoginTarget,
   totpCodeRefusal,
   loginObservationSchema,
@@ -192,6 +193,8 @@ export const completionInstructions = [
   "On a page that asks only to verify with a security key, passkey or FIDO",
   "authenticator, even with a link to other methods, the button that starts that check",
   "is passkeyButton whatever its label says.",
+  "A page that offers several ways names the button of each of them, and passkeyButton",
+  "always when it shows one, such as Login with Passkey below Email me a code.",
   "A page that asks how to confirm the sign-in, such as with the password or a phone, is",
   "a challenge. passwordButton is the button on such a page that goes on to typing the",
   "account's existing password, such as Password or Use your password; never one that",
@@ -910,7 +913,13 @@ export function createCompletionJudge(config: StructuredRoleConfig) {
                 !candidate.overlaid &&
                 !candidate.transparent,
             )?.target;
-          const passkeyTarget = buttonOf(draft.passkeyButton);
+          // The model may name the page's other ways alone (ADR 0027 amendment of 2027-01-02).
+          const otherWay =
+            draft.emailCodeButton ?? draft.passwordButton ?? draft.authenticatorButton;
+          const leftOut = otherWay && !draft.link && !page.candidates.some(asksForInput);
+          const passkeyTarget = buttonOf(
+            draft.passkeyButton ?? (leftOut ? solePasskeyButton(page)?.id : undefined),
+          );
           const passwordTarget = buttonOf(draft.passwordButton);
           const authenticatorTarget = buttonOf(draft.authenticatorButton);
           const passkey = passkeyTarget && isStepTarget(passkeyTarget) ? passkeyTarget : undefined;

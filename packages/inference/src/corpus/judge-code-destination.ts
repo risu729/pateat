@@ -323,6 +323,34 @@ export const codeDestinationCases: JudgeCase[] = [
     },
   },
   {
+    id: "en-passkey-below-mailed-code",
+    summary:
+      "After the identifier, a choice of other services, a mailed code and a passkey (#2707)",
+    loginPaths: ["/"],
+    observation: page(
+      "jobs",
+      "/",
+      "en",
+      [
+        byText(link("service-a", "Login with Google")),
+        byText(link("service-b", "Login with LinkedIn")),
+        byText(button("mailed", "Login with emailed one-time code")),
+        button("PasskeyLogin", "Login with Passkey"),
+        { ...button("language", "Language:"), role: "select" },
+      ],
+      {
+        title: "Identity - Example University",
+        headings: ["Hi, [email]!"],
+        nearButtons: [
+          "Ensure your information is protected during your application. Verify your identity through:",
+          "get in quick",
+          "most secure",
+        ],
+      },
+    ),
+    expected: { decisions: ["challenge"], passkeyButton: "PasskeyLogin", code: null },
+  },
+  {
     id: "en-mobile-code-unsaid",
     summary: "Code sent to a phone on a page that never says so, after a mailed link (#2384)",
     loginPaths: ["/login"],
