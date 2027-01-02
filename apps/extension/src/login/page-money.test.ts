@@ -82,6 +82,40 @@ describe("the pages of a tab that may move money", () => {
     await visit(store, next!, none);
     expect(await store.around(1, next!)).toBe("none");
   });
+  it("does not count a page before whose link was followed, where links are asked for", async () => {
+    const store = createPageMoney(memory());
+    const linked = (at: Id) => store.around(1, at, none, true);
+    await visit(store, transfer!, order);
+    await visit(store, info!, none, false);
+    expect(await linked(info!)).toBe("before");
+    await store.followed(1, transfer!, true);
+    expect(await linked(info!)).toBe("none");
+    expect(await store.around(1, info!)).toBe("before");
+    expect(await store.around(1, info!, order, true)).toBe("here");
+    // A page that forwards from there passes it on, one not read is not known.
+    await visit(store, menu!, none, false);
+    expect(await linked(menu!)).toBe("none");
+    const unread = createPageMoney(memory());
+    await visit(unread, transfer!, order);
+    await unread.followed(1, transfer!, true);
+    await visit(unread, menu!);
+    await visit(unread, info!, none, false);
+    expect(await unread.around(1, info!, none, true)).toBe("unknown");
+    // Once the page itself is dropped, after two that only forward, what it says counts again.
+    await visit(store, next!, none, false);
+    expect(await linked(next!)).toBe("before");
+  });
+  it("counts the page before again once something else was pressed on it", async () => {
+    const store = createPageMoney(memory());
+    await visit(store, transfer!, order);
+    await store.followed(1, transfer!, true);
+    await store.followed(1, transfer!, false);
+    await visit(store, info!, none, false);
+    expect(await store.around(1, info!, none, true)).toBe("before");
+    // A page the tab does not show is not marked.
+    await store.followed(2, menu!, true);
+    expect(await store.around(2, menu!, none, true)).toBe("unknown");
+  });
   it("does not know a page before that never said, or that it never saw", async () => {
     const store = createPageMoney(memory());
     await visit(store, info!, none);

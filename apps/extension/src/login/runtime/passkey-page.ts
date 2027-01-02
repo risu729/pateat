@@ -57,7 +57,8 @@ async function pressRefusal(
   const known = verified(rt, { id: login.id, live }, connectionId);
   if (!(await eligibleItem(rt, page, account, known))) return "not-allowed";
   const at = { documentId, path };
-  const around = await pageMoney.around(tabId, at, signs);
+  // A page before says nothing here once a link on it was followed (amendment of 2027-01-02).
+  const around = await pageMoney.around(tabId, at, signs, true);
   if (around !== "none") return `money-${around}`;
   const reach = await pageReach.of(tabId, at);
   if (reach !== "link") return `reached-${reach}`;

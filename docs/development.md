@@ -1529,7 +1529,8 @@ passkey request on the site. Each entry holds:
   (no press), `confirm-account` (another login of the tab is under way, or this
   one is no longer confirmed), `paused`, `confirm-money` (the page may move
   money), `confirm-money-before` (the page before it may),
-  `confirm-page-unknown` (the page before it is not known), `no-credential` or
+  `confirm-page-unknown` (the page before it is not known; after Pateat's own
+  press neither counts once a link there was followed), `no-credential` or
   `ambiguous-credential` (the login's item has none or several passkeys for it),
   or `page-moved`
   ([ADR 0035](adr/0035-page-kinds-per-site.md#amendment-2026-12-30-a-passkey-asked-again-after-the-login)),
