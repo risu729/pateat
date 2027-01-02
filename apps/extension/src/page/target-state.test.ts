@@ -72,6 +72,20 @@ describe("targetState", () => {
   });
 
   // For the log (ADR 0019): why an advance on its next step's own path was not confirmed.
+  it("takes no button the page says is disabled or at work as idle", () => {
+    for (const [html, state] of [
+      ["<button id='sign-in'>Log in</button>", "unique"],
+      ["<button id='sign-in' aria-busy='false'>Log in</button>", "unique"],
+      ["<button id='sign-in' disabled>Log in</button>", "unusable"],
+      ["<button id='sign-in' aria-disabled='true'>Log in</button>", "unusable"],
+      ["<button id='sign-in' aria-busy='true'>Log in</button>", "unusable"],
+      ["<form aria-busy='true'><button id='sign-in'>Log in</button></form>", "unusable"],
+    ] as const) {
+      page(html);
+      expect(targetState(document, signIn, "idle-button"), html).toBe(state);
+    }
+  });
+
   it("counts an inert control, or one inside an inert element, as not clickable (#853)", () => {
     page(`<a href="javascript:void(0)" id="sign-in" inert>Log in</a>`);
     expect(targetState(document, signIn, "clickable")).toBe("unusable");

@@ -8,13 +8,15 @@ import type { LoginAttemptMetadata } from "@pateat/contracts";
  * page, that was not itself such a restart. One with an account the person picked (`picked`)
  * or switched to asks, since a new start takes the site's usual account. So does one that saw
  * a failure shown (`failureShown`), which never submits again by itself (ADR 0029 amendment
- * of 2026-12-25). Any other asks, as before.
+ * of 2026-12-25), and one whose passkey the site did not take (`passkeyRefused`, ADR 0036
+ * amendment of 2027-01-02). Any other asks, as before.
  */
 export function startsAgain(login: LoginAttemptMetadata, picked = false, left = false): boolean {
   return (
     (left || login.outcome === "challenge" || login.outcome === "challenge-abandoned") &&
     login.restarted !== true &&
     login.failureShown !== true &&
+    login.passkeyRefused !== true &&
     !picked &&
     login.accountSwitched !== true &&
     login.document.frameId === 0 &&

@@ -315,6 +315,12 @@ export const attemptMetadataSchema = v.pipe(
      */
     maybeAnswered: v.optional(v.literal(true)),
     /**
+     * The page still showed the passkey button the login had pressed, after Pateat answered
+     * its request, and was not seen to sign in: the login never starts again by itself
+     * (ADR 0036 amendment of 2027-01-02).
+     */
+    passkeyRefused: v.optional(v.literal(true)),
+    /**
      * The login pressed its recipe's passkey button, then went on with the layout that
      * asks for the account on the button's page (`IDENTIFIER_LAYOUT`, ADR 0060 amendment of
      * 2026-11-18): its `password` route stops just past that layout's last step, where its

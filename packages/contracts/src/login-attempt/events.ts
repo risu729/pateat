@@ -57,6 +57,8 @@ export const loginAttemptEventSchema = v.variant("type", [
        * 2026-12-26). It names no document: the login's own page stays its document.
        */
       openedTab: v.optional(v.literal(true)),
+      /** The page still showed the pressed passkey button after Pateat answered its request. */
+      passkeyRefused: v.optional(v.literal(true)),
     }),
     v.check(
       (event) => event.unconfirmed === undefined || event.result === "authenticated",
@@ -69,6 +71,10 @@ export const loginAttemptEventSchema = v.variant("type", [
           event.unconfirmed === undefined &&
           event.document === undefined),
       "An opened tab only proves a sign-in, and is no document of the login",
+    ),
+    v.check(
+      (event) => event.passkeyRefused === undefined || event.result === "challenge",
+      "Only a challenge can follow a refused passkey",
     ),
   ),
   /**

@@ -226,7 +226,8 @@ export const REQUEST_WAIT_MS = 3000;
 /**
  * How long the start page's sign-in form may still show in the document after the
  * `passkey` route answered its request, before the login falls back (ADR 0034), and the
- * form after an answer at a login's stop, before it ends (ADR 0036).
+ * form after an answer at a login's stop, before it ends (ADR 0036). So may a pressed passkey
+ * button after the answer to its request (`leftAfterAnswer`).
  */
 export const REQUEST_HOLD_MS = 15_000;
 

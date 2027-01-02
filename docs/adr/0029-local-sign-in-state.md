@@ -1879,8 +1879,11 @@ Decision (the owner's ask; the details are an agent's):
   a person who comes back to a background tab some minutes later still finds the
   login waiting. Then the login ends `challenge` and is watched, as before.
   Other held clicks (a handler's or the passkey route's) keep their two minutes
-  (`HELD_CLICK_WAIT_MS`). The site's own wait (`SITE_WAIT_MS`) is unchanged:
-  these waits are the person's time, which it does not count.
+  (`HELD_CLICK_WAIT_MS`), since 2027-01-02 a passkey button's only while the
+  site may still take Pateat's answer
+  ([ADR 0036](0036-passkey-after-the-identifier.md#amendment-a-pressed-button-that-stays-after-the-answer-2027-01-02)).
+  The site's own wait (`SITE_WAIT_MS`) is unchanged: these waits are the
+  person's time, which it does not count.
 - The wait is the person's time (`personMs`, ADR 0019), as any held click's is.
 - A disabled button with no unsolved CAPTCHA beside it, a list's click (a
   chooser) and a fill step still fail and are retried as before (#1139). A
