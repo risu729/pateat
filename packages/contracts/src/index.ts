@@ -154,6 +154,7 @@ export * from "./pairing";
 export * from "./login-methods";
 export * from "./problems";
 export * from "./password-choice";
+export * from "./password-reset";
 export * from "./authenticator-choice";
 export * from "./code-step";
 export * from "./email-code";

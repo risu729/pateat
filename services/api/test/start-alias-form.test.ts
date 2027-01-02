@@ -134,6 +134,22 @@ describe("a first page compared with a recipe's sign-in form", () => {
     expect(sameFormRecipe([recipe()], page(form, { accounts: ["Taro [email]"] }))).toBeUndefined();
   });
 
+  // Canva's "Forgotten your password?" page has its sign-in form's username input and button,
+  // and a login there pressed Continue on the reset (#2668).
+  it("matches no page that resets a password, though its form is the same", () => {
+    const asksUser = recipe([{ slot: "username", target: id("UserName") }]);
+    const user = [candidate("UserName", "text"), candidate("Login", "button")];
+    const reset = {
+      title: "Reset your password to access your Example account | Example",
+      headings: ["Forgotten your password?"],
+    };
+    expect(sameFormRecipe([asksUser], page(user))?.id).toBe("gen-learned");
+    expect(sameFormRecipe([asksUser], page(user, reset))).toBeUndefined();
+    expect(sameFormRecipe([asksUser], page(user, { headings: reset.headings }))).toBeUndefined();
+    const signIn = { title: "Log in | Example", headings: reset.headings };
+    expect(sameFormRecipe([asksUser], page(user, signIn))?.id).toBe("gen-learned");
+  });
+
   it("never compares a first page that asks for no identifier, as a password check", () => {
     const passwordOnly = recipe([{ slot: "password", target: id("Password") }]);
     const check = [candidate("Password", "password"), candidate("Login", "button")];

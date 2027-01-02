@@ -5041,7 +5041,8 @@ within the 128 KiB body limit. Requests and the service's records name a layout
 in `branch`: `<key>`, or `<key>:account`, `<key>:other` and `<key>:passkey` for
 a chooser's branches. A document may also list up to seven other start paths in
 `starts`: paths where the service saw a page show one of its sign-in layouts'
-first page unchanged, added instead of generating a recipe there; the service
+first page unchanged, added instead of generating a recipe there, unless the
+page's title or headings say that it resets a password; the service
 reads a page on one of them as one of the start path
 ([ADR 0060](adr/0060-recipe-layouts.md#amendment-2026-11-18-the-same-form-on-another-path-starts-the-recipe-there)).
 The device's recipe cache lists one start for each of these paths and answers a
