@@ -3,6 +3,7 @@ import {
   isLoginRecipeDocument,
   loginStepEffect,
   MAX_RECIPE_START_PATHS,
+  namesPasswordReset,
   runsLogin,
   sameLoginTarget,
   storedRecipeStartPath,
@@ -174,13 +175,26 @@ function splitLengths(
  * The origin's recipe whose sign-in layout a first page on a new path shows unchanged, as
  * the one of its active heads that alone has exactly one such layout; `undefined` for
  * none, several, a recipe that already starts on as many paths as it may, or a page that
- * is no sign-in form's.
+ * is no sign-in form's. Nor is one whose title or headings say that it resets a password: it
+ * may ask for the username with the sign-in form's own input and button, and a login there
+ * would send the reset (ADR 0060 amendment of 2027-01-02).
  */
 export function sameFormRecipe(
   heads: readonly StoredLoginRecipe[],
   observation: LoginObservation,
 ): StoredLoginRecipe | undefined {
-  if (!observation.complete || observation.accounts !== undefined) return undefined;
+  if (
+    !observation.complete ||
+    observation.accounts !== undefined ||
+    namesPasswordReset({
+      title: observation.title,
+      headings: observation.headings,
+      buttons: observation.candidates.flatMap(({ role, label }) =>
+        role === "button" && label ? [label] : [],
+      ),
+    })
+  )
+    return undefined;
   const matches = heads.flatMap((recipe) => {
     if (recipe.origin !== observation.origin || !isLoginRecipeDocument(recipe)) return [];
     const start = storedRecipeStartPath(recipe);

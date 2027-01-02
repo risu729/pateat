@@ -60,6 +60,10 @@ password or code and no identifier does not count as shown on a form that also
 asks for one. A login refused there goes on to the recipe's other layouts, also
 those that fit the page less than the ones first chosen, newest first, and runs
 the first whose plan passes and whose own first step shows.
+Amended on 2027-01-02 (by an agent, not confirmed by the owner;
+[#2668](https://github.com/risu729/pateat/issues/2668)): a page that says it
+resets a password is never added to `starts`. See
+[the amendment](#amendment-2027-01-02-a-page-that-resets-a-password-is-no-start-page).
 
 Date: 2026-10-23
 
@@ -626,6 +630,8 @@ still a new recipe" above records that.
     kind are not compared;
   - the page has no password input the layout does not fill, so a form with more
     password inputs, as one that changes the password, never matches;
+  - neither its title nor its headings say that it resets a password (since
+    [2027-01-02](#amendment-2027-01-02-a-page-that-resets-a-password-is-no-start-page));
   - exactly one layout of exactly one recipe of the origin matches, and that
     recipe starts on fewer than eight paths.
 
@@ -706,8 +712,9 @@ still a new recipe" above records that.
   is a page on either path.
 - The comparison proves the elements the recipe uses, not the rest of the page:
   a form on another path of the origin with the same locators, roles and only
-  those password inputs is taken for the start page. The change-password guard
-  and the exact locators bound that.
+  those password inputs is taken for the start page. The change-password guard,
+  the exact locators and, since 2027-01-02, the words of a password reset bound
+  that.
 - A signed-in site's page that asks for the identifier and the password again
   with the same locators, read as signed out because it shows no learned marker
   and no matching username, is still taken for the start page, and a login runs
@@ -812,3 +819,46 @@ A handler that shows after the answer at the stop was left to the person, so a
 login that led straight to the page with "VERIFY" ended there. Since
 [ADR 0036's amendment of the same day](0036-passkey-after-the-identifier.md#amendment-handlers-after-the-answer-at-the-stop-2027-01-01)
 such a handler is entered.
+
+## Amendment 2027-01-02: a page that resets a password is no start page
+
+Status: a fix by an agent, not confirmed by the owner
+([#2668](https://github.com/risu729/pateat/issues/2668)); implemented.
+
+**Problem.** On 2027-01-01 at 09:57 UTC, Canva's page for a forgotten password,
+`/login/reset/`, was added to the `starts` of the recipe of its sign-in form on
+`/login/switch-user/`:
+
+```json
+"starts": ["/login/reset/"]
+```
+
+Both pages show the same `username` input and the same "Continue" button, so
+every check above passed, and no model was asked. Pateat then started a login on
+the reset page and pressed "Continue" there. That login stood in the tab until
+10:07 UTC and failed, so Pateat started nothing else there. The model's prompt
+already says that a page that resets a password is no login form.
+
+**Decision.** A page is not compared with the recipes, and goes to the model as
+before, when its words say that it resets a password or recovers an account
+(`namesPasswordReset` in `packages/contracts/src/password-reset.ts`, English and
+Japanese):
+
+- a part of its title says so and names no sign-in, as "Reset your password to
+  access your Canva account"; or
+- one of its headings says so, as "Reset your password", while neither the title
+  nor another heading names a sign-in. Where the heading only speaks of a
+  forgotten password, as "Forgotten your password?", no button may name one
+  either. "Can't log in?" and "Back to log in" name none.
+
+The path is not read: USI's sign-in form above is on
+`/student/Usi/Forgotten/Success`. A sign-in page whose box under the form is
+headed "Forgot your password?" still matches when its title, another heading or
+a button says "Log in". A sign-in page wrongly read as a reset costs a model
+request and may get a recipe of its own, without the first one's bindings and
+handlers; a third path that shows the form then matches both and is added to
+neither. A reset page whose words are not known is taken for the start page as
+before.
+
+A path stored in `starts` before this amendment stays there until its recipe is
+revoked.

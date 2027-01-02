@@ -150,6 +150,52 @@ export function registerStartAliasGuardCases({
     });
   });
 
+  // Canva's reset page shows the sign-in form's own username input and button (#2668).
+  it("never aliases a page that says it resets a password, which the model judges", async () => {
+    const device = await owner();
+    const asksUser = [
+      {
+        kind: "fill" as const,
+        path: LEARNED,
+        effect: "prepare" as const,
+        fields: [{ slot: "username", target: id("UserName") }],
+      },
+      { kind: "click" as const, path: LEARNED, target: id("Next"), purpose: "advance" as const },
+      {
+        kind: "fill" as const,
+        path: LEARNED,
+        effect: "prepare" as const,
+        fields: [{ slot: "password", target: id("Password") }],
+      },
+      { kind: "click" as const, path: LEARNED, target: id("Login"), purpose: "submit" as const },
+    ];
+    const recipeId = await learned(device, LEARNED, { layouts: [layout("1000", asksUser)] });
+    const before = await storedHead(device.ownerId, recipeId);
+    const asked = (path: string) =>
+      observation(path, [
+        element("UserName", "text", "Email or username"),
+        element("Next", "button", "Continue"),
+      ]);
+    state.sent = [];
+    state.replies.push({
+      text: JSON.stringify({ result: { decision: "abstain", reason: "no-login-form" } }),
+    });
+    const reset = {
+      ...asked("/student/reset"),
+      title: "Reset your password to access your account",
+      headings: ["Forgotten your password?"],
+    };
+    expect(await generate(device, reset)).toMatchObject({ status: "abstained" });
+    expect(state.sent).toHaveLength(1);
+    expect(await storedHead(device.ownerId, recipeId)).toEqual(before);
+    // The same form under the sign-in's own words starts the recipe there.
+    expect(await generate(device, { ...asked("/student"), title: "Log in" })).toMatchObject({
+      status: "recipe",
+      change: { recipeId, revision: 2 },
+    });
+    expect(state.sent).toHaveLength(1);
+  });
+
   it("never aliases a path the recipe runs a handler or a later page on", async () => {
     const device = await owner();
     const recipeId = await learned(device, LEARNED, {
