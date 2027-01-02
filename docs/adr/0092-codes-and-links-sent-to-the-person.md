@@ -3442,5 +3442,8 @@ the owner wrote "I allow it" (2027-01-02 04:58 UTC).
   notice closed; no vault item can be read through these entrypoints), the owner
   kept the check removed: "Yes, fix the handbook" (2027-01-02 05:27 UTC).
   `FumiOffer` and `FumiLoginNotice` are therefore Workers that any Worker of the
-  account may call, and the handbook page is to be changed by the Repos
-  project.
+  account may call. The handbook page now names them in its section "When the
+  check can be left out"
+  ([risu729/handbook#49](https://github.com/risu729/handbook/pull/49)), whose
+  condition that the owner's approval is recorded in the repository's ADR this
+  amendment meets.

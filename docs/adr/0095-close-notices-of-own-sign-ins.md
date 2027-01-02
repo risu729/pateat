@@ -62,7 +62,9 @@ long.
 ### One sign-in explains one notice
 
 `FumiLoginNotice` is a second entrypoint of the Worker for fumi's plugin
-`pateat-login-notice`, with the caller check, protocol and owner of `FumiOffer`.
+`pateat-login-notice`, with the caller check, protocol and owner of `FumiOffer`
+(no caller check since
+[ADR 0092's amendment of 2027-01-02](0092-codes-and-links-sent-to-the-person.md#amendment-2027-01-02-fumis-simpler-offers-and-no-caller-token)).
 A mail is `handled` only when all of these hold (chosen by an agent, after
 Kogane's
 [ADR 0140](https://github.com/risu729/kogane/blob/main/docs/adr/0140-login-notice-correlation.md),
