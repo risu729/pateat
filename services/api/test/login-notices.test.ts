@@ -16,7 +16,7 @@ import { codeWaitsOf } from "../src/routes/code-waits";
 import {
   bindings,
   FumiLoginNotice,
-  fumiClaims,
+  without,
   fumiOwner,
   hex,
   ownerRequest,
@@ -28,7 +28,6 @@ import {
   useFakeModels,
 } from "./fumi-harness";
 import { addDevice, api, enrollOwner, type Device } from "./sync/harness";
-import { signWorkerToken } from "./worker-tokens";
 
 // The sites' notices of Pateat's own sign-ins (ADR 0095), offered to `FumiLoginNotice` as
 // fumi's protocol describes them: synthetic owners, mail and example sites only. Only a
@@ -56,10 +55,8 @@ const notice = (input: Partial<NoticeInput> = {}, extra: Parameters<typeof owner
 /** The time `ms` from now, as fumi names a mail's receipt. */
 const at = (ms: number) => new Date(Date.now() + ms).toISOString();
 
-const offer = async (body: unknown) =>
-  (await FumiLoginNotice.offer(body, await signWorkerToken(fumiClaims))) as { result: string };
-const receipt = async (body: unknown) =>
-  FumiLoginNotice.receipt(body, await signWorkerToken(fumiClaims));
+const offer = async (body: unknown) => (await FumiLoginNotice.offer(body)) as { result: string };
+const receipt = async (body: unknown) => FumiLoginNotice.receipt(body);
 /** What a new notice is answered. */
 const answer = async (...args: Parameters<typeof notice>) =>
   (await offer(await notice(...args))).result;
@@ -266,7 +263,7 @@ describe("FumiLoginNotice: fumi's requests", () => {
     ["another plugin", (body) => ({ ...body, pluginId: "kogane" })],
     ["a notification request", (body) => ({ ...body, kind: "notification" })],
     ["an operation ID that is no SHA-256", (body) => ({ ...body, operationId: "op-1" })],
-    ["no attempt", (body) => ({ ...body, attempt: undefined })],
+    ["an attempt that is no object", (body) => ({ ...body, attempt: "soon" })],
     [
       "a receipt that is no timestamp",
       (body) => ({
@@ -315,31 +312,19 @@ describe("FumiLoginNotice: fumi's requests", () => {
     expect(await offer(body)).toEqual(result(body, "handled"));
   });
 
-  it("reads no request of a caller other than fumi's Worker", async () => {
+  it("takes a notice without digest, manifest hash, attempt or token (risu729/fumi#814)", async () => {
     const device = await fumiOwner();
     await signIn(device);
-    const body = await notice({}, { expiresAt: Date.now() + MINUTE });
-    const own = await signWorkerToken(fumiClaims);
-    // Vitest counts a rejection on the binding's far side as unhandled, so these call the class.
+    const body = without(await notice());
+    const { operationId } = body as { operationId: string };
+    // Vitest counts a rejection on the binding's far side as unhandled, so this calls the class.
     const direct = new FumiLoginNoticeClass(createExecutionContext(), env);
-    const refusals = async (token: string | undefined, message: string) => {
-      await expect(direct.offer(body, token)).rejects.toThrow(message);
-      await expect(direct.receipt(statusOf(body), token)).rejects.toThrow(message);
-    };
-    const other = await signWorkerToken({ ...fumiClaims, sub: `worker:${"e".repeat(32)}` });
-    const elsewhere = await signWorkerToken({ ...fumiClaims, aud: "pateat-api/device-v1" });
-    await Promise.all(
-      [undefined, "not a token", other, elsewhere].map((token) =>
-        refusals(token, "Unexpected caller of FumiLoginNotice"),
-      ),
-    );
-    const worker = bindings.FUMI_WORKER_ID!;
-    delete bindings.FUMI_WORKER_ID;
-    await refusals(own, "The caller of FumiLoginNotice cannot be checked");
-    bindings.FUMI_WORKER_ID = worker;
-    // None of them left a result or took the sign-in.
-    expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
-    expect(await FumiLoginNotice.offer(body, own)).toMatchObject({ result: "handled" });
+    expect(await direct.offer(body)).toEqual({ schemaVersion: 1, operationId, result: "handled" });
+    expect(await direct.receipt({ schemaVersion: 1, operationId })).toEqual({
+      schemaVersion: 1,
+      operationId,
+      result: "handled",
+    });
   });
 });
 

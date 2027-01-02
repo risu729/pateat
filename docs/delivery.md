@@ -197,7 +197,7 @@ The owner decided these on 2026-10-11, following the kogane repository:
   a secret, workflows do not synchronize it, and it needs no GitHub environment
   variable or Worker secret; a release deploys the committed list.
 - Worker settings: `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `OIDC_ISSUER`,
-  `FUMI_OWNER_ID`, `FUMI_WORKER_ID`, `CLOUDFLARE_ACCOUNT_ID`,
+  `FUMI_OWNER_ID`, `CLOUDFLARE_ACCOUNT_ID`,
   `LUSTRET_WORKER_ID` and `LUSTRET_OWNER_ID` are not secret. Their source is a
   variable of the same name in the `production` environment, declared in the
   private `infra` repository, and every release sends them to the Worker
@@ -225,11 +225,10 @@ The owner decided these on 2026-10-11, following the kogane repository:
   deploys with, names the issuer of its token. Both are optional and undeclared
   like the owner IDs. While one is unset, `ManagedBrowser` answers 503. A Worker
   that is deleted and created again gets a new ID.
-- fumi's Worker: `FUMI_WORKER_ID` is the ID of the one Worker that offers codes
-  to `FumiOffer` and sign-in notices to `FumiLoginNotice`, optional and
-  undeclared like the others. The check also needs `CLOUDFLARE_ACCOUNT_ID`.
-  While one is unset, every offer fails: no code or link reaches Pateat, and no
-  sign-in notice is closed.
+- fumi's Worker: `FUMI_WORKER_ID` is no longer read, since `FumiOffer` and
+  `FumiLoginNotice` ask for no token of their caller
+  ([ADR 0092, amendment of 2027-01-02](adr/0092-codes-and-links-sent-to-the-person.md#amendment-2027-01-02-fumis-simpler-offers-and-no-caller-token)).
+  A Worker that holds it keeps it until it is deleted by hand.
 - Worker secret: the source of `OIDC_SIGNING_KEYS` is the secret of the same
   name in the `production` environment, and every release overwrites the
   Worker's value with it (owner, 2026-12-25 03:16 UTC, for every repository at

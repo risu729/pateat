@@ -582,11 +582,13 @@ fumi's docs are silent; not confirmed by the owner:
   [amendment of 2026-12-31](#amendment-2026-12-31-a-model-check-that-answers-late),
   which applies to the 3,500 ms wherever this ADR names them.
 - **Only fumi's Worker is answered** (2026-12-25, asked for by the owner, the
-  details chosen by an agent). `offer()` and `receipt()` take the OIDC token
-  that Cloudflare signs for the calling Worker as their second argument, and
-  throw unless it names the Worker `FUMI_WORKER_ID`. No receipt is given,
-  because `rejected` speaks of the request and `retryable_error` stays for an
-  expired attempt. `manifest()` holds nothing of the owner's and needs no token.
+  details chosen by an agent; no longer since the
+  [amendment of 2027-01-02](#amendment-2027-01-02-fumis-simpler-offers-and-no-caller-token)).
+  `offer()` and `receipt()` take the OIDC token that Cloudflare signs for the
+  calling Worker as their second argument, and throw unless it names the Worker
+  `FUMI_WORKER_ID`. No receipt is given, because `rejected` speaks of the
+  request and `retryable_error` stays for an expired attempt. `manifest()` holds
+  nothing of the owner's and needs no token.
 - **The manifest** reads only `channel` and matches every mail and SMS, since
   fumi itself offers Pateat only sources that may be for a sign-in; it requests
   `channel`, `signIn`, `authenticatedDomain`, `to`, `from`, `subject` and
@@ -3391,3 +3393,42 @@ holds no name of a choice and no text of the page.
 Tested with synthetic pages that have the build of the two real ones, in
 Chromium and in the runtime. Neither ANA's nor MyJCB's real page was pressed
 yet.
+
+## Amendment 2027-01-02: fumi's simpler offers, and no caller token
+
+fumi simplifies the offers it sends to Pateat
+([risu729/fumi#814](https://github.com/risu729/fumi/issues/814)): its owner
+request drops `requestSha256`, `manifestSha256` and `attempt`, `receipt()` takes
+`{ schemaVersion: 1, operationId }`, and the OIDC token of the calling Worker is
+no longer sent. Asked whether Pateat may then answer a call without the token,
+the owner wrote "I allow it" (2027-01-02 04:58 UTC).
+
+- **Both shapes.** `FumiOffer` and `FumiLoginNotice` take the old request and
+  the new one. Each dropped field is optional on its own, since an offer fumi
+  stored before its deploy is sent again unchanged after it, with
+  `manifestSha256` but no `requestSha256`, `attempt` or token.
+  `manifestVersion` only informs: any string is taken.
+- **The digest.** Pateat makes the request's digest itself, as fumi made
+  `requestSha256`: the SHA-256 of the canonical JSON without `requestSha256`
+  and `attempt`. The receipt store keys on the operation and this digest, so an
+  offer stored under fumi's hash keeps its key, and a repeated operation with
+  another body is still `rejected`. A request that carries a `requestSha256` the
+  body does not hash to is `rejected`, as before.
+- **The time budget.** fumi stops waiting 5 seconds after its call. Without an
+  `attempt`, fumi's end is taken as 5,000 ms after the request arrived
+  (`FUMI_WAIT_MS`), and the model check's budget and the expired-attempt rule
+  use it as they used `attempt.expiresAt`.
+- **Answers.** `{ schemaVersion: 1, operationId, result }`, with the request's
+  `requestSha256` echoed only when it carried one: fumi before #814 needs it,
+  and later fumi ignores extra keys. `receipt()` without `requestSha256` finds
+  the operation's result whatever its digest.
+- **No caller check.** The token is not read, and `FUMI_WORKER_ID` is not used
+  any more. This replaces "Only fumi's Worker is answered" above. What still
+  limits the callers: the entrypoints are named RPC entrypoints with no HTTP
+  route, so only a Worker with a Service Binding to `pateat-api` can call them,
+  and Cloudflare allows such a binding only within the same account. Any Worker
+  of that account whose deployer binds `FumiOffer` or `FumiLoginNotice` can now
+  offer a code or link to a live wait, or close a sign-in notice; before, only
+  the Worker `FUMI_WORKER_ID` could. A forged offer still reaches only a wait
+  that it matches as fumi's would, and a link only on a host of the wait's
+  site or of a sender learned for it.

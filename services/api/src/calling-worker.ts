@@ -18,7 +18,7 @@ function idSetting(env: Env, name: string) {
  */
 export async function checkCaller(
   env: Env,
-  setting: "FUMI_WORKER_ID" | "LUSTRET_WORKER_ID",
+  setting: "LUSTRET_WORKER_ID",
   audience: string,
   token: unknown,
 ): Promise<"allowed" | "refused" | "unavailable"> {

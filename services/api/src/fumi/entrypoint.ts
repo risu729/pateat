@@ -3,7 +3,6 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import * as v from "valibot";
-import { checkCaller } from "../calling-worker";
 import { maskSource } from "../code-waits/mask";
 import { askCodeSource, LATE_CHECK_MS, MODEL_CHECK_MS } from "../code-waits/model-check";
 import { codeOfferSchema, type CodeOfferResult } from "../code-waits/offer";
@@ -14,7 +13,7 @@ import {
   codeOfferOf,
   fumiOfferRequestSchema,
   fumiReceiptRequestSchema,
-  requestHashMatches,
+  requestDigest,
   type FumiOfferResult,
   type FumiReceipt,
 } from "./request";
@@ -43,20 +42,30 @@ export async function fumiOwner(env: Env): Promise<string | undefined> {
   return row?.id;
 }
 
-/** A receipt that echoes the request's identity; `""` for a field that is not a string. */
+/**
+ * A receipt that echoes the request's identity: its operation, `""` when that is not a
+ * string, and its `requestSha256` when it carries one as a string.
+ */
 export function receiptOf(request: unknown, result: FumiOfferResult): FumiReceipt {
   const text = (key: string) => {
     const value: unknown =
       typeof request === "object" && request !== null ? Reflect.get(request, key) : undefined;
-    return typeof value === "string" ? value : "";
+    return typeof value === "string" ? value : undefined;
   };
+  const requestSha256 = text("requestSha256");
   return {
     schemaVersion: 1,
-    operationId: text("operationId"),
-    requestSha256: text("requestSha256"),
+    operationId: text("operationId") ?? "",
+    ...(requestSha256 === undefined ? {} : { requestSha256 }),
     result,
   };
 }
+
+/**
+ * How long fumi waits for an offer's answer: it stops 5 seconds after its call
+ * (risu729/fumi#814). A request without fumi's `attempt` counts it from its arrival.
+ */
+export const FUMI_WAIT_MS = 5000;
 
 /** What `takeFumiOffer` needs of the entrypoint's context. */
 export type OfferContext = {
@@ -95,12 +104,13 @@ const workerClock: OfferClock = {
 
 /**
  * One fumi offer (ADR 0092 delivery 5). A request that fails fumi's protocol, or whose
- * body does not hash to its `requestSha256`, is `rejected`. While `FUMI_OWNER_ID` names
+ * body does not hash to the `requestSha256` it carries, is `rejected`. While `FUMI_OWNER_ID` names
  * no existing owner the offer is `not_applicable` and nothing is stored. Otherwise the
  * offer is mapped onto `CodeOffer` and given to the owner's `CodeWaits`: the object first
  * names the waits that need the model check, which is asked about each of them at once
  * within one budget, made when the first check starts: `MODEL_CHECK_MS`, or less when
- * fumi's `attempt.expiresAt` comes sooner, less `CLAIM_RESERVE_MS` for the claim. The
+ * fumi stops waiting sooner, less `CLAIM_RESERVE_MS` for the claim. fumi stops at its
+ * `attempt.expiresAt`, or `FUMI_WAIT_MS` after the request arrived when it sends no attempt. The
  * subject, text and sender are masked (`maskSource`). A wait whose site has no learned
  * keyword on the source's channel has Claude asked beside Clef (`learnKeywords`). Then it
  * matches with the waits the model answered `yes` for, sealing the keywords the model named
@@ -119,20 +129,18 @@ export async function takeFumiOffer(
   request: unknown,
   clock: OfferClock = workerClock,
 ): Promise<FumiReceipt> {
+  const arrived = clock.now();
   const parsed = v.safeParse(fumiOfferRequestSchema, request);
-  if (
-    !parsed.success ||
-    !(await requestHashMatches(request as object, parsed.output.requestSha256))
-  )
-    return receiptOf(request, "rejected");
+  const digest = parsed.success ? await requestDigest(request as object) : undefined;
+  if (!parsed.success || digest === undefined) return receiptOf(request, "rejected");
   const offer = parsed.output;
-  const source = codeOfferOf(offer);
+  const source = codeOfferOf(offer, digest);
   // A link that is not https, or a host past the bound, breaks fumi's own rules.
   if (!v.is(codeOfferSchema, source)) return receiptOf(request, "rejected");
   const ownerId = await fumiOwner(env);
   if (ownerId === undefined) return receiptOf(request, "not_applicable");
   const waits = codeWaitsOf(codeWaitsNamespace(ctx), ownerId);
-  const { expiresAt } = offer.attempt;
+  const expiresAt = offer.attempt?.expiresAt ?? arrived + FUMI_WAIT_MS;
   const questions = clock.now() < expiresAt ? await waits.modelQuestions(source) : [];
   const inTime: WaitAnswer[] = [];
   const late: Promise<WaitAnswer>[] = [];
@@ -192,7 +200,10 @@ export async function takeFumiOffer(
   return receiptOf(request, result);
 }
 
-/** fumi's status lookup: the stored result of an operation, or `not_found`. */
+/**
+ * fumi's status lookup: the stored result of an operation, or `not_found`. A request that
+ * names a `requestSha256` finds only an offer of that digest.
+ */
 export async function fumiReceipt(env: Env, ctx: OfferContext, request: unknown) {
   const parsed = v.safeParse(fumiReceiptRequestSchema, request);
   if (!parsed.success) return receiptOf(request, "rejected");
@@ -206,23 +217,12 @@ export async function fumiReceipt(env: Env, ctx: OfferContext, request: unknown)
   return receiptOf(request, result);
 }
 
-/** The audience for which fumi asks Cloudflare for a token. */
-export const AUDIENCE = "pateat-api/fumi-offer-v1";
-
-/**
- * Lets only the deployed Worker `FUMI_WORKER_ID` through. Any other call throws before its
- * request is read: every receipt speaks of the request or of its offer.
- */
-export async function requireFumi(env: Env, token: unknown, entrypoint: string): Promise<void> {
-  const caller = await checkCaller(env, "FUMI_WORKER_ID", AUDIENCE, token);
-  if (caller === "refused") throw new Error(`Unexpected caller of ${entrypoint}`);
-  if (caller === "unavailable") throw new Error(`The caller of ${entrypoint} cannot be checked`);
-}
-
 /**
  * fumi's owner entrypoint (fumi ADR 0014: the named RPC owner `pateat`, Worker
  * `pateat-api`, entrypoint `FumiOffer`), reached only through a Service Binding of the same
- * account. It never logs a request: codes, links, subjects and texts stay in memory.
+ * account. No token of the caller is asked for any more: any Worker of the account that
+ * binds this entrypoint can call it (ADR 0092, amendment of 2027-01-02). It never logs a
+ * request: codes, links, subjects and texts stay in memory.
  */
 export class FumiOffer extends WorkerEntrypoint<Env> {
   /** The owner manifest fumi's administrator reads, checks and pins before adopting it. */
@@ -230,13 +230,12 @@ export class FumiOffer extends WorkerEntrypoint<Env> {
     return fumiManifestPublication();
   }
 
-  async offer(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    await requireFumi(this.env, token, "FumiOffer");
+  /** A fumi of before risu729/fumi#814 also sends a token, which is not read. */
+  async offer(request: unknown): Promise<FumiReceipt> {
     return takeFumiOffer(this.env, this.ctx, request);
   }
 
-  async receipt(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    await requireFumi(this.env, token, "FumiOffer");
+  async receipt(request: unknown): Promise<FumiReceipt> {
     return fumiReceipt(this.env, this.ctx, request);
   }
 }
