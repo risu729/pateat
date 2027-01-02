@@ -58,7 +58,8 @@ export type ProblemFieldKind = keyof typeof PROBLEM_FIELD_KINDS;
  * and fill (ADR 0035 amendment of 2026-12-11), whose origins name the shops the person pays
  * on, the cards a card detail's list leaves out (ADR 0061 amendment of 2026-12-24), which
  * describe the person's vault, and the pop-ups allowed during a login (ADR 0009 amendment of
- * 2026-12-26), which only say what the person's Chrome did, the way back from a page that
+ * 2026-12-26), which only say what the person's Chrome did, why a page of a tab a login
+ * opened did not complete it (ADR 0022 amendment of 2026-12-26), the way back from a page that
  * says its session timed out (ADR 0031 amendment of 2026-12-28), how long the popup waited
  * for a page's accounts (ADR 0080 amendment of 2026-12-31), a page after the login that asks
  * for the birth date or only confirms the person (ADR 0035 amendments of 2026-12-31), and the
@@ -72,6 +73,7 @@ export const LOCAL_ONLY_EVENTS = [
   "card.fill",
   "login.detail-offer",
   "login.windows",
+  "login.opened-tab",
   "login.timed-out",
   "settings.popup-accounts",
   "login.birth-date",

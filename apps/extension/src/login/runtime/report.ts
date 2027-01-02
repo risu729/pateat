@@ -822,6 +822,16 @@ export type LoginReport = (
     }
   | {
       /**
+       * Why the page of a tab that a login's tab opened did not complete the login (ADR 0022
+       * amendment of 2026-12-26), unless the judge was asked about it, which has its line.
+       */
+      type: "opened-tab";
+      tabId: number;
+      origin: string;
+      reason: string;
+    }
+  | {
+      /**
        * A page that only said its session timed out (ADR 0031 amendment of 2026-12-28):
        * `pressed`, or `refused` with why its one control was left alone.
        */

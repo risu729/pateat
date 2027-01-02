@@ -109,6 +109,48 @@ export function registerWindows({
     }
   });
 
+  test("a window a background tab's login opens completes that login (ADR 0022)", async () => {
+    const fixture = await startLoginFixture();
+    try {
+      await withLoginExtension(
+        async (context, worker, id) => {
+          const options = await context.newPage();
+          await configure(options, id, fixture.origin);
+          const page = await context.newPage();
+          await options.bringToFront();
+          const opened = context.waitForEvent("page");
+          await page.goto(`${fixture.origin}/single?window=later`);
+          const board = await opened;
+          await expect(board.locator("#authenticated")).toBeVisible();
+          // Chrome names the tab that was in front as the opener, not the login's.
+          const openers = await worker.evaluate(async () => {
+            type Tab = { id: number; url?: string; openerTabId?: number };
+            const { chrome } = globalThis as unknown as {
+              chrome: { tabs: { query(filter: object): Promise<Tab[]> } };
+            };
+            const tabs = await chrome.tabs.query({});
+            const at = (path: string) => tabs.find(({ url }) => url?.includes(path));
+            return { board: at("/board")?.openerTabId, front: at("options")?.id };
+          });
+          expect(openers.front).toBeDefined();
+          expect(openers.board).toBe(openers.front);
+          await expect
+            .poll(async () =>
+              (await logs(worker, "login.attempt")).map(({ outcome, reason }) => ({
+                outcome,
+                reason,
+              })),
+            )
+            .toContainEqual({ outcome: "authenticated", reason: "opened-tab" });
+          expect(await clicks(page)).toBe(1);
+        },
+        // Chrome's blocker is off, as Playwright starts it.
+      );
+    } finally {
+      await fixture.close();
+    }
+  });
+
   test("a slow site's windows open after its login settled (ADR 0009)", async () => {
     const fixture = await startLoginFixture();
     try {

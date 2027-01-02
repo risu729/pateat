@@ -299,6 +299,12 @@ export const LOG_EVENTS = {
     level: "info",
     fields: { origin: "origin", outcome: "code", reason: "code", url: "url" },
   },
+  // Why the page of a tab that a login's tab opened did not complete the login (ADR 0022
+  // amendment of 2026-12-26). Kept on the device: the login's own lines say how it went.
+  "login.opened-tab": {
+    level: "info",
+    fields: { origin: "origin", reason: "code", url: "url" },
+  },
   // The one control of a page that only says its session timed out (ADR 0031 amendment of
   // 2026-12-28). Kept on the device: the page it leads to says how its login went.
   "login.timed-out": {

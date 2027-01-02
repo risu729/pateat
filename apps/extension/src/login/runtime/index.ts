@@ -596,6 +596,7 @@ function startRuntime(rt: Runtime) {
   // A tab or popup window opened meanwhile may ask for the passkey itself (ADR 0034). Chrome
   // names no opener for a popup window, so one counts for each tab with a login.
   browser.tabs.onCreated?.addListener((tab) => {
+    if (tab.id !== undefined) rt.createdTabs.set(tab.id, Date.now());
     if (tab.openerTabId !== undefined) openedElsewhere(rt, tab.openerTabId);
   });
   browser.windows?.onCreated?.addListener((opened) => {
@@ -649,6 +650,8 @@ function startRuntime(rt: Runtime) {
     }
     if (rt.switchesRunning.delete(removed)) rt.switchesRunning.add(added);
     linkOfferMoved(rt, removed);
+    const created = rt.createdTabs.get(removed);
+    if (created !== undefined) rt.createdTabs.set(added, created);
     // A login's wait for a sent code goes with its tab, so its badge is cleared there
     // (ADR 0092), also once its login no longer runs in it.
     for (const wait of rt.sentCodes.values()) if (wait.tabId === removed) wait.tabId = added;

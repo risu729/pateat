@@ -15,9 +15,9 @@ import { browser } from "wxt/browser";
 import { decideSignInState, type SignInDecision } from "../sign-in-state";
 import { observationSchema, stateResultSchema } from "../wire";
 import type { AdmitContext } from "./admit-context";
-import { change, current, saveSession, send } from "./attempt";
+import { change, current, report, saveSession, send } from "./attempt";
 import { openStop, terminal, watchOver } from "./attempt-state";
-import { SIGN_IN_LOAD_WAIT_MS, WATCH_POLL_MS, WATCH_SETTLE_MS } from "./constants";
+import { SIGN_IN_LOAD_WAIT_MS, SITE_MOVE_MS, WATCH_POLL_MS, WATCH_SETTLE_MS } from "./constants";
 import { recordFor, tabAttempt } from "./hold";
 import { storeEnd } from "./move-end";
 import { askMoveJudge } from "./move-judge";
@@ -58,6 +58,23 @@ function openersLogin(
 }
 
 /**
+ * The tab of the login that a page of `origin` in `tabId` may end though Chrome does not name
+ * it as the opener: for a window that a background tab opens, Chrome names the tab in front
+ * instead (#2210). The tab was created after that login's last step and at most `SITE_MOVE_MS`
+ * after it or Pateat's passkey answer, and no other login of the origin fits.
+ */
+function unnamedOpener(rt: Runtime, tabId: number, origin: string): number | undefined {
+  const created = rt.createdTabs.get(tabId);
+  if (created === undefined) return undefined;
+  const fits = [...rt.effects].filter(([opener, effect]) => {
+    if (opener === tabId || openersLogin(rt, opener, origin)?.id !== effect.attemptId) return false;
+    const answered = rt.passkeyAnswers.get(`${opener} ${origin}`)?.at ?? 0;
+    return created >= effect.at && created <= Math.max(effect.at, answered) + SITE_MOVE_MS;
+  });
+  return fits.length === 1 ? fits[0]![0] : undefined;
+}
+
+/**
  * A tab, or a new page in one, that the tab `openerTabId` opened after its login's last step:
  * Chrome blocked no window of that step (`mayBeBlocked`).
  */
@@ -70,14 +87,20 @@ export function openedSinceStep(rt: Runtime, openerTabId: number): void {
  * Keeps which tab opened the tab of `live`, its new top page, and the login of that tab that
  * had submitted when the page first announced itself. A window the site names keeps its
  * opener while its page changes, and Chrome drops the opener of a tab moved to another
- * window, so the last known one stays. The latest pages of such a tab are kept, whatever its
+ * window, so the last known one stays. An opener without such a login gives way to one Chrome
+ * did not name (`unnamedOpener`). The latest pages of such a tab are kept, whatever its
  * opener showed then, so one that was open before the login submitted is known as such, also
  * when the person goes back to it later.
  */
 export function noteOpenedTab(rt: Runtime, live: LiveDocument, opener: number | undefined): void {
   const { tabId, documentId, origin } = live.document;
   const kept = rt.openedTabs.get(tabId);
-  const openerTabId = opener ?? kept?.openerTabId;
+  const openerTabId =
+    [opener, kept?.openerTabId, unnamedOpener(rt, tabId, origin)].find(
+      (id) => id !== undefined && openersLogin(rt, id, origin),
+    ) ??
+    opener ??
+    kept?.openerTabId;
   const pages = kept?.pages ?? [];
   if (openerTabId === undefined || openerTabId === tabId || pages[0]?.documentId === documentId)
     return;
@@ -160,21 +183,52 @@ export async function endOpenersLogin(
 }
 
 /**
- * Reads the page as a watched login's new page is read (`watchPage`): a signed-in marker or
- * the account's username on the loaded page completes the login as soon as it shows, and a
- * page with no sign of a sign-in by `WATCH_SETTLE_MS` may be judged. Anything else leaves
- * the login as it was.
+ * Why a page of an opened tab did not complete the login, for the log: the page shows a
+ * sign-in step or a marker that proves nothing (`not-signed-in`), did not load in time
+ * (`not-loaded`), or went away, as the login may have (`page-left`), or it has no evidence
+ * and was not judged, as the login's recipe (`no-recipe`) or username (`no-username`) is not
+ * at hand, the site is paused (`paused`), the login may send no page any more or there is no
+ * service (`not-judged`), or the click is still being delivered (`undelivered`). What the
+ * judge answered is its own line.
  */
+type OpenedTabMiss =
+  | "not-signed-in"
+  | "not-loaded"
+  | "page-left"
+  | "no-recipe"
+  | "no-username"
+  | "paused"
+  | "not-judged"
+  | "undelivered";
+
+/** Reads the page (`openedTabMiss`), and logs why it left the login as it was. */
 async function readOpenedTab(
   rt: Runtime,
   ctx: AdmitContext,
   openerTabId: number,
   attemptId: string,
 ): Promise<void> {
+  const reason = await openedTabMiss(rt, ctx, openerTabId, attemptId);
+  const { tabId, origin } = ctx.document;
+  if (reason) report(rt, ctx.document, { type: "opened-tab", tabId, origin, reason });
+}
+
+/**
+ * Reads the page as a watched login's new page is read (`watchPage`): a signed-in marker or
+ * the account's username on the loaded page completes the login as soon as it shows, and a
+ * page with no sign of a sign-in by `WATCH_SETTLE_MS` may be judged. Anything else leaves
+ * the login as it was, and the answer says why unless the judge was asked.
+ */
+async function openedTabMiss(
+  rt: Runtime,
+  ctx: AdmitContext,
+  openerTabId: number,
+  attemptId: string,
+): Promise<OpenedTabMiss | undefined> {
   const { document } = ctx;
   const { path } = ctx.live;
   const opener = await browser.tabs.get(openerTabId).catch(() => undefined);
-  if (!opener || opener.incognito !== (ctx.incognito === true)) return;
+  if (!opener || opener.incognito !== (ctx.incognito === true)) return undefined;
   /** The opener's login while this page may still end it. */
   const login = () => {
     const found = openersLogin(rt, openerTabId, document.origin);
@@ -189,7 +243,7 @@ async function readOpenedTab(
   };
   const first = login();
   const recipe = first && (await attemptRecipe(rt, first).catch(() => undefined));
-  if (!recipe) return;
+  if (!recipe) return first ? "no-recipe" : "page-left";
   const proofs = await recipeProofs(rt, recipe);
   const live = page();
   const username = live && (await moveUsername(rt, first, live));
@@ -212,8 +266,8 @@ async function readOpenedTab(
   /* eslint-disable no-await-in-loop */
   for (;;) {
     reading = await read();
-    if (!reading) return;
-    if (reading.decision === "signed-in" && reading.loaded && (await settle())) return;
+    if (!reading) return "page-left";
+    if (reading.decision === "signed-in" && reading.loaded && (await settle())) return undefined;
     if (Date.now() >= until) break;
     await new Promise<void>((resolve) => setTimeout(resolve, WATCH_POLL_MS));
   }
@@ -222,18 +276,20 @@ async function readOpenedTab(
     // Read afresh once the document loaded, so no sign was read before (ADR 0029).
     reading = await read(SIGN_IN_LOAD_WAIT_MS);
     if (reading?.loaded) reading = await read();
-    if (!reading?.loaded) return;
+    if (!reading) return "page-left";
+    if (!reading.loaded) return "not-loaded";
   }
-  if (reading.decision === "judge" && !reading.marked && !ctx.paused && username) {
-    const judged = await judgePage(rt, ctx, recipe, username, login, page);
-    if (!judged) return;
-    // The answer can take a while: the page must still be there and show no sign-in step.
-    reading = await read();
-    if (reading?.path !== judged.path || !reading.loaded) return;
-    if (reading.decision === "judge" || reading.decision === "signed-in") await settle();
-    return;
-  }
-  if (reading.decision === "signed-in") await settle();
+  if (reading.decision === "signed-in") return (await settle()) ? undefined : "undelivered";
+  if (reading.decision !== "judge" || reading.marked) return "not-signed-in";
+  if (ctx.paused) return "paused";
+  if (!username) return "no-username";
+  const judged = await judgePage(rt, ctx, recipe, username, login, page);
+  if (!judged || judged === "not-judged") return judged;
+  // The answer can take a while: the page must still be there and show no sign-in step.
+  reading = await read();
+  if (reading?.path !== judged.path || !reading.loaded) return "page-left";
+  if (reading.decision !== "judge" && reading.decision !== "signed-in") return "not-signed-in";
+  return (await settle()) ? undefined : "undelivered";
 }
 
 /** The recipe's signed-in markers, of every layout (ADR 0060), within the wire's 24 targets. */
@@ -355,7 +411,8 @@ async function readPage(
 /**
  * Asks the judge of ADR 0029 about the page, as about any page after the login's step: the
  * page counts against that step's pages, of which the login's own tab keeps one, and a login
- * sends one page of an opened tab. Returns the path judged `signed-in`.
+ * sends one page of an opened tab. Returns the path judged `signed-in`, or `not-judged` when
+ * the judge was not asked.
  */
 async function judgePage(
   rt: Runtime,
@@ -364,16 +421,16 @@ async function judgePage(
   username: string,
   login: () => LoginAttemptMetadata | undefined,
   page: () => LiveDocument | undefined,
-): Promise<{ path: string } | undefined> {
+): Promise<{ path: string } | "not-judged" | undefined> {
   const [record, live] = [login(), page()];
   const operationId = record?.operationId;
-  if (!rt.generation || !record || !live || !operationId) return undefined;
+  if (!rt.generation || !record || !live || !operationId) return "not-judged";
   if (
     rt.openedJudged.has(record.id) ||
     pagesLeft(record, operationId) < 2 ||
     !observable(rt, record)
   )
-    return undefined;
+    return "not-judged";
   const incognito = ctx.incognito === true;
   // Both are kept before the request, so a restarted worker does not send the page again.
   noteOpenedJudged(rt, record.id, true);
