@@ -513,8 +513,7 @@ export type DetailCandidate = {
  * person's own details, come first (owner, 2026-11-11 12:46 UTC), but for a birth date or
  * phone number the login item's own, kept for the site, go before them and a secure
  * note's after (owner, 2026-11-21 10:12 and 10:23 UTC); then, within each, an item whose
- * name shares a run of three or more ASCII letters or digits with the page's host name,
- * or appears whole in its title; otherwise the catalog's order is kept.
+ * name points at the page ({@link nearPage}); otherwise the catalog's order is kept.
  */
 export function detailCandidates(
   settings: LocalSettings,
@@ -819,11 +818,14 @@ export const cardLast4 = (number: string) => detailValue("card-last-4", undefine
  * first, and none is selected. When it shows none, the only card of the brand it names
  * comes first. Otherwise the order by name is kept. A brand counts only when the page
  * names just one, and a candidate missing from `facts` was not read, so none is selected.
+ * When only the order by name is left, `tied` (the names point at several cards alike)
+ * selects none (amendment of 2027-01-02).
  */
 export function rankCards<T extends { itemId: string }>(
   candidates: readonly T[],
   facts: ReadonlyMap<string, CardFacts>,
   hints: CardHints,
+  tied = false,
 ): { candidates: T[]; preselect: boolean } {
   const items = [...new Set(candidates.map((entry) => entry.itemId))];
   const brand = hints.brands.length === 1 ? hints.brands[0] : undefined;
@@ -847,6 +849,7 @@ export function rankCards<T extends { itemId: string }>(
   } else {
     const byBrand = items.filter(named);
     if (byBrand.length === 1) first = byBrand;
+    else preselect = !tied;
   }
   if (items.some((id) => !facts.has(id))) preselect = false;
   return {

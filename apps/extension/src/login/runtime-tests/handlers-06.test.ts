@@ -565,6 +565,12 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
           order: ["card-b", "card-c", "card-a"],
           preselect: false,
         });
+        // Brands that pick no one card decide nothing either.
+        fake.state.cardHints = { ok: true, last4: [], brands: ["Visa", "Mastercard"] };
+        expect(await offered(h)).toEqual({
+          order: ["card-b", "card-c", "card-a"],
+          preselect: false,
+        });
         // What the page shows still decides.
         fake.state.cardHints = { ok: true, last4: ["7351"], brands: [] };
         expect(await offered(h)).toEqual({

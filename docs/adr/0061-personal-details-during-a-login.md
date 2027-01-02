@@ -1521,9 +1521,10 @@ card's name points at the page as step 2 of
   in the title counts, as before. A page could otherwise choose which card is
   selected by writing an issuer's name.
 - **A tie selects none.** When the names point at several cards alike and the
-  page shows neither last digits nor a brand that decides, no card is selected.
+  page's last digits or brand decide nothing, no card is selected.
   The page may ask for any of them, and **Fill** sends the value and presses the
   page's button in one click.
 
 Kana are not read as Latin letters, so "エポス" never matches a host
-`eposcard`; the login item's name covers that case.
+`eposcard`, nor a Latin login item name "EPOS Net". The login item's name covers
+that case only when it writes the issuer's name as the card's name does.

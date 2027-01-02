@@ -356,7 +356,7 @@ export async function guessCard<T extends { itemId: string }>(
       now.snapshotId !== connection.snapshotId
     )
       return byName;
-    return keepGuess(rankCards(candidates, facts, hints));
+    return keepGuess(rankCards(candidates, facts, hints, tied));
   } finally {
     facts.clear();
     hints.last4.fill("");
