@@ -307,7 +307,8 @@ export const codePurposeTexts = (field: HTMLElement): string[] => [
  * first-level headings (ADR 0035 amendment of 2027-01-02), and its words neither open an account
  * nor set up what the code comes from, as an authenticator app. A heading of a part of the page,
  * as "Forgot your password?" beside a sign-in's code, says nothing of the page, and nor does a
- * first-level one beside one of `buttons` that signs in. Only this flag leaves the function.
+ * first-level one in these words beside one of `buttons` that signs in. Only this flag leaves
+ * the function.
  */
 export function codeResetsPassword(field: HTMLElement, buttons: readonly Element[] = []): boolean {
   return (

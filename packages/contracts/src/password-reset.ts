@@ -12,6 +12,7 @@ const lost = String.raw`(?:(?:log[ -]?in|sign[ -]?in|user|member|customer|accoun
 const resetWords = new RegExp(
   [
     String.raw`\b(?:reset(?:ting)?|recover(?:ing)?|restor(?:e|ing)|retriev(?:e|ing)|forg[eo]t(?:ten)?|lost)\s+${its}${lost}\b`,
+    String.raw`\bfind\s+your\s+(?:account|e-?mail(?:\s+address)?)\s*(?:$|[^\s\w'\u2019])`,
     String.raw`\b(?:passwords?|account)\s+(?:reset|recovery|retrieval|reminder|assistance)\b`,
     "(?:パスワード|暗証番号).{0,6}(?:再設定|再発行|再登録|再通知|初期化|リセット|忘れ|紛失)",
     "(?:アカウント|(?<![A-Za-z])ID|ユーザー名).{0,4}(?:復旧|回復|復元|忘れ|再通知)",
@@ -57,8 +58,9 @@ const signsIn = (text: string) => signInWords.test(text.replaceAll(aboutSignIn, 
 /**
  * Whether a page's title and headings say that it resets a password or recovers an account
  * rather than signs in: a part of the title says so without naming a sign-in, or a heading does
- * while neither the title nor another heading names one. A heading that only speaks of a
- * forgotten password is also excused by one of the `buttons` that signs in. So a sign-in page
+ * while no other heading names one. The title alone may name one then, as Google's "Account
+ * recovery" is titled "Sign in - Google Accounts", but not together with one of the `buttons`.
+ * A heading that only speaks of a forgotten password is excused by either. So a sign-in page
  * titled "Log in", or whose button says so, is none though a box below the form is headed
  * "Forgot your password?".
  */
@@ -75,6 +77,9 @@ export function namesPasswordReset({
   if (whole.split(separators).some(resets)) return true;
   const heads = headings.map(folded);
   const named = heads.filter(resets);
-  const others = [whole, ...heads, ...(named.every(onlyForgot) ? buttons.map(folded) : [])];
-  return named.length > 0 && !others.some((text) => signsIn(text) && !resets(text));
+  const forSigning = (text: string) => signsIn(text) && !resets(text);
+  const titled = forSigning(whole);
+  const sends = buttons.map(folded).some(forSigning);
+  const excused = named.every(onlyForgot) ? titled || sends : titled && sends;
+  return named.length > 0 && !excused && !heads.some(forSigning);
 }

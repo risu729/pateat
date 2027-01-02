@@ -20,6 +20,10 @@ describe("a page's title and headings", () => {
     { title: "Example | Account recovery" },
     { title: "Example – Password assistance", headings: ["Log in help"] },
     { title: "Log in | Reset your password" },
+    // Google's page, as it was on 2027-01-02.
+    { title: "Sign in - Google Accounts", headings: ["Account recovery"], buttons: ["Next"] },
+    { title: "ログイン - Google アカウント", headings: ["アカウント復元"], buttons: ["次へ"] },
+    { title: "Sign in - Example", headings: ["Find your email"], buttons: ["Next"] },
     { title: "Reset your password to sign in" },
     { title: "Reset your login password" },
     { title: "Can't log in?", headings: ["Reset your password"] },
@@ -50,6 +54,19 @@ describe("a page's title and headings", () => {
     { title: "Signing in", headings: ["Forgot password?"] },
     { title: "Example", headings: ["Sign in", "Forgot your password?"] },
     { title: "Example", headings: ["Login ID", "Forgot password?"] },
+    { title: "Sign in", headings: ["Sign in", "Account recovery"] },
+    // A box beside the form, with the form's own button.
+    {
+      title: "Log in | Example",
+      headings: ["Welcome back", "Reset your password"],
+      buttons: ["Log in"],
+    },
+    {
+      title: "ログイン | サンプル",
+      headings: ["サンプル銀行", "ID・パスワードの再設定"],
+      buttons: ["ログイン"],
+    },
+    { title: "Android", headings: ["Find your account manager's branch"], buttons: ["Log in"] },
     { title: "Example", headings: ["Welcome back", "Forgot password?"], buttons: ["Log in"] },
     { title: "Log in or reset your password" },
     { title: "ログイン", headings: ["パスワードをお忘れの方"] },

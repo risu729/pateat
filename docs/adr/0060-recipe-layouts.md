@@ -846,19 +846,28 @@ Japanese):
 
 - a part of its title says so and names no sign-in, as "Reset your password to
   access your Canva account"; or
-- one of its headings says so, as "Reset your password", while neither the title
-  nor another heading names a sign-in. Where the heading only speaks of a
-  forgotten password, as "Forgotten your password?", no button may name one
-  either. "Can't log in?" and "Back to log in" name none.
+- one of its headings says so, as "Reset your password", while no other heading
+  names a sign-in, nor the title and a button both. Where the heading only
+  speaks of a forgotten password, as "Forgotten your password?", neither the
+  title nor a button may name one. "Can't log in?" and "Back to log in" name
+  none.
+
+The title may name a sign-in beside such a heading, as one title often serves a
+site's whole sign-in. Google's page headed "Account recovery" is titled
+"Sign in - Google Accounts" (read on 2027-01-02), and its path
+`/v3/signin/recoveryidentifier` stood in the `starts` of Google's recipe.
 
 The path is not read: USI's sign-in form above is on
 `/student/Usi/Forgotten/Success`. A sign-in page whose box under the form is
 headed "Forgot your password?" still matches when its title, another heading or
-a button says "Log in". A sign-in page wrongly read as a reset costs a model
-request and may get a recipe of its own, without the first one's bindings and
-handlers; a third path that shows the form then matches both and is added to
-neither. A reset page whose words are not known is taken for the start page as
-before.
+a button says "Log in". One whose box is headed "Reset your password" matches
+when both its title and its button say so, or another heading does. A sign-in
+page wrongly read as a reset costs a model request and may get a recipe of its
+own, without the first one's bindings and handlers; a third path that shows the
+form then matches both and is added to neither. A reset page titled "Log in"
+that only asks "Forgot your password?", or whose words are not known, is taken
+for the start page as before. So is one whose title and one of whose buttons
+both name a sign-in, when only its heading names the reset.
 
 A path stored in `starts` before this amendment stays there until its recipe is
 revoked.
