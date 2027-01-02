@@ -374,11 +374,14 @@ export class CodeWaits extends DurableObject<Env> {
 
   /**
    * The stored result of an earlier offer, for fumi's `receipt()`; `not_found` for an
-   * operation not offered, or offered with another request hash.
+   * operation not offered, or offered with another request digest than one named.
    */
-  receipt(operationId: string, requestSha256: string): StoredOfferResult | "not_found" {
+  receipt(operationId: string, requestSha256?: string): StoredOfferResult | "not_found" {
     const row = this.#receipt(operationId);
-    return row?.request_sha256 === requestSha256 ? row.result : "not_found";
+    if (!row) return "not_found";
+    return requestSha256 === undefined || row.request_sha256 === requestSha256
+      ? row.result
+      : "not_found";
   }
 
   #liveWaits(now: number) {

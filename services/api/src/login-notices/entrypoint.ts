@@ -5,19 +5,14 @@ import * as v from "valibot";
 import { hostsOfSite, siteOf } from "../code-waits/match";
 import { loginTimings } from "../db/schema";
 import {
+  FUMI_WAIT_MS,
   fumiOwner,
   fumiReceipt,
   receiptOf,
-  requireFumi,
   type OfferContext,
 } from "../fumi/entrypoint";
 import { publicationOf } from "../fumi/manifest";
-import {
-  mailFields,
-  ownerRequestSchema,
-  requestHashMatches,
-  type FumiReceipt,
-} from "../fumi/request";
+import { mailFields, ownerRequestSchema, requestDigest, type FumiReceipt } from "../fumi/request";
 import { codeWaitsNamespace, codeWaitsOf } from "../routes/code-waits";
 import { LOGIN_NOTICE_PLUGIN_ID, loginNoticeManifestJson } from "./manifest";
 import type { SignInNotice } from "./store";
@@ -69,17 +64,19 @@ export async function takeLoginNotice(
   ctx: Pick<OfferContext, "exports">,
   request: unknown,
 ): Promise<FumiReceipt> {
+  const arrived = Date.now();
   const parsed = v.safeParse(loginNoticeRequestSchema, request);
-  if (
-    !parsed.success ||
-    !(await requestHashMatches(request as object, parsed.output.requestSha256))
-  )
-    return receiptOf(request, "rejected");
+  const digest = parsed.success ? await requestDigest(request as object) : undefined;
+  if (!parsed.success || digest === undefined) return receiptOf(request, "rejected");
   const ownerId = await fumiOwner(env);
   if (ownerId === undefined) return receiptOf(request, "not_applicable");
-  const { operationId, requestSha256, attempt } = parsed.output;
+  const { operationId, attempt } = parsed.output;
   const result = await codeWaitsOf(codeWaitsNamespace(ctx), ownerId).closeNotice(
-    { operationId, requestSha256, expiresAt: attempt.expiresAt },
+    {
+      operationId,
+      requestSha256: digest,
+      expiresAt: attempt?.expiresAt ?? arrived + FUMI_WAIT_MS,
+    },
     await noticeOf(env, ownerId, parsed.output),
   );
   return receiptOf(request, result);
@@ -87,8 +84,8 @@ export async function takeLoginNotice(
 
 /**
  * fumi's second owner entrypoint of this Worker (the named RPC owner `pateat-login`), for the
- * plugin `pateat-login-notice`: it answers fumi's Worker only, as `FumiOffer` does, and never
- * logs a request.
+ * plugin `pateat-login-notice`: it asks its caller for no token, as `FumiOffer` does not,
+ * and never logs a request.
  */
 export class FumiLoginNotice extends WorkerEntrypoint<Env> {
   /** The owner manifest fumi's administrator reads, checks and pins before adopting it. */
@@ -96,13 +93,11 @@ export class FumiLoginNotice extends WorkerEntrypoint<Env> {
     return publicationOf(loginNoticeManifestJson);
   }
 
-  async offer(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    await requireFumi(this.env, token, "FumiLoginNotice");
+  async offer(request: unknown): Promise<FumiReceipt> {
     return takeLoginNotice(this.env, this.ctx, request);
   }
 
-  async receipt(request: unknown, token?: unknown): Promise<FumiReceipt> {
-    await requireFumi(this.env, token, "FumiLoginNotice");
+  async receipt(request: unknown): Promise<FumiReceipt> {
     return fumiReceipt(this.env, this.ctx, request);
   }
 }

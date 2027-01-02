@@ -1,15 +1,13 @@
-import { createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { codeSourceDecisionPromptVersion, codeSourcePromptVersion } from "@pateat/inference";
 import { describe, expect, it, vi } from "vitest";
 import { LATE_CHECK_MS } from "../src/code-waits/model-check";
-import { FumiOffer as FumiOfferClass, fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
+import { fumiReceipt, takeFumiOffer } from "../src/fumi/entrypoint";
 import { fumiManifest, fumiManifestPublication } from "../src/fumi/manifest";
 import {
   FumiOffer,
   bindings,
   fakes,
-  fumiClaims,
   fumiOwner,
   hex,
   logRows,
@@ -31,13 +29,12 @@ import {
   type WaitInput,
 } from "./fumi-harness";
 import { enrollOwner, type Device } from "./sync/harness";
-import { signWorkerToken } from "./worker-tokens";
 
 // fumi's owner offers to `FumiOffer` (ADR 0092 delivery 5), built as fumi's protocol
 // describes them (`fumi-harness.ts`): synthetic mail and SMS of example domains and 0000
 // numbers only, with the models answered locally.
 
-const issuer = useFakeModels();
+useFakeModels();
 
 describe("FumiOffer: fumi's requests", () => {
   it("gives fumi's mail to the wait, with its To header and domain", async () => {
@@ -148,7 +145,7 @@ describe("FumiOffer: fumi's requests", () => {
     ["a notification request", (body) => ({ ...body, kind: "notification" })],
     ["another plugin", (body) => ({ ...body, pluginId: "kogane" })],
     ["an operation ID that is no SHA-256", (body) => ({ ...body, operationId: "op-1" })],
-    ["no attempt", (body) => ({ ...body, attempt: undefined })],
+    ["an attempt that is no object", (body) => ({ ...body, attempt: "soon" })],
     [
       "a link that is not https",
       (body) => ({
@@ -278,47 +275,6 @@ describe("FumiOffer: fumi's requests", () => {
     expect(await offer(body)).toEqual(result(body, "retryable_error"));
     expect(await peek(device, wait.id)).toEqual({ status: "waiting" });
     expect(await receipt(statusOf(body))).toMatchObject({ result: "not_found" });
-  });
-
-  it("reads no request of a caller other than fumi's Worker", async () => {
-    await register(await fumiOwner(), { codeLength: 6 });
-    const signIn = { codes: [{ value: "482913", display: "482 913" }], links: [] };
-    const body = await request({ signIn }, { expiresAt: Date.now() + 60_000 });
-    const own = await signWorkerToken(fumiClaims);
-    // Vitest counts a rejection on the binding's far side as unhandled, so these call the class.
-    const direct = new FumiOfferClass(createExecutionContext(), env);
-    const refusals = async (token: string | undefined, message: string) => {
-      await expect(direct.offer(body, token)).rejects.toThrow(message);
-      await expect(direct.receipt(statusOf(body), token)).rejects.toThrow(message);
-    };
-    const other = await signWorkerToken({ ...fumiClaims, sub: `worker:${"e".repeat(32)}` });
-    const elsewhere = await signWorkerToken({ ...fumiClaims, aud: "pateat-api/device-v1" });
-    await Promise.all(
-      [undefined, "not a token", other, elsewhere].map((token) =>
-        refusals(token, "Unexpected caller of FumiOffer"),
-      ),
-    );
-
-    const unchecked = "The caller of FumiOffer cannot be checked";
-    const worker = bindings.FUMI_WORKER_ID!;
-    delete bindings.FUMI_WORKER_ID;
-    await refusals(own, unchecked);
-    bindings.FUMI_WORKER_ID = worker;
-    const account = bindings.CLOUDFLARE_ACCOUNT_ID!;
-    delete bindings.CLOUDFLARE_ACCOUNT_ID;
-    await refusals(own, unchecked);
-    bindings.CLOUDFLARE_ACCOUNT_ID = account;
-    const working = issuer.keys;
-    issuer.keys = () => new Response(null, { status: 500 });
-    try {
-      await refusals(own, unchecked);
-    } finally {
-      issuer.keys = working;
-    }
-
-    // None of them left a result or took the wait.
-    expect(await FumiOffer.receipt(statusOf(body), own)).toMatchObject({ result: "not_found" });
-    expect(await FumiOffer.offer(body, own)).toMatchObject({ result: "handled" });
   });
 
   it("publishes the manifest fumi pins", async () => {

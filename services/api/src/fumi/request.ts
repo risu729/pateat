@@ -10,7 +10,10 @@ import {
 import { FUMI_PLUGIN_ID } from "./manifest";
 
 // fumi's owner offer protocol (`fumi-offer-v1`, fumi's docs/routing-dispatch.md and
-// src/plugin-offer.ts at 810c11a), as Pateat's `FumiOffer` takes it (ADR 0092 delivery 5).
+// src/plugin-offer.ts at 810c11a), as Pateat's `FumiOffer` takes it (ADR 0092 delivery 5),
+// and the same protocol without `requestSha256`, `manifestSha256`, `attempt` and the token
+// (risu729/fumi#814; ADR 0092, amendment of 2027-01-02). Each of those is optional on its
+// own, since an offer fumi stored before its deploy is sent again unchanged after it.
 // fumi sends an owner request with exactly the fields its protocol lists, and an `input`
 // with exactly the manifest's `offerInputFields` (fumi's ADR 0015: the manifest is the only
 // grant); no extra field is ever expected, so every object is strict and a
@@ -58,8 +61,9 @@ export const mailFields = {
 };
 
 /**
- * fumi's owner request to the plugin `pluginId`: the fields `requestSha256` covers, with the
- * `input` its manifest requests, then the hash and the attempt.
+ * fumi's owner request to the plugin `pluginId`: the fields its digest covers, with the
+ * `input` its manifest requests, then, from a fumi of before risu729/fumi#814, the digest
+ * and the attempt. `manifestVersion` only informs: no offer is refused for it.
  */
 export const ownerRequestSchema = <
   const PluginId extends string,
@@ -78,15 +82,17 @@ export const ownerRequestSchema = <
       receivedAt: v.nullable(v.pipe(v.string(), v.maxLength(40), v.isoTimestamp())),
     }),
     pluginId: v.literal(pluginId),
-    manifestVersion: v.pipe(v.string(), v.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u)),
-    manifestSha256: hex64,
+    manifestVersion: v.string(),
+    manifestSha256: v.optional(hex64),
     input,
-    requestSha256: hex64,
-    attempt: v.strictObject({
-      generation: v.pipe(v.number(), v.integer(), v.minValue(0)),
-      /** When fumi stops waiting for this attempt, in milliseconds since the epoch. */
-      expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
-    }),
+    requestSha256: v.optional(hex64),
+    attempt: v.optional(
+      v.strictObject({
+        generation: v.pipe(v.number(), v.integer(), v.minValue(0)),
+        /** When fumi stops waiting for this attempt, in milliseconds since the epoch. */
+        expiresAt: v.pipe(v.number(), v.integer(), v.minValue(0)),
+      }),
+    ),
   });
 
 /** `FumiOffer.offer()`'s argument. */
@@ -106,7 +112,7 @@ export type FumiOfferRequest = v.InferOutput<typeof fumiOfferRequestSchema>;
 export const fumiReceiptRequestSchema = v.strictObject({
   schemaVersion: v.literal(1),
   operationId: hex64,
-  requestSha256: hex64,
+  requestSha256: v.optional(hex64),
 });
 
 /** fumi's offer results, of which a receipt names one. */
@@ -118,11 +124,14 @@ export type FumiOfferResult =
   | "uncertain"
   | "not_found";
 
-/** What `offer()` and `receipt()` answer: fumi's strict receipt shape. */
+/**
+ * What `offer()` and `receipt()` answer. `requestSha256` echoes the request's, which a fumi
+ * of before risu729/fumi#814 needs in its strict receipt shape; a later fumi ignores it.
+ */
 export type FumiReceipt = {
   schemaVersion: 1;
   operationId: string;
-  requestSha256: string;
+  requestSha256?: string;
   result: FumiOfferResult;
 };
 
@@ -149,15 +158,17 @@ export function canonicalOfferJson(value: unknown): string {
 }
 
 /**
- * Whether `requestSha256` is the lower-case SHA-256 of the canonical JSON of the request
- * as fumi sent it, without `requestSha256` and `attempt`, which fumi's protocol leaves out
- * of the hash. `request` is the argument before parsing, so a field the schema fills in
- * when absent is not hashed. The receipt store keys on the operation and this hash, so a
- * body that does not hash to it is refused rather than stored under it.
+ * The request's digest: the lower-case SHA-256 of the canonical JSON of the request as fumi
+ * sent it, without `requestSha256` and `attempt`, as fumi's `requestSha256` was made, so an
+ * offer stored under fumi's hash before risu729/fumi#814 keeps its key. `request` is the
+ * argument before parsing, so a field the schema fills in when absent is not hashed. The
+ * receipt store keys on the operation and this digest, and compares a repeated operation's
+ * body by it. `undefined` when the request cannot be made canonical, or does not hash to the
+ * `requestSha256` it carries: such a body is refused rather than stored.
  */
-export async function requestHashMatches(request: object, requestSha256: string): Promise<boolean> {
+export async function requestDigest(request: object): Promise<string | undefined> {
   const {
-    requestSha256: _hash,
+    requestSha256: given,
     attempt: _attempt,
     ...hashed
   } = request as { requestSha256?: unknown; attempt?: unknown };
@@ -165,10 +176,11 @@ export async function requestHashMatches(request: object, requestSha256: string)
   try {
     json = canonicalOfferJson(hashed);
   } catch {
-    return false;
+    return undefined;
   }
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
-  return new Uint8Array(digest).toHex() === requestSha256;
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  const digest = new Uint8Array(bytes).toHex();
+  return given === undefined || given === digest ? digest : undefined;
 }
 
 /**
@@ -185,12 +197,12 @@ const typedCode = (value: string) => value.replaceAll(/[\s-]/gu, "");
  * the sender the mail's authenticated domain, which is what a learned email sender is, or
  * the sender the phone reported for an SMS. An SMS has no subject.
  */
-export function codeOfferOf(request: FumiOfferRequest): CodeOffer {
+export function codeOfferOf(request: FumiOfferRequest, digest: string): CodeOffer {
   const { input } = request;
   const mail = input.channel === "mail";
   return {
     operationId: request.operationId,
-    requestSha256: request.requestSha256,
+    requestSha256: digest,
     channel: input.channel,
     receivedAt: request.source.receivedAt,
     recipient: input.to === "" ? null : input.to,
