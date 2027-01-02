@@ -823,7 +823,7 @@ export type LoginReport = (
   | {
       /**
        * Why the page of a tab that a login's tab opened did not complete the login (ADR 0022
-       * amendment of 2026-12-26), unless the judge was asked about it, which has its line.
+       * amendment of 2026-12-26), unless that is what the judge answered, which has its line.
        */
       type: "opened-tab";
       tabId: number;

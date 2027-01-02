@@ -18,7 +18,7 @@ import type { AdmitContext } from "./admit-context";
 import { change, current, report, saveSession, send } from "./attempt";
 import { openStop, terminal, watchOver } from "./attempt-state";
 import { SIGN_IN_LOAD_WAIT_MS, SITE_MOVE_MS, WATCH_POLL_MS, WATCH_SETTLE_MS } from "./constants";
-import { recordFor, tabAttempt } from "./hold";
+import { recordFor, sharesCookies, tabAttempt } from "./hold";
 import { storeEnd } from "./move-end";
 import { askMoveJudge } from "./move-judge";
 import { attemptRecipe, moveUsername } from "./moves";
@@ -60,16 +60,24 @@ function openersLogin(
 /**
  * The tab of the login that a page of `origin` in `tabId` may end though Chrome does not name
  * it as the opener: for a window that a background tab opens, Chrome names the tab in front
- * instead (#2210). The tab was created after that login's last step and at most `SITE_MOVE_MS`
- * after it or Pateat's passkey answer, and no other login of the origin fits.
+ * instead (#2210). The tab was created at most `SITE_MOVE_MS` after that login's last step, or
+ * after the passkey answer that step asked for, and no other login of the origin fits.
  */
 function unnamedOpener(rt: Runtime, tabId: number, origin: string): number | undefined {
   const created = rt.createdTabs.get(tabId);
   if (created === undefined) return undefined;
   const fits = [...rt.effects].filter(([opener, effect]) => {
-    if (opener === tabId || openersLogin(rt, opener, origin)?.id !== effect.attemptId) return false;
-    const answered = rt.passkeyAnswers.get(`${opener} ${origin}`)?.at ?? 0;
-    return created >= effect.at && created <= Math.max(effect.at, answered) + SITE_MOVE_MS;
+    if (
+      opener === tabId ||
+      !sharesCookies(rt, opener, tabId) ||
+      openersLogin(rt, opener, origin)?.id !== effect.attemptId
+    )
+      return false;
+    const answer = rt.passkeyAnswers.get(`${opener} ${origin}`);
+    const answered = answer?.attemptId === effect.attemptId && answer.at >= effect.at;
+    return [effect.at, ...(answered ? [answer.at] : [])].some(
+      (at) => created >= at && created <= at + SITE_MOVE_MS,
+    );
   });
   return fits.length === 1 ? fits[0]![0] : undefined;
 }
@@ -188,8 +196,8 @@ export async function endOpenersLogin(
  * (`not-loaded`), or went away, as the login may have (`page-left`), or it has no evidence
  * and was not judged, as the login's recipe (`no-recipe`) or username (`no-username`) is not
  * at hand, the site is paused (`paused`), the login may send no page any more or there is no
- * service (`not-judged`), or the click is still being delivered (`undelivered`). What the
- * judge answered is its own line.
+ * service (`not-judged`), or the click is still being delivered (`undelivered`). An answer of
+ * the judge that completes nothing is its own line alone.
  */
 type OpenedTabMiss =
   | "not-signed-in"
@@ -210,14 +218,16 @@ async function readOpenedTab(
 ): Promise<void> {
   const reason = await openedTabMiss(rt, ctx, openerTabId, attemptId);
   const { tabId, origin } = ctx.document;
-  if (reason) report(rt, ctx.document, { type: "opened-tab", tabId, origin, reason });
+  // The URL is that of the page read, which the tab may have left by now.
+  if (reason)
+    report(rt, ctx.document, { type: "opened-tab", tabId, origin, url: ctx.live.url, reason });
 }
 
 /**
  * Reads the page as a watched login's new page is read (`watchPage`): a signed-in marker or
  * the account's username on the loaded page completes the login as soon as it shows, and a
  * page with no sign of a sign-in by `WATCH_SETTLE_MS` may be judged. Anything else leaves
- * the login as it was, and the answer says why unless the judge was asked.
+ * the login as it was, and the answer says why, unless that is what the judge answered.
  */
 async function openedTabMiss(
   rt: Runtime,

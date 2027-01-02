@@ -175,6 +175,49 @@ describe("a login that ends in a tab its own tab opened", () => {
       undecided();
     });
 
+    const passkeys = async () => ({ passkey: true, discoverable: true });
+    const keyed = parseLoginRecipe({
+      ...recipe,
+      passkey: { path: "/signin", target: target("key") },
+    });
+
+    it("counts a tab from after a late passkey answer, and none the person opened before", async () => {
+      const w = worker({ passkeys }, keyed);
+      await pressed(w);
+      await vi.advanceTimersByTimeAsync(SITE_MOVE_MS + 5000);
+      opens(FRONT, OTHER);
+      const mine = { tabId: OTHER, opener: FRONT };
+      await open(w, board, { ...mine, documentId: "before" });
+      await vi.advanceTimersByTimeAsync(5000);
+      w.h.login.passkeyAnswered(LOGIN, origin, "login.example", { connectionId, itemId });
+      await open(w, board, { ...mine, documentId: "after" });
+      undecided();
+      opens(FRONT);
+      await open(w, board, { opener: FRONT });
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+    });
+
+    it("does not count a tab from after a passkey answered once the login settled", async () => {
+      const w = worker();
+      await pressed(w);
+      await vi.advanceTimersByTimeAsync(SITE_MOVE_MS + 5000);
+      const other = { connectionId, itemId: "another-item" };
+      const facts = { incognito: false, documentId: "form" };
+      w.h.login.passkeyAnswered(LOGIN, origin, "login.example", other, facts);
+      opens(FRONT);
+      await open(w, board, { opener: FRONT });
+      undecided();
+    });
+
+    it("keeps its link when Chrome names another opener later", async () => {
+      const w = worker();
+      await pressed(w);
+      await open(w, { path: "/loading" }, { documentId: "loading" });
+      undecided();
+      await open(w, board, { opener: FRONT });
+      expect(login()).toMatchObject({ state: "authenticated", openedTab: true });
+    });
+
     it("still needs a page that proves the sign-in", async () => {
       const w = worker();
       await pressed(w);
@@ -192,6 +235,10 @@ describe("a login that ends in a tab its own tab opened", () => {
       opens(FRONT);
       await open(w, page, { opener: FRONT, ...from });
       undecided();
+      // Nor is it kept as the login's, which would count as the site's window.
+      const kept = JSON.stringify(fake.state.session["pateat.login-opened-tabs.v1"]);
+      expect(kept).toContain(`"tabId":${CHILD}`);
+      expect(kept).not.toContain("attemptId");
     });
   });
 

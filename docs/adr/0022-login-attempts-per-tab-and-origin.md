@@ -1118,9 +1118,11 @@ could explain it.
 
 **Decision.** When the opener Chrome names has no login that the page may end,
 or Chrome names none, the page is linked to the login that fits by time. The tab
-was created (`tabs.onCreated`) after the login's last step, and at most 30
-seconds (`SITE_MOVE_MS`) after it or after Pateat's passkey answer, and only one
-login of the page's origin fits. Everything else of the
+was created (`tabs.onCreated`) at most 30 seconds (`SITE_MOVE_MS`) after the
+login's last step, or after the passkey answer that Pateat gave for that step. A
+tab opened in between, while the person still decides on a passkey, is not
+linked. Only one login of the page's origin may fit, in the same normal or
+incognito session. Everything else of the
 [amendment of 2026-12-26](#amendment-2026-12-26-a-login-that-ends-in-a-tab-it-opened)
 holds as before. The link says only which login the page may end, and the page
 itself has to prove the sign-in. A tab the person opens on the site in those
@@ -1137,8 +1139,11 @@ cookies with the login's tab. The times are kept in the worker's memory alone.
 
 **Known limits.** A named window that was open already creates no tab, so one
 that an earlier login did not link stays unlinked. A worker that Chrome stopped
-between the tab's creation and its first page forgets the time. The login then
-ends as before.
+between the login's step and the tab's first page forgets both times. The login
+then ends as before. A tab that the person opens on the site in those seconds
+also counts as the site's window, so the popup does not hint at a blocked window
+([ADR 0029](0029-local-sign-in-state.md)), and its page may take the login's one
+judgement.
 
 Tested on synthetic pages, in Chromium too; not tried on the site.
 
