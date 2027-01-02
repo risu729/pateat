@@ -672,7 +672,8 @@ describe("second-factor page handlers chosen per account (ADR 0027)", () => {
         const { h } = await stopped(many, { ok: true, last4: ["1000"], brands: [] });
         const guess = await offered(h);
         expect(guess.order[0]).toBe("card-10");
-        expect(guess.order).toHaveLength(20);
+        // Every card is listed, as the list holds up to 100.
+        expect(guess.order).toHaveLength(21);
         expect(guess.preselect).toBe(false);
         // The first 20 cards only, each its number and brand.
         expect(reads(h)).toHaveLength(40);

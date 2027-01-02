@@ -956,7 +956,8 @@ card once, under the first of these reasons that fits:
 4. `review`: the card waits for a review of its custom fields.
 5. `vault-stale`: the card changed after this device last read the vault, and a
    sync brings the device's copy up to date.
-6. `more`: the card is past the list's first 20.
+6. `more`: the card is past the list's first 100 (20 before the amendment of
+   2027-01-02).
 
 A card in the trash, archived or quarantined is the person's own choice and is
 not counted. Neither is a card whose account cannot be told, nor one of the
@@ -1485,3 +1486,11 @@ only fills, or whose page is in a frame or on another origin than its recipe's,
 fills the value as before and leaves the button to the person. A worker that
 restarts while the window asks forgets the question, as before; the popup's
 **Fill** asks again.
+
+## Amendment 2027-01-02: a card detail lists up to 100 cards
+
+The owner decided on 2027-01-02 at 16:09 UTC that a card detail's list holds up
+to 100 cards, as many as a payment form's card section. Other details keep 20.
+On EPOS Net, the line showed that the list had left out the cards past the first
+20: `listed=20 noValue=2 more=23`, so 43 cards could give the code. The card
+guess still reads the number and brand of the first 20 only.
