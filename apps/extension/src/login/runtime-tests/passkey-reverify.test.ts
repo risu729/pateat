@@ -341,16 +341,22 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
         page(documentId, path),
       );
     /** The tab shows a page that also says how it was reached and what is pressed on it. */
-    async function visit(h: Started, documentId: string, path: string, press?: string) {
+    async function visit(
+      h: Started,
+      documentId: string,
+      path: string,
+      press?: string,
+      signs: MoneySigns = none,
+    ) {
       await show(h, documentId, path);
       await reach(h, documentId, path, { shown: "navigate" });
-      await tells(h, documentId, path, none, press !== undefined);
+      await tells(h, documentId, path, signs, press !== undefined);
       if (press) await reach(h, documentId, path, { press });
     }
     /** The login, then a page with a link that is pressed, then the page that asks. */
-    async function open(h: Started, press = "link") {
+    async function open(h: Started, press = "link", signs: MoneySigns = none) {
       await signIn(h);
-      await visit(h, "menu", "/menu", press);
+      await visit(h, "menu", "/menu", press, signs);
       await visit(h, "details", "/details");
     }
     const mayPress = (
@@ -385,6 +391,85 @@ describe("a passkey asked again after the login (ADR 0035, 2026-12-30)", () => {
         "no-press reached-acted",
         "no-press reached-acted",
       ]);
+    });
+    it("is pressed after a page that names a transfer, once a link there led to it", async () => {
+      // #2635 of 2027-01-02: an account page that offers a transfer beside its links.
+      const h = start();
+      await open(h, "link", order);
+      // A request after the person's own press keeps its rule.
+      expect(await ask(h)).toEqual(handedOn("confirm-money-before"));
+      expect(await mayPress(h)).toBe(true);
+      expect(await ask(h, { click: false })).toMatchObject({ kind: "assertion" });
+      expect(said(h)).toEqual(["press passkey"]);
+    });
+    it("is pressed after such a page over one that only forwards", async () => {
+      const h = start();
+      await signIn(h);
+      await visit(h, "menu", "/menu", "link", order);
+      await visit(h, "forwards", "/forward");
+      await visit(h, "details", "/details");
+      expect(await mayPress(h)).toBe(true);
+    });
+    it("is left to the person after such a page once something else was pressed there", async () => {
+      const h = start();
+      await signIn(h);
+      await visit(h, "menu", "/menu", "link", order);
+      await reach(h, "menu", "/menu", { press: "onward" });
+      await visit(h, "details", "/details");
+      expect(await mayPress(h)).toBeUndefined();
+      expect(said(h)).toEqual(["no-press money-before"]);
+    });
+    it("knows the link that was followed right before the page moved in place", async () => {
+      const h = start();
+      await signIn(h);
+      await visit(h, "menu", "/menu", "button");
+      // Neither message waits for the other.
+      await Promise.all([
+        reach(h, "menu", "/menu", { press: "link" }),
+        reach(h, "menu", "/details", { moved: "on" }),
+      ]);
+      expect(await h.pageReach.of(1, { documentId: "menu", path: "/details" })).toBe("link");
+    });
+    it("is left to the person where a page that names a transfer goes on by itself", async () => {
+      const h = start();
+      await signIn(h);
+      await visit(h, "menu", "/menu", "link");
+      await visit(h, "working", "/working", undefined, order);
+      await visit(h, "details", "/details");
+      expect(await mayPress(h)).toBeUndefined();
+      expect(said(h)).toEqual(["no-press money-before"]);
+    });
+    it("is left to the person after a page that names a transfer and a link that only goes on", async () => {
+      const h = start();
+      await open(h, "onward", order);
+      expect(await mayPress(h)).toBeUndefined();
+      expect(said(h)).toEqual(["no-press money-before"]);
+    });
+    it("is left to the person after a page that was not read", async () => {
+      const h = start();
+      await signIn(h);
+      await visit(h, "menu", "/menu", "link");
+      // It said that it is shown, but left before it said what it shows.
+      await show(h, "left-at-once", "/forward");
+      await reach(h, "left-at-once", "/forward", { shown: "navigate" });
+      await visit(h, "details", "/details");
+      expect(await mayPress(h)).toBeUndefined();
+      expect(said(h)).toEqual(["no-press money-unknown"]);
+    });
+    it.each(["button", "form", "ending", "other"])(
+      "is left to the person after a page that names a transfer and a press there (%s)",
+      async (press) => {
+        const h = start();
+        await open(h, press, order);
+        expect(await mayPress(h)).toBeUndefined();
+        expect(said(h)).toEqual(["no-press money-before"]);
+      },
+    );
+    it("is pressed but its request not answered once the page itself names a transfer", async () => {
+      const h = start();
+      await open(h, "link", order);
+      expect(await mayPress(h)).toBe(true);
+      expect(await ask(h, { click: false, signs: order })).toEqual(handedOn("confirm-money"));
     });
     it("is pressed again once a link led to it anew", async () => {
       const h = start();

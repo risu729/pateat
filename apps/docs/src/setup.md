@@ -281,7 +281,9 @@ Some sites show a page of its own for that, which waits for a press of one
 button, such as "Verify". Under **Fill only** Pateat presses it once when the
 page says that it only confirms who you are with your passkey, asks for nothing
 else, and you came to it by a link or by its address. It then answers with the
-passkey by itself, so you need not press anything.
+passkey by itself, so you need not press anything. Here it does not matter that
+the page before names a transfer or an order, as an account page may, when you
+followed a link there.
 
 When a verification page asks for a code sent to you by email or SMS and Pateat
 is paired with a service that receives your messages, Pateat types the code in
